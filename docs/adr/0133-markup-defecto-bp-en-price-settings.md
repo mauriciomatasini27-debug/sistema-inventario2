@@ -51,7 +51,7 @@ Guardar el porcentaje por defecto como una fila de `product_markups`: mezclaría
 
 ## Pendientes
 
-La migración `0062` **requiere aprobación explícita de Mauri antes de escribir `drizzle/*.sql`**; no se escribe en el mapa ni en este ADR. Cuando se apruebe, se registra en `docs/roadmap/migraciones/0062.json` antes del merge del PR que la traiga, con `npm run verify` en verde y `puede-mergear.mjs` exit 0. La implementación se parte en los tickets T1 y T2 de [PRD-PRECIOS-01](../diseno/PRD-PRECIOS-01-formacion-precio-venta-desde-costo.md).
+Mauri aprobó explícitamente la migración `0062` el 2026-11-25 en #538. El SQL (`drizzle/0062_markup_defecto_bp.sql`) y su registro (`docs/roadmap/migraciones/0062_markup_defecto_bp.json`) ya están; la columna se aplicó a las bases locales A/B y `npm run verify` pasó (19 pasos). **Falta aplicarla en la base real**: esta sesión no expone herramientas MCP de Supabase (`opencode.json` declara el servidor, pero no hay `execute_sql`/`apply_migration` y `opencode mcp list` reporta sin servidores), así que queda para una sesión con MCP o con `TENANT_DATABASE_URL`. El registro debe estar en `main` antes del merge del PR que traiga el SQL (`puede-mergear.mjs`). La implementación se parte en T1 [#540](https://github.com/mauriciomatasini27-debug/sistema-inventario2/issues/540) y T2 [#544](https://github.com/mauriciomatasini27-debug/sistema-inventario2/issues/544) de [PRD-PRECIOS-01](../diseno/PRD-PRECIOS-01-formacion-precio-venta-desde-costo.md).
 
 ## Evidencia de verificación
 

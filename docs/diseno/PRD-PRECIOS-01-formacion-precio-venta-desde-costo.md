@@ -72,7 +72,7 @@ El prototipo es desechable (rama `prototype/precios-costo-recargo`, sin PR); el 
 
 ## Dependencias externas
 
-- Tablas ya presentes: `cost_history`, `product_markups`, `price_settings`, `price_adjustments`, `pricing_audit_log` (`src/db/schema-precios.ts`). Única migración pendiente: `0062` (`price_settings.markup_defecto_bp`), documentada en [ADR-0133](../adr/0133-markup-defecto-bp-en-price-settings.md); **requiere aprobación explícita de Mauri antes de escribir `drizzle/*.sql`**.
+- Tablas ya presentes: `cost_history`, `product_markups`, `price_settings`, `price_adjustments`, `pricing_audit_log` (`src/db/schema-precios.ts`). Única migración: `0062` (`price_settings.markup_defecto_bp`), documentada en [ADR-0133](../adr/0133-markup-defecto-bp-en-price-settings.md); aprobada por Mauri, con SQL y registro ya preparados, pendiente de aplicar en la base real (ver ADR).
 - Núcleo puro ya presente: `precioDesdeMarkup`, `fichaProducto`, `previsualizarAjuste`, `actualizarSettings`, `elegirPrecioEnTicket`, `congelarLinea` (`src/modules/pricing/precios.ts`) y `redondearArriba` (`src/modules/pricing/redondeo.ts`).
 - `POST /api/prices/adjustments` hoy registra auditoría pero no mueve `products.precio_centavos`: PRECIOS-S3 fija la corrección.
 - `/panel/stock` usa la cola única de [PRD-STOCK-04](PRD-STOCK-04.md) (el campo de código único y el formulario unificado ya están decididos ahí); PRECIOS-S7 y S8 se insertan en esa cola sin romper su precedencia.

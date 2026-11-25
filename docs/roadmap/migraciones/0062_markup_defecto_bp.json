@@ -1,0 +1,6 @@
+{
+  "tag": "0062_markup_defecto_bp",
+  "fecha": "2026-11-25",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada explícitamente por Mauri el 2026-11-25 en #538. Agrega price_settings.markup_defecto_bp (integer NOT NULL DEFAULT 3000) según ADR-0133; columna con IF NOT EXISTS y default para no tocar filas existentes. Artifacts preparados en la rama mauri/precios-prd; pendiente de aplicar en la base real porque esta sesión no tiene herramientas MCP de Supabase accesibles (opencode.json declara el MCP pero la sesión no expone herramientas y `opencode mcp list` reporta sin servidores)."
+}

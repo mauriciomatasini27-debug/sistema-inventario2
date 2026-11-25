@@ -49,6 +49,7 @@ export const productMarkups = pgTable(
 export const priceSettings = pgTable("price_settings", {
   tenantId: uuid("tenant_id").notNull(),
   id: uuid("id").primaryKey().defaultRandom(),
+  markupDefectoBp: integer("markup_defecto_bp").notNull().default(3000),
   pasoCentavos: bigint("paso_centavos", { mode: "bigint" }).notNull().default(sql`1000`),
   direccion: text("direccion").notNull().default("arriba"),
   topeSubaBp: integer("tope_suba_bp").notNull().default(30_000),
