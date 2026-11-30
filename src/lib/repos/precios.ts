@@ -1,14 +1,34 @@
-import { eq } from "drizzle-orm";
-import { priceAdjustments, pricingAuditLog } from "../../db/schema-precios.js";
-import { dbVivaTenant, type TenantDb } from "../server-db.js";
-import { dondeTenant, filaConTenant } from "../tenant-scope.js";
-import { crearAlmacenAjustes, type Almacen } from "./_almacen.js";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { products } from "../../db/schema.js";
 import {
+  costHistory,
+  priceAdjustments,
+  priceSettings,
+  pricingAuditLog,
+  productMarkups,
+} from "../../db/schema-precios.js";
+import { dbVivaTenant, type TenantDb } from "../server-db.js";
+import { dondeTenant, filaConTenant, tenantIdAlSellar } from "../tenant-scope.js";
+import {
+  crearAlmacenAjustes,
+  crearAlmacenPrecios,
+  crearAlmacenPriceSettings,
+  crearAlmacenProductMarkups,
+  crearListaCostHistory,
+  crearListaPricingAuditLog,
+  type Almacen,
+} from "./_almacen.js";
+import {
+  actualizarSettings,
   crearAjuste,
+  SETTINGS_DEFECTO,
   type Ajuste,
   type AuditoriaPrecios,
   type DireccionAjuste,
   type ItemCatalogo,
+  type LineaPrevia,
+  type Rol,
+  type Settings,
 } from "../../modules/pricing/precios.js";
 
 export interface AjusteNuevo {
@@ -32,6 +52,22 @@ export type RegistrarAjusteResultado =
 
 function esConflictoUnico(e: unknown): boolean {
   return typeof e === "object" && e !== null && "code" in e && (e as { code: unknown }).code === "23505";
+}
+
+function normalizarSku(sku: string): string {
+  return sku.trim().toUpperCase();
+}
+
+function espejarPreciosAjuste(previa: LineaPrevia[]): void {
+  const preciosMem = crearAlmacenPrecios();
+  for (const linea of previa) {
+    const skuNorm = normalizarSku(linea.sku);
+    const nuevo = Number(linea.nuevoCentavos);
+    preciosMem.guardar(skuNorm, nuevo);
+    if (linea.sku !== skuNorm && preciosMem.contiene(linea.sku)) {
+      preciosMem.guardar(linea.sku, nuevo);
+    }
+  }
 }
 
 export async function registrarAjuste(input: AjusteNuevo): Promise<RegistrarAjusteResultado> {
@@ -58,10 +94,22 @@ export async function registrarAjuste(input: AjusteNuevo): Promise<RegistrarAjus
   const db = dbVivaTenant();
   if (!db) {
     almacen.guardar(input.idempotencyKey, r.ajuste);
+    if (r.ajuste.vigenciaTipo === "ahora") {
+      espejarPreciosAjuste(r.previa);
+      crearListaPricingAuditLog().agregar({
+        actor: r.ajuste.creadoPor,
+        ajusteId: r.ajuste.id,
+        sku: null,
+        antes: { texto: r.auditoria.antes },
+        despues: { texto: r.auditoria.despues },
+        motivo: r.auditoria.motivo,
+        createdAt: input.ahoraIso,
+      });
+    }
     return { ok: true, ajusteId: r.ajuste.id, fuente: "memoria" };
   }
   try {
-    return await registrarAjusteEnDb(db, almacen, input.idempotencyKey, r.ajuste, r.auditoria, input.confirmado);
+    return await registrarAjusteEnDb(db, almacen, input.idempotencyKey, r.ajuste, r.previa, r.auditoria, input.confirmado);
   } catch (e) {
     if (esConflictoUnico(e)) {
       try {
@@ -92,6 +140,7 @@ async function registrarAjusteEnDb(
   almacen: Almacen<Ajuste>,
   key: string,
   ajuste: Ajuste,
+  previa: LineaPrevia[],
   auditoria: AuditoriaPrecios,
   confirmado: boolean,
 ): Promise<RegistrarAjusteResultado> {
@@ -103,6 +152,7 @@ async function registrarAjusteEnDb(
     .limit(1);
   if (previo[0]) return { ok: false, codigo: "CLAVE_REPETIDA", error: "idempotency-key repetida" };
   const ahora = new Date();
+  const esAhora = ajuste.vigenciaTipo === "ahora";
   const ins = await db.transaction(async (tx) => {
     const filas = await tx
       .insert(priceAdjustments)
@@ -114,15 +164,26 @@ async function registrarAjusteEnDb(
           pasoCentavos: ajuste.pasoCentavos,
           vigenciaTipo: ajuste.vigenciaTipo,
           aplicaEn: ajuste.aplicaEn ? new Date(ajuste.aplicaEn) : null,
-          estado: ajuste.estado,
+          estado: esAhora ? "aplicado" : ajuste.estado,
           confirmado,
           creadoPor: ajuste.creadoPor,
           createdAt: ahora,
+          aplicadoEn: esAhora ? ahora : null,
         }),
       )
       .returning({ id: priceAdjustments.id });
     const fila = filas[0];
     if (!fila) throw new Error("ajuste sin fila");
+    if (esAhora) {
+      for (const linea of previa) {
+        const skuNorm = normalizarSku(linea.sku);
+        const wProd = dondeTenant(products.tenantId, eq(products.sku, skuNorm));
+        await tx
+          .update(products)
+          .set({ precioCentavos: linea.nuevoCentavos })
+          .where(wProd ?? eq(products.sku, skuNorm));
+      }
+    }
     await tx.insert(pricingAuditLog).values(
       filaConTenant({
         actor: ajuste.creadoPor,
@@ -135,5 +196,507 @@ async function registrarAjusteEnDb(
     return fila.id;
   });
   almacen.guardar(key, ajuste);
+  if (esAhora) {
+    espejarPreciosAjuste(previa);
+  }
   return { ok: true, ajusteId: ins, fuente: "db" };
+}
+
+
+export interface LeerSettingsResultado {
+  readonly settings: Settings;
+  readonly existeFila: boolean;
+  readonly fuente: "db" | "memoria";
+}
+
+function claveSettingsMemoria(): string {
+  return tenantIdAlSellar() ?? "default";
+}
+
+function leerSettingsMemoria(almacen: ReturnType<typeof crearAlmacenPriceSettings>, clave: string): LeerSettingsResultado {
+  const mem = almacen.obtener(clave);
+  if (!mem) return { settings: SETTINGS_DEFECTO, existeFila: false, fuente: "memoria" };
+  return {
+    settings: Object.freeze({
+      markupDefectoBp: mem.markupDefectoBp,
+      pasoCentavos: mem.pasoCentavos,
+      direccion: mem.direccion,
+      topeSubaBp: mem.topeSubaBp,
+      topeBajaBp: mem.topeBajaBp,
+    }),
+    existeFila: true,
+    fuente: "memoria",
+  };
+}
+
+export async function leerPriceSettings(): Promise<LeerSettingsResultado> {
+  const almacen = crearAlmacenPriceSettings();
+  const clave = claveSettingsMemoria();
+  const db = dbVivaTenant();
+  if (!db) return leerSettingsMemoria(almacen, clave);
+  try {
+    const wTenant = dondeTenant(priceSettings.tenantId);
+    const filas = await (wTenant
+      ? db.select().from(priceSettings).where(wTenant).limit(1)
+      : db.select().from(priceSettings).limit(1));
+    const fila = filas[0];
+    if (!fila) return { settings: SETTINGS_DEFECTO, existeFila: false, fuente: "db" };
+    return {
+      settings: Object.freeze({
+        markupDefectoBp: fila.markupDefectoBp,
+        pasoCentavos: fila.pasoCentavos,
+        direccion: fila.direccion === "arriba" ? ("arriba" as const) : ("arriba" as const),
+        topeSubaBp: fila.topeSubaBp,
+        topeBajaBp: fila.topeBajaBp,
+      }),
+      existeFila: true,
+      fuente: "db",
+    };
+  } catch (e) {
+    almacen.anteFalloPersistencia(e);
+    return leerSettingsMemoria(almacen, clave);
+  }
+}
+
+export interface GuardarSettingsInput {
+  readonly rol: Rol;
+  readonly online: boolean;
+  readonly parche: Partial<Settings>;
+  readonly quien: string;
+  readonly ahoraIso: string;
+  readonly motivo?: string | undefined;
+}
+
+export type GuardarSettingsResultado =
+  | { ok: true; settings: Settings; fuente: "db" | "memoria" }
+  | { ok: false; status: 403 | 422; error: string };
+
+export async function guardarPriceSettings(input: GuardarSettingsInput): Promise<GuardarSettingsResultado> {
+  const actual = await leerPriceSettings();
+  const r = actualizarSettings({
+    rol: input.rol,
+    online: input.online,
+    parche: input.parche,
+    actual: actual.settings,
+    quien: input.quien,
+    ahoraIso: input.ahoraIso,
+    ...(input.motivo !== undefined ? { motivo: input.motivo } : {}),
+  });
+  if (r.status !== 200) return { ok: false, status: r.status, error: r.error };
+  const almacen = crearAlmacenPriceSettings();
+  const clave = claveSettingsMemoria();
+  const memVal = {
+    markupDefectoBp: r.settings.markupDefectoBp,
+    pasoCentavos: r.settings.pasoCentavos,
+    direccion: r.settings.direccion,
+    topeSubaBp: r.settings.topeSubaBp,
+    topeBajaBp: r.settings.topeBajaBp,
+    actualizadoPor: input.quien,
+    updatedAt: input.ahoraIso,
+  };
+  const db = dbVivaTenant();
+  if (!db) {
+    almacen.guardar(clave, memVal);
+    crearListaPricingAuditLog().agregar({
+      actor: input.quien,
+      ajusteId: null,
+      sku: null,
+      antes: { texto: r.auditoria.antes },
+      despues: { texto: r.auditoria.despues },
+      motivo: r.auditoria.motivo,
+      createdAt: input.ahoraIso,
+    });
+    return { ok: true, settings: r.settings, fuente: "memoria" };
+  }
+  try {
+    const ahora = new Date(input.ahoraIso);
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(priceSettings)
+        .values(
+          filaConTenant({
+            markupDefectoBp: r.settings.markupDefectoBp,
+            pasoCentavos: r.settings.pasoCentavos,
+            direccion: r.settings.direccion,
+            topeSubaBp: r.settings.topeSubaBp,
+            topeBajaBp: r.settings.topeBajaBp,
+            actualizadoPor: input.quien,
+            updatedAt: ahora,
+          }),
+        )
+        .onConflictDoUpdate({
+          target: priceSettings.tenantId,
+          set: {
+            markupDefectoBp: r.settings.markupDefectoBp,
+            pasoCentavos: r.settings.pasoCentavos,
+            direccion: r.settings.direccion,
+            topeSubaBp: r.settings.topeSubaBp,
+            topeBajaBp: r.settings.topeBajaBp,
+            actualizadoPor: input.quien,
+            updatedAt: ahora,
+          },
+        });
+      await tx.insert(pricingAuditLog).values(
+        filaConTenant({
+          actor: input.quien,
+          ajusteId: null,
+          motivo: r.auditoria.motivo,
+          antes: { texto: r.auditoria.antes },
+          despues: { texto: r.auditoria.despues },
+        }),
+      );
+    });
+    almacen.guardar(clave, memVal);
+    return { ok: true, settings: r.settings, fuente: "db" };
+  } catch (e) {
+    almacen.anteFalloPersistencia(e);
+    almacen.guardar(clave, memVal);
+    return { ok: true, settings: r.settings, fuente: "memoria" };
+  }
+}
+
+export interface CostoHistorialItem {
+  readonly id: string;
+  readonly sku: string;
+  readonly costoCentavos: bigint;
+  readonly precioVigenteCentavos: bigint;
+  readonly motivo: string;
+  readonly creadoPor: string;
+  readonly createdAt: string;
+}
+
+function nuevoIdCostoMemoria(): string {
+  return `ch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function registrarCostoProducto(input: {
+  readonly sku: string;
+  readonly costoCentavos: bigint;
+  readonly precioVigenteCentavos: bigint;
+  readonly motivo: string;
+  readonly creadoPor: string;
+  readonly ahoraIso?: string | undefined;
+}): Promise<{ id: string; fuente: "db" | "memoria" }> {
+  const sku = normalizarSku(input.sku);
+  const ahoraIso = input.ahoraIso ?? new Date().toISOString();
+  const lista = crearListaCostHistory();
+  const memId = nuevoIdCostoMemoria();
+  const agregarMemoria = (id: string) =>
+    lista.agregar({
+      id,
+      sku,
+      costoCentavos: input.costoCentavos,
+      precioVigenteCentavos: input.precioVigenteCentavos,
+      motivo: input.motivo,
+      creadoPor: input.creadoPor,
+      createdAt: ahoraIso,
+    });
+  const db = dbVivaTenant();
+  if (!db) {
+    agregarMemoria(memId);
+    return { id: memId, fuente: "memoria" };
+  }
+  try {
+    const filas = await db
+      .insert(costHistory)
+      .values(
+        filaConTenant({
+          sku,
+          costoCentavos: input.costoCentavos,
+          precioVigenteCentavos: input.precioVigenteCentavos,
+          motivo: input.motivo,
+          creadoPor: input.creadoPor,
+        }),
+      )
+      .returning({ id: costHistory.id });
+    const id = filas[0]?.id ?? memId;
+    agregarMemoria(id);
+    return { id, fuente: "db" };
+  } catch (e) {
+    lista.anteFalloPersistencia(e);
+    agregarMemoria(memId);
+    return { id: memId, fuente: "memoria" };
+  }
+}
+
+export async function listarHistorialCostos(skuRaw: string): Promise<CostoHistorialItem[]> {
+  const sku = skuRaw.trim().toUpperCase();
+  const lista = crearListaCostHistory();
+  const db = dbVivaTenant();
+  if (!db) {
+    return lista
+      .listar()
+      .filter((f) => f.sku === sku)
+      .slice()
+      .reverse();
+  }
+  try {
+    const w = dondeTenant(costHistory.tenantId, eq(costHistory.sku, sku));
+    const filas = await db
+      .select()
+      .from(costHistory)
+      .where(w ?? eq(costHistory.sku, sku))
+      .orderBy(desc(costHistory.createdAt));
+    return filas.map((f) => ({
+      id: f.id,
+      sku: f.sku,
+      costoCentavos: f.costoCentavos,
+      precioVigenteCentavos: f.precioVigenteCentavos,
+      motivo: f.motivo,
+      creadoPor: f.creadoPor,
+      createdAt: f.createdAt.toISOString(),
+    }));
+  } catch (e) {
+    lista.anteFalloPersistencia(e);
+    return lista
+      .listar()
+      .filter((f) => f.sku === sku)
+      .slice()
+      .reverse();
+  }
+}
+
+export async function leerCostoReferencia(skuRaw: string): Promise<bigint> {
+  const sku = skuRaw.trim().toUpperCase();
+  const lista = crearListaCostHistory();
+  const db = dbVivaTenant();
+  if (!db) {
+    const items = lista.listar().filter((f) => f.sku === sku);
+    const ultimo = items[items.length - 1];
+    return ultimo ? ultimo.costoCentavos : 0n;
+  }
+  try {
+    const w = dondeTenant(costHistory.tenantId, eq(costHistory.sku, sku));
+    const filas = await db
+      .select({ costoCentavos: costHistory.costoCentavos })
+      .from(costHistory)
+      .where(w ?? eq(costHistory.sku, sku))
+      .orderBy(desc(costHistory.createdAt))
+      .limit(1);
+    return filas[0]?.costoCentavos ?? 0n;
+  } catch (e) {
+    lista.anteFalloPersistencia(e);
+    const items = lista.listar().filter((f) => f.sku === sku);
+    const ultimo = items[items.length - 1];
+    return ultimo ? ultimo.costoCentavos : 0n;
+  }
+}
+
+export async function leerCostosReferenciaPorSkus(skus: ReadonlyArray<string>): Promise<Map<string, bigint>> {
+  const normalizados = Array.from(new Set(skus.map((s) => s.trim().toUpperCase()).filter(Boolean)));
+  const res = new Map<string, bigint>();
+  if (normalizados.length === 0) return res;
+  const lista = crearListaCostHistory();
+  const db = dbVivaTenant();
+  if (!db) {
+    for (const f of lista.listar()) {
+      if (normalizados.includes(f.sku)) res.set(f.sku, f.costoCentavos);
+    }
+    return res;
+  }
+  try {
+    const w = dondeTenant(costHistory.tenantId, inArray(costHistory.sku, normalizados));
+    const filas = await db
+      .select({ sku: costHistory.sku, costoCentavos: costHistory.costoCentavos })
+      .from(costHistory)
+      .where(w ?? inArray(costHistory.sku, normalizados))
+      .orderBy(desc(costHistory.createdAt));
+    for (const f of filas) {
+      if (!res.has(f.sku)) res.set(f.sku, f.costoCentavos);
+    }
+    return res;
+  } catch (e) {
+    lista.anteFalloPersistencia(e);
+    for (const f of lista.listar()) {
+      if (normalizados.includes(f.sku)) res.set(f.sku, f.costoCentavos);
+    }
+    return res;
+  }
+}
+
+export interface ProductMarkupFicha {
+  readonly sku: string;
+  readonly modo: "markup_fijo" | "manual";
+  readonly markupBp: number | null;
+  readonly precioManualCentavos: bigint | null;
+}
+
+function leerMarkupMemoria(
+  almacen: ReturnType<typeof crearAlmacenProductMarkups>,
+  sku: string,
+  defecto: ProductMarkupFicha,
+): ProductMarkupFicha {
+  const mem = almacen.obtener(sku);
+  return mem
+    ? { sku: mem.sku, modo: mem.modo, markupBp: mem.markupBp, precioManualCentavos: mem.precioManualCentavos }
+    : defecto;
+}
+
+export async function leerProductMarkup(skuRaw: string): Promise<ProductMarkupFicha> {
+  const sku = normalizarSku(skuRaw);
+  const almacen = crearAlmacenProductMarkups();
+  const defecto: ProductMarkupFicha = { sku, modo: "manual", markupBp: null, precioManualCentavos: null };
+  const db = dbVivaTenant();
+  if (!db) return leerMarkupMemoria(almacen, sku, defecto);
+  try {
+    const w = dondeTenant(productMarkups.tenantId, eq(productMarkups.sku, sku));
+    const filas = await db
+      .select()
+      .from(productMarkups)
+      .where(w ?? eq(productMarkups.sku, sku))
+      .limit(1);
+    const f = filas[0];
+    if (!f) return defecto;
+    return {
+      sku: f.sku,
+      modo: f.modo === "markup_fijo" ? "markup_fijo" : "manual",
+      markupBp: f.markupBp,
+      precioManualCentavos: f.precioManualCentavos,
+    };
+  } catch (e) {
+    almacen.anteFalloPersistencia(e);
+    return leerMarkupMemoria(almacen, sku, defecto);
+  }
+}
+
+export async function guardarProductMarkup(input: {
+  readonly sku: string;
+  readonly modo: "markup_fijo" | "manual";
+  readonly markupBp: number | null;
+  readonly precioManualCentavos: bigint | null;
+}): Promise<{ ficha: ProductMarkupFicha; fuente: "db" | "memoria" }> {
+  const sku = input.sku.trim().toUpperCase();
+  const almacen = crearAlmacenProductMarkups();
+  const ahora = new Date();
+  const ficha: ProductMarkupFicha = {
+    sku,
+    modo: input.modo,
+    markupBp: input.modo === "markup_fijo" ? input.markupBp : null,
+    precioManualCentavos: input.modo === "manual" ? input.precioManualCentavos : null,
+  };
+  const memVal = { ...ficha, updatedAt: ahora.toISOString() };
+  const db = dbVivaTenant();
+  if (!db) {
+    almacen.guardar(sku, memVal);
+    return { ficha, fuente: "memoria" };
+  }
+  try {
+    const w = dondeTenant(productMarkups.tenantId, eq(productMarkups.sku, sku));
+    const prev = await db
+      .select({ id: productMarkups.id })
+      .from(productMarkups)
+      .where(w ?? eq(productMarkups.sku, sku))
+      .limit(1);
+    if (prev[0]) {
+      await db
+        .update(productMarkups)
+        .set({
+          modo: ficha.modo,
+          markupBp: ficha.markupBp,
+          precioManualCentavos: ficha.precioManualCentavos,
+          updatedAt: ahora,
+        })
+        .where(and(eq(productMarkups.id, prev[0].id)));
+    } else {
+      await db.insert(productMarkups).values(
+        filaConTenant({
+          sku,
+          modo: ficha.modo,
+          markupBp: ficha.markupBp,
+          precioManualCentavos: ficha.precioManualCentavos,
+          updatedAt: ahora,
+        }),
+      );
+    }
+    almacen.guardar(sku, memVal);
+    return { ficha, fuente: "db" };
+  } catch (e) {
+    almacen.anteFalloPersistencia(e);
+    almacen.guardar(sku, memVal);
+    return { ficha, fuente: "memoria" };
+  }
+}
+
+
+export interface PreciosAltaInput {
+  readonly sku: string;
+  readonly precioCentavos: number;
+  readonly costoCentavos?: number | null | undefined;
+  readonly modoPrecio?: "markup_fijo" | "manual" | undefined;
+  readonly markupBp?: number | undefined;
+  readonly creadoPor?: string | undefined;
+}
+
+function resolverPreciosAlta(input: PreciosAltaInput) {
+  const sku = normalizarSku(input.sku);
+  const tieneCosto = input.costoCentavos !== undefined && input.costoCentavos !== null;
+  const esMarkupFijo = tieneCosto && input.modoPrecio === "markup_fijo" && input.markupBp !== undefined;
+  const modoFinal: "markup_fijo" | "manual" = esMarkupFijo ? "markup_fijo" : "manual";
+  return {
+    sku,
+    tieneCosto,
+    costoCentavos: tieneCosto ? BigInt(input.costoCentavos!) : null,
+    precioCentavos: BigInt(input.precioCentavos),
+    modoFinal,
+    markupBpFinal: esMarkupFijo ? (input.markupBp ?? null) : null,
+    precioManualFinal: modoFinal === "manual" ? BigInt(input.precioCentavos) : null,
+    creadoPor: input.creadoPor ?? "sistema",
+  };
+}
+
+export type TenantTx = Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
+
+export async function escribirPreciosAltaEnTx(
+  tx: TenantTx,
+  input: PreciosAltaInput,
+  ahora: Date,
+): Promise<void> {
+  const p = resolverPreciosAlta(input);
+  if (p.tieneCosto && p.costoCentavos !== null) {
+    await tx.insert(costHistory).values(
+      filaConTenant({
+        sku: p.sku,
+        costoCentavos: p.costoCentavos,
+        precioVigenteCentavos: p.precioCentavos,
+        motivo: "alta_producto",
+        creadoPor: p.creadoPor,
+        createdAt: ahora,
+      }),
+    );
+  }
+  await tx
+    .insert(productMarkups)
+    .values(
+      filaConTenant({
+        sku: p.sku,
+        modo: p.modoFinal,
+        markupBp: p.markupBpFinal,
+        precioManualCentavos: p.precioManualFinal,
+        updatedAt: ahora,
+      }),
+    )
+    .onConflictDoNothing();
+}
+
+export function espejarPreciosAltaEnMemoria(input: PreciosAltaInput): void {
+  const p = resolverPreciosAlta(input);
+  const ahoraIso = new Date().toISOString();
+  if (p.tieneCosto && p.costoCentavos !== null) {
+    crearListaCostHistory().agregar({
+      id: nuevoIdCostoMemoria(),
+      sku: p.sku,
+      costoCentavos: p.costoCentavos,
+      precioVigenteCentavos: p.precioCentavos,
+      motivo: "alta_producto",
+      creadoPor: p.creadoPor,
+      createdAt: ahoraIso,
+    });
+  }
+  crearAlmacenProductMarkups().guardar(p.sku, {
+    sku: p.sku,
+    modo: p.modoFinal,
+    markupBp: p.markupBpFinal,
+    precioManualCentavos: p.precioManualFinal,
+    updatedAt: ahoraIso,
+  });
 }

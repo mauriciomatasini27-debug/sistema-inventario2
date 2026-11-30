@@ -27,6 +27,10 @@ export const BAJA_MAX_BP = 9_000;
 // GP7: carga total (impuestos + comisiones + margen) debe ser < 60%.
 export const CARGA_MAX_PCT = 60;
 
+export const MARKUP_DEFECTO_BP = 3_000;
+export const MARKUP_MIN_BP = 1;
+export const MARKUP_MAX_BP = 100_000;
+
 export interface ItemCatalogo {
   readonly sku: string;
   readonly vigenteCentavos: bigint;
@@ -69,6 +73,7 @@ export interface SnapshotPrecios {
 }
 
 export interface Settings {
+  readonly markupDefectoBp: number;
   readonly pasoCentavos: bigint;
   readonly direccion: "arriba";
   readonly topeSubaBp: number;
@@ -76,6 +81,7 @@ export interface Settings {
 }
 
 export const SETTINGS_DEFECTO: Settings = Object.freeze({
+  markupDefectoBp: MARKUP_DEFECTO_BP,
   pasoCentavos: PASO_DEFECTO,
   direccion: "arriba",
   topeSubaBp: SUBA_MAX_BP,
@@ -542,12 +548,19 @@ export function actualizarSettings(args: {
   readonly rol: Rol;
   readonly online: boolean;
   readonly parche: Partial<Settings>;
+  readonly actual?: Settings;
   readonly quien: string;
   readonly ahoraIso: string;
+  readonly motivo?: string;
 }): ActualizarSettingsResult {
   if (args.rol !== "dueno") return { status: 403, error: "config de precios solo Dueño" };
   if (!args.online) return { status: 403, error: "config sensible exige online" };
-  const paso = args.parche.pasoCentavos ?? SETTINGS_DEFECTO.pasoCentavos;
+  const base = args.actual ?? SETTINGS_DEFECTO;
+  const markupDefectoBp = args.parche.markupDefectoBp ?? base.markupDefectoBp;
+  if (!Number.isInteger(markupDefectoBp) || markupDefectoBp < MARKUP_MIN_BP || markupDefectoBp > MARKUP_MAX_BP) {
+    return { status: 422, error: "markup por defecto inválido (0,01%–1000%)" };
+  }
+  const paso = args.parche.pasoCentavos ?? base.pasoCentavos;
   try {
     redondearArriba(0n, paso);
   } catch {
@@ -556,8 +569,8 @@ export function actualizarSettings(args: {
   if (args.parche.direccion !== undefined && args.parche.direccion !== "arriba") {
     return { status: 422, error: "dirección fija arriba" };
   }
-  const topeSuba = args.parche.topeSubaBp ?? SETTINGS_DEFECTO.topeSubaBp;
-  const topeBaja = args.parche.topeBajaBp ?? SETTINGS_DEFECTO.topeBajaBp;
+  const topeSuba = args.parche.topeSubaBp ?? base.topeSubaBp;
+  const topeBaja = args.parche.topeBajaBp ?? base.topeBajaBp;
   if (!Number.isInteger(topeSuba) || topeSuba < 1 || topeSuba > SUBA_MAX_BP) {
     return { status: 422, error: "tope suba inválido" };
   }
@@ -565,6 +578,7 @@ export function actualizarSettings(args: {
     return { status: 422, error: "tope baja inválido" };
   }
   const settings: Settings = Object.freeze({
+    markupDefectoBp,
     pasoCentavos: paso,
     direccion: "arriba" as const,
     topeSubaBp: topeSuba,
@@ -574,9 +588,9 @@ export function actualizarSettings(args: {
     id: `settings:${args.ahoraIso}`,
     quien: args.quien,
     cuando: args.ahoraIso,
-    antes: `paso=${SETTINGS_DEFECTO.pasoCentavos}`,
-    despues: `paso=${settings.pasoCentavos}`,
-    motivo: "config redondeo GP7",
+    antes: `markup_bp=${base.markupDefectoBp},paso=${base.pasoCentavos}`,
+    despues: `markup_bp=${settings.markupDefectoBp},paso=${settings.pasoCentavos}`,
+    motivo: args.motivo ?? "config precios ADR-0134",
   });
   return { status: 200, settings, auditoria };
 }

@@ -46,16 +46,21 @@ export const productMarkups = pgTable(
 );
 
 // GP7: config global de redondeo + topes (solo Dueño online en dominio).
-export const priceSettings = pgTable("price_settings", {
-  tenantId: uuid("tenant_id").notNull(),
-  id: uuid("id").primaryKey().defaultRandom(),
-  pasoCentavos: bigint("paso_centavos", { mode: "bigint" }).notNull().default(sql`1000`),
-  direccion: text("direccion").notNull().default("arriba"),
-  topeSubaBp: integer("tope_suba_bp").notNull().default(30_000),
-  topeBajaBp: integer("tope_baja_bp").notNull().default(9_000),
-  actualizadoPor: text("actualizado_por"),
-  updatedAt: timestamp("updated_at"),
-});
+export const priceSettings = pgTable(
+  "price_settings",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    id: uuid("id").primaryKey().defaultRandom(),
+    markupDefectoBp: integer("markup_defecto_bp").notNull().default(3000),
+    pasoCentavos: bigint("paso_centavos", { mode: "bigint" }).notNull().default(sql`1000`),
+    direccion: text("direccion").notNull().default("arriba"),
+    topeSubaBp: integer("tope_suba_bp").notNull().default(30_000),
+    topeBajaBp: integer("tope_baja_bp").notNull().default(9_000),
+    actualizadoPor: text("actualizado_por"),
+    updatedAt: timestamp("updated_at"),
+  },
+  (t) => [uniqueIndex("price_settings_tenant_uq").on(t.tenantId)],
+);
 
 // GP7 overrides por producto (pasan sobre el setting global).
 export const priceOverrides = pgTable(
