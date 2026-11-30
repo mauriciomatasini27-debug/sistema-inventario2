@@ -15,6 +15,7 @@ const PANTALLAS = [
   "src/pages/panel/caja.astro",
   "src/pages/panel/stock.astro",
   "src/pages/panel/precios.astro",
+  "src/pages/panel/configuracion.astro",
   "src/pages/panel/proveedores.astro",
   "src/pages/panel/fiado.astro",
   "src/pages/panel/devoluciones.astro",
