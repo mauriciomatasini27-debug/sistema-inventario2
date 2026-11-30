@@ -14,6 +14,12 @@ import type { PaymentOrder, PagoConfirmado } from "../modules/payments/ordenes.j
 import type { EventoResumen, OutboxPendiente } from "../modules/email/resumen-cierre.js";
 import type { CanalElegido } from "../modules/alertas/stock-bajo.js";
 import type { ImportacionRegistrada } from "./repos/importaciones.js";
+import type {
+  CostHistoryMem,
+  PriceSettingsMem,
+  PricingAuditLogMem,
+  ProductMarkupMem,
+} from "./repos/_almacen.js";
 import { esModoAisladoPorTenant, tenantActual } from "./tenant-mode.js";
 
 export interface EntregaEnMemoria {
@@ -251,6 +257,10 @@ function crearEstado() {
   // (minúsculas) -> { object_key, upload_url, expira_en }. En memoria en
   // Slice-0; el cutover a Postgres/R2 lo unifica con media_items.
   mediaUploads: new Map<string, { objectKey: string; uploadUrl: string; expiraEn: string; contentType: string; moduloOrigen: string }>(),
+  priceSettings: new Map<string, PriceSettingsMem>(),
+  costHistory: [] as CostHistoryMem[],
+  productMarkups: new Map<string, ProductMarkupMem>(),
+  pricingAuditLog: [] as PricingAuditLogMem[],
   };
 }
 
@@ -301,6 +311,22 @@ export function importacionesEnMemoria(): Map<string, ImportacionRegistrada> {
 
 export function notificationDeliveriesEnMemoria(): Map<string, EntregaEnMemoria> {
   return estadoActual().notificationDeliveries;
+}
+
+export function priceSettingsEnMemoria() {
+  return estadoActual().priceSettings;
+}
+
+export function costHistoryEnMemoria() {
+  return estadoActual().costHistory;
+}
+
+export function productMarkupsEnMemoria() {
+  return estadoActual().productMarkups;
+}
+
+export function pricingAuditLogEnMemoria() {
+  return estadoActual().pricingAuditLog;
 }
 
 export function resetStore() {
@@ -386,6 +412,10 @@ export function resetStore() {
   s.ticketEnviosCentral.clear();
   s.  deviceSync.clear();
   s.mediaUploads.clear();
+  s.priceSettings.clear();
+  s.costHistory = [];
+  s.productMarkups.clear();
+  s.pricingAuditLog = [];
   control.users.clear();
   control.tenants.clear();
   control.databases.clear();

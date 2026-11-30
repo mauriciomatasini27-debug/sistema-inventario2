@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { productCodes, products, locations, productPhotos, ticketLines } from "../../db/schema.js";
+import { escribirPreciosAltaEnTx, espejarPreciosAltaEnMemoria } from "./precios.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant } from "../tenant-mode.js";
 import { dondeTenant, filaConTenant, tenantIdAlSellar, tenantIdShared } from "../tenant-scope.js";
@@ -439,6 +440,10 @@ export interface AltaProductoInput {
   readonly minStock?: number | null | undefined;
   readonly reorderQty?: number | null | undefined;
   readonly foto?: { url: string; ancho: number; alto: number; bytes: number } | undefined;
+  readonly costoCentavos?: number | null | undefined;
+  readonly modoPrecio?: "markup_fijo" | "manual" | undefined;
+  readonly markupBp?: number | undefined;
+  readonly creadoPor?: string | undefined;
 }
 
 export type AltaProductoResultado =
@@ -481,9 +486,19 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
     minStock: input.minStock ?? null,
     reorderQty: input.reorderQty ?? null,
   };
+  const preciosAlta = {
+    sku,
+    precioCentavos: input.precioCentavos,
+    ...(input.costoCentavos !== undefined ? { costoCentavos: input.costoCentavos } : {}),
+    ...(input.modoPrecio !== undefined ? { modoPrecio: input.modoPrecio } : {}),
+    ...(input.markupBp !== undefined ? { markupBp: input.markupBp } : {}),
+    ...(input.creadoPor !== undefined ? { creadoPor: input.creadoPor } : {}),
+  };
+
   const db = dbVivaTenant();
   if (!db) {
     espejoProducto(ficha, cod, input.foto, productos, existencias, precios, sectores, codigos, fotos);
+    espejarPreciosAltaEnMemoria(preciosAlta);
     return { ok: true, ficha, fuente: "memoria" };
   }
   try {
@@ -500,25 +515,29 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
     }
     // ADR-0116 C3: en shared el alta pega tenant_id; uniques globales siguen hasta el cierre.
     const tid = tenantIdAlSellar();
-    if (tid) {
-      await db.execute(
-        sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector, tenant_id) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}, ${tid}::uuid) on conflict do nothing`,
-      );
-    } else {
-      await db.execute(
-        sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}) on conflict do nothing`,
-      );
-    }
-    if (cod) {
-      await db.insert(productCodes).values(filaConTenant({ codigo: cod, sku, padre: null })).onConflictDoNothing();
-    }
-    if (input.foto) {
-      await db
-        .insert(productPhotos)
-        .values(
-          filaConTenant({ sku, url: input.foto.url, ancho: input.foto.ancho, alto: input.foto.alto, bytes: input.foto.bytes }),
+    const ahora = new Date();
+    await db.transaction(async (tx) => {
+      if (tid) {
+        await tx.execute(
+          sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector, tenant_id) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}, ${tid}::uuid) on conflict do nothing`,
         );
-    }
+      } else {
+        await tx.execute(
+          sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}) on conflict do nothing`,
+        );
+      }
+      if (cod) {
+        await tx.insert(productCodes).values(filaConTenant({ codigo: cod, sku, padre: null })).onConflictDoNothing();
+      }
+      if (input.foto) {
+        await tx
+          .insert(productPhotos)
+          .values(
+            filaConTenant({ sku, url: input.foto.url, ancho: input.foto.ancho, alto: input.foto.alto, bytes: input.foto.bytes }),
+          );
+      }
+      await escribirPreciosAltaEnTx(tx, preciosAlta, ahora);
+    });
     // Por qué update separado: el insert crudo omite location_id a
     // propósito (drift de bases sin la 0021); fijarLocationDb tolera eso.
     if (ficha.locationId !== null) await fijarLocationDb(db, sku, ficha.locationId);
@@ -530,10 +549,12 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
     if (ficha.porPeso) await fijarPorPesoDb(db, sku, true);
     if (ficha.controlaVencimiento) await fijarControlaVencimientoDb(db, sku, true);
     espejoProducto(ficha, cod, input.foto, productos, existencias, precios, sectores, codigos, fotos);
+    espejarPreciosAltaEnMemoria(preciosAlta);
     return { ok: true, ficha, fuente: "db" };
   } catch (e) {
     productos.anteFalloPersistencia(e);
     espejoProducto(ficha, cod, input.foto, productos, existencias, precios, sectores, codigos, fotos);
+    espejarPreciosAltaEnMemoria(preciosAlta);
     return { ok: true, ficha, fuente: "memoria" };
   }
 }

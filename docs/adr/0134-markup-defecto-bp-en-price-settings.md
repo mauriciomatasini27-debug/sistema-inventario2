@@ -1,5 +1,5 @@
 ---
-id: ADR-0133
+id: ADR-0134
 tipo: adr
 estado: aceptado
 modulos: [precios, persistencia, panel]
@@ -12,7 +12,7 @@ resumen: |
   `price_settings` gana `markup_defecto_bp` (30% de fábrica) con fila perezosa por comercio y default
   que solo aplica hacia adelante. El recálculo es explícito, auditado y alcanza solo `markup_fijo`.
 ---
-# ADR-0133 - Porcentaje de recargo por defecto en `price_settings` y recálculo hacia adelante
+# ADR-0134 - Porcentaje de recargo por defecto en `price_settings` y recálculo hacia adelante
 
 Estado: aceptado (2026-11-25). Fecha: 2026-11-25. Fuentes: [PRD-PRECIOS-01](../diseno/PRD-PRECIOS-01-formacion-precio-venta-desde-costo.md), [config del default (#533)](https://github.com/mauriciomatasini27-debug/sistema-inventario2/issues/533), [ADR-0004](0004-caja-ventas.md), `src/db/schema-precios.ts`, `src/modules/pricing/precios.ts`, `src/modules/pricing/redondeo.ts`.
 

@@ -1,6 +1,6 @@
 import { esModoAisladoPorTenant } from "../tenant-mode.js";
 import { BaseNoDisponible } from "../server-db.js";
-import { control, importacionesEnMemoria, notificationDeliveriesEnMemoria, store, type EntregaEnMemoria, type FichaCatalogo, type StoredFiscalDoc, type StoredMovement, type StoredOutbox, type StoredReturn, type StoredStockMovement, type StoredTicket } from "../store.js";
+import { control, costHistoryEnMemoria, importacionesEnMemoria, notificationDeliveriesEnMemoria, priceSettingsEnMemoria, pricingAuditLogEnMemoria, productMarkupsEnMemoria, store, type EntregaEnMemoria, type FichaCatalogo, type StoredFiscalDoc, type StoredMovement, type StoredOutbox, type StoredReturn, type StoredStockMovement, type StoredTicket } from "../store.js";
 import type { CierreOk } from "../../modules/cash/cierre.js";
 import type { ConciliarOk, Drop, DropOk, Turno } from "../../modules/cash/turnos.js";
 import type { AuditEntry, ReversionOk } from "../../modules/cash/reversion.js";
@@ -678,4 +678,58 @@ const usoPlanes = new Map<string, ContadorUsoPlanes>();
 
 export function crearAlmacenUsoPlanes(): AlmacenVivo<ContadorUsoPlanes> {
   return crearAlmacenVivo(usoPlanes);
+}
+
+export interface PriceSettingsMem {
+  markupDefectoBp: number;
+  pasoCentavos: bigint;
+  direccion: "arriba";
+  topeSubaBp: number;
+  topeBajaBp: number;
+  actualizadoPor: string | null;
+  updatedAt: string;
+}
+
+export interface CostHistoryMem {
+  id: string;
+  sku: string;
+  costoCentavos: bigint;
+  precioVigenteCentavos: bigint;
+  motivo: string;
+  creadoPor: string;
+  createdAt: string;
+}
+
+export interface ProductMarkupMem {
+  sku: string;
+  modo: "markup_fijo" | "manual";
+  markupBp: number | null;
+  precioManualCentavos: bigint | null;
+  updatedAt: string;
+}
+
+export interface PricingAuditLogMem {
+  actor: string;
+  ajusteId: string | null;
+  sku: string | null;
+  antes: { texto: string };
+  despues: { texto: string };
+  motivo: string | null;
+  createdAt: string;
+}
+
+export function crearAlmacenPriceSettings(): AlmacenVivo<PriceSettingsMem> {
+  return crearAlmacenVivo(priceSettingsEnMemoria());
+}
+
+export function crearListaCostHistory(): ListaAlmacen<CostHistoryMem> {
+  return crearLista(costHistoryEnMemoria());
+}
+
+export function crearAlmacenProductMarkups(): AlmacenVivo<ProductMarkupMem> {
+  return crearAlmacenVivo(productMarkupsEnMemoria());
+}
+
+export function crearListaPricingAuditLog(): ListaAlmacen<PricingAuditLogMem> {
+  return crearLista(pricingAuditLogEnMemoria());
 }

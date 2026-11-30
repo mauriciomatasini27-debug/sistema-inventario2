@@ -1,7 +1,9 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { BaseNoDisponible } from "../../lib/server-db.js";
-import { resolverRolEfectivo } from "../../lib/control.js";
+import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
+import { leerCostosReferenciaPorSkus } from "../../lib/repos/precios.js";
+import { MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
 import {
   actualizarProducto,
   altaProducto,
@@ -56,13 +58,16 @@ const crearSchema = z.object({
   location_id: z.string().uuid().optional(),
   min_stock: z.number().int().min(0).nullable().optional(),
   reorder_qty: z.number().int().min(1).nullable().optional(),
+  costo_centavos: z.number().int().min(0).nullable().optional(),
+  modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
+  markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional(),
   foto: z.object({ url: z.string().url(), ancho: z.number().int().max(800).default(800), alto: z.number().int().max(800).default(800), bytes: z.number().int().max(200 * 1024).default(0) }).optional(),
 });
 
 // GET /api/products?q=&codigo= — CAT-S1/S2 búsqueda difusa + código.
 // PERS2-S23: lee por el repo de catálogo (DB primero, memoria solo en single
 // sin base). En multi sin base el repo propaga BaseNoDisponible (503).
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ request, url }) => {
   const q = (url.searchParams.get("q") ?? "").trim().toUpperCase();
   const codigo = (url.searchParams.get("codigo") ?? "").trim().toUpperCase();
   try {
@@ -75,10 +80,13 @@ export const GET: APIRoute = async ({ url }) => {
     const productos = fichas.map(conCamposHttp);
     if (url.searchParams.get("panel") !== "1") return Response.json({ productos, fuente });
 
-    const [stocks, movimientos, lotes] = await Promise.all([
+    const rolEfectivo = resolverRolEfectivo(request);
+    const ocultaCosto = rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado";
+    const [stocks, movimientos, lotes, costosRef] = await Promise.all([
       leerStockActualPorSkus(fichas.map((f) => f.sku)),
       listarMovimientos(),
       listarLotes(),
+      ocultaCosto ? Promise.resolve(new Map<string, bigint>()) : leerCostosReferenciaPorSkus(fichas.map((f) => f.sku)),
     ]);
     const restantePorSku = new Map<string, number>();
     for (const lote of lotes) {
@@ -99,7 +107,11 @@ export const GET: APIRoute = async ({ url }) => {
       movimientos,
     );
     return Response.json({
-      productos: productos.map((p) => ({ ...p, stock_disponible: derivado.celdas.get(p.sku) ?? null })),
+      productos: productos.map((p) => ({
+        ...p,
+        stock_disponible: derivado.celdas.get(p.sku) ?? null,
+        costo_referencia_centavos: ocultaCosto ? null : Number(costosRef.get(p.sku.toUpperCase()) ?? 0n),
+      })),
       kpis: {
         bajo_minimo: derivado.bajoMinimo,
         sin_verificar: derivado.sinVerificar,
@@ -130,6 +142,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (rolEfectivo.estado === "sin_permiso") {
     return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });
   }
+  const ses = resolverSesion(request);
   let r: Awaited<ReturnType<typeof altaProducto>>;
   try {
     r = await altaProducto({
@@ -143,6 +156,10 @@ export const POST: APIRoute = async ({ request }) => {
       ...(b.location_id !== undefined ? { locationId: b.location_id } : {}),
       ...(b.min_stock !== undefined ? { minStock: b.min_stock } : {}),
       ...(b.reorder_qty !== undefined ? { reorderQty: b.reorder_qty } : {}),
+      ...(b.costo_centavos !== undefined ? { costoCentavos: b.costo_centavos } : {}),
+      ...(b.modo_precio !== undefined ? { modoPrecio: b.modo_precio } : {}),
+      ...(b.markup_bp !== undefined ? { markupBp: b.markup_bp } : {}),
+      creadoPor: ses?.googleSub ?? "dueno",
       ...(b.foto !== undefined ? { foto: b.foto } : {}),
     });
   } catch (e) {
