@@ -58,23 +58,10 @@ single-context. See `docs/agents/domain.md`.
 - `puede-mergear.mjs` bloquea si el título/cuerpo dice "No mergear"/"DO NOT MERGE", o si el PR agrega `drizzle/*.sql` cuyo tag no tiene `docs/roadmap/migraciones/<tag>.json` en `main`.
 - Las migraciones solo se aplican con aprobación de Mauri y se registran en `docs/roadmap/migraciones/<tag>.json` antes del merge del PR que las trae; `docs/roadmap/migraciones-aplicadas.md` es derivado (`npm run docs:migraciones`). Aplicar en una base: `TENANT_DATABASE_URL=… npm run db:migrate` (o `--check` / `db:migrate:check` para listar pendientes sin escribir).
 
-## Cadena: lock
+## Referencias operativas
 
-- El lock es `/workspace/.cadena.lock` (solo el PID dueño). Se toma y libera con `node scripts/cadena/lock.mjs acquire|release --pid <pid>`; nunca lo escribas a mano.
-- Orquestador: keeper que viva toda la corrida (`setsid nohup sleep infinity >/dev/null 2>&1 &`, PID en H), `acquire --pid $H` (espera hasta 20 min; exit 3 = otro dueño vivo: loguear `skip` en `/workspace/cadena-log.tsv`, `kill $H` y terminar), `trap 'node scripts/cadena/lock.mjs release --pid $H; kill $H' EXIT`. Nunca el `$$` de una shell de herramienta. Un dueño muerto (stale) lo libera `acquire`/`check` y queda logueado.
-- Dentro de la cadena, el ORQUESTADOR ya tomó el lock: la sesión de OpenCode NO lo adquiere ni lo libera, y no hace push ni merge.
-- Para un comando suelto: `scripts/cadena/con-lock.sh <cmd>` (toma y libera al salir). Tests: `tests/cadena-lock.test.ts`, `tests/cadena-puede-mergear.test.ts`, `tests/cadena-con-lock.test.ts`.
-
-## Desarrollo local (fuera del box)
-
-- Windows: WSL2 Ubuntu con Node 22 y Postgres 17; guía en `docs/guias/desarrollo-windows-opencode.md`. Windows nativo no corre `npm run verify` completo (scripts bash).
-- Fuera del box no hay `/workspace/.cadena.lock`: no tomes el lock; rama propia (`mauri/<tema>`), nunca push a `main`, PR + `npm run verify` + `puede-mergear.mjs`. La Cadena del box saltea los PRs que no abrió.
-
-## OpenCode (modelos)
-
-- Skills (ADR-0113): pstack (`poteto-mode`, `principle-*`, `how`, `tdd`, …) viene del plugin oficial (`cursor/plugins`, `pstack/skills`), no del repo. `.agents/skills/` guarda solo skills del proyecto (`control-app`, `verify-*`, `prototype`, `state-machine`, diseño); no vuelvas a copiar skills pstack ahí. En OpenCode instalá pstack en `~/.config/opencode/skills/`.
-- Config en `opencode.json`: primario `opencode-go/deepseek-v4.1-flash` (suscripción OpenCode Go, actual 2026-11-15); agente `pstack-judge` usa `opencode-go/kimi-k2.7-code` (cross-family). Los primarios son endpoints pagos que no entrenan con datos por default (docs/console/go/#privacy); las cadenas free de Zen quedan como fallback y los que pueden entrenar solo de último respaldo. Sin key de Go el resolvedor cae solo a la cadena free. Detalle y roles en `.opencode/pstack-models.md` / `.opencode/pstack-opencode.md`.
-- Modelo por skill (ADR-0109): `.opencode/modelos-por-skill.json` + `node .opencode/modelos.mjs elegir <skill>`. El perfil `diseno` agrupa prototipos y skills de UI (`prototype`, `variant`, `better-*`, `emil-design-eng`, `build-design`) y prioriza visión y gusto visual (P10-101). Si el asignado no está, cae al siguiente del perfil, avisa por stderr y anota en `.opencode/modelos-caidos.log`; `pstack-run.sh` lo usa solo. Si cambiás un agente en `opencode.json`, cambiá su perfil en el JSON (lo chequea `tests/opencode-modelos.test.ts`).
+- Cadena del box, lock (`/workspace/.cadena.lock`) y desarrollo local fuera del box (WSL2): `docs/agents/cadena.md`.
+- Modelos, pstack y skills en OpenCode (`.opencode/`): `docs/agents/opencode-modelos.md`.
 
 ## Verificación formal
 
