@@ -191,8 +191,8 @@ export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
         .tabla-catalogo th.col-precio { width: 16%; }
         .tabla-catalogo th.col-stock { width: 12%; }
         @media (max-width: 899px) {
-          .tabla-catalogo--stock { table-layout: auto; min-width: 22rem; width: max-content; max-width: none; }
-          .tabla-catalogo--stock thead th { white-space: nowrap; }
+          .tabla-catalogo--stock, .tabla-catalogo--precios { table-layout: auto; min-width: 22rem; width: max-content; max-width: none; }
+          .tabla-catalogo--stock thead th, .tabla-catalogo--precios thead th { white-space: nowrap; }
         }
       `}</style>
     </>
