@@ -1468,7 +1468,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
               if (avisoBajo) {
                 const bajo = Array.isArray(j.lineas_bajo_costo) ? j.lineas_bajo_costo : [];
                 if (bajo.length > 0) {
-                  avisoBajo.textContent = "Aviso: precio final debajo del costo de referencia (" + bajo.join(", ") + "). La venta se registró igual.";
+                  avisoBajo.textContent = "Aviso: Precio de venta debajo del costo de referencia (" + bajo.join(", ") + "). La venta se registró igual.";
                   avisoBajo.hidden = false;
                 } else {
                   avisoBajo.textContent = "";

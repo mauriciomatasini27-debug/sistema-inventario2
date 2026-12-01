@@ -18,15 +18,12 @@ if (nav.rol !== "dueno") {
 const harness = modoHarnessCatalogo(Astro.url, import.meta.env.DEV);
 const tenant = tenantDeRequest(Astro.request);
 const tenantId = tenant.ok ? tenant.tenantId : "";
-// PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá.
-const esDueno = nav.rol === "dueno";
 ---
 <PanelShell titulo="Precios" subtitulo="Precios vigentes y previsualización de ajustes." activo="precios">
-  {esDueno && (
-    <p class="atajo-config">
-      <a href="/panel/configuracion">Configurar porcentaje y redondeo</a>
-    </p>
-  )}
+  {/* PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá. */}
+  <p class="atajo-config">
+    <a href="/panel/configuracion">Configurar porcentaje y redondeo</a>
+  </p>
   <div class="grid dos" data-tenant={tenantId}>
     <section class="card" data-harness={harness}>
       <h2>Precios vigentes</h2>

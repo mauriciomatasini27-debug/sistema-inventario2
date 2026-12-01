@@ -359,14 +359,19 @@ async function viaMemoria(i: RegistrarVentaInput): Promise<{ ok: true; venta: Ve
   const pagosConId = pagosEfectivos.map((p) => ({ ...p, cashMovementId: crypto.randomUUID() }));
   espejarAltaMemoria(i.lineas, i.creadoPor);
   espejoMemoria(i.key, saleId, i, e, pagosConId, esDividido, costos);
-  const costosRef = await leerCostosReferenciaPorSkus(i.lineas.map((l) => l.product_id));
-  for (const linea of i.lineas) {
+  const costosRef = await resolverCostosReferencia(i.lineas);
+  const lineasBajoCosto = detectarLineasBajoCosto(e.lineasConDescuento, costosRef, porPesoPorSku);
+  return { ok: true, venta: { saleId, efecto: e, pagosConId, fuente: "memoria", lineasBajoCosto } };
+}
+
+async function resolverCostosReferencia(lineas: RegistrarVentaInput["lineas"]): Promise<Map<string, bigint>> {
+  const costosRef = await leerCostosReferenciaPorSkus(lineas.map((l) => l.product_id));
+  for (const linea of lineas) {
     if (linea.alta?.costo_centavos === undefined) continue;
     const skuNorm = linea.product_id.trim().toUpperCase();
     if (!costosRef.has(skuNorm)) costosRef.set(skuNorm, BigInt(linea.alta.costo_centavos));
   }
-  const lineasBajoCosto = detectarLineasBajoCosto(e.lineasConDescuento, costosRef, porPesoPorSku);
-  return { ok: true, venta: { saleId, efecto: e, pagosConId, fuente: "memoria", lineasBajoCosto } };
+  return costosRef;
 }
 
 // AUD-VTA-02: con base viva, una falla a mitad de camino no confirma la venta
@@ -402,12 +407,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
   } catch {
     costos = costosVigentesMemoria();
   }
-  const costosRef = await leerCostosReferenciaPorSkus(i.lineas.map((l) => l.product_id));
-  for (const linea of i.lineas) {
-    if (linea.alta?.costo_centavos === undefined) continue;
-    const skuNorm = linea.product_id.trim().toUpperCase();
-    if (!costosRef.has(skuNorm)) costosRef.set(skuNorm, BigInt(linea.alta.costo_centavos));
-  }
+  const costosRef = await resolverCostosReferencia(i.lineas);
 
   try {
     const salida = await db.transaction(async (tx) => {
