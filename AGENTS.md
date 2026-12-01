@@ -61,7 +61,6 @@ single-context. See `docs/agents/domain.md`.
 ## Referencias operativas
 
 - Cadena del box, lock (`/workspace/.cadena.lock`) y desarrollo local fuera del box (WSL2): `docs/agents/cadena.md`.
-- Modelos, pstack y skills en OpenCode (`.opencode/`): `docs/agents/opencode-modelos.md`.
 
 ## Verificación formal
 
