@@ -10,7 +10,7 @@ import {
 import type { ConfigCatalogoLocal } from "../../offline/catalogo-local.js";
 import { postSalesSchema } from "../validation.js";
 import { tenantActual } from "../tenant-mode.js";
-import { dbVivaTenant, type TenantDb } from "../server-db.js";
+import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { filaContadorTicket, whereContadorTicket } from "./ticket-counters.js";
 import { dondeTenant, filaConTenant, tenantIdAlSellar, tenantIdShared } from "../tenant-scope.js";
 import { aplicarVentaOutbox, type ResultadoAplicarVenta } from "../../modules/sync/aplicar-venta-outbox.js";
@@ -767,19 +767,8 @@ export async function promoverOperacion(b: PromoteEntrada): Promise<RespuestaRep
       }
     }
     promociones.anteFalloPersistencia(e);
-    const definitivo = `T-${String(contador.leer()).padStart(6, "0")}`;
-    contador.fijar(contador.leer() + 1);
-    promociones.guardar(b.opId, { provisorio, definitivo });
-    cerrarDefinitivoEnMemoria(b.opId, definitivo);
-    return {
-      status: 201,
-      cuerpo: {
-        op_id: b.opId,
-        ticket_definitivo: definitivo,
-        ticket_provisorio: provisorio,
-        id_mapeado: definitivo,
-      },
-    };
+    // P10-17 [plataforma]: con base viva una tx fallida no cae a memoria; un T-* de memoria ante rollback falsifica la venta (ADR-0080).
+    throw new BaseNoDisponible();
   }
 }
 
