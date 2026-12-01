@@ -5,7 +5,7 @@ import { avisoStockLocalAgotado, stockLocal } from "../src/offline/stock-local.j
 
 function snapshot(stock: number, sku = "yerba-1"): SnapshotCatalogoLocal {
   return {
-    version: 2,
+    version: 3,
     descargadoEl: "2026-11-06T12:00:00.000Z",
     productos: { [sku]: { stock, precioCentavos: 1000 } },
     codigos: {},

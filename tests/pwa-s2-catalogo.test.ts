@@ -46,7 +46,7 @@ function k(tenant: string): string {
 
 function snapshotJson(descargadoEl = AHORA.toISOString()): string {
   return JSON.stringify({
-    version: 2,
+    version: 3,
     descargadoEl,
     productos: { "yerba-1": { stock: 3, precioCentavos: 1234 } },
     codigos: { "7790001": "yerba-1" },
@@ -72,7 +72,7 @@ describe("PWA-S2 descarga proactiva del catálogo por tenant", () => {
     expect(r).toEqual({
       ok: true,
       snapshot: {
-        version: 2,
+        version: 3,
         descargadoEl: "2026-10-20T12:00:00.000Z",
         productos: { "yerba-1": { stock: 5, precioCentavos: 1234 } },
         codigos: {},
@@ -264,7 +264,7 @@ describe("PWA-S2 descarga proactiva del catálogo por tenant", () => {
       leerCatalogoLocal(
         storageMemoria({
           [k(T1)]: JSON.stringify({
-            version: 2,
+            version: 3,
             descargadoEl: AHORA.toISOString(),
             productos: { x: { stock: -1, precioCentavos: 2 } },
             codigos: {},
@@ -277,7 +277,7 @@ describe("PWA-S2 descarga proactiva del catálogo por tenant", () => {
       leerCatalogoLocal(
         storageMemoria({
           [k(T1)]: JSON.stringify({
-            version: 2,
+            version: 3,
             descargadoEl: AHORA.toISOString(),
             productos: { YERBA: { stock: 1, precioCentavos: 10 } },
           }),
@@ -291,7 +291,7 @@ describe("PWA-S2 descarga proactiva del catálogo por tenant", () => {
     const leido = leerCatalogoLocal(
       storageMemoria({
         [k(T1)]: JSON.stringify({
-          version: 2,
+          version: 3,
           descargadoEl: AHORA.toISOString(),
           productos: { YERBA: { stock: 1, precioCentavos: 10 } },
           codigos: { "7790001": "YERBA", "7790002": "NO-ESTA", "7790003": 5, "": "YERBA" },

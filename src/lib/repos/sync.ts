@@ -1,11 +1,13 @@
 import { and, eq, like, sql } from "drizzle-orm";
 import { idMappings, outbox, productCodes, products, sales, ticketCounters, tickets, type OutboxPayload } from "../../db/schema.js";
+import { priceSettings } from "../../db/schema-precios.js";
 import { deviceSyncState, offlineGrants } from "../../db/schema-sync.js";
 import {
   CODIGO_NECESITA_CONEXION,
   MENSAJE_NECESITA_CONEXION,
   esOperacionSoloOnline,
 } from "../../offline/sensibles.js";
+import type { ConfigCatalogoLocal } from "../../offline/catalogo-local.js";
 import { postSalesSchema } from "../validation.js";
 import { tenantActual } from "../tenant-mode.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
@@ -22,6 +24,7 @@ import {
   crearAlmacenGrants,
   crearAlmacenOutbox,
   crearAlmacenPrecios,
+  crearAlmacenPriceSettings,
   crearAlmacenProductos,
   crearAlmacenPromociones,
   crearAlmacenStock,
@@ -268,6 +271,7 @@ export interface LoteSync {
     prices: Record<string, number>;
     codes: Record<string, string>;
     por_peso: Record<string, boolean>;
+    config?: ConfigCatalogoLocal;
   };
   readonly total: number;
   readonly fuente: "db" | "memoria";
@@ -295,6 +299,16 @@ function mapaCodigos(
 
 // PERS6-S1 (ADR-0081): catálogo del delta desde products del tenant.
 // local aún no tiene, así que nunca se usa select() completo aquí.
+function configCatalogoDesdeSettings(
+  settings?: { markupDefectoBp: number; pasoCentavos: bigint } | null,
+): NonNullable<LoteSync["catalogo"]["config"]> {
+  return {
+    markup_defecto_bp: settings?.markupDefectoBp ?? 3000,
+    paso_centavos: Number(settings?.pasoCentavos ?? 1000n),
+    direccion: "arriba",
+  };
+}
+
 async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
   const wProd = dondeTenant(products.tenantId);
   const columnas = {
@@ -327,7 +341,18 @@ async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
   const filasCodigos = wCod
     ? await db.select({ codigo: productCodes.codigo, sku: productCodes.sku }).from(productCodes).where(wCod)
     : await db.select({ codigo: productCodes.codigo, sku: productCodes.sku }).from(productCodes);
-  return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso };
+  const wSettings = dondeTenant(priceSettings.tenantId);
+  let filaSettings: { markupDefectoBp: number; pasoCentavos: bigint } | undefined;
+  try {
+    const filas = wSettings
+      ? await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos }).from(priceSettings).where(wSettings).limit(1)
+      : await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos }).from(priceSettings).limit(1);
+    filaSettings = filas[0];
+  } catch {
+    filaSettings = undefined;
+  }
+  const config = configCatalogoDesdeSettings(filaSettings);
+  return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso, config };
 }
 
 // Catálogo del delta en memoria: solo para single sin base y fallback single.
@@ -343,11 +368,15 @@ function catalogoMemoria(
     if (!Object.hasOwn(stockMap, sku) && !Object.hasOwn(prices, sku)) continue;
     porPeso[sku] = ficha.porPeso ?? false;
   }
+  const almacenSettings = crearAlmacenPriceSettings();
+  const memSettings = almacenSettings.obtener(tenantIdAlSellar() ?? "default");
+  const config = configCatalogoDesdeSettings(memSettings);
   return {
     stock: stockMap,
     prices,
     codes: mapaCodigos(crearAlmacenCodigos().comoMapaSoloLectura(), stockMap, prices),
     por_peso: porPeso,
+    config,
   };
 }
 

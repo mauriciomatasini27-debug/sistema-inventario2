@@ -200,6 +200,10 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         </div>
         <p id="peso-error" class="estado" role="alert" hidden></p>
         <label id="alta-nombre-label" hidden>Nombre del producto nuevo <input id="alta-nombre" maxlength="120" /></label>
+        <div id="alta-calculadora" class="datos-linea" hidden>
+          <label>Costo (opcional) <input id="alta-costo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.000,00" /></label>
+          <label>Recargo (%) <input id="alta-markup" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="30" /></label>
+        </div>
         <p id="alta-precio-ayuda" class="estado" hidden>Si no tiene precio cargado, poné el de esta venta en el campo Precio de arriba.</p>
         <ul id="resultados" hidden aria-label="Resultados"></ul>
         <p id="catalogo-estado">Sin catálogo descargado</p>
@@ -288,7 +292,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       import { codigoDispositivoLocal } from "../offline/device-code-local.js";
       import { debeDrenarPorVisibilidad, drenadoUnico, textoDeDrenado } from "../offline/drenado-unico.js";
       import { contarPendientesCola, reducirIndicadorSync } from "../offline/indicador-sync.js";
-      import { agregarProvisorio, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal } from "../offline/catalogo-local.js";
+      import { agregarProvisorio, calcularPrecioDesdeCostoLocal, configCalculadoraLocal, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal } from "../offline/catalogo-local.js";
       import { avisoStockLocalAgotado, stockLocal } from "../offline/stock-local.js";
       import { fechaAR, horaMinutoAR } from "../lib/fecha-ar.js";
       import { formatearCentavos } from "../lib/panel-modulos.js";
@@ -349,6 +353,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       // migrarla); sin tenant no se lee ni se escribe catálogo.
       if (tenant) descartarCatalogoLegado(storage, tenant);
       let catalogo = leerCatalogoLocal(storage, tenant);
+      let configCalculadora = configCalculadoraLocal(catalogo);
       const porPesoActual = () => esPorPesoLocal(catalogo, $("sku").value.trim());
       const limpiarErrorPeso = () => {
         const aviso = $("peso-error");
@@ -380,14 +385,44 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       // el nombre para darlo de alta al cobrar. El precio es el de la línea.
       // TB-160: el alta solo sigue a un código desconocido. Una búsqueda a medias no es un alta.
       let pedirNombre = false;
+      let markupEditado = false;
+      const leerMarkupBpAlta = () => {
+        const raw = ($("alta-markup")?.value ?? "").trim().replace(",", ".");
+        const pct = Number(raw);
+        if (!Number.isFinite(pct) || pct <= 0) return configCalculadora.markup_defecto_bp;
+        return Math.round(pct * 100);
+      };
+      const recalcularPrecioAlta = () => {
+        const rawCosto = ($("alta-costo")?.value ?? "").trim();
+        if (!rawCosto) return;
+        const costo = parsearPesos(rawCosto);
+        if (!costo.ok) return;
+        const calculado = calcularPrecioDesdeCostoLocal(costo.centavos, configCalculadora, leerMarkupBpAlta());
+        $("precio").value = pesosParaInput(calculado);
+        precioEditado = false;
+      };
+      $("alta-costo")?.addEventListener("input", recalcularPrecioAlta);
+      $("alta-markup")?.addEventListener("input", () => {
+        markupEditado = true;
+        recalcularPrecioAlta();
+      });
       const mostrarAlta = () => {
         const sku = $("sku").value.trim();
         const altaVisible = pedirNombre && sku !== "" && precioLocal(catalogo, sku) === null;
         $("alta-nombre-label").hidden = !altaVisible;
+        const calc = $("alta-calculadora");
+        if (calc) calc.hidden = !altaVisible;
+        if (altaVisible && !markupEditado && $("alta-markup")) {
+          $("alta-markup").value = String(configCalculadora.markup_defecto_bp / 100);
+        }
         const ayuda = $("alta-precio-ayuda");
         if (ayuda) ayuda.hidden = !altaVisible;
       };
       const mostrarCatalogo = () => {
+        configCalculadora = configCalculadoraLocal(catalogo);
+        if (!markupEditado && $("alta-markup")) {
+          $("alta-markup").value = String(configCalculadora.markup_defecto_bp / 100);
+        }
         // STOCK-S1: un snapshot con solo provisorios trae fecha epoch (no hubo descarga).
         $("catalogo-estado").textContent = catalogo && new Date(catalogo.descargadoEl).getTime() > 0
           ? "Catálogo del " + fechaCatalogo(catalogo.descargadoEl)
@@ -597,12 +632,22 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         }
         limpiarErrorPeso();
         const nombre = $("alta-nombre-label").hidden ? "" : $("alta-nombre").value.trim();
+        const rawCostoAlta = $("alta-calculadora")?.hidden ? "" : ($("alta-costo")?.value ?? "").trim();
+        const costoAlta = rawCostoAlta ? parsearPesos(rawCostoAlta) : null;
+        const alta = nombre
+          ? {
+              nombre,
+              ...(costoAlta && costoAlta.ok
+                ? { costo_centavos: costoAlta.centavos, markup_bp: leerMarkupBpAlta() }
+                : {}),
+            }
+          : undefined;
         const linea = {
           product_id,
           qty,
           precio_centavos: parseo.centavos,
           ...(porPeso ? { porPeso: true } : {}),
-          ...(nombre ? { alta: { nombre } } : {}),
+          ...(alta ? { alta } : {}),
         };
         const r = fusionarLinea(carrito, linea);
         if (!r.ok) {
@@ -613,6 +658,8 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         pintarCarrito();
         $("qty").value = "1";
         $("alta-nombre").value = "";
+        if ($("alta-costo")) $("alta-costo").value = "";
+        markupEditado = false;
         $("sku").focus();
         $("sku").select();
         estado("Lista.");

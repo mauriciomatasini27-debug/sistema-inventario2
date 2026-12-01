@@ -23,6 +23,7 @@ import {
 import { ticketDiscounts } from "../../db/schema-tickets.js";
 import { store, type StoredTicket } from "../../lib/store.js";
 import { costosVigentesMemoria, costosVigentesPorSku } from "../../lib/repos/lotes.js";
+import { escribirPreciosAltaEnTx, espejarPreciosAltaEnMemoria } from "../../lib/repos/precios.js";
 import type { Medio } from "../../lib/validation.js";
 import { type Lote, type LotId, type Sku } from "../inventario/inventario.js";
 import { lotesDesdeStockGenerico } from "../inventario/lote-generico.js";
@@ -44,9 +45,11 @@ export interface LineaVentaInput {
   readonly qty: number;
   readonly precio_centavos: number;
   readonly porPeso?: boolean | undefined;
-  // PRD-STOCK-01 STOCK-S2 (ADR-0106): alta al vuelo. El SKU es product_id y
-  // el precio es el de la línea; acá solo llega el nombre.
-  readonly alta?: { readonly nombre: string } | undefined;
+  readonly alta?: {
+    readonly nombre: string;
+    readonly costo_centavos?: number | undefined;
+    readonly markup_bp?: number | undefined;
+  } | undefined;
 }
 
 export interface PagoVentaInput {
@@ -270,6 +273,16 @@ function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>): void {
         minStock: null,
         reorderQty: null,
       });
+      if (l.alta.costo_centavos !== undefined || l.alta.markup_bp !== undefined) {
+        espejarPreciosAltaEnMemoria({
+          sku,
+          precioCentavos: l.precio_centavos,
+          costoCentavos: l.alta.costo_centavos,
+          modoPrecio: l.alta.markup_bp !== undefined ? "markup_fijo" : "manual",
+          markupBp: l.alta.markup_bp,
+          motivo: "alta_al_vender",
+        });
+      }
     }
     if (!store.stock.has(sku)) store.stock.set(sku, 0);
     if (!store.prices.has(sku)) store.prices.set(sku, l.precio_centavos);
@@ -383,6 +396,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
       const ultimo = filas[0]?.ultimo ?? 0;
       // ADR-0106: el alta entra en la MISMA tx y antes del snapshot. Si el SKU
       // ya existe no lo pisa; la línea con alta no bloquea por stock inicial 0.
+      const ahora = new Date(i.clientOccurredAt);
       const skusSinStockInicial = new Set<string>();
       for (const linea of i.lineas) {
         if (!linea.alta) continue;
@@ -398,7 +412,23 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
           })
           .onConflictDoNothing({ target: [products.tenantId, products.sku] })
           .returning({ id: products.id });
-        if (insertado.length > 0) skusSinStockInicial.add(linea.product_id);
+        if (insertado.length > 0) {
+          skusSinStockInicial.add(linea.product_id);
+          if (linea.alta.costo_centavos !== undefined || linea.alta.markup_bp !== undefined) {
+            await escribirPreciosAltaEnTx(
+              tx,
+              {
+                sku: linea.product_id,
+                precioCentavos: linea.precio_centavos,
+                costoCentavos: linea.alta.costo_centavos,
+                modoPrecio: linea.alta.markup_bp !== undefined ? "markup_fijo" : "manual",
+                markupBp: linea.alta.markup_bp,
+                motivo: "alta_al_vender",
+              },
+              ahora,
+            );
+          }
+        }
       }
       // Provisorios ya creados (origen alta_al_vender) sin ALTA todavía.
       const skusLinea = [...new Set(i.lineas.map((l) => l.product_id))];
@@ -418,7 +448,6 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
         for (const p of provisorios) if (!yaCargados.has(p.sku)) skusSinStockInicial.add(p.sku);
       }
       // P1-60: el corte de vencido es el instante de la venta.
-      const ahora = new Date(i.clientOccurredAt);
       return aplicarVentaLotes(tx, { skus: skusLinea, offline: i.offline, ahora }, async (lotes) => {
         // AUD-VTA-01: la línea del ticket apunta al producto de este comercio.
         const prods = await tx

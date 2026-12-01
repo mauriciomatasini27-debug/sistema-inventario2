@@ -3,8 +3,8 @@
 // `offline:catalogo` se descarta al arrancar con tenant conocido, sin migrarla.
 export const CLAVE_CATALOGO = "offline:catalogo";
 export const PREFIJO_CLAVE_CATALOGO = "offline:catalogo:";
-// P1-58: solo la versión 2 se lee. Trae el mapa código→SKU. Una versión anterior queda ausente hasta la próxima descarga con red.
-export const VERSION_CATALOGO = 2 as const;
+// P1-58 [plataforma]: solo la versión vigente se lee; una versión anterior queda ausente hasta la próxima descarga con red.
+export const VERSION_CATALOGO = 3 as const;
 export const MAX_EDAD_CATALOGO_MS = 15 * 60_000;
 export const URL_CATALOGO = "/api/sync/pull?cursor=0&limite=1";
 
@@ -14,12 +14,48 @@ export interface ProductoCatalogoLocal {
   porPeso?: boolean | undefined;
 }
 
+export interface ConfigCatalogoLocal {
+  markup_defecto_bp: number;
+  paso_centavos: number;
+  direccion: "arriba";
+}
+
+// PRECIOS-S12 [plataforma]: valores de fábrica (30% y $10) si el snapshot falta, es viejo o no trae config.
+export const CONFIG_CALCULADORA_FABRICA: Readonly<ConfigCatalogoLocal> = Object.freeze({
+  markup_defecto_bp: 3000,
+  paso_centavos: 1000,
+  direccion: "arriba",
+});
+
+export function configCalculadoraLocal(
+  snapshot: SnapshotCatalogoLocal | null | undefined,
+): ConfigCatalogoLocal {
+  if (!snapshot || snapshot.version !== VERSION_CATALOGO || !esConfigValida(snapshot.config)) {
+    return { ...CONFIG_CALCULADORA_FABRICA };
+  }
+  return snapshot.config;
+}
+
+export function calcularPrecioDesdeCostoLocal(
+  costoCentavos: number,
+  config: ConfigCatalogoLocal,
+  markupBp: number = config.markup_defecto_bp,
+): number {
+  const costo = Math.max(0, Math.round(costoCentavos));
+  const bruto = Math.round((costo * (10_000 + markupBp)) / 10_000);
+  const paso = config.paso_centavos > 0 ? config.paso_centavos : CONFIG_CALCULADORA_FABRICA.paso_centavos;
+  const resto = bruto % paso;
+  return resto === 0 ? bruto : bruto + (paso - resto);
+}
+
 export interface SnapshotCatalogoLocal {
   version: typeof VERSION_CATALOGO;
   descargadoEl: string;
   productos: Record<string, ProductoCatalogoLocal>;
   // P1-58: el código vive aparte del producto para reemplazar el mapa entero en cada pull.
   codigos: Record<string, string>;
+  // PRECIOS-S12 [plataforma]: config opcional; si falta o es vieja, la calculadora cae a los valores de fábrica (30% y $10).
+  config?: ConfigCatalogoLocal | undefined;
 }
 
 export interface StorageCatalogo {
@@ -135,6 +171,28 @@ function codigosDesdePull(
   return codigosLimpios(codes, productos);
 }
 
+function esConfigValida(v: unknown): v is ConfigCatalogoLocal {
+  if (!esRecord(v)) return false;
+  const markup = v["markup_defecto_bp"];
+  const paso = v["paso_centavos"];
+  const direccion = v["direccion"];
+  if (typeof markup !== "number" || !Number.isInteger(markup) || markup < 0) return false;
+  if (typeof paso !== "number" || !Number.isInteger(paso) || paso <= 0) return false;
+  if (direccion !== "arriba") return false;
+  return true;
+}
+
+function configDesdeCatalogo(catalogo: Record<string, unknown>): ConfigCatalogoLocal | undefined {
+  if (!Object.hasOwn(catalogo, "config")) return undefined;
+  const crudo = catalogo["config"];
+  if (!esConfigValida(crudo)) return undefined;
+  return {
+    markup_defecto_bp: crudo.markup_defecto_bp,
+    paso_centavos: crudo.paso_centavos,
+    direccion: crudo.direccion,
+  };
+}
+
 function snapshotDesdeValor(valor: unknown): SnapshotCatalogoLocal | null {
   if (!esRecord(valor)) return null;
   if (valor["version"] !== VERSION_CATALOGO) return null;
@@ -160,7 +218,8 @@ function snapshotDesdeValor(valor: unknown): SnapshotCatalogoLocal | null {
   const crudosCodigos = valor["codigos"];
   if (!esRecord(crudosCodigos)) return null;
   const codigos = codigosLimpios(crudosCodigos, productos);
-  return { version: VERSION_CATALOGO, descargadoEl, productos, codigos };
+  const config = configDesdeCatalogo(valor);
+  return { version: VERSION_CATALOGO, descargadoEl, productos, codigos, ...(config ? { config } : {}) };
 }
 
 /**
@@ -204,6 +263,7 @@ export async function descargarCatalogo(deps: DepsDescargarCatalogo): Promise<Re
     console.warn("[catalogo-local] forma de catálogo inválida");
     return { ok: false, motivo: "respuesta_invalida" };
   }
+  const config = configDesdeCatalogo(catalogo);
 
   const fecha = deps.ahora ? deps.ahora() : new Date();
   const snapshot: SnapshotCatalogoLocal = {
@@ -211,6 +271,7 @@ export async function descargarCatalogo(deps: DepsDescargarCatalogo): Promise<Re
     descargadoEl: fecha.toISOString(),
     productos,
     codigos,
+    ...(config ? { config } : {}),
   };
   try {
     deps.storage.setItem(clave, JSON.stringify(snapshot));
@@ -250,6 +311,7 @@ export function agregarProvisorio(
     descargadoEl: previo.descargadoEl,
     productos: { ...previo.productos, [sku]: { stock: 0, precioCentavos } },
     codigos: { ...previo.codigos },
+    ...(previo.config ? { config: previo.config } : {}),
   };
   try {
     storage.setItem(clave, JSON.stringify(snapshot));
