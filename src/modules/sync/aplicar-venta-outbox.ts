@@ -1,4 +1,5 @@
 import { postSalesSchema } from "../../lib/validation.js";
+import { descuentoSpecDesdePayload } from "../sales/descuentos.js";
 import { registrar_venta } from "../sales/registro_venta.js";
 
 export type MotivoNoAplicable =
@@ -44,6 +45,7 @@ export async function aplicarVentaOutbox(e: {
     seqLocal: b.seq_local,
     offline: true,
     pagos: b.pagos,
+    ...(b.descuento_ticket !== undefined ? { descuentoTicket: descuentoSpecDesdePayload(b.descuento_ticket) } : {}),
     clientOccurredAt: b.client_occurred_at,
   });
   if (!reg.ok) {

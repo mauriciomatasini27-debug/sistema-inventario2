@@ -23,7 +23,11 @@ import {
 import { ticketDiscounts } from "../../db/schema-tickets.js";
 import { store, type StoredTicket } from "../../lib/store.js";
 import { costosVigentesMemoria, costosVigentesPorSku } from "../../lib/repos/lotes.js";
-import { escribirPreciosAltaEnTx, espejarPreciosAltaEnMemoria } from "../../lib/repos/precios.js";
+import {
+  escribirPreciosAltaEnTx,
+  espejarPreciosAltaEnMemoria,
+  leerCostosReferenciaPorSkus,
+} from "../../lib/repos/precios.js";
 import type { Medio } from "../../lib/validation.js";
 import { type Lote, type LotId, type Sku } from "../inventario/inventario.js";
 import { lotesDesdeStockGenerico } from "../inventario/lote-generico.js";
@@ -34,6 +38,7 @@ import {
   type TicketDefinitivo,
   type TicketEmitido,
 } from "./vender_mostrador.js";
+import { detectarLineasBajoCosto, type DescuentoSpec } from "./descuentos.js";
 
 // PERS-S1 (ADR-0024): venta con DB como fuente cuando hay DB viva.
 // La ruta valida y resuelve fiscal; este repo es dueño de snapshot bajo
@@ -65,6 +70,8 @@ export interface RegistrarVentaInput {
   readonly seqLocal: number;
   readonly offline: boolean;
   readonly pagos?: ReadonlyArray<PagoVentaInput> | undefined;
+  readonly descuentoTicket?: DescuentoSpec | undefined;
+  readonly creadoPor?: string | undefined;
   readonly clientOccurredAt: string;
   // Puerta fiscal pura que la ruta inyecta: corre post-núcleo y pre-apply
   // para que un 422 fiscal no escriba nada (mismo orden histórico).
@@ -85,6 +92,7 @@ export interface VentaRegistrada {
   readonly efecto: EfectoVenta;
   readonly pagosConId: PagoConId[];
   readonly fuente: "db" | "memoria";
+  readonly lineasBajoCosto: ReadonlyArray<string>;
 }
 
 export type RegistroVentaFallo =
@@ -255,7 +263,7 @@ function skusSinStockInicialMemoria(lineas: ReadonlyArray<LineaVentaInput>): Set
 // altaProducto (productos, stock, precios y sector). Solo agrega lo que falta:
 // un SKU existente conserva nombre y precio (first-writer-wins por SKU).
 // Corre recién con la venta aprobada para no dejar productos de ventas fallidas.
-function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>): void {
+function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>, creadoPor?: string): void {
   for (const l of lineas) {
     if (!l.alta) continue;
     const sku = l.product_id;
@@ -281,6 +289,7 @@ function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>): void {
           modoPrecio: l.alta.markup_bp !== undefined ? "markup_fijo" : "manual",
           markupBp: l.alta.markup_bp,
           motivo: "alta_al_vender",
+          ...(creadoPor !== undefined ? { creadoPor } : {}),
         });
       }
     }
@@ -310,17 +319,18 @@ function lotesParaVentaMemoria(): Lote[] {
   return [...reales, ...lotesDesdeStockGenerico(store.stock).filter((l) => !conLote.has(l.sku))];
 }
 
-function viaMemoria(i: RegistrarVentaInput): { ok: true; venta: VentaRegistrada } | RegistroVentaFallo {
+async function viaMemoria(i: RegistrarVentaInput): Promise<{ ok: true; venta: VentaRegistrada } | RegistroVentaFallo> {
   const skusSinStockInicial = skusSinStockInicialMemoria(i.lineas);
   const lotes = lotesParaVentaMemoria();
   const costos = costosVigentesMemoria();
+  const porPesoPorSku = new Map(i.lineas.map((l) => [l.product_id, resolverPorPesoMemoria(l.product_id)] as const));
   const r = vender_mostrador({
     idempotencyKey: i.key,
     lineas: i.lineas.map((l) => ({
       sku: l.product_id as Sku,
       cantidad: l.qty,
       precioCentavos: BigInt(l.precio_centavos),
-      porPeso: resolverPorPesoMemoria(l.product_id),
+      porPeso: porPesoPorSku.get(l.product_id) ?? false,
     })),
     medio: i.medio,
     deviceCode: i.deviceCode,
@@ -330,6 +340,7 @@ function viaMemoria(i: RegistrarVentaInput): { ok: true; venta: VentaRegistrada 
     vistos: new Map([...store.idempotency.entries()].map(([k, v]) => [k, aEmitido(v)] as const)),
     ultimoDefinitivo: store.nextTicket > 1 ? { n: store.nextTicket - 1 } : null,
     grant: { rol: "dueno" },
+    ...(i.descuentoTicket != null ? { descuentoTicket: i.descuentoTicket } : {}),
     skusSinStockInicial,
   });
   if (!r.ok) return r;
@@ -346,9 +357,16 @@ function viaMemoria(i: RegistrarVentaInput): { ok: true; venta: VentaRegistrada 
   const pagosEfectivos = i.pagos ?? [{ medio: i.medio, monto_centavos: Number(e.ticket.totalCentavos) }];
   const esDividido = Boolean(i.pagos);
   const pagosConId = pagosEfectivos.map((p) => ({ ...p, cashMovementId: crypto.randomUUID() }));
-  espejarAltaMemoria(i.lineas);
+  espejarAltaMemoria(i.lineas, i.creadoPor);
   espejoMemoria(i.key, saleId, i, e, pagosConId, esDividido, costos);
-  return { ok: true, venta: { saleId, efecto: e, pagosConId, fuente: "memoria" } };
+  const costosRef = await leerCostosReferenciaPorSkus(i.lineas.map((l) => l.product_id));
+  for (const linea of i.lineas) {
+    if (linea.alta?.costo_centavos === undefined) continue;
+    const skuNorm = linea.product_id.trim().toUpperCase();
+    if (!costosRef.has(skuNorm)) costosRef.set(skuNorm, BigInt(linea.alta.costo_centavos));
+  }
+  const lineasBajoCosto = detectarLineasBajoCosto(e.lineasConDescuento, costosRef, porPesoPorSku);
+  return { ok: true, venta: { saleId, efecto: e, pagosConId, fuente: "memoria", lineasBajoCosto } };
 }
 
 // AUD-VTA-02: con base viva, una falla a mitad de camino no confirma la venta
@@ -383,6 +401,12 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
     costos = await costosVigentesPorSku();
   } catch {
     costos = costosVigentesMemoria();
+  }
+  const costosRef = await leerCostosReferenciaPorSkus(i.lineas.map((l) => l.product_id));
+  for (const linea of i.lineas) {
+    if (linea.alta?.costo_centavos === undefined) continue;
+    const skuNorm = linea.product_id.trim().toUpperCase();
+    if (!costosRef.has(skuNorm)) costosRef.set(skuNorm, BigInt(linea.alta.costo_centavos));
   }
 
   try {
@@ -424,6 +448,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
                 modoPrecio: linea.alta.markup_bp !== undefined ? "markup_fijo" : "manual",
                 markupBp: linea.alta.markup_bp,
                 motivo: "alta_al_vender",
+                ...(i.creadoPor !== undefined ? { creadoPor: i.creadoPor } : {}),
               },
               ahora,
             );
@@ -481,6 +506,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
           vistos: new Map<string, TicketEmitido>(),
           ultimoDefinitivo: ultimo > 0 ? { n: ultimo } : null,
           grant: { rol: "dueno" },
+          ...(i.descuentoTicket != null ? { descuentoTicket: i.descuentoTicket } : {}),
           skusSinStockInicial,
         });
         if (!r.ok) throw new VentaRechazada(r);
@@ -578,12 +604,16 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
           // P1-60: la sobreventa offline anota lo tomado y no baja cantidades.
           bajarCantidades: !e.ticket.sobreventa,
           },
-          valor: { ok: true as const, saleId, efecto: e, pagosConId, esDividido },
+          valor: { ok: true as const, saleId, efecto: e, pagosConId, esDividido, porPesoPorClave },
         };
       });
     });
     espejoMemoria(i.key, salida.saleId, i, salida.efecto, salida.pagosConId, salida.esDividido, costos);
-    return { ok: true, venta: { saleId: salida.saleId, efecto: salida.efecto, pagosConId: salida.pagosConId, fuente: "db" } };
+    const lineasBajoCosto = detectarLineasBajoCosto(salida.efecto.lineasConDescuento, costosRef, salida.porPesoPorClave);
+    return {
+      ok: true,
+      venta: { saleId: salida.saleId, efecto: salida.efecto, pagosConId: salida.pagosConId, fuente: "db", lineasBajoCosto },
+    };
   } catch (e) {
     if (e instanceof VentaRechazada) return e.fallo;
     // Carrera entre pre-check e insert: mismo 409 con relectura del original.

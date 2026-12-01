@@ -2,6 +2,7 @@
 // ganara, el lector cambiaría el precio que el cajero dejó en la fila.
 
 import { descripcionLineaPeso, esCantidadValida, subtotalLinea } from "./linea_peso.js";
+import { aplicar_descuentos, type DescuentoSpec, type DescuentoSpecPayload } from "./descuentos.js";
 
 export type AltaLineaCarrito = {
   readonly nombre: string;
@@ -23,7 +24,8 @@ export type CodigoCarrito =
   | "qty_invalida"
   | "precio_invalido"
   | "sku_invalido"
-  | "nombre_invalido";
+  | "nombre_invalido"
+  | "descuento_invalido";
 
 export type LineaPayloadVenta = {
   readonly product_id: string;
@@ -40,6 +42,7 @@ export type PayloadVentaMostrador = {
   readonly seq_local: number;
   readonly client_occurred_at: string;
   readonly offline: boolean;
+  readonly descuento_ticket?: DescuentoSpecPayload | undefined;
 };
 
 export type TicketBase = {
@@ -127,6 +130,21 @@ export function fusionarLinea(carrito: readonly LineaCarrito[], linea: LineaCarr
   return { ok: true, carrito: carrito.map((l, i) => (i === idx ? fusionada : l)) };
 }
 
+export function calcularDescuentoCarrito(
+  carrito: readonly LineaCarrito[],
+  descuentoTicket?: DescuentoSpec | null,
+) {
+  return aplicar_descuentos({
+    lineas: carrito.map((l) => ({
+      sku: l.product_id,
+      cantidad: l.qty,
+      precioCentavos: BigInt(l.precio_centavos),
+      porPeso: l.porPeso,
+    })),
+    ...(descuentoTicket != null ? { descuentoTicket } : {}),
+  });
+}
+
 export function armarCobroDesdeCarrito(input: {
   readonly carrito: readonly LineaCarrito[];
   readonly medio: string;
@@ -134,6 +152,7 @@ export function armarCobroDesdeCarrito(input: {
   readonly seq_local: number;
   readonly offline: boolean;
   readonly occurredAtIso: string;
+  readonly descuentoTicket?: DescuentoSpec | null | undefined;
 }): ResultadoCobro {
   if (input.carrito.length < 1) return { ok: false, codigo: "sin_lineas" };
   if (input.carrito.length > MAX_LINEAS) return { ok: false, codigo: "demasiadas_lineas" };
@@ -173,6 +192,18 @@ export function armarCobroDesdeCarrito(input: {
         : {}),
     });
   }
+  let descuentoPayload: DescuentoSpecPayload | undefined;
+  if (input.descuentoTicket != null) {
+    const calc = calcularDescuentoCarrito(input.carrito, input.descuentoTicket);
+    if (!calc.ok || calc.calculo.totalNetoCentavos <= 0n) {
+      return { ok: false, codigo: "descuento_invalido" };
+    }
+    total = Number(calc.calculo.totalNetoCentavos);
+    descuentoPayload =
+      input.descuentoTicket.tipo === "monto"
+        ? { tipo: "monto", monto_centavos: Number(input.descuentoTicket.montoCentavos) }
+        : { tipo: "porcentaje", porcentaje_bp: input.descuentoTicket.porcentajeBp };
+  }
   return {
     ok: true,
     payload: {
@@ -182,6 +213,7 @@ export function armarCobroDesdeCarrito(input: {
       seq_local: input.seq_local,
       client_occurred_at: input.occurredAtIso,
       offline: input.offline,
+      ...(descuentoPayload !== undefined ? { descuento_ticket: descuentoPayload } : {}),
     },
     ticketBase: {
       total: String(total),
