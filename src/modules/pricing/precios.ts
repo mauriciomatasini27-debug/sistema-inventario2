@@ -535,6 +535,86 @@ export function precioDesdeMarkup(args: {
   return { brutoCentavos: bruto, nuevoCentavos: redondearArriba(bruto, paso) };
 }
 
+export interface ResultadoCalculadoraPrecio {
+  readonly modo: "markup_fijo" | "manual";
+  readonly precioCentavos: bigint;
+  readonly markupBp: number | null;
+  readonly precioManualCentavos: bigint | null;
+  readonly gananciaCentavos: bigint;
+  readonly recargoBp: number | null;
+}
+
+export function calcularDesdeCostoOMarkup(args: {
+  readonly costoCentavos: bigint;
+  readonly markupBp: number;
+  readonly pasoCentavos?: bigint;
+}): ResultadoCalculadoraPrecio {
+  if (!Number.isInteger(args.markupBp) || args.markupBp < 0 || args.markupBp > MARKUP_MAX_BP) {
+    throw new Error("markup fuera de rango 0-1000%");
+  }
+  const { nuevoCentavos } = precioDesdeMarkup({
+    costoCentavos: args.costoCentavos,
+    markupPct: args.markupBp / 100,
+    ...(args.pasoCentavos !== undefined ? { pasoCentavos: args.pasoCentavos } : {}),
+    confirmado: true,
+  });
+  const ficha = fichaProducto({
+    costoCentavos: args.costoCentavos,
+    precioCentavos: nuevoCentavos,
+  });
+  return Object.freeze({
+    modo: "markup_fijo",
+    precioCentavos: nuevoCentavos,
+    markupBp: args.markupBp,
+    precioManualCentavos: null,
+    gananciaCentavos: ficha.gananciaCentavos,
+    recargoBp: ficha.markupBp,
+  });
+}
+
+export function fijarPrecioManual(args: {
+  readonly costoCentavos: bigint;
+  readonly precioCentavos: bigint;
+}): ResultadoCalculadoraPrecio {
+  const ficha = fichaProducto({
+    costoCentavos: args.costoCentavos,
+    precioCentavos: args.precioCentavos,
+  });
+  return Object.freeze({
+    modo: "manual",
+    precioCentavos: args.precioCentavos,
+    markupBp: null,
+    precioManualCentavos: args.precioCentavos,
+    gananciaCentavos: ficha.gananciaCentavos,
+    recargoBp: ficha.markupBp,
+  });
+}
+
+export function sugerirPrecioIngreso(args: {
+  readonly costoLoteCentavos: bigint;
+  readonly modoProducto: "markup_fijo" | "manual";
+  readonly markupProductoBp: number | null;
+  readonly markupDefectoBp: number;
+  readonly pasoCentavos?: bigint;
+}): {
+  readonly precioSugeridoCentavos: bigint;
+  readonly markupAplicadoBp: number;
+  readonly checkActualizarTildado: boolean;
+} {
+  const markupAplicadoBp = args.markupProductoBp ?? args.markupDefectoBp;
+  const { nuevoCentavos } = precioDesdeMarkup({
+    costoCentavos: args.costoLoteCentavos,
+    markupPct: markupAplicadoBp / 100,
+    ...(args.pasoCentavos !== undefined ? { pasoCentavos: args.pasoCentavos } : {}),
+    confirmado: true,
+  });
+  return Object.freeze({
+    precioSugeridoCentavos: nuevoCentavos,
+    markupAplicadoBp,
+    checkActualizarTildado: args.modoProducto === "markup_fijo",
+  });
+}
+
 // PRECIOS-01-T2 [rol]: el recálculo reusa la fórmula de markup fijo sobre el
 // costo de referencia; no pasa por previsualizarAjuste porque ese tope es 300%
 // y el default del comercio llega a 1000%.
