@@ -6,22 +6,28 @@ import { resolverRolEfectivo } from "../../lib/control.js";
 import { rolParaNav } from "../../lib/panel-modulos.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
 
+const nav = rolParaNav(resolverRolEfectivo(Astro.request));
+// PRECIOS-01-T6 [rol]: esconder la entrada no alcanza; el Empleado que escribe la URL recibe 403.
+if (nav.rol !== "dueno") {
+  return new Response("Solo el dueño del comercio puede ver los precios.", {
+    status: 403,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
 const harness = modoHarnessCatalogo(Astro.url, import.meta.env.DEV);
 const tenant = tenantDeRequest(Astro.request);
 const tenantId = tenant.ok ? tenant.tenantId : "";
-// PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá.
-const esDueno = rolParaNav(resolverRolEfectivo(Astro.request)).rol === "dueno";
 ---
 <PanelShell titulo="Precios" subtitulo="Precios vigentes y previsualización de ajustes." activo="precios">
-  {esDueno && (
-    <p class="atajo-config">
-      <a href="/panel/configuracion">Configurar porcentaje y redondeo</a>
-    </p>
-  )}
+  {/* PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá. */}
+  <p class="atajo-config">
+    <a href="/panel/configuracion">Configurar porcentaje y redondeo</a>
+  </p>
   <div class="grid dos" data-tenant={tenantId}>
     <section class="card" data-harness={harness}>
       <h2>Precios vigentes</h2>
-      <TablaCatalogo client:visible columnas="precios" etiqueta="Precios vigentes" />
+      <TablaCatalogo client:visible columnas="precios" etiqueta="Precios vigentes" rol={nav.rol} />
       <div class="estado" id="estado-precios" role="status">Cargando…</div>
     </section>
 
@@ -97,7 +103,7 @@ const esDueno = rolParaNav(resolverRolEfectivo(Astro.request)).rol === "dueno";
     }
     cargaCatalogo?.cancelar();
     const carga = cargarCatalogoPanel({
-      url: "/api/products",
+      url: "/api/products?panel=1",
       alCargar: ({ productos }) => pintarCatalogo(productos),
       alError: (error) => {
         console.warn("[panel/precios] catálogo", error);

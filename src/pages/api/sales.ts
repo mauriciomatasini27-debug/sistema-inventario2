@@ -12,7 +12,9 @@ import {
 import { BaseNoDisponible } from "../../lib/server-db.js";
 import { asegurarDoc, buscarDocPorKey } from "../../lib/repos/fiscal.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
+import { resolverSesion } from "../../lib/control.js";
 import { registrar_venta } from "../../modules/sales/registro_venta.js";
+import { descuentoSpecDesdePayload } from "../../modules/sales/descuentos.js";
 import type { TicketEmitido } from "../../modules/sales/vender_mostrador.js";
 
 export const prerender = false;
@@ -112,6 +114,7 @@ export const POST: APIRoute = async ({ request }) => {
   // ISO-S3: el doc fiscal se estampa con el tenant del contexto.
   const tenantResuelto = tenantDeRequest(request);
   const tenantId = tenantResuelto.ok ? tenantResuelto.tenantId : undefined;
+  const ses = resolverSesion(request);
 
   // PERS-S1 DB-first: el repo es dueño de snapshot → núcleo → puerta
   // fiscal → 1 tx → espejo memoria. Sin DB (tests/build) resuelve por
@@ -134,6 +137,8 @@ export const POST: APIRoute = async ({ request }) => {
     seqLocal: b.seq_local,
     offline: b.offline,
     pagos: b.pagos,
+    ...(b.descuento_ticket !== undefined ? { descuentoTicket: descuentoSpecDesdePayload(b.descuento_ticket) } : {}),
+    ...(ses?.googleSub ? { creadoPor: ses.googleSub } : {}),
     clientOccurredAt: b.client_occurred_at,
     gateFiscal: (total) => {
       const receptor = resolver_receptor({
@@ -181,10 +186,15 @@ export const POST: APIRoute = async ({ request }) => {
     if (reg.codigo === "FISCAL_RECHAZO") {
       return Response.json({ error: reg.error }, { status: 422 });
     }
-    const msg = reg.codigo === "SIN_STOCK" ? "stock insuficiente" : "linea invalida";
+    const msg =
+      reg.codigo === "SIN_STOCK"
+        ? "stock insuficiente"
+        : reg.codigo === "DESCUENTO_INVALIDO"
+          ? "descuento invalido"
+          : "linea invalida";
     return Response.json({ error: msg }, { status: 422 });
   }
-  const { saleId, efecto: e, pagosConId, fuente } = reg.venta;
+  const { saleId, efecto: e, pagosConId, fuente, lineasBajoCosto } = reg.venta;
 
   // FE-S8: receptor se resuelve ANTES de persistir. pide_dni / CUIT
   // inválido / condición inválida rechazan sin escribir nada. en_espera
@@ -344,6 +354,7 @@ export const POST: APIRoute = async ({ request }) => {
       leyenda: e.ticket.leyenda,
       fiscal_estado,
       fuente,
+      lineas_bajo_costo: lineasBajoCosto,
       pagos: pagosConId.map((p) => ({ medio: p.medio, monto_centavos: String(p.monto_centavos), cash_movement_id: p.cashMovementId })),
     },
     { status: 201 },

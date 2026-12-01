@@ -30,12 +30,18 @@ export const salesLineSchema = z
     }
   });
 
+export const descuentoSpecSchema = z.union([
+  z.object({ tipo: z.literal("monto"), monto_centavos: z.number().int().min(0) }),
+  z.object({ tipo: z.literal("porcentaje"), porcentaje_bp: z.number().int().min(1).max(10000) }),
+]);
+
 export const postSalesSchema = z.object({
   lineas: z.array(salesLineSchema).min(1).max(50),
   medio: medioSchema,
   // CAJA-S4: pagos divididos opcionales. Si viene, Σ debe igualar total y
   // se crean N egresos (1 por medio). Si ausente, 1 egreso con medio.
   pagos: z.array(z.object({ medio: medioSchema, monto_centavos: z.number().int().min(1) })).min(1).max(5).optional(),
+  descuento_ticket: descuentoSpecSchema.optional(),
   device_code: z.string().min(4).max(32),
   seq_local: z.number().int().positive(),
   client_occurred_at: z.string().datetime({ offset: true }),
@@ -195,10 +201,6 @@ export const reversalSchema = z.object({
   motivo: z.string().max(280).optional(),
   actor: z.string().min(1).max(128),
 });
-const descuentoSpecSchema = z.union([
-  z.object({ tipo: z.literal("monto"), monto_centavos: z.number().int().min(0) }),
-  z.object({ tipo: z.literal("porcentaje"), porcentaje_bp: z.number().int().min(1).max(10000) }),
-]);
 export const discountPreviewSchema = z.object({
   lineas: z.array(salesLineSchema).min(1).max(50),
   descuentos_linea: z.array(descuentoSpecSchema.nullable()).max(50).optional(),

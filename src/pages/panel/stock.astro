@@ -23,7 +23,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
             <div><b id="stock-productos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Productos</small></div>
             <div><b id="stock-umbral"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Bajo mínimo</small></div>
           </div>
-          <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" />
+          <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} />
           <div id="catalogo-skel" aria-hidden="true">
             {[0, 1, 2, 3].map(() => (
               <div><i class="skel skel-linea"></i></div>

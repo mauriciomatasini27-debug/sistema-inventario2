@@ -5,6 +5,7 @@ import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { products } from "../src/db/schema.js";
 import { tenantProductSeeds } from "../src/db/schema-planes.js";
+import { costHistory, productMarkups } from "../src/db/schema-precios.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import {
   PLANTILLAS_PRODUCTOS_RUBRO,
@@ -397,7 +398,9 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
       const db = getTenantDb();
       const prods = await db.select().from(products).where(inArray(products.sku, skusPrueba));
       const seeds = await db.select().from(tenantProductSeeds).where(eq(tenantProductSeeds.tenantId, "tenant-a"));
-      return { prods, seeds };
+      const markups = await db.select().from(productMarkups).where(inArray(productMarkups.sku, skusPrueba));
+      const costos = await db.select().from(costHistory).where(inArray(costHistory.sku, skusPrueba));
+      return { prods, seeds, markups, costos };
     });
 
     expect(estado.prods).toHaveLength(2);
@@ -406,6 +409,12 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
       expect(p.stockActual).toBe(0);
       expect(p.origen).toBe("plantilla_rubro");
     }
+    // PRECIOS-01-T6: la plantilla no arrastra costo ni markup por defecto.
+    expect(estado.markups).toHaveLength(2);
+    for (const m of estado.markups) {
+      expect(m).toMatchObject({ modo: "manual", markupBp: null, precioManualCentavos: 0n });
+    }
+    expect(estado.costos).toHaveLength(0);
     expect(estado.seeds).toHaveLength(1);
     expect(estado.seeds[0]).toMatchObject({ rubro: "kiosco", plantillaVersion: "v1", cantidad: 2 });
   });

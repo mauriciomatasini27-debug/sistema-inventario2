@@ -210,8 +210,31 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         <section id="panel-carrito" aria-label="Ticket de la venta">
           <p id="ticket-vacio">Buscá o escaneá para armar el ticket.</p>
           <ul id="lista-carrito"></ul>
-          <p id="carrito-total">Total: $0.00</p>
+          <div id="barra-total-descuento" class="datos-linea">
+            <p id="carrito-total">Total: $0.00</p>
+            <button id="abrir-descuento" type="button" hidden>Descuento</button>
+          </div>
+          <p id="carrito-descuento-resumen" class="estado" hidden></p>
         </section>
+        <dialog id="hoja-descuento" aria-labelledby="hoja-descuento-titulo">
+          <h2 id="hoja-descuento-titulo">Descuento por ticket</h2>
+          <p class="estado">Solo baja el total del ticket. Para subir un precio, editalo en Precio.</p>
+          <div class="datos-linea">
+            <label>Tipo
+              <select id="descuento-tipo">
+                <option value="porcentaje">Porcentaje (%)</option>
+                <option value="monto">Monto ($)</option>
+              </select>
+            </label>
+            <label>Valor <input id="descuento-valor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 10" /></label>
+          </div>
+          <p id="descuento-error" class="estado" role="alert" hidden></p>
+          <div class="datos-linea">
+            <button id="descuento-aplicar" type="button">Aplicar</button>
+            <button id="descuento-quitar" type="button">Quitar descuento</button>
+            <button id="descuento-cerrar" type="button">Cerrar</button>
+          </div>
+        </dialog>
         <button id="cobrar" type="button" class="cobrar-apagado" disabled>Cobrar</button>
       </section>
       <section id="paso-cobro" class="card vidrio-card" hidden aria-label="Cobro">
@@ -254,7 +277,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         <button id="imprimir" type="button">Imprimir ticket</button>
         <button id="imprimir-bt" type="button">Imprimir BT</button>
       </div>
-      <div class="card vidrio-card"><div id="estado" role="status">{harness.data === "worst" ? VENTA_WORST.errorApi : "Lista."}</div></div>
+      <div class="card vidrio-card"><div id="estado" role="status">{harness.data === "worst" ? VENTA_WORST.errorApi : "Lista."}</div><p id="aviso-bajo-costo" class="estado" role="status" hidden></p></div>
       <section id="tarjeta-ticket" class="card vidrio-card" hidden aria-label="Ticket">
         <h2 id="ticket-numero"></h2>
         <p id="ticket-medio"></p>
@@ -299,6 +322,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       import { marcarCargaLista } from "../lib/panel-dashboard.js";
       import { mensajePesos, parsearPesos, pesosParaInput } from "../lib/pesos.js";
       import { fusionarLinea, armarCobroDesdeCarrito } from "../modules/sales/carrito_armar_cobro.js";
+      import { calcularDescuentoCarrito } from "../modules/sales/carrito_armar_cobro.js";
       import {
         convertirKgAGramos,
         esCantidadValida,
@@ -386,6 +410,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       // TB-160: el alta solo sigue a un código desconocido. Una búsqueda a medias no es un alta.
       let pedirNombre = false;
       let markupEditado = false;
+      let precioCalculadoAlta = false;
       const leerMarkupBpAlta = () => {
         const raw = ($("alta-markup")?.value ?? "").trim().replace(",", ".");
         const pct = Number(raw);
@@ -400,6 +425,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         const calculado = calcularPrecioDesdeCostoLocal(costo.centavos, configCalculadora, leerMarkupBpAlta());
         $("precio").value = pesosParaInput(calculado);
         precioEditado = false;
+        precioCalculadoAlta = true;
       };
       $("alta-costo")?.addEventListener("input", recalcularPrecioAlta);
       $("alta-markup")?.addEventListener("input", () => {
@@ -443,6 +469,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         if ($("sku").value !== skuElegido) {
           skuElegido = $("sku").value;
           precioEditado = false;
+          precioCalculadoAlta = false;
           pedirNombre = false;
           limpiarErrorPeso();
         }
@@ -451,11 +478,15 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         mostrarAlta();
         programarBusqueda();
       });
-      $("precio").addEventListener("input", () => { precioEditado = true; });
+      $("precio").addEventListener("input", () => {
+        precioEditado = true;
+        precioCalculadoAlta = false;
+      });
       const aplicarSkuEncontrado = (sku) => {
         $("sku").value = sku;
         skuElegido = sku;
         precioEditado = false;
+        precioCalculadoAlta = false;
         pedirNombre = false;
         limpiarErrorPeso();
         pintarUnidad();
@@ -514,12 +545,31 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         if (linea.alta?.nombre) return linea.alta.nombre;
         return nombresLinea.get(linea.product_id) || linea.product_id;
       };
+      let descuentoTicket = null;
+      const calcularResumenTicket = () => {
+        if (carrito.length === 0) return { bruto: 0, descuento: 0, neto: 0, netoBigInt: 0n };
+        const r = calcularDescuentoCarrito(carrito, descuentoTicket);
+        if (!r.ok) {
+          descuentoTicket = null;
+          const sinDesc = calcularDescuentoCarrito(carrito, null);
+          if (!sinDesc.ok) return { bruto: 0, descuento: 0, neto: 0, netoBigInt: 0n };
+          return {
+            bruto: Number(sinDesc.calculo.totalBrutoCentavos),
+            descuento: 0,
+            neto: Number(sinDesc.calculo.totalNetoCentavos),
+            netoBigInt: sinDesc.calculo.totalNetoCentavos,
+          };
+        }
+        return {
+          bruto: Number(r.calculo.totalBrutoCentavos),
+          descuento: Number(r.calculo.totalDescuentoCentavos),
+          neto: Number(r.calculo.totalNetoCentavos),
+          netoBigInt: r.calculo.totalNetoCentavos,
+        };
+      };
       const textoTotal = () => {
-        const total = carrito.reduce(
-          (acc, l) => acc + Number(subtotalLinea(l.qty, l.precio_centavos, l.porPeso)),
-          0,
-        );
-        return "Total: " + formatearCentavos(total);
+        const { neto } = calcularResumenTicket();
+        return "Total: " + formatearCentavos(neto);
       };
       const pintarLineaLectura = (ul, linea) => {
         const li = document.createElement("li");
@@ -558,9 +608,75 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         const ul = $("lista-carrito");
         ul.replaceChildren();
         for (const linea of carrito) pintarLineaLectura(ul, linea);
+        const { bruto, descuento } = calcularResumenTicket();
         $("carrito-total").textContent = textoTotal();
+        const btnDesc = $("abrir-descuento");
+        if (btnDesc) btnDesc.hidden = carrito.length === 0;
+        const resumenDesc = $("carrito-descuento-resumen");
+        if (resumenDesc) {
+          resumenDesc.hidden = descuento <= 0;
+          if (descuento > 0) {
+            resumenDesc.textContent = "Bruto: " + formatearCentavos(bruto) + " · Descuento: −" + formatearCentavos(descuento);
+          }
+        }
         syncCobrar();
       };
+      const cerrarHojaDescuento = () => {
+        const dlg = $("hoja-descuento");
+        if (!dlg) return;
+        if (typeof dlg.close === "function" && dlg.open) dlg.close();
+        else dlg.hidden = true;
+      };
+      $("abrir-descuento")?.addEventListener("click", () => {
+        if (cobroTomado() || carrito.length === 0) return;
+        const err = $("descuento-error");
+        if (err) { err.hidden = true; err.textContent = ""; }
+        const dlg = $("hoja-descuento");
+        if (!dlg) return;
+        if (typeof dlg.showModal === "function") dlg.showModal();
+        else dlg.hidden = false;
+        $("descuento-valor")?.focus();
+      });
+      $("descuento-cerrar")?.addEventListener("click", cerrarHojaDescuento);
+      $("descuento-quitar")?.addEventListener("click", () => {
+        descuentoTicket = null;
+        if ($("descuento-valor")) $("descuento-valor").value = "";
+        cerrarHojaDescuento();
+        pintarCarrito();
+      });
+      $("descuento-aplicar")?.addEventListener("click", () => {
+        const tipo = $("descuento-tipo")?.value === "monto" ? "monto" : "porcentaje";
+        const raw = ($("descuento-valor")?.value ?? "").trim();
+        const err = $("descuento-error");
+        const mostrarErr = (msg) => {
+          if (err) { err.textContent = msg; err.hidden = false; }
+        };
+        let candidato = null;
+        if (tipo === "porcentaje") {
+          const pct = Number(raw.replace(",", "."));
+          if (!Number.isFinite(pct) || pct < 0.01 || pct > 100) {
+            mostrarErr("Poné un porcentaje entre 0,01% y 100%.");
+            return;
+          }
+          candidato = { tipo: "porcentaje", porcentajeBp: Math.round(pct * 100) };
+        } else {
+          const p = parsearPesos(raw);
+          if (!p.ok || p.centavos <= 0) {
+            mostrarErr("Poné un monto mayor a $0.");
+            return;
+          }
+          candidato = { tipo: "monto", montoCentavos: BigInt(p.centavos) };
+        }
+        const check = calcularDescuentoCarrito(carrito, candidato);
+        if (!check.ok || check.calculo.totalNetoCentavos <= 0n) {
+          mostrarErr("El descuento no puede superar ni dejar en $0 el total.");
+          return;
+        }
+        descuentoTicket = candidato;
+        if (err) { err.hidden = true; err.textContent = ""; }
+        cerrarHojaDescuento();
+        pintarCarrito();
+      });
       const pintarCobro = () => {
         const ul = $("cobro-lineas");
         ul.replaceChildren();
@@ -638,7 +754,10 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           ? {
               nombre,
               ...(costoAlta && costoAlta.ok
-                ? { costo_centavos: costoAlta.centavos, markup_bp: leerMarkupBpAlta() }
+                ? {
+                    costo_centavos: costoAlta.centavos,
+                    ...(precioCalculadoAlta ? { markup_bp: leerMarkupBpAlta() } : {}),
+                  }
                 : {}),
             }
           : undefined;
@@ -660,6 +779,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         $("alta-nombre").value = "";
         if ($("alta-costo")) $("alta-costo").value = "";
         markupEditado = false;
+        precioCalculadoAlta = false;
         $("sku").focus();
         $("sku").select();
         estado("Lista.");
@@ -952,7 +1072,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           aviso.textContent = "";
           return;
         }
-        const total = totalCentavosCarrito(carrito);
+        const total = descuentoTicket ? calcularResumenTicket().netoBigInt : totalCentavosCarrito(carrito);
         const evaluacion = evaluarVueltoEfectivo(total, $("efectivo-recibido").value);
         if (evaluacion.ok && evaluacion.modo === "vuelto" && evaluacion.vueltoCentavos >= 0) {
           aviso.hidden = false;
@@ -1155,6 +1275,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           seq_local: 1,
           offline,
           occurredAtIso: new Date().toISOString(),
+          descuentoTicket,
         });
         if (!previo.ok) return previo;
         const seq = nextSeq();
@@ -1165,6 +1286,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           seq_local: seq,
           offline,
           occurredAtIso: new Date().toISOString(),
+          descuentoTicket,
         });
         if (!armado.ok) return armado;
         return { ok: true, armado, op_id: crypto.randomUUID() };
@@ -1192,7 +1314,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         }
         // TB-162: el vuelto es de interfaz. Con recibido cargado, no confirma si alcanza menos que el total.
         if (medio === "Efectivo" && !cobroEnVuelo) {
-          const evaluacion = evaluarVueltoEfectivo(totalCentavosCarrito(carrito), $("efectivo-recibido").value);
+          const evaluacion = evaluarVueltoEfectivo(calcularResumenTicket().netoBigInt, $("efectivo-recibido").value);
           if (!evaluacion.ok) {
             if (evaluacion.codigo === "recibido_insuficiente") {
               estado("El monto recibido no alcanza para el total.");
@@ -1340,6 +1462,19 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
             let j = {};
             try { j = JSON.parse(txt); } catch (e) { console.warn("[venta] no json", e); }
             if (r.ok) {
+              descuentoTicket = null;
+              if ($("descuento-valor")) $("descuento-valor").value = "";
+              const avisoBajo = $("aviso-bajo-costo");
+              if (avisoBajo) {
+                const bajo = Array.isArray(j.lineas_bajo_costo) ? j.lineas_bajo_costo : [];
+                if (bajo.length > 0) {
+                  avisoBajo.textContent = "Aviso: Precio de venta debajo del costo de referencia (" + bajo.join(", ") + "). La venta se registró igual.";
+                  avisoBajo.hidden = false;
+                } else {
+                  avisoBajo.textContent = "";
+                  avisoBajo.hidden = true;
+                }
+              }
               publicarTicket({
                 definitivo: j.ticket_definitivo ?? null,
                 provisorio: j.ticket_provisorio || vuelo.ticketBase.provisorio,

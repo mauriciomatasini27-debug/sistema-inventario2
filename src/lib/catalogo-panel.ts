@@ -8,6 +8,68 @@ export interface ProductoCatalogo {
   min_stock?: number | null;
   reorder_qty?: number | null;
   stock_disponible?: number | null;
+  costo_referencia_centavos?: number | string | null;
+  recargo_bp?: number | null;
+  ganancia_centavos?: number | string | null;
+}
+
+export type RolCatalogo = "dueno" | "empleado";
+export type ColumnaCatalogo =
+  | "sku"
+  | "nombre"
+  | "costo"
+  | "recargo"
+  | "precio"
+  | "ganancia"
+  | "stock"
+  | "minimo";
+
+const ETIQUETA_COLUMNA: Record<ColumnaCatalogo, string> = {
+  sku: "Código de producto",
+  nombre: "Nombre",
+  costo: "Costo",
+  recargo: "Recargo (%)",
+  precio: "Precio de venta",
+  ganancia: "Ganancia ($)",
+  stock: "Stock disponible",
+  minimo: "Mínimo",
+};
+
+const COLUMNAS_EMPLEADO: ReadonlyArray<ColumnaCatalogo> = ["sku", "nombre", "precio"];
+const COLUMNAS_PRECIOS_DUENO: ReadonlyArray<ColumnaCatalogo> = [
+  "sku",
+  "nombre",
+  "costo",
+  "recargo",
+  "precio",
+  "ganancia",
+];
+const COLUMNAS_STOCK_DUENO: ReadonlyArray<ColumnaCatalogo> = [
+  ...COLUMNAS_PRECIOS_DUENO,
+  "stock",
+  "minimo",
+];
+
+// PRECIOS-01-T6 [rol]: el Empleado no recibe Costo, Recargo ni Ganancia porque con dos de ellos reconstruiría el costo.
+export function columnasCatalogo(
+  columnas: "precios" | "stock",
+  rol: RolCatalogo,
+): ReadonlyArray<ColumnaCatalogo> {
+  if (rol === "empleado") return COLUMNAS_EMPLEADO;
+  return columnas === "precios" ? COLUMNAS_PRECIOS_DUENO : COLUMNAS_STOCK_DUENO;
+}
+
+export function etiquetaColumna(columna: ColumnaCatalogo): string {
+  return ETIQUETA_COLUMNA[columna];
+}
+
+export function recargoTexto(markupBp: number | null | undefined): string {
+  if (markupBp === null || markupBp === undefined || !Number.isFinite(markupBp)) return "—";
+  const porcentaje = markupBp / 100;
+  const texto = Number.isInteger(porcentaje)
+    ? String(porcentaje)
+    : porcentaje.toFixed(2).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",");
+  return `${texto}%`;
 }
 
 export function etiquetaPrecioCatalogo(p: Pick<ProductoCatalogo, "precioCentavos" | "porPeso">): string {

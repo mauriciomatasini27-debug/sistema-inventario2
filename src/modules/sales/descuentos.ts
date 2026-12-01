@@ -16,6 +16,37 @@ export type DescuentoSpec =
   | { readonly tipo: "monto"; readonly montoCentavos: bigint }
   | { readonly tipo: "porcentaje"; readonly porcentajeBp: number };
 
+export type DescuentoSpecPayload =
+  | { readonly tipo: "monto"; readonly monto_centavos: number }
+  | { readonly tipo: "porcentaje"; readonly porcentaje_bp: number };
+
+export function descuentoSpecDesdePayload(raw: DescuentoSpecPayload): DescuentoSpec {
+  return raw.tipo === "monto"
+    ? { tipo: "monto", montoCentavos: BigInt(raw.monto_centavos) }
+    : { tipo: "porcentaje", porcentajeBp: raw.porcentaje_bp };
+}
+
+export function detectarLineasBajoCosto(
+  lineas: ReadonlyArray<LineaConDescuento>,
+  costosRefPorSku: ReadonlyMap<string, bigint>,
+  porPesoPorSku?: ReadonlyMap<string, boolean>,
+): string[] {
+  const out: string[] = [];
+  const vistos = new Set<string>();
+  for (const l of lineas) {
+    const skuNorm = l.sku.trim().toUpperCase();
+    const costoRef = costosRefPorSku.get(skuNorm) ?? 0n;
+    if (costoRef <= 0n) continue;
+    const porPeso = porPesoPorSku?.get(l.sku) ?? porPesoPorSku?.get(skuNorm) ?? false;
+    const costoLinea = subtotalLinea(l.cantidad, costoRef, porPeso);
+    if (l.netoCentavos < costoLinea && !vistos.has(l.sku)) {
+      vistos.add(l.sku);
+      out.push(l.sku);
+    }
+  }
+  return out;
+}
+
 // 1bp..10000bp = 0.01%..100%. Más de 100% no es descuento, es error.
 export const PORCENTAJE_MIN_BP = 1;
 export const PORCENTAJE_MAX_BP = 10_000;

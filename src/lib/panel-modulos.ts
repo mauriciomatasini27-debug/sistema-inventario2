@@ -111,7 +111,8 @@ export const MODULOS_INDICE: ReadonlyArray<EntradaIndice> = Object.freeze([
   { id: "devoluciones", label: "Devolución", href: hrefModulo("devoluciones"), ember: emberModulo("devoluciones"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "caja", label: "Caja", href: hrefModulo("caja"), ember: emberModulo("caja"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "stock", label: "Stock", href: hrefModulo("stock"), ember: emberModulo("stock"), enPills: true, requisito: { tipo: "siempre" } },
-  { id: "precios", label: "Precios", href: hrefModulo("precios"), ember: emberModulo("precios"), enPills: true, requisito: { tipo: "siempre" } },
+  // PRECIOS-01-T6 [rol]: Precios es solo Dueño; el Empleado no lo ve ni por URL (403).
+  { id: "precios", label: "Precios", href: hrefModulo("precios"), ember: emberModulo("precios"), enPills: true, requisito: { tipo: "siempre" }, soloDueno: true },
   { id: "proveedores", label: "Proveedores", href: hrefModulo("proveedores"), ember: emberModulo("proveedores"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "consumos", label: "Consumos", href: hrefModulo("consumos"), ember: emberModulo("consumos"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "fiado", label: "Fiado", href: hrefModulo("fiado"), ember: emberModulo("fiado"), enPills: true, requisito: { tipo: "siempre" } },
@@ -272,7 +273,8 @@ export const ENTRADAS_MAS: readonly EntradaMas[] = Object.freeze([
     indice: "devoluciones",
   },
   { id: "importar", label: "Importar stock", href: "/panel/stock/importar", grupo: "productos", indice: "stock" },
-  { id: "precios", label: "Precios", href: "/panel/precios", grupo: "productos", indice: "precios" },
+  // PRECIOS-01-T6 [rol]: la entrada de Más también se oculta al Empleado.
+  { id: "precios", label: "Precios", href: "/panel/precios", grupo: "productos", indice: "precios", soloDueno: true },
   { id: "alertas-umbrales", label: "Umbrales", href: "/panel/alertas/umbrales", grupo: "productos", indice: "alertas" },
   {
     id: "alertas-destinatarios",

@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 const leer = (p: string): string => readFileSync(p, "utf8");
 
 describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
-  it("la tabla de stock usa las cinco columnas acordadas", () => {
+  it("la tabla de stock arma las columnas acordadas según el rol", () => {
     const tabla = leer("src/components/panel/TablaCatalogo.tsx");
-    expect(tabla).toContain('["Código de producto", "Nombre", "Precio", "Stock disponible", "Mínimo"]');
+    expect(tabla).toContain("columnasCatalogo(columnas, rol)");
+    expect(tabla).toContain("etiquetaColumna(columna)");
     expect(tabla).not.toContain('"A reponer"');
     expect(tabla).toContain("p.stock_disponible");
     expect(tabla).toContain("Sin mínimo cargado: la alerta usa rotación de 7 días");
