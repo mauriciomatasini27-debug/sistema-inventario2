@@ -18,6 +18,8 @@ export interface IngresoPanelInput {
   readonly costoCentavos: number;
   readonly venceEl?: string | undefined;
   readonly entropia?: string | undefined;
+  readonly actualizarPrecio?: boolean | undefined;
+  readonly nuevoPrecioCentavos?: number | undefined;
 }
 
 export function armarIngreso(input: IngresoPanelInput): {
@@ -27,6 +29,8 @@ export function armarIngreso(input: IngresoPanelInput): {
     costo_centavos: number;
     controla_vencimiento: boolean;
     vence_el: string | null;
+    actualizar_precio?: boolean;
+    nuevo_precio_centavos?: number;
   };
   idempotencyKey: string;
 } {
@@ -38,6 +42,10 @@ export function armarIngreso(input: IngresoPanelInput): {
       costo_centavos: input.costoCentavos,
       controla_vencimiento: vence !== "",
       vence_el: vence === "" ? null : new Date(vence).toISOString(),
+      ...(input.actualizarPrecio !== undefined ? { actualizar_precio: input.actualizarPrecio } : {}),
+      ...(input.actualizarPrecio && input.nuevoPrecioCentavos !== undefined
+        ? { nuevo_precio_centavos: input.nuevoPrecioCentavos }
+        : {}),
     },
     idempotencyKey: clavesIdempotencia(input.entropia ?? "").ingreso,
   };

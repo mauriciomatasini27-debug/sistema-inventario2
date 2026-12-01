@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolverSesion } from "./control.js";
 import { BaseNoDisponible } from "./server-db.js";
 import { crearAlmacenProductos } from "./repos/_almacen.js";
 import { crearLote } from "./repos/lotes.js";
@@ -10,6 +11,8 @@ export const loteSchema = z.object({
   costo_centavos: z.number().int().min(0).default(0),
   controla_vencimiento: z.boolean().default(false),
   idempotency_key: z.string().min(1).max(128).optional(),
+  actualizar_precio: z.boolean().optional(),
+  nuevo_precio_centavos: z.number().int().min(0).optional(),
 });
 
 // Via unica de ingreso CAT-S3 para POST /api/lots y POST /api/stock/ingreso.
@@ -30,6 +33,10 @@ export async function manejarIngresoLote(request: Request): Promise<Response> {
   const idem = b.idempotency_key ?? (headerKey || crypto.randomUUID());
   const ficha = crearAlmacenProductos().obtener(sku);
   const controla = b.controla_vencimiento || ficha?.controlaVencimiento === true;
+  const registrarCosto =
+    (typeof body === "object" && body !== null && "costo_centavos" in body && (body as { costo_centavos?: unknown }).costo_centavos !== undefined) ||
+    b.costo_centavos > 0;
+  const ses = resolverSesion(request);
   let r: Awaited<ReturnType<typeof crearLote>>;
   try {
     r = await crearLote({
@@ -39,6 +46,11 @@ export async function manejarIngresoLote(request: Request): Promise<Response> {
       costoCentavos: b.costo_centavos,
       controlaVencimiento: controla,
       idemKey: idem,
+      registrarCosto,
+      actualizarPrecio: b.actualizar_precio ?? false,
+      ...(b.nuevo_precio_centavos !== undefined ? { nuevoPrecioCentavos: b.nuevo_precio_centavos } : {}),
+      precioAnteriorCentavos: ficha?.precioCentavos ?? 0,
+      creadoPor: ses?.googleSub ?? "dueno",
     });
   } catch (e) {
     if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });

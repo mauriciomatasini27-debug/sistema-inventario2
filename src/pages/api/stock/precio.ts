@@ -4,6 +4,7 @@ import { control } from "../../../lib/store.js";
 import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { guardarPrecioPendiente, listarPendientesPrecio } from "../../../lib/repos/precio-pendiente.js";
+import { MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../../modules/pricing/precios.js";
 
 export const prerender = false;
 
@@ -34,6 +35,9 @@ function exigirDueno(request: Request): DuenoResuelto {
 const precioSchema = z.object({
   sku: z.string().trim().min(1).max(120),
   precio_centavos: z.number().int().min(1).max(999_999_999),
+  costo_centavos: z.number().int().min(0).nullable().optional(),
+  modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
+  markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional(),
 });
 
 export const GET: APIRoute = async ({ request }) => {
@@ -59,7 +63,11 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = precioSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   try {
-    const r = await guardarPrecioPendiente(parsed.data.sku, parsed.data.precio_centavos, auth.actor);
+    const r = await guardarPrecioPendiente(parsed.data.sku, parsed.data.precio_centavos, auth.actor, {
+      ...(parsed.data.costo_centavos !== undefined ? { costoCentavos: parsed.data.costo_centavos } : {}),
+      ...(parsed.data.modo_precio !== undefined ? { modoPrecio: parsed.data.modo_precio } : {}),
+      ...(parsed.data.markup_bp !== undefined ? { markupBp: parsed.data.markup_bp } : {}),
+    });
     if (!r.ok) {
       const status = r.codigo === "NO_PENDIENTE" ? 409 : 422;
       return Response.json({ error: r.codigo }, { status });

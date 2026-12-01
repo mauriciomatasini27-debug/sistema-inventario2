@@ -7,6 +7,9 @@ export type CuerpoAltaProducto = {
   readonly por_peso: boolean;
   readonly codigo?: string;
   readonly location_id?: string;
+  readonly costo_centavos?: number;
+  readonly modo_precio?: "markup_fijo" | "manual";
+  readonly markup_bp?: number;
 };
 
 export const AVISO_POR_PESO = "Se vende por peso: el precio cargado significa centavos por kilogramo.";
@@ -32,10 +35,14 @@ export function armarAltaProducto(input: {
   porPeso?: boolean;
   locationId?: string;
   entropiaSku: string;
+  costoCentavos?: number | null | undefined;
+  modoPrecio?: "markup_fijo" | "manual" | undefined;
+  markupBp?: number | undefined;
 }): CuerpoAltaProducto {
   const nombre = input.nombre.trim();
   const codigo = input.codigo?.trim();
   const sku = codigo ? elegirSkuDesdeCodigo(codigo) : generarSkuInterno(input.entropiaSku);
+  const tieneCosto = input.costoCentavos !== undefined && input.costoCentavos !== null;
   return {
     sku,
     nombre,
@@ -43,6 +50,9 @@ export function armarAltaProducto(input: {
     por_peso: input.porPeso ?? false,
     ...(codigo ? { codigo: elegirSkuDesdeCodigo(codigo) } : {}),
     ...(input.locationId ? { location_id: input.locationId } : {}),
+    ...(tieneCosto ? { costo_centavos: input.costoCentavos! } : {}),
+    ...(input.modoPrecio ? { modo_precio: input.modoPrecio } : {}),
+    ...(input.modoPrecio === "markup_fijo" && input.markupBp !== undefined ? { markup_bp: input.markupBp } : {}),
   };
 }
 

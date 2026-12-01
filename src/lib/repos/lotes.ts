@@ -4,8 +4,9 @@ import { stockLots } from "../../db/schema.js";
 import { dbVivaTenant } from "../server-db.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { costoUnitarioPorSku } from "../../modules/inventario/inventario.js";
-import { crearAlmacenLotes, crearListaMovimientosStock } from "./_almacen.js";
-import { aplicarMovimiento, movimientoDuplicado } from "./stock.js";
+import { crearAlmacenLotes, crearAlmacenStock, crearListaMovimientosStock } from "./_almacen.js";
+import { aplicarEnMemoria, aplicarMovimiento, movimientoDuplicado } from "./stock.js";
+import { escribirPreciosIngresoEnTx, reflejarPreciosIngresoEnMemoria } from "./precios.js";
 
 // PERS2-S19 (ADR-0059): lotes para el job de vencimientos. DB primero via
 // dbVivaTenant(); solo en single sin base usa la memoria particionada. En
@@ -210,6 +211,11 @@ export interface CrearLoteInput {
   readonly costoCentavos: number;
   readonly controlaVencimiento: boolean;
   readonly idemKey: string;
+  readonly registrarCosto?: boolean | undefined;
+  readonly actualizarPrecio?: boolean | undefined;
+  readonly nuevoPrecioCentavos?: number | undefined;
+  readonly precioAnteriorCentavos?: number | undefined;
+  readonly creadoPor?: string | undefined;
 }
 
 export type CrearLoteResultado =
@@ -237,30 +243,49 @@ export async function crearLote(input: CrearLoteInput): Promise<CrearLoteResulta
     venceEl: input.venceEl,
     costoCentavos: String(input.costoCentavos),
   };
+  const preciosInput = {
+    sku: input.sku,
+    costoCentavos: input.costoCentavos,
+    precioAnteriorCentavos: input.precioAnteriorCentavos ?? 0,
+    registrarCosto: input.registrarCosto ?? false,
+    actualizarPrecio: input.actualizarPrecio ?? false,
+    ...(input.nuevoPrecioCentavos !== undefined ? { nuevoPrecioCentavos: input.nuevoPrecioCentavos } : {}),
+    ...(input.creadoPor !== undefined ? { creadoPor: input.creadoPor } : {}),
+  };
   const db = dbVivaTenant();
   if (!db) {
     almacenLotes.guardar(id, { ...lote });
     const r = await aplicarMovimiento({ idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA" });
+    reflejarPreciosIngresoEnMemoria(preciosInput);
     return { ok: true, lote, fuente: r.fuente };
   }
   try {
-    // CAT-S4: el insert lleva el id generado para que la fila DB y el espejo
-    // en memoria compartan id (el UPDATE de baja por id acierta).
-    await db
-      .insert(stockLots)
-      .values(
-        filaConTenant({
-          id,
-          sku: input.sku,
-          cantidad: input.cantidad,
-          cantidadRestante: input.cantidad,
-          venceEl: input.venceEl ? new Date(input.venceEl) : null,
-          costoCentavos: BigInt(input.costoCentavos),
-        }),
-      )
-      .onConflictDoNothing();
-    await aplicarMovimiento({ idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA" });
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(stockLots)
+        .values(
+          filaConTenant({
+            id,
+            sku: input.sku,
+            cantidad: input.cantidad,
+            cantidadRestante: input.cantidad,
+            venceEl: input.venceEl ? new Date(input.venceEl) : null,
+            costoCentavos: BigInt(input.costoCentavos),
+          }),
+        )
+        .onConflictDoNothing();
+      await aplicarMovimiento({ idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA", tx });
+      await escribirPreciosIngresoEnTx(tx, preciosInput, new Date());
+    });
     almacenLotes.guardar(id, { ...lote });
+    aplicarEnMemoria(
+      { idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA" },
+      crearAlmacenStock(),
+      crearListaMovimientosStock(),
+      almacenLotes,
+      { exigirResto: false },
+    );
+    reflejarPreciosIngresoEnMemoria(preciosInput);
     return { ok: true, lote, fuente: "db" };
   } catch (e) {
     almacenLotes.anteFalloPersistencia(e);
