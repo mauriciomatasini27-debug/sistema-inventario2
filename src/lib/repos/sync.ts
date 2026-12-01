@@ -1,5 +1,6 @@
 import { and, eq, like, sql } from "drizzle-orm";
 import { idMappings, outbox, productCodes, products, sales, ticketCounters, tickets, type OutboxPayload } from "../../db/schema.js";
+import { priceSettings } from "../../db/schema-precios.js";
 import { deviceSyncState, offlineGrants } from "../../db/schema-sync.js";
 import {
   CODIGO_NECESITA_CONEXION,
@@ -22,6 +23,7 @@ import {
   crearAlmacenGrants,
   crearAlmacenOutbox,
   crearAlmacenPrecios,
+  crearAlmacenPriceSettings,
   crearAlmacenProductos,
   crearAlmacenPromociones,
   crearAlmacenStock,
@@ -268,6 +270,11 @@ export interface LoteSync {
     prices: Record<string, number>;
     codes: Record<string, string>;
     por_peso: Record<string, boolean>;
+    config?: {
+      markup_defecto_bp: number;
+      paso_centavos: number;
+      direccion: "arriba";
+    };
   };
   readonly total: number;
   readonly fuente: "db" | "memoria";
@@ -327,7 +334,22 @@ async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
   const filasCodigos = wCod
     ? await db.select({ codigo: productCodes.codigo, sku: productCodes.sku }).from(productCodes).where(wCod)
     : await db.select({ codigo: productCodes.codigo, sku: productCodes.sku }).from(productCodes);
-  return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso };
+  const wSettings = dondeTenant(priceSettings.tenantId);
+  let filaSettings: { markupDefectoBp: number; pasoCentavos: bigint; direccion: string } | undefined;
+  try {
+    const filas = wSettings
+      ? await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos, direccion: priceSettings.direccion }).from(priceSettings).where(wSettings).limit(1)
+      : await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos, direccion: priceSettings.direccion }).from(priceSettings).limit(1);
+    filaSettings = filas[0];
+  } catch {
+    filaSettings = undefined;
+  }
+  const config = {
+    markup_defecto_bp: filaSettings?.markupDefectoBp ?? 3000,
+    paso_centavos: Number(filaSettings?.pasoCentavos ?? 1000n),
+    direccion: "arriba" as const,
+  };
+  return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso, config };
 }
 
 // Catálogo del delta en memoria: solo para single sin base y fallback single.
@@ -343,11 +365,19 @@ function catalogoMemoria(
     if (!Object.hasOwn(stockMap, sku) && !Object.hasOwn(prices, sku)) continue;
     porPeso[sku] = ficha.porPeso ?? false;
   }
+  const almacenSettings = crearAlmacenPriceSettings();
+  const memSettings = [...almacenSettings.comoMapaSoloLectura().values()][0];
+  const config = {
+    markup_defecto_bp: memSettings?.markupDefectoBp ?? 3000,
+    paso_centavos: Number(memSettings?.pasoCentavos ?? 1000n),
+    direccion: "arriba" as const,
+  };
   return {
     stock: stockMap,
     prices,
     codes: mapaCodigos(crearAlmacenCodigos().comoMapaSoloLectura(), stockMap, prices),
     por_peso: porPeso,
+    config,
   };
 }
 

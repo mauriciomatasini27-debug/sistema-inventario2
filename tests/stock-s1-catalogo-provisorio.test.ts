@@ -35,7 +35,7 @@ function k(tenant: string): string {
 
 function snapshotJson(): string {
   return JSON.stringify({
-    version: 2,
+    version: 3,
     descargadoEl: "2026-10-20T11:00:00.000Z",
     productos: { "yerba-1": { stock: 3, precioCentavos: 1234 } },
     codigos: { "7790001": "yerba-1" },
@@ -48,7 +48,7 @@ describe("STOCK-S1 agregarProvisorio: snapshot local por tenant", () => {
     const snapshot = agregarProvisorio(storage, T1, "nuevo-1", 7000);
 
     expect(snapshot).toEqual({
-      version: 2,
+      version: 3,
       descargadoEl: EPOCH,
       productos: { "nuevo-1": { stock: 0, precioCentavos: 7000 } },
       codigos: {},
@@ -63,7 +63,7 @@ describe("STOCK-S1 agregarProvisorio: snapshot local por tenant", () => {
     const snapshot = agregarProvisorio(storage, T1, "nuevo-1", 7000);
 
     expect(snapshot).toEqual({
-      version: 2,
+      version: 3,
       descargadoEl: "2026-10-20T11:00:00.000Z",
       productos: {
         "yerba-1": { stock: 3, precioCentavos: 1234 },
@@ -111,7 +111,7 @@ describe("STOCK-S1 agregarProvisorio: snapshot local por tenant", () => {
     });
     const snapshot = agregarProvisorio(storage, T1, "nuevo-1", 7000);
 
-    expect(snapshot.version).toBe(2);
+    expect(snapshot.version).toBe(3);
     expect(snapshot.productos["yerba-1"]).toBeUndefined();
     expect(snapshot.productos["nuevo-1"]).toEqual({ stock: 0, precioCentavos: 7000 });
     expect(snapshot.codigos).toEqual({});
