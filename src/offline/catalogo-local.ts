@@ -20,6 +20,34 @@ export interface ConfigCatalogoLocal {
   direccion: "arriba";
 }
 
+// PRECIOS-S12 [plataforma]: valores de fábrica (30% y $10) si el snapshot falta, es viejo o no trae config.
+export const CONFIG_CALCULADORA_FABRICA: Readonly<ConfigCatalogoLocal> = Object.freeze({
+  markup_defecto_bp: 3000,
+  paso_centavos: 1000,
+  direccion: "arriba",
+});
+
+export function configCalculadoraLocal(
+  snapshot: SnapshotCatalogoLocal | null | undefined,
+): ConfigCatalogoLocal {
+  if (!snapshot || snapshot.version !== VERSION_CATALOGO || !esConfigValida(snapshot.config)) {
+    return { ...CONFIG_CALCULADORA_FABRICA };
+  }
+  return snapshot.config;
+}
+
+export function calcularPrecioDesdeCostoLocal(
+  costoCentavos: number,
+  config: ConfigCatalogoLocal,
+  markupBp: number = config.markup_defecto_bp,
+): number {
+  const costo = Math.max(0, Math.round(costoCentavos));
+  const bruto = Math.round((costo * (10_000 + markupBp)) / 10_000);
+  const paso = config.paso_centavos > 0 ? config.paso_centavos : CONFIG_CALCULADORA_FABRICA.paso_centavos;
+  const resto = bruto % paso;
+  return resto === 0 ? bruto : bruto + (paso - resto);
+}
+
 export interface SnapshotCatalogoLocal {
   version: typeof VERSION_CATALOGO;
   descargadoEl: string;

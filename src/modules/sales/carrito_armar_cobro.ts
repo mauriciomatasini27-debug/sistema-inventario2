@@ -3,12 +3,18 @@
 
 import { descripcionLineaPeso, esCantidadValida, subtotalLinea } from "./linea_peso.js";
 
+export type AltaLineaCarrito = {
+  readonly nombre: string;
+  readonly costo_centavos?: number | undefined;
+  readonly markup_bp?: number | undefined;
+};
+
 export type LineaCarrito = {
   readonly product_id: string;
   readonly qty: number;
   readonly precio_centavos: number;
   readonly porPeso?: boolean | undefined;
-  readonly alta?: { readonly nombre: string };
+  readonly alta?: AltaLineaCarrito;
 };
 
 export type CodigoCarrito =
@@ -24,7 +30,7 @@ export type LineaPayloadVenta = {
   readonly qty: number;
   readonly precio_centavos: number;
   readonly por_peso?: true | undefined;
-  readonly alta?: { readonly nombre: string };
+  readonly alta?: AltaLineaCarrito;
 };
 
 export type PayloadVentaMostrador = {
@@ -89,7 +95,14 @@ function normalizar(linea: LineaCarrito): LineaCarrito {
     ...(linea.porPeso === true ? { porPeso: true } : {}),
   };
   if (!linea.alta) return base;
-  return { ...base, alta: { nombre: linea.alta.nombre.trim() } };
+  return {
+    ...base,
+    alta: {
+      nombre: linea.alta.nombre.trim(),
+      ...(linea.alta.costo_centavos !== undefined ? { costo_centavos: linea.alta.costo_centavos } : {}),
+      ...(linea.alta.markup_bp !== undefined ? { markup_bp: linea.alta.markup_bp } : {}),
+    },
+  };
 }
 
 export function fusionarLinea(carrito: readonly LineaCarrito[], linea: LineaCarrito): ResultadoFusion {

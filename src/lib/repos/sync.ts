@@ -7,6 +7,7 @@ import {
   MENSAJE_NECESITA_CONEXION,
   esOperacionSoloOnline,
 } from "../../offline/sensibles.js";
+import type { ConfigCatalogoLocal } from "../../offline/catalogo-local.js";
 import { postSalesSchema } from "../validation.js";
 import { tenantActual } from "../tenant-mode.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
@@ -270,11 +271,7 @@ export interface LoteSync {
     prices: Record<string, number>;
     codes: Record<string, string>;
     por_peso: Record<string, boolean>;
-    config?: {
-      markup_defecto_bp: number;
-      paso_centavos: number;
-      direccion: "arriba";
-    };
+    config?: ConfigCatalogoLocal;
   };
   readonly total: number;
   readonly fuente: "db" | "memoria";
@@ -345,11 +342,11 @@ async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
     ? await db.select({ codigo: productCodes.codigo, sku: productCodes.sku }).from(productCodes).where(wCod)
     : await db.select({ codigo: productCodes.codigo, sku: productCodes.sku }).from(productCodes);
   const wSettings = dondeTenant(priceSettings.tenantId);
-  let filaSettings: { markupDefectoBp: number; pasoCentavos: bigint; direccion: string } | undefined;
+  let filaSettings: { markupDefectoBp: number; pasoCentavos: bigint } | undefined;
   try {
     const filas = wSettings
-      ? await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos, direccion: priceSettings.direccion }).from(priceSettings).where(wSettings).limit(1)
-      : await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos, direccion: priceSettings.direccion }).from(priceSettings).limit(1);
+      ? await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos }).from(priceSettings).where(wSettings).limit(1)
+      : await db.select({ markupDefectoBp: priceSettings.markupDefectoBp, pasoCentavos: priceSettings.pasoCentavos }).from(priceSettings).limit(1);
     filaSettings = filas[0];
   } catch {
     filaSettings = undefined;
