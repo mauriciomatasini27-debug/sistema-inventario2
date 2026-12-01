@@ -1,8 +1,8 @@
 ---
 item: GGL-P0-HUECOS
-estado: pendiente
+estado: hecho
 adr: ADR-0103
 prd: PRD-GMAIL-01
-fecha: 2026-11-15
+fecha: 2026-12-01
 ---
-GGL-P0-HUECOS pendiente: cerrar los cinco huecos P0 de la ingesta Gmail que la auditoría 2026-11-15 encontró entre ADR-0103 y el código, antes de abrir la ingesta a más comercios: dedupe explícita por `messageId` (el webhook lo descarta, `src/pages/api/gmail/webhook.ts:51-57`; la cola deduplica por `(connection_id, history_id)`, `src/lib/repos/gmail-cola.ts:45-47`), evento en `gmail_connection_events` al cambiar filtros (hoy solo conexión/desconexión/error, `src/lib/repos/google-conexiones.ts:171,446`), label elegible para `users.watch` (hoy `INBOX` fijo, `src/jobs/gmail.ts:212`), rechazo de la casilla ya activa en otro comercio al conectar (el 409 salta recién al registrar el watch, `src/lib/repos/gmail-watch.ts:51-53`) y scheduler del watch (`src/pages/api/jobs/gmail-poll.ts` renueva con <12 h de vida pero nada lo invoca cada 24 h).
+GGL-P0-HUECOS hecho: cerrados los cinco huecos P0 de la ingesta Gmail entre ADR-0103 y el código: dedupe por `messageId` en `encolarIngesta` (`src/lib/repos/gmail-cola.ts`), evento `filtros_actualizados` en `gmail_connection_events` (`src/lib/repos/gmail-ingesta.ts:100`), labels configurables para `users.watch` (`src/jobs/gmail.ts`), rechazo temprano 409 de casilla ya activa en otro comercio (`src/lib/repos/gmail-watch.ts`) y schedulers de `gmail-watch-renewer` cada 24 h y `gmail-poll` cada 15 min (`.github/workflows/gmail-watch-renewer.yml`, `.github/workflows/gmail-poll.yml`).
