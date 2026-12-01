@@ -34,7 +34,9 @@ const CORE = [
 ];
 
 function ids(features: Partial<Record<Feature, boolean>>): string[] {
-  return indicePanel(features).map((m) => m.id);
+  // El modelo de plan es independiente del rol: este bloque mide features de
+  // plan, y el filtro por rol tiene su propio test.
+  return indicePanel(features, "dueno").map((m) => m.id);
 }
 
 function singleSinDb() {
@@ -105,15 +107,15 @@ afterEach(() => {
 
 describe("DASH-S12 modelo del índice", () => {
   it("plan con todo enciende el índice completo en orden estable", () => {
-    expect(ids(TODO)).toEqual([...CORE, "bot", "alertas", "asistente"]);
+    expect(ids(TODO)).toEqual([...CORE, "ventas-pendientes", "bot", "alertas", "asistente"]);
   });
 
   it("plan sin asistente_ia no muestra el asistente", () => {
-    expect(ids({ ...TODO, asistente_ia: false })).toEqual([...CORE, "bot", "alertas"]);
+    expect(ids({ ...TODO, asistente_ia: false })).toEqual([...CORE, "ventas-pendientes", "bot", "alertas"]);
   });
 
   it("plan sin bot_consulta no muestra el bot", () => {
-    expect(ids({ ...TODO, bot_consulta: false })).toEqual([...CORE, "alertas", "asistente"]);
+    expect(ids({ ...TODO, bot_consulta: false })).toEqual([...CORE, "ventas-pendientes", "alertas", "asistente"]);
   });
 
   it("alertas se enciende con email o con whatsapp", () => {
@@ -123,7 +125,7 @@ describe("DASH-S12 modelo del índice", () => {
   });
 
   it("los módulos del núcleo quedan visibles sin plan", () => {
-    expect(ids({})).toEqual(CORE);
+    expect(ids({})).toEqual([...CORE, "ventas-pendientes"]);
   });
 
   it("ventas pendientes solo aparece para el Dueño", () => {

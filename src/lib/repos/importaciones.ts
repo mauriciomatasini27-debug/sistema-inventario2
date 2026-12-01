@@ -5,6 +5,7 @@ import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { altaProducto } from "./catalogo.js";
 import { asegurarLoteGenerico } from "./lote-generico.js";
+import { escribirPreciosAltaEnTx } from "./precios.js";
 import { aplicarMovimiento } from "./stock.js";
 import { crearAlmacenProductos, importacionesEnMemoria } from "./_almacen.js";
 
@@ -169,6 +170,20 @@ export async function aplicarImportacionStock(
             ),
           )
           .onConflictDoNothing();
+        // PRECIOS-01-T6 [rol]: importar no aplica el recargo por defecto; el precio de la planilla queda fijo a mano sin costo.
+        for (const fila of nuevas) {
+          await escribirPreciosAltaEnTx(
+            tx,
+            {
+              sku: fila.sku,
+              precioCentavos: fila.precioCentavos,
+              modoPrecio: "manual",
+              creadoPor: entrada.creadoPor,
+              motivo: "importacion",
+            },
+            creadoEn,
+          );
+        }
       }
 
       for (const fila of entrada.filasValidas) {
@@ -236,6 +251,7 @@ async function aplicarEnMemoria(entrada: AplicarImportacionEntrada): Promise<Apl
       precioCentavos: fila.precioCentavos,
       sector: fila.sector,
       controlaVencimiento: false,
+      modoPrecio: "manual",
     });
     if (!alta.ok) throw new ImportacionPersistenciaError("alta-producto", new Error(alta.codigo));
   }

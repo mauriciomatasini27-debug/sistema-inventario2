@@ -21,6 +21,7 @@ import {
   crearAlmacenStock,
   type FichaCatalogo,
 } from "./_almacen.js";
+import { espejarPreciosAltaEnMemoria, escribirPreciosAltaEnTx } from "./precios.js";
 
 // PRD-STOCK-01 STOCK-S8/S9 (ADR-0107): siembra del catálogo de productos por
 // plantilla de rubro, espejo de siembra-ubicaciones.ts. Sin base resoluble
@@ -161,6 +162,21 @@ export async function sembrarProductosRubro(
             .onConflictDoNothing({ target: [products.tenantId, products.sku] })
             .returning({ sku: products.sku });
           creados = insertados.length;
+          // PRECIOS-01-T6 [rol]: la plantilla nace manual y sin costo; el default recién se pre-carga al completar el precio.
+          const ahora = new Date();
+          for (const insertado of insertados) {
+            await escribirPreciosAltaEnTx(
+              tx,
+              {
+                sku: insertado.sku,
+                precioCentavos: 0,
+                modoPrecio: "manual",
+                creadoPor: "plantilla_rubro",
+                motivo: "plantilla_rubro",
+              },
+              ahora,
+            );
+          }
         }
         await tx.update(tenantProductSeeds).set({ cantidad: creados }).where(eq(tenantProductSeeds.tenantId, tenantId));
         return creados;
@@ -200,6 +216,13 @@ export async function sembrarProductosRubro(
     catalogo.guardar(fila.sku, ficha);
     if (!existencias.contiene(fila.sku)) existencias.guardar(fila.sku, 0);
     precios.guardar(fila.sku, 0);
+    espejarPreciosAltaEnMemoria({
+      sku: fila.sku,
+      precioCentavos: 0,
+      modoPrecio: "manual",
+      creadoPor: "plantilla_rubro",
+      motivo: "plantilla_rubro",
+    });
     creados += 1;
   }
   marcarProductosSembradosRubro(tenantId);

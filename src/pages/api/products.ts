@@ -3,7 +3,7 @@ import { z } from "zod";
 import { BaseNoDisponible } from "../../lib/server-db.js";
 import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
 import { leerCostosReferenciaPorSkus } from "../../lib/repos/precios.js";
-import { MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
+import { fichaProducto, MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
 import {
   actualizarProducto,
   altaProducto,
@@ -107,11 +107,21 @@ export const GET: APIRoute = async ({ request, url }) => {
       movimientos,
     );
     return Response.json({
-      productos: productos.map((p) => ({
-        ...p,
-        stock_disponible: derivado.celdas.get(p.sku) ?? null,
-        costo_referencia_centavos: ocultaCosto ? null : Number(costosRef.get(p.sku.toUpperCase()) ?? 0n),
-      })),
+      // PRECIOS-01-T6 [rol]: el Empleado recibe Precio pero nunca Costo, Recargo ni Ganancia porque con dos de ellos reconstruiría el costo.
+      productos: productos.map((p) => {
+        const costo = BigInt(costosRef.get(p.sku.toUpperCase()) ?? 0n);
+        const ficha = fichaProducto({
+          costoCentavos: costo,
+          precioCentavos: BigInt(p.precioCentavos),
+        });
+        return {
+          ...p,
+          stock_disponible: derivado.celdas.get(p.sku) ?? null,
+          costo_referencia_centavos: ocultaCosto ? null : Number(costo),
+          recargo_bp: ocultaCosto ? null : ficha.markupBp,
+          ganancia_centavos: ocultaCosto ? null : Number(ficha.gananciaCentavos),
+        };
+      }),
       kpis: {
         bajo_minimo: derivado.bajoMinimo,
         sin_verificar: derivado.sinVerificar,

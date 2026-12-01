@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mpPreapprovalTenants, mpWebhookEvents, stockLots } from "../src/db/schema.js";
-import { priceAdjustments } from "../src/db/schema-precios.js";
+import { costHistory, priceAdjustments, productMarkups } from "../src/db/schema-precios.js";
 import type { ItemCatalogo } from "../src/modules/pricing/precios.js";
 import { crear_job } from "../src/modules/ocr/jobs.js";
 import { getSharedDbPlataforma, getTenantDb } from "../src/lib/db.js";
@@ -321,6 +321,31 @@ describe.skipIf(!hayPG)("P1-73 aislamiento shared Postgres", () => {
     expect(filasB).toHaveLength(1);
     expect(filasA[0]?.tenantId).toBe(tenantA);
     expect(filasB[0]?.tenantId).toBe(tenantB);
+  });
+
+  it("importación PG: el producto nuevo nace manual, con precio de la planilla y sin costo", async () => {
+    const sku = `IMP-PG-${randomUUID()}`.toUpperCase();
+    const base = {
+      idemKey: `imp-pg-${randomUUID()}`,
+      archivo: { nombre: "a.csv", sha256: "abc", formato: "csv" as const },
+      creadoPor: "dueno",
+      totalFilas: 1,
+      filasError: 0,
+    };
+    const fila = { sku, nombre: "Import PG", precioCentavos: 500, cantidad: 2, sector: "general" };
+    const r = await conTenant(tenantA, () => aplicarImportacionStock({ ...base, filasValidas: [fila] }));
+    expect(r.estado).toBe("nueva");
+
+    const estado = await conTenant(tenantA, async () => {
+      const db = getTenantDb();
+      return {
+        markups: await db.select().from(productMarkups).where(eq(productMarkups.sku, sku)),
+        costos: await db.select().from(costHistory).where(eq(costHistory.sku, sku)),
+      };
+    });
+    expect(estado.markups).toHaveLength(1);
+    expect(estado.markups[0]).toMatchObject({ modo: "manual", markupBp: null, precioManualCentavos: 500n });
+    expect(estado.costos).toHaveLength(0);
   });
 
   it("mp_webhook sella tenant_id si hubo vincularPreaprobacionTenant", async () => {
