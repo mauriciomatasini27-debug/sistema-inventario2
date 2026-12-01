@@ -982,6 +982,7 @@ export interface PreciosAltaInput {
   readonly modoPrecio?: "markup_fijo" | "manual" | undefined;
   readonly markupBp?: number | undefined;
   readonly creadoPor?: string | undefined;
+  readonly motivo?: string | undefined;
 }
 
 function resolverPreciosAlta(input: PreciosAltaInput) {
@@ -1015,7 +1016,7 @@ export async function escribirPreciosAltaEnTx(
         sku: p.sku,
         costoCentavos: p.costoCentavos,
         precioVigenteCentavos: p.precioCentavos,
-        motivo: "alta_producto",
+        motivo: input.motivo ?? "alta_producto",
         creadoPor: p.creadoPor,
         createdAt: ahora,
       }),
@@ -1044,7 +1045,7 @@ export function espejarPreciosAltaEnMemoria(input: PreciosAltaInput): void {
       sku: p.sku,
       costoCentavos: p.costoCentavos,
       precioVigenteCentavos: p.precioCentavos,
-      motivo: "alta_producto",
+      motivo: input.motivo ?? "alta_producto",
       creadoPor: p.creadoPor,
       createdAt: ahoraIso,
     });
@@ -1056,4 +1057,93 @@ export function espejarPreciosAltaEnMemoria(input: PreciosAltaInput): void {
     precioManualCentavos: p.precioManualFinal,
     updatedAt: ahoraIso,
   });
+}
+
+export interface PreciosIngresoInput {
+  readonly sku: string;
+  readonly costoCentavos: number;
+  readonly precioAnteriorCentavos: number;
+  readonly registrarCosto: boolean;
+  readonly actualizarPrecio: boolean;
+  readonly nuevoPrecioCentavos?: number | undefined;
+  readonly creadoPor?: string | undefined;
+}
+
+export async function escribirPreciosIngresoEnTx(
+  tx: TenantTx,
+  input: PreciosIngresoInput,
+  ahora: Date,
+): Promise<void> {
+  const sku = normalizarSku(input.sku);
+  const actor = input.creadoPor ?? "sistema";
+  const actualiza = input.actualizarPrecio && input.nuevoPrecioCentavos !== undefined;
+  const precioFinal = actualiza ? input.nuevoPrecioCentavos! : input.precioAnteriorCentavos;
+
+  if (input.registrarCosto) {
+    await tx.insert(costHistory).values(
+      filaConTenant({
+        sku,
+        costoCentavos: BigInt(input.costoCentavos),
+        precioVigenteCentavos: BigInt(precioFinal),
+        motivo: "ingreso_stock",
+        creadoPor: actor,
+        createdAt: ahora,
+      }),
+    );
+  }
+
+  if (actualiza) {
+    const wProd = dondeTenant(products.tenantId, eq(products.sku, sku)) ?? eq(products.sku, sku);
+    await tx
+      .update(products)
+      .set({ precioCentavos: BigInt(input.nuevoPrecioCentavos!) })
+      .where(wProd);
+    await tx.insert(pricingAuditLog).values(
+      filaConTenant({
+        actor,
+        sku,
+        antes: { texto: String(input.precioAnteriorCentavos) },
+        despues: { texto: String(input.nuevoPrecioCentavos!) },
+        motivo: "ingreso_stock",
+        createdAt: ahora,
+      }),
+    );
+  }
+}
+
+export function reflejarPreciosIngresoEnMemoria(input: PreciosIngresoInput): void {
+  const sku = normalizarSku(input.sku);
+  const actor = input.creadoPor ?? "sistema";
+  const ahoraIso = new Date().toISOString();
+  const actualiza = input.actualizarPrecio && input.nuevoPrecioCentavos !== undefined;
+  const precioFinal = actualiza ? input.nuevoPrecioCentavos! : input.precioAnteriorCentavos;
+
+  if (input.registrarCosto) {
+    crearListaCostHistory().agregar({
+      id: nuevoIdCostoMemoria(),
+      sku,
+      costoCentavos: BigInt(input.costoCentavos),
+      precioVigenteCentavos: BigInt(precioFinal),
+      motivo: "ingreso_stock",
+      creadoPor: actor,
+      createdAt: ahoraIso,
+    });
+  }
+
+  if (actualiza) {
+    const prod = crearAlmacenProductos().obtener(sku);
+    if (prod) {
+      crearAlmacenProductos().guardar(sku, { ...prod, precioCentavos: input.nuevoPrecioCentavos! });
+    }
+    crearAlmacenPrecios().guardar(sku, input.nuevoPrecioCentavos!);
+    crearListaPricingAuditLog().agregar({
+      actor,
+      ajusteId: null,
+      sku,
+      antes: { texto: String(input.precioAnteriorCentavos) },
+      despues: { texto: String(input.nuevoPrecioCentavos!) },
+      motivo: "ingreso_stock",
+      createdAt: ahoraIso,
+    });
+  }
 }

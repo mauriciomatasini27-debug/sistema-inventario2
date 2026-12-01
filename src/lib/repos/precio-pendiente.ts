@@ -8,10 +8,18 @@ import {
   crearAlmacenPrecios,
   crearAlmacenProductos,
   crearListaAuditoria,
+  crearListaPricingAuditLog,
   type FichaCatalogo,
 } from "./_almacen.js";
 import { subconsultaVentas30d, ventasPorProductoMemoria } from "./_ventas-30d.js";
 import { actualizarProducto } from "./catalogo.js";
+import { escribirPreciosAltaEnTx, espejarPreciosAltaEnMemoria } from "./precios.js";
+
+export interface PreciosPendienteExtra {
+  readonly costoCentavos?: number | null | undefined;
+  readonly modoPrecio?: "markup_fijo" | "manual" | undefined;
+  readonly markupBp?: number | undefined;
+}
 
 // PRD-STOCK-01 STOCK-S9 (ADR-0107): completar el precio de los productos
 // sembrados por rubro (y de los provisorios del alta al vender), más vendidos
@@ -100,6 +108,7 @@ export async function listarPendientesPrecio(
 }
 
 function registrarAuditoriaMemoria(sku: string, precioCentavos: number, actor: string): void {
+  const ahoraIso = new Date().toISOString();
   crearListaAuditoria().agregar({
     accion: "precio_completado",
     sku,
@@ -107,12 +116,22 @@ function registrarAuditoriaMemoria(sku: string, precioCentavos: number, actor: s
     despues: String(precioCentavos),
     actor,
   });
+  crearListaPricingAuditLog().agregar({
+    actor,
+    ajusteId: null,
+    sku,
+    antes: { texto: "0" },
+    despues: { texto: String(precioCentavos) },
+    motivo: MOTIVO_AUDITORIA,
+    createdAt: ahoraIso,
+  });
 }
 
 async function guardarPrecioMemoria(
   sku: string,
   precioCentavos: number,
   actor: string,
+  extra?: PreciosPendienteExtra,
 ): Promise<GuardarPrecioResultado> {
   const ficha = crearAlmacenProductos().obtener(sku);
   const altas = new Set(listarAltasAlVender());
@@ -122,6 +141,17 @@ async function guardarPrecioMemoria(
   const actualizado = await actualizarProducto(sku, { precioCentavos });
   if (!actualizado.ok) return { ok: false, codigo: "NO_PENDIENTE" };
   registrarAuditoriaMemoria(sku, precioCentavos, actor);
+  if (extra?.costoCentavos !== undefined && extra.costoCentavos !== null) {
+    espejarPreciosAltaEnMemoria({
+      sku,
+      precioCentavos,
+      costoCentavos: extra.costoCentavos,
+      modoPrecio: extra.modoPrecio,
+      markupBp: extra.markupBp,
+      creadoPor: actor,
+      motivo: MOTIVO_AUDITORIA,
+    });
+  }
   return { ok: true };
 }
 
@@ -135,6 +165,7 @@ export async function guardarPrecioPendiente(
   sku: string,
   precioCentavos: number,
   actor: string,
+  extra?: PreciosPendienteExtra,
 ): Promise<GuardarPrecioResultado> {
   if (
     !Number.isInteger(precioCentavos) ||
@@ -144,7 +175,7 @@ export async function guardarPrecioPendiente(
     return { ok: false, codigo: "PRECIO_INVALIDO" };
   }
   const db = dbVivaTenant();
-  if (!db) return guardarPrecioMemoria(sku, precioCentavos, actor);
+  if (!db) return guardarPrecioMemoria(sku, precioCentavos, actor, extra);
   try {
     const resultado = await db.transaction(async (tx): Promise<GuardarPrecioResultado> => {
       const actualizados = await tx
@@ -159,6 +190,7 @@ export async function guardarPrecioPendiente(
         )
         .returning({ sku: products.sku });
       if (actualizados.length === 0) return { ok: false, codigo: "NO_PENDIENTE" };
+      const ahora = new Date();
       await tx.insert(pricingAuditLog).values(
         filaConTenant({
           actor,
@@ -166,14 +198,43 @@ export async function guardarPrecioPendiente(
           antes: { texto: "0" },
           despues: { texto: String(precioCentavos) },
           motivo: MOTIVO_AUDITORIA,
+          createdAt: ahora,
         }),
       );
+      if (extra?.costoCentavos !== undefined && extra.costoCentavos !== null) {
+        await escribirPreciosAltaEnTx(
+          tx,
+          {
+            sku,
+            precioCentavos,
+            costoCentavos: extra.costoCentavos,
+            modoPrecio: extra.modoPrecio,
+            markupBp: extra.markupBp,
+            creadoPor: actor,
+            motivo: MOTIVO_AUDITORIA,
+          },
+          ahora,
+        );
+      }
       return { ok: true };
     });
-    if (resultado.ok) crearAlmacenPrecios().guardar(sku, precioCentavos);
+    if (resultado.ok) {
+      crearAlmacenPrecios().guardar(sku, precioCentavos);
+      if (extra?.costoCentavos !== undefined && extra.costoCentavos !== null) {
+        espejarPreciosAltaEnMemoria({
+          sku,
+          precioCentavos,
+          costoCentavos: extra.costoCentavos,
+          modoPrecio: extra.modoPrecio,
+          markupBp: extra.markupBp,
+          creadoPor: actor,
+          motivo: MOTIVO_AUDITORIA,
+        });
+      }
+    }
     return resultado;
   } catch (e) {
     crearAlmacenProductos().anteFalloPersistencia(e);
-    return guardarPrecioMemoria(sku, precioCentavos, actor);
+    return guardarPrecioMemoria(sku, precioCentavos, actor, extra);
   }
 }

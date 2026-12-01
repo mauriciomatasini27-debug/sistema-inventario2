@@ -79,9 +79,16 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
         </label>
       </div>
       <div class="fila">
-        <label>Costo de ingreso (pesos, opcional)
-          <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" value="0" />
+        <label>Costo (pesos, opcional)
+          <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej. 1.000,00" />
         </label>
+        <label>Porcentaje de recargo (%)
+          <input id="alta-markup" data-campo="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="30" />
+        </label>
+      </div>
+      <div class="fila" id="alta-chips-precio" aria-live="polite">
+        <span class="estado" id="alta-chip-recargo">Recargo: —</span>
+        <span class="estado" id="alta-chip-ganancia">Ganancia: —</span>
       </div>
       <div class="fila">
         <label>Ubicación (opcional)
@@ -174,6 +181,13 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
         <div class="fila">
           <label>Vence el (opcional)
             <input id="ingreso-vence" data-campo="vence_el" type="datetime-local" />
+          </label>
+        </div>
+        <p class="estado" id="ingreso-precio-sugerido" aria-live="polite"></p>
+        <div class="fila">
+          <label>
+            <input id="ingreso-actualizar-precio" type="checkbox" />
+            Actualizar precio de venta al sugerido
           </label>
         </div>
         <button id="ingreso-enviar" type="submit">Ingresar</button>
@@ -296,6 +310,11 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   import { REQUERIDO, enteroMin, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { mensajePesos, parsearPesos } from "../../lib/pesos.js";
+  import {
+    calcularDesdeCostoOMarkup,
+    fijarPrecioManual,
+    sugerirPrecioIngreso,
+  } from "../../modules/pricing/precios.js";
   import { CLAVE_AVISO_UBICACIONES, mostrarAvisoUbicaciones } from "../../modules/onboarding/ubicaciones-aviso.js";
   import {
     accionSiCodigoDuplicado,
@@ -525,7 +544,56 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       });
   };
 
-  const guardarPrecio = async (item, input) => {
+  let configPrecios = { markupDefectoBp: 3000, pasoCentavos: 1000n };
+  const markupsPorSku = new Map<string, { modo: "markup_fijo" | "manual"; markupBp: number | null }>();
+  const formatearPesosCorto = (centavos: bigint | number) =>
+    "$" + (Number(centavos) / 100).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const formatearPesosInput = (centavos: bigint | number) =>
+    (Number(centavos) / 100).toFixed(2).replace(".", ",");
+
+  const cargarConfigPrecios = async () => {
+    try {
+      const r = await fetch("/api/prices/settings");
+      if (r.ok) {
+        const j = await r.json();
+        if (typeof j.markup_defecto_bp === "number" && typeof j.paso_centavos === "number") {
+          configPrecios = {
+            markupDefectoBp: j.markup_defecto_bp,
+            pasoCentavos: BigInt(j.paso_centavos),
+          };
+          const altaMarkup = $("alta-markup") as HTMLInputElement | null;
+          if (altaMarkup) altaMarkup.value = String(j.markup_defecto_bp / 100);
+        }
+      }
+    } catch {
+      // fallback a valores de fábrica 30% y $10
+    }
+    if (rolActual() === "dueno") {
+      try {
+        const rm = await fetch("/api/prices/markups");
+        if (rm.ok) {
+          const jm = await rm.json();
+          markupsPorSku.clear();
+          for (const item of jm.markups || []) {
+            if (typeof item.sku === "string") {
+              markupsPorSku.set(item.sku.toUpperCase(), {
+                modo: item.modo === "markup_fijo" ? "markup_fijo" : "manual",
+                markupBp: typeof item.markup_bp === "number" ? item.markup_bp : null,
+              });
+            }
+          }
+        }
+      } catch {
+        // sin markups previos
+      }
+    }
+  };
+
+  const guardarPrecio = async (
+    item,
+    input,
+    extra?: { costoInput: HTMLInputElement; modo: () => "markup_fijo" | "manual"; markupBp: () => number | null },
+  ) => {
     const estado = $("estado-precio-pendiente");
     const parseo = parsearPesos(input.value);
     if (!parseo.ok) {
@@ -538,12 +606,29 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       input.focus();
       return;
     }
+    let costoCentavos: number | undefined;
+    if (extra && extra.costoInput.value.trim() !== "") {
+      const pCosto = parsearPesos(extra.costoInput.value);
+      if (!pCosto.ok) {
+        estado.textContent = mensajePesos(pCosto.motivo);
+        extra.costoInput.focus();
+        return;
+      }
+      costoCentavos = pCosto.centavos;
+    }
     estado.textContent = "Guardando…";
     try {
+      const modo = extra?.modo() ?? "manual";
+      const bp = extra?.markupBp() ?? null;
       const r = await fetch("/api/stock/precio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sku: item.sku, precio_centavos: parseo.centavos }),
+        body: JSON.stringify({
+          sku: item.sku,
+          precio_centavos: parseo.centavos,
+          ...(costoCentavos !== undefined ? { costo_centavos: costoCentavos, modo_precio: modo } : {}),
+          ...(costoCentavos !== undefined && modo === "markup_fijo" && bp !== null ? { markup_bp: bp } : {}),
+        }),
       });
       if (r.status === 409) {
         estado.textContent = "Ese producto ya tiene precio.";
@@ -575,20 +660,68 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       nombre.textContent = p.nombre;
       const vendidas = document.createElement("span");
       vendidas.textContent = "vendidas en 30 días: " + p.vendidas30d;
+      const costoInput = document.createElement("input");
+      costoInput.type = "text";
+      costoInput.inputMode = "decimal";
+      costoInput.placeholder = "Costo (opc.)";
+      costoInput.autocomplete = "off";
+      costoInput.setAttribute("aria-label", "Costo (pesos) de " + p.nombre);
+      const markupInput = document.createElement("input");
+      markupInput.type = "number";
+      markupInput.min = "0";
+      markupInput.max = "1000";
+      markupInput.step = "0.01";
+      markupInput.value = String(configPrecios.markupDefectoBp / 100);
+      markupInput.setAttribute("aria-label", "Recargo (%) de " + p.nombre);
       const input = document.createElement("input");
       input.type = "text";
       input.inputMode = "decimal";
       input.placeholder = "Ej. 1.234,50";
       input.autocomplete = "off";
       input.setAttribute("aria-label", "Precio (pesos) de " + p.nombre);
+      let modoFila: "markup_fijo" | "manual" = "manual";
+      let markupBpFila: number | null = null;
+      const recalcularFila = () => {
+        if (costoInput.value.trim() === "") return;
+        const pc = parsearPesos(costoInput.value);
+        const pct = Number(markupInput.value);
+        if (!pc.ok || !Number.isFinite(pct) || pct < 0 || pct > 1000) return;
+        const bp = Math.round(pct * 100);
+        const calc = calcularDesdeCostoOMarkup({
+          costoCentavos: BigInt(pc.centavos),
+          markupBp: bp,
+          pasoCentavos: configPrecios.pasoCentavos,
+        });
+        input.value = formatearPesosInput(calc.precioCentavos);
+        modoFila = "markup_fijo";
+        markupBpFila = bp;
+      };
+      costoInput.addEventListener("input", recalcularFila);
+      markupInput.addEventListener("input", recalcularFila);
+      input.addEventListener("input", () => {
+        modoFila = "manual";
+        markupBpFila = null;
+      });
+      const etiqCosto = document.createElement("label");
+      etiqCosto.textContent = "Costo ($)";
+      etiqCosto.appendChild(costoInput);
+      const etiqPct = document.createElement("label");
+      etiqPct.textContent = "%";
+      etiqPct.appendChild(markupInput);
       const etiqueta = document.createElement("label");
       etiqueta.textContent = "Precio (pesos)";
       etiqueta.appendChild(input);
       const boton = document.createElement("button");
       boton.type = "button";
       boton.textContent = "Guardar";
-      boton.addEventListener("click", () => guardarPrecio(p, input));
-      li.append(nombre, vendidas, etiqueta, boton);
+      boton.addEventListener("click", () =>
+        guardarPrecio(p, input, {
+          costoInput,
+          modo: () => modoFila,
+          markupBp: () => markupBpFila,
+        }),
+      );
+      li.append(nombre, vendidas, etiqCosto, etiqPct, etiqueta, boton);
       lista.appendChild(li);
     });
   };
@@ -1005,6 +1138,62 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   porPesoCheck?.addEventListener("change", pintarAvisoPorPeso);
   pintarAvisoPorPeso();
 
+  let altaModoPrecio: "markup_fijo" | "manual" = "manual";
+  let altaMarkupBp: number | null = null;
+  const pintarChipsAlta = (costoCentavos: number | null, precioCentavos: number) => {
+    const chipRecargo = $("alta-chip-recargo");
+    const chipGanancia = $("alta-chip-ganancia");
+    if (!chipRecargo || !chipGanancia) return;
+    if (costoCentavos === null) {
+      chipRecargo.textContent = "Recargo: —";
+      chipGanancia.textContent = "Ganancia: —";
+      return;
+    }
+    const manual = fijarPrecioManual({
+      costoCentavos: BigInt(costoCentavos),
+      precioCentavos: BigInt(precioCentavos),
+    });
+    chipRecargo.textContent =
+      manual.recargoBp === null ? "Recargo: —" : "Recargo: " + (manual.recargoBp / 100).toFixed(2).replace(/\.00$/, "") + "%";
+    chipGanancia.textContent = "Ganancia: " + formatearPesosCorto(manual.gananciaCentavos);
+  };
+  const recalcularAltaDesdeCostoOMarkup = () => {
+    const costoInput = $("alta-costo") as HTMLInputElement | null;
+    const markupInput = $("alta-markup") as HTMLInputElement | null;
+    const precioInput = $("alta-precio") as HTMLInputElement | null;
+    if (!costoInput || !markupInput || !precioInput) return;
+    if (costoInput.value.trim() === "") {
+      altaModoPrecio = "manual";
+      altaMarkupBp = null;
+      const pPrecio = parsearPesos(precioInput.value);
+      pintarChipsAlta(null, pPrecio.ok ? pPrecio.centavos : 0);
+      return;
+    }
+    const pCosto = parsearPesos(costoInput.value);
+    const pct = Number(markupInput.value);
+    if (!pCosto.ok || !Number.isFinite(pct) || pct < 0 || pct > 1000) return;
+    const bp = Math.round(pct * 100);
+    const calc = calcularDesdeCostoOMarkup({
+      costoCentavos: BigInt(pCosto.centavos),
+      markupBp: bp,
+      pasoCentavos: configPrecios.pasoCentavos,
+    });
+    precioInput.value = formatearPesosInput(calc.precioCentavos);
+    altaModoPrecio = "markup_fijo";
+    altaMarkupBp = bp;
+    pintarChipsAlta(pCosto.centavos, Number(calc.precioCentavos));
+  };
+  $("alta-costo")?.addEventListener("input", recalcularAltaDesdeCostoOMarkup);
+  $("alta-markup")?.addEventListener("input", recalcularAltaDesdeCostoOMarkup);
+  $("alta-precio")?.addEventListener("input", () => {
+    altaModoPrecio = "manual";
+    altaMarkupBp = null;
+    const costoRaw = ($("alta-costo") as HTMLInputElement | null)?.value.trim() ?? "";
+    const pCosto = costoRaw ? parsearPesos(costoRaw) : null;
+    const pPrecio = parsearPesos(($("alta-precio") as HTMLInputElement | null)?.value ?? "");
+    pintarChipsAlta(pCosto && pCosto.ok ? pCosto.centavos : null, pPrecio.ok ? pPrecio.centavos : 0);
+  });
+
   $("alta-producto-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = evento.currentTarget as HTMLFormElement;
@@ -1018,9 +1207,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     const errores: Record<string, string> = {};
     if (!nombre) errores.nombre = mensajeCampo("nombre", REQUERIDO);
     const precio = parsearPesos($("alta-precio").value);
-    const costoAlta = parsearPesos($("alta-costo").value);
+    const costoRaw = $("alta-costo").value.trim();
+    const costoAlta = costoRaw === "" ? { ok: true as const, centavos: 0 } : parsearPesos($("alta-costo").value);
     if ($("alta-precio").value.trim() !== "" && !precio.ok) errores.precio = mensajePesos(precio.motivo);
-    if (!costoAlta.ok) errores.costo = mensajePesos(costoAlta.motivo);
+    if (costoRaw !== "" && !costoAlta.ok) errores.costo = mensajePesos(costoAlta.motivo);
     const cantidadRaw = $("alta-cantidad").value.trim();
     const cantidad = cantidadRaw === "" ? 0 : Number($("alta-cantidad").value);
     if (cantidadRaw !== "" && (!Number.isInteger(cantidad) || cantidad < 0)) {
@@ -1035,6 +1225,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     const locationId = ubicacion instanceof HTMLSelectElement && ubicacion.value ? ubicacion.value : undefined;
     const entropia = crypto.randomUUID();
     const claves = clavesIdempotencia(entropia);
+    const costoParaAlta = costoRaw !== "" && costoAlta.ok ? costoAlta.centavos : null;
     const cuerpo = armarAltaProducto({
       nombre,
       ...(codigo ? { codigo } : {}),
@@ -1042,6 +1233,11 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       porPeso: porPesoCheck?.checked ?? false,
       entropiaSku: entropia,
       ...(locationId ? { locationId } : {}),
+      costoCentavos: costoParaAlta,
+      modoPrecio: costoParaAlta !== null ? altaModoPrecio : "manual",
+      ...(costoParaAlta !== null && altaModoPrecio === "markup_fijo" && altaMarkupBp !== null
+        ? { markupBp: altaMarkupBp }
+        : {}),
     });
     estado.textContent = "Guardando producto…";
     try {
@@ -1224,6 +1420,39 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     }
   });
 
+  let ingresoSugeridoCentavos: number | null = null;
+  let ultimoSkuIngreso = "";
+  const actualizarSugerenciaIngreso = (productoCambio: boolean) => {
+    const sugeridoEl = $("ingreso-precio-sugerido");
+    const checkEl = $("ingreso-actualizar-precio") as HTMLInputElement | null;
+    const costoInput = $("ingreso-costo") as HTMLInputElement | null;
+    if (!sugeridoEl || !checkEl || !costoInput) return;
+    const sku = codigoActual().toUpperCase();
+    const info = markupsPorSku.get(sku);
+    const modoProducto = info?.modo ?? "manual";
+    if (productoCambio || sku !== ultimoSkuIngreso) {
+      ultimoSkuIngreso = sku;
+      checkEl.checked = modoProducto === "markup_fijo";
+    }
+    const pCosto = parsearPesos(costoInput.value);
+    if (!pCosto.ok || costoInput.value.trim() === "") {
+      ingresoSugeridoCentavos = null;
+      sugeridoEl.textContent = "";
+      return;
+    }
+    const sug = sugerirPrecioIngreso({
+      costoLoteCentavos: BigInt(pCosto.centavos),
+      modoProducto,
+      markupProductoBp: info?.markupBp ?? null,
+      markupDefectoBp: configPrecios.markupDefectoBp,
+      pasoCentavos: configPrecios.pasoCentavos,
+    });
+    ingresoSugeridoCentavos = Number(sug.precioSugeridoCentavos);
+    sugeridoEl.textContent = "Precio de venta sugerido: " + formatearPesosCorto(sug.precioSugeridoCentavos);
+  };
+  $("ingreso-costo")?.addEventListener("input", () => actualizarSugerenciaIngreso(false));
+  $("codigo-producto")?.addEventListener("input", () => actualizarSugerenciaIngreso(true));
+
   $("ingreso-form").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     limpiarErrores(evento.currentTarget as HTMLElement);
@@ -1242,11 +1471,14 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       return;
     }
     const vence = $("ingreso-vence").value;
+    const actualizarCheck = ($("ingreso-actualizar-precio") as HTMLInputElement | null)?.checked ?? false;
     const operacion = armarIngreso({
       sku,
       cantidad,
       costoCentavos: costo.ok ? costo.centavos : 0,
       venceEl: vence,
+      actualizarPrecio: actualizarCheck && ingresoSugeridoCentavos !== null,
+      ...(actualizarCheck && ingresoSugeridoCentavos !== null ? { nuevoPrecioCentavos: ingresoSugeridoCentavos } : {}),
     });
     estado.textContent = "Ingresando…";
     try {
@@ -1338,6 +1570,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   });
 
   void Promise.all([
+    cargarConfigPrecios().then(() => actualizarSugerenciaIngreso(true)),
     cargarCatalogo(),
     cargarCatalogoSugerido(),
     cargarStockInicialPanel(),
