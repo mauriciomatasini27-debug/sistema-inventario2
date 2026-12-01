@@ -553,20 +553,25 @@ function itemsRecalculoMemoria(): ItemRecalculoMarkupConNombre[] {
     }));
 }
 
+async function cargarItemsRecalculoMemoria(): Promise<{
+  items: ItemRecalculoMarkupConNombre[];
+  fuente: "memoria";
+}> {
+  const items = itemsRecalculoMemoria();
+  const costos = await leerCostosReferenciaPorSkus(items.map((i) => i.sku));
+  return {
+    items: items.map((i) => ({ ...i, costoCentavos: costos.get(i.sku) ?? 0n })),
+    fuente: "memoria",
+  };
+}
+
 async function cargarItemsRecalculo(): Promise<{
   items: ItemRecalculoMarkupConNombre[];
   fuente: "db" | "memoria";
 }> {
   const productos = crearAlmacenProductos();
   const db = dbVivaTenant();
-  if (!db) {
-    const items = itemsRecalculoMemoria();
-    const costos = await leerCostosReferenciaPorSkus(items.map((i) => i.sku));
-    return {
-      items: items.map((i) => ({ ...i, costoCentavos: costos.get(i.sku) ?? 0n })),
-      fuente: "memoria",
-    };
-  }
+  if (!db) return cargarItemsRecalculoMemoria();
   try {
     const wProd = dondeTenant(products.tenantId);
     const filas = wProd
@@ -602,12 +607,7 @@ async function cargarItemsRecalculo(): Promise<{
     };
   } catch (e) {
     productos.anteFalloPersistencia(e);
-    const items = itemsRecalculoMemoria();
-    const costos = await leerCostosReferenciaPorSkus(items.map((i) => i.sku));
-    return {
-      items: items.map((i) => ({ ...i, costoCentavos: costos.get(i.sku) ?? 0n })),
-      fuente: "memoria",
-    };
+    return cargarItemsRecalculoMemoria();
   }
 }
 
@@ -707,6 +707,40 @@ function validarRecalculo(
   return { ok: true };
 }
 
+function aplicarRecalculoMemoria(params: {
+  almacen: ReturnType<typeof crearAlmacenAjustes>;
+  idempotencyKey: string;
+  ajuste: Ajuste;
+  ajusteId: string;
+  incluidas: ReadonlyArray<LineaRecalculoMarkupConNombre>;
+  lineas: ReadonlyArray<LineaRecalculoMarkupConNombre>;
+  omitidos: number;
+  creadoPor: string;
+  motivo: string;
+  ahoraIso: string;
+}): RecalcularMarkupResultado {
+  if (params.almacen.contiene(params.idempotencyKey)) {
+    return { ok: false, codigo: "CLAVE_REPETIDA", error: "idempotency-key repetida" };
+  }
+  params.almacen.guardar(params.idempotencyKey, params.ajuste);
+  espejarPreciosRecalculo(params.incluidas);
+  auditarRecalculoMemoria(
+    params.incluidas,
+    params.ajusteId,
+    params.creadoPor,
+    params.motivo,
+    params.ahoraIso,
+  );
+  return {
+    ok: true,
+    ajusteId: params.ajusteId,
+    recalculados: params.incluidas.length,
+    omitidos: params.omitidos,
+    lineas: params.lineas,
+    fuente: "memoria",
+  };
+}
+
 export async function recalcularPreciosMarkupFijo(
   input: RecalcularMarkupInput,
 ): Promise<RecalcularMarkupResultado> {
@@ -741,20 +775,18 @@ export async function recalcularPreciosMarkupFijo(
   const almacen = crearAlmacenAjustes();
   const db = dbVivaTenant();
   if (!db) {
-    if (almacen.contiene(input.idempotencyKey)) {
-      return { ok: false, codigo: "CLAVE_REPETIDA", error: "idempotency-key repetida" };
-    }
-    almacen.guardar(input.idempotencyKey, ajuste);
-    espejarPreciosRecalculo(incluidas);
-    auditarRecalculoMemoria(incluidas, ajusteIdMemoria, input.creadoPor, motivo, input.ahoraIso);
-    return {
-      ok: true,
+    return aplicarRecalculoMemoria({
+      almacen,
+      idempotencyKey: input.idempotencyKey,
+      ajuste,
       ajusteId: ajusteIdMemoria,
-      recalculados: incluidas.length,
-      omitidos,
+      incluidas,
       lineas: previa.lineas,
-      fuente: "memoria",
-    };
+      omitidos,
+      creadoPor: input.creadoPor,
+      motivo,
+      ahoraIso: input.ahoraIso,
+    });
   }
   try {
     const wPrev = dondeTenant(
@@ -824,20 +856,18 @@ export async function recalcularPreciosMarkupFijo(
       return { ok: false, codigo: "CLAVE_REPETIDA", error: "idempotency-key repetida" };
     }
     almacen.anteFalloPersistencia(e);
-    if (almacen.contiene(input.idempotencyKey)) {
-      return { ok: false, codigo: "CLAVE_REPETIDA", error: "idempotency-key repetida" };
-    }
-    almacen.guardar(input.idempotencyKey, ajuste);
-    espejarPreciosRecalculo(incluidas);
-    auditarRecalculoMemoria(incluidas, ajusteIdMemoria, input.creadoPor, motivo, input.ahoraIso);
-    return {
-      ok: true,
+    return aplicarRecalculoMemoria({
+      almacen,
+      idempotencyKey: input.idempotencyKey,
+      ajuste,
       ajusteId: ajusteIdMemoria,
-      recalculados: incluidas.length,
-      omitidos,
+      incluidas,
       lineas: previa.lineas,
-      fuente: "memoria",
-    };
+      omitidos,
+      creadoPor: input.creadoPor,
+      motivo,
+      ahoraIso: input.ahoraIso,
+    });
   }
 }
 

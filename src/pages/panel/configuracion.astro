@@ -310,10 +310,23 @@ const topeBajaPct = settings.topeBajaBp / 100;
   const aplicarModoOffline = () => {
     const offline = navigator.onLine === false;
     if (avisoOffline) avisoOffline.hidden = !offline;
+    if (markup) markup.disabled = offline;
+    if (topeSuba) topeSuba.disabled = offline;
+    if (topeBaja) topeBaja.disabled = offline;
+    if (motivo) motivo.disabled = offline;
+    radiosPaso().forEach((r) => {
+      r.disabled = offline;
+    });
     if (guardar) guardar.disabled = offline;
     if (previaBtn) previaBtn.disabled = offline;
     if (aplicarBtn) aplicarBtn.disabled = offline;
   };
+
+  const leerJsonSeguro = async (r: Response): Promise<Record<string, unknown>> =>
+    r.json().catch((error) => {
+      console.warn("[panel/configuracion] respuesta sin JSON", r.status, error);
+      return {};
+    });
 
   const pintarPrevia = (lineas: LineaRecalculo[], incluidos: number, omitidos: number) => {
     previa = lineas;
@@ -367,10 +380,12 @@ const topeBajaPct = settings.topeBajaBp / 100;
     estado(estadoRecalculo, "Calculando impacto…");
     try {
       const r = await fetch("/api/prices/recalculate", { credentials: "same-origin" });
-      const j = await r.json().catch((error) => {
-        console.warn("[panel/configuracion] respuesta sin JSON", r.status, error);
-        return {};
-      });
+      const j = (await leerJsonSeguro(r)) as {
+        error?: unknown;
+        lineas?: LineaRecalculo[];
+        incluidos?: number;
+        omitidos?: number;
+      };
       if (!r.ok) {
         estado(estadoRecalculo, "No se pudo previsualizar: " + textoError(j.error, r.status) + ".");
         return;
@@ -416,10 +431,11 @@ const topeBajaPct = settings.topeBajaBp / 100;
           ...(motivoTexto ? { motivo: motivoTexto } : {}),
         }),
       });
-      const j = await r.json().catch((error) => {
-        console.warn("[panel/configuracion] respuesta sin JSON", r.status, error);
-        return {};
-      });
+      const j = (await leerJsonSeguro(r)) as {
+        error?: unknown;
+        recalculados?: number;
+        omitidos?: number;
+      };
       if (!r.ok) {
         if (formConfig && mostrarErrores(formConfig, erroresDesdeZod(j.error))) {
           estado(estadoConfig, "Revisá los campos marcados.");
@@ -472,10 +488,11 @@ const topeBajaPct = settings.topeBajaBp / 100;
         },
         body: JSON.stringify({ confirmado: true, motivo: "Recálculo desde configuración" }),
       });
-      const j = await r.json().catch((error) => {
-        console.warn("[panel/configuracion] respuesta sin JSON", r.status, error);
-        return {};
-      });
+      const j = (await leerJsonSeguro(r)) as {
+        error?: unknown;
+        recalculados?: number;
+        omitidos?: number;
+      };
       if (!r.ok) {
         estado(estadoRecalculo, "No se aplicó: " + textoError(j.error, r.status) + ".");
         return;

@@ -347,6 +347,41 @@ describe("T2 #544 · configuración y recálculo (single sin DB)", () => {
     expect(store.prices.get("T2-PERM")).toBe(12_000);
     expect(store.ajustes.size).toBe(0);
   });
+
+  it("ante fallo de DB en modo single cae al respaldo en memoria y recalcula", async () => {
+    registrarUsuario("t2-fallback", "dueno-fb", "dueno");
+    const tok = sesion("dueno-fb", "t2-fallback");
+    const headers = { cookie: `__Host-sesion=${tok}` };
+
+    await alta(headers, {
+      sku: "T2-FB-1",
+      nombre: "Fallback DB",
+      precio_centavos: 12_000,
+      costo_centavos: 10_000,
+      modo_precio: "markup_fijo",
+      markup_bp: 3_000,
+    });
+
+    const urlPrevia = process.env.TENANT_DATABASE_URL;
+    process.env.TENANT_DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:1/inexistente";
+    try {
+      const res = (await postRecalc(
+        ctx("http://x/api/prices/recalculate", {
+          method: "POST",
+          headers: { ...headers, "Idempotency-Key": "t2-fb-key" },
+          body: { confirmado: true, motivo: "fallback db" },
+        }),
+      )) as Response;
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as { ajuste_id: string; recalculados: number };
+      expect(body.ajuste_id).toBe("aj-t2-fb-key");
+      expect(body.recalculados).toBe(1);
+      expect(store.prices.get("T2-FB-1")).toBe(13_000);
+    } finally {
+      if (urlPrevia === undefined) delete process.env.TENANT_DATABASE_URL;
+      else process.env.TENANT_DATABASE_URL = urlPrevia;
+    }
+  });
 });
 
 describe("T2 #544 · navegación y pantalla", () => {
@@ -375,6 +410,8 @@ describe("T2 #544 · navegación y pantalla", () => {
     expect(pagina).toContain('fetch("/api/prices/settings"');
     expect(pagina).toContain('fetch("/api/prices/recalculate"');
     expect(pagina).toContain("nombreRequerido: \"RECALCULAR\"");
+    expect(pagina).toContain("if (markup) markup.disabled = offline;");
+    expect(pagina).toContain("radiosPaso().forEach((r) => {\n      r.disabled = offline;\n    });");
 
     const precios = readFileSync(join(raiz, "src/pages/panel/precios.astro"), "utf8");
     expect(precios).toContain('href="/panel/configuracion"');
