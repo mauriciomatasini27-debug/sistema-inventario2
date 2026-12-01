@@ -3,7 +3,7 @@
 // `offline:catalogo` se descarta al arrancar con tenant conocido, sin migrarla.
 export const CLAVE_CATALOGO = "offline:catalogo";
 export const PREFIJO_CLAVE_CATALOGO = "offline:catalogo:";
-// P1-58: solo la versión 2 se lee. Trae el mapa código→SKU. Una versión anterior queda ausente hasta la próxima descarga con red.
+// P1-58 [plataforma]: solo la versión vigente se lee; una versión anterior queda ausente hasta la próxima descarga con red.
 export const VERSION_CATALOGO = 3 as const;
 export const MAX_EDAD_CATALOGO_MS = 15 * 60_000;
 export const URL_CATALOGO = "/api/sync/pull?cursor=0&limite=1";
@@ -190,12 +190,7 @@ function snapshotDesdeValor(valor: unknown): SnapshotCatalogoLocal | null {
   const crudosCodigos = valor["codigos"];
   if (!esRecord(crudosCodigos)) return null;
   const codigos = codigosLimpios(crudosCodigos, productos);
-  const configCrudo = valor["config"];
-  const config = esConfigValida(configCrudo) ? {
-    markup_defecto_bp: configCrudo.markup_defecto_bp,
-    paso_centavos: configCrudo.paso_centavos,
-    direccion: configCrudo.direccion,
-  } : undefined;
+  const config = configDesdeCatalogo(valor);
   return { version: VERSION_CATALOGO, descargadoEl, productos, codigos, ...(config ? { config } : {}) };
 }
 

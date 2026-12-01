@@ -302,6 +302,16 @@ function mapaCodigos(
 
 // PERS6-S1 (ADR-0081): catálogo del delta desde products del tenant.
 // local aún no tiene, así que nunca se usa select() completo aquí.
+function configCatalogoDesdeSettings(
+  settings?: { markupDefectoBp: number; pasoCentavos: bigint } | null,
+): NonNullable<LoteSync["catalogo"]["config"]> {
+  return {
+    markup_defecto_bp: settings?.markupDefectoBp ?? 3000,
+    paso_centavos: Number(settings?.pasoCentavos ?? 1000n),
+    direccion: "arriba",
+  };
+}
+
 async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
   const wProd = dondeTenant(products.tenantId);
   const columnas = {
@@ -344,11 +354,7 @@ async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
   } catch {
     filaSettings = undefined;
   }
-  const config = {
-    markup_defecto_bp: filaSettings?.markupDefectoBp ?? 3000,
-    paso_centavos: Number(filaSettings?.pasoCentavos ?? 1000n),
-    direccion: "arriba" as const,
-  };
+  const config = configCatalogoDesdeSettings(filaSettings);
   return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso, config };
 }
 
@@ -366,12 +372,8 @@ function catalogoMemoria(
     porPeso[sku] = ficha.porPeso ?? false;
   }
   const almacenSettings = crearAlmacenPriceSettings();
-  const memSettings = [...almacenSettings.comoMapaSoloLectura().values()][0];
-  const config = {
-    markup_defecto_bp: memSettings?.markupDefectoBp ?? 3000,
-    paso_centavos: Number(memSettings?.pasoCentavos ?? 1000n),
-    direccion: "arriba" as const,
-  };
+  const memSettings = almacenSettings.obtener(tenantIdAlSellar() ?? "default");
+  const config = configCatalogoDesdeSettings(memSettings);
   return {
     stock: stockMap,
     prices,
