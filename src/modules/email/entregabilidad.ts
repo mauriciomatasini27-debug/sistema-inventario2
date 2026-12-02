@@ -1,7 +1,7 @@
 // Núcleo puro NE13: supresión, webhooks y métricas. Sin IO.
 // Se guarda hash, nunca el email plano (NE10/NE11).
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export function hash_email(email: string): string {
   return createHash("sha256").update(email.trim().toLowerCase(), "utf8").digest("hex");
@@ -41,6 +41,34 @@ export function verificar_firma(esperadaHex: string, recibidaHex: string): boole
   const a = Buffer.from(esperadaHex, "utf8");
   const b = Buffer.from(recibidaHex, "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export const TOLERANCIA_SVIX_MS = 5 * 60_000;
+
+// NE13-WEBHOOK [plataforma]: sin tolerancia ni varias firmas la rotación del secreto rompe el endpoint.
+export function verificar_firma_svix(args: {
+  readonly rawBody: string;
+  readonly secreto: string;
+  readonly svixId: string | null;
+  readonly svixTimestamp: string | null;
+  readonly svixSignature: string | null;
+  readonly ahoraMs: number;
+}): boolean {
+  const { rawBody, secreto, svixId, svixTimestamp, svixSignature, ahoraMs } = args;
+  if (!secreto || !svixId || !svixTimestamp || !svixSignature) return false;
+  const segundos = Number(svixTimestamp);
+  if (!Number.isInteger(segundos)) return false;
+  if (Math.abs(ahoraMs - segundos * 1000) > TOLERANCIA_SVIX_MS) return false;
+
+  const clave = Buffer.from(secreto.replace(/^whsec_/, ""), "base64");
+  const esperada = createHmac("sha256", clave).update(`${svixId}.${svixTimestamp}.${rawBody}`).digest();
+  for (const parte of svixSignature.split(" ")) {
+    const [version, firma] = parte.split(",", 2);
+    if (version !== "v1" || !firma) continue;
+    const recibida = Buffer.from(firma, "base64");
+    if (recibida.length === esperada.length && timingSafeEqual(esperada, recibida)) return true;
+  }
+  return false;
 }
 
 export function metricas(args: { enviados: number; entregados: number; rebotes: number; quejas: number }): {
