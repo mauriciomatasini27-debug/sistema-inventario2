@@ -20,7 +20,9 @@ import type { PersistenciaGmail } from "../../modules/integraciones/gmail-sync.j
 
 export interface BorradorIngestaInput {
   readonly tenantId: string;
-  readonly connectionId: string;
+  readonly connectionId: string | null;
+  readonly canal?: "gmail" | "reenvio";
+  readonly attachmentSha256?: string | null;
   readonly messageId: string;
   readonly gmailAttachmentId: string | null;
   readonly accountId: string | null;
@@ -150,7 +152,8 @@ export async function guardarBorradorIngesta(
       messageId: input.messageId,
       gmailAttachmentId: input.gmailAttachmentId,
       accountId: input.accountId,
-      canal: "gmail",
+      canal: input.canal ?? "gmail",
+      attachmentSha256: input.attachmentSha256 ?? null,
       periodo: input.periodo,
       vencimiento: input.vencimiento,
       montoCentavos: input.montoCentavos,

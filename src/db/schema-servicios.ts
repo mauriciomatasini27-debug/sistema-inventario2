@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // LANE F — Consumos de Servicios CS1-CS12 (Nivel 2, Compras y gastos).
 // Tablas nuevas del módulo utilities. Vive en la DB del tenant (1 DB por
@@ -54,6 +54,7 @@ export const utilityBills = pgTable(
     // canal = por dónde entró; origen = cómo se extrajo (pdf_digital/ocr/email_respaldo).
     canal: text("canal").notNull().default("manual"),
     gmailAttachmentId: text("gmail_attachment_id"),
+    attachmentSha256: text("attachment_sha256"),
     origen: text("origen").notNull(),
     confianza: jsonb("confianza").notNull().default({}),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -63,6 +64,7 @@ export const utilityBills = pgTable(
     uniqueIndex("utility_bills_message_id_legacy_unique")
       .on(t.messageId)
       .where(sql`"tenant_id" IS NULL`),
+    index("utility_bills_tenant_sha256_idx").on(t.tenantId, t.attachmentSha256),
   ],
 );
 

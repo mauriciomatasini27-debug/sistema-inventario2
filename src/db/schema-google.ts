@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -84,6 +85,7 @@ export const emailIngestionDrafts = pgTable(
     gmailAttachmentId: text("gmail_attachment_id"),
     accountId: uuid("account_id"),
     canal: text("canal").notNull().default("gmail"),
+    attachmentSha256: text("attachment_sha256"),
     periodo: text("periodo"),
     vencimiento: text("vencimiento"),
     montoCentavos: bigint("monto_centavos", { mode: "bigint" }),
@@ -100,6 +102,7 @@ export const emailIngestionDrafts = pgTable(
       t.tenantId,
       t.messageId,
     ),
+    index("email_ingestion_drafts_tenant_sha256_idx").on(t.tenantId, t.attachmentSha256),
   ],
 );
 
@@ -130,4 +133,63 @@ export const gmailIngestionJobs = pgTable(
       .on(t.tenantId, t.messageId)
       .where(sql`"message_id" IS NOT NULL`),
   ],
+);
+
+// GGL-S13 [tenant]: ruteo opaco en control DB por HMAC de la Dirección de reenvío.
+export const inboundEmailRoutes = pgTable(
+  "inbound_email_routes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    emailHmac: text("email_hmac").notNull(),
+    tenantId: uuid("tenant_id").notNull(),
+    activo: boolean("activo").notNull().default(true),
+    alertaRateLimitAt: timestamp("alerta_rate_limit_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("inbound_email_routes_email_hmac_activo_idx")
+      .on(t.emailHmac)
+      .where(sql`"activo"`),
+    uniqueIndex("inbound_email_routes_tenant_activo_idx")
+      .on(t.tenantId)
+      .where(sql`"activo"`),
+  ],
+);
+
+// GGL-S13 [tenant]: cola durable sin contenido (CS11.3); solo metadatos de proveedor.
+export const emailInboundJobs = pgTable(
+  "email_inbound_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    routeId: uuid("route_id").notNull(),
+    providerEmailId: text("provider_email_id").notNull(),
+    messageId: text("message_id").notNull(),
+    estado: text("estado").notNull().default("pendiente"),
+    intentos: integer("intentos").notNull().default(0),
+    runAt: timestamp("run_at").notNull().defaultNow(),
+    claimedAt: timestamp("claimed_at"),
+    ultimoError: text("ultimo_error"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("email_inbound_jobs_tenant_message_unique").on(t.tenantId, t.messageId),
+    index("email_inbound_jobs_route_created_idx").on(t.routeId, t.createdAt),
+  ],
+);
+
+// GGL-S13 [tenant]: código temporal (TTL 15 min) de confirmación de reenvío automático Gmail.
+export const emailInboundVerificationCodes = pgTable(
+  "email_inbound_verification_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    codigo: text("codigo").notNull(),
+    expiraAt: timestamp("expira_at").notNull(),
+    consumidoAt: timestamp("consumido_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("email_inbound_verification_codes_tenant_idx").on(t.tenantId, t.createdAt)],
 );

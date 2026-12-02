@@ -73,9 +73,8 @@ Estado: aceptado (Mauri aceptó este texto el 2026-12-02). Fecha: 2026-12-02. Fu
 
 - Nuevo endpoint `src/pages/api/email/inbound.ts`, adaptador Resend Inbound y worker de `email_inbound_jobs`.
 - Migración SQL nueva (pendiente de aprobación explícita de Mauri al implementar):
-  - `inbound_email_routes` en base de control (`email_hmac`, `tenant_id`, `activo`, `created_at`).
-  - `email_inbound_jobs` en base de tenant (`tenant_id`, `route_id`, `provider_email_id`, `message_id`, estado, intentos, timestamps).
-  - Columna `attachment_sha256` (e índice por `(tenant_id, attachment_sha256)`) en `email_ingestion_drafts` y `utility_bills` (y registro temporal de código de verificación Gmail con TTL de 15 min).
+  - `inbound_email_routes`, `email_inbound_jobs` y `email_inbound_verification_codes` en base de control (misma ubicación que `gmail_watch_routes` y `gmail_ingestion_jobs`).
+  - Columna `attachment_sha256` (e índice por `(tenant_id, attachment_sha256)`) en `email_ingestion_drafts` y `utility_bills`.
 - Ajuste en `guardarBorradorIngesta` (`src/lib/repos/gmail-ingesta.ts`) para aceptar `canal: "gmail" | "reenvio"` y `connectionId: string | null`.
 - UI en `/panel` (solo Dueño) para activar/copiar/rotar la Dirección de reenvío, ver el código de verificación de Gmail (TTL 15 min) y mostrar alertas de rate-limit.
 - Variables de entorno: `INBOUND_EMAIL_DOMAIN`, `RESEND_INBOUND_WEBHOOK_SECRET`, `EMAIL_INBOUND_PEPPER`.

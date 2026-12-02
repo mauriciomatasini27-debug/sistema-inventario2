@@ -36,6 +36,8 @@ export interface BorradorPendiente {
 export interface BorradorLeido extends BorradorPendiente {
   readonly estado: EstadoBorrador;
   readonly gmailAttachmentId: string | null;
+  readonly attachmentSha256: string | null;
+  readonly canal: "gmail" | "reenvio";
   readonly createdAt: Date;
   readonly recordatorioEn: Date | null;
 }
@@ -98,6 +100,8 @@ function aBorradorLeido(fila: FilaBorrador, remitenteDominio: string | null, aho
     ...aBorradorPendiente(fila, remitenteDominio, ahora),
     estado: estadoDe(fila.estado),
     gmailAttachmentId: fila.gmailAttachmentId,
+    attachmentSha256: fila.attachmentSha256 ?? null,
+    canal: fila.canal === "reenvio" ? "reenvio" : "gmail",
     createdAt: fila.createdAt,
     recordatorioEn: fila.recordatorioEn,
   };
@@ -241,8 +245,9 @@ export async function confirmarBorradorGmail(input: {
       origen: draft.origen,
       confianzaMonto: draft.confianzaMonto,
       confianzaVencimiento: draft.confianzaVencimiento,
-      canal: "gmail",
+      canal: draft.canal,
       gmailAttachmentId: draft.gmailAttachmentId,
+      attachmentSha256: draft.attachmentSha256,
     },
     { requerirDb: true },
   );

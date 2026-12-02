@@ -1,5 +1,9 @@
 ---
 import { leerSaludConexionGmail, type SaludConexionGmail } from "../../lib/repos/google-conexiones.js";
+import {
+  leerCodigoVerificacionGmailVigente,
+  leerEstadoRutaInbound,
+} from "../../lib/repos/email-inbound.js";
 import { puedeVerTenantDeRequest } from "../../lib/tenant-context.js";
 import {
   CONSENTIMIENTO_GOOGLE_VERSION,
@@ -20,12 +24,29 @@ const autorizado = puedeVerTenantDeRequest(Astro.request, tenantId);
 if (!autorizado) Astro.response.status = 403;
 // NAV-S2 [plataforma]: la consulta de salud corre en la isla, después del primer byte.
 let salud: SaludConexionGmail | null = null;
+let estadoReenvio: { readonly activa: boolean; readonly alertaRateLimitAt: Date | null } = {
+  activa: false,
+  alertaRateLimitAt: null,
+};
+let codigoVerificacionGmail: { readonly id: string; readonly codigo: string; readonly expiraAt: Date } | null = null;
 let errorCarga = false;
 if (autorizado) {
   try {
     salud = await leerSaludConexionGmail(tenantId);
   } catch {
     errorCarga = true;
+  }
+  if (dueno) {
+    try {
+      const [ruta, codigo] = await Promise.all([
+        leerEstadoRutaInbound(tenantId),
+        leerCodigoVerificacionGmailVigente(tenantId),
+      ]);
+      estadoReenvio = ruta;
+      codigoVerificacionGmail = codigo;
+    } catch {
+      // GGL-S13 [plataforma]: si la tabla aún no fue migrada en algún entorno, no bloquea el resto del panel.
+    }
   }
 }
 const vista = salud
@@ -130,6 +151,36 @@ const mostrarConectar = salud
     </form>
   </section>
 ) : null}
+
+{dueno ? (
+  <section class="card" id="reenvio-sin-oauth" data-activa={estadoReenvio.activa ? "1" : "0"}>
+    <h2>Dirección de reenvío (sin OAuth)</h2>
+    <p>
+      Alternativa si no conectás Gmail: reenviá tus facturas de servicios a una dirección propia de este comercio.
+    </p>
+    <p>
+      <strong>Estado:</strong> {estadoReenvio.activa ? "Activa" : "Sin dirección generada"}
+    </p>
+    {estadoReenvio.alertaRateLimitAt ? (
+      <p class="aviso-alerta">
+        Se superó el límite de 60 correos por hora. Si recibís correo no deseado, rotá tu Dirección de reenvío.
+      </p>
+    ) : null}
+    {codigoVerificacionGmail ? (
+      <p id="codigo-verificacion-gmail" class="aviso" data-codigo-id={codigoVerificacionGmail.id}>
+        Código de confirmación de reenvío de Gmail: <strong>{codigoVerificacionGmail.codigo}</strong>{" "}
+        (vence {new Date(codigoVerificacionGmail.expiraAt).toLocaleTimeString("es-AR")}).{" "}
+        <button id="consumir-codigo-gmail" type="button">Marcar como usado</button>
+      </p>
+    ) : null}
+    <p id="reenvio-direccion" class="aviso" hidden></p>
+    <button id="copiar-reenvio" type="button" hidden>Copiar dirección</button>
+    <p id="reenvio-aviso" class="aviso" role="status"></p>
+    <button id="rotar-reenvio" type="button">
+      {estadoReenvio.activa ? "Rotar Dirección de reenvío" : "Generar Dirección de reenvío"}
+    </button>
+  </section>
+) : null}
   </>
 ) : null}
 
@@ -152,6 +203,60 @@ const mostrarConectar = salud
   const avisoEnvio = document.getElementById("aviso-envio");
   const formDesconectar = document.getElementById("form-desconectar-gmail");
   const avisoDesconexion = document.getElementById("aviso-desconexion");
+  const botonRotarReenvio = document.getElementById("rotar-reenvio");
+  const botonCopiarReenvio = document.getElementById("copiar-reenvio");
+  const textoDireccionReenvio = document.getElementById("reenvio-direccion");
+  const avisoReenvio = document.getElementById("reenvio-aviso");
+  const bloqueCodigoGmail = document.getElementById("codigo-verificacion-gmail");
+  const botonConsumirCodigo = document.getElementById("consumir-codigo-gmail");
+  let ultimaDireccion = "";
+
+  if (botonRotarReenvio instanceof HTMLButtonElement && textoDireccionReenvio && avisoReenvio) {
+    botonRotarReenvio.addEventListener("click", async () => {
+      avisoReenvio.textContent = "Generando dirección…";
+      try {
+        const resp = await fetch("/api/email/forwarding", { method: "POST", credentials: "include" });
+        const datos = (await resp.json()) as { direccion?: string; error?: string };
+        if (!resp.ok || !datos.direccion) {
+          avisoReenvio.textContent = typeof datos.error === "string" ? datos.error : "No se pudo generar la dirección.";
+          return;
+        }
+        ultimaDireccion = datos.direccion;
+        textoDireccionReenvio.hidden = false;
+        textoDireccionReenvio.textContent = `Copiá y guardá tu dirección (la anterior quedó revocada): ${datos.direccion}`;
+        if (botonCopiarReenvio instanceof HTMLButtonElement) botonCopiarReenvio.hidden = false;
+        avisoReenvio.textContent = "";
+      } catch {
+        avisoReenvio.textContent = "No se pudo generar la dirección. Probá de nuevo.";
+      }
+    });
+  }
+
+  if (botonCopiarReenvio instanceof HTMLButtonElement && avisoReenvio) {
+    botonCopiarReenvio.addEventListener("click", async () => {
+      if (!ultimaDireccion || !navigator.clipboard) return;
+      try {
+        await navigator.clipboard.writeText(ultimaDireccion);
+        avisoReenvio.textContent = "Dirección copiada.";
+      } catch {
+        avisoReenvio.textContent = "No se pudo copiar al portapapeles.";
+      }
+    });
+  }
+
+  if (botonConsumirCodigo instanceof HTMLButtonElement && bloqueCodigoGmail instanceof HTMLElement) {
+    botonConsumirCodigo.addEventListener("click", async () => {
+      const codigoId = bloqueCodigoGmail.dataset.codigoId ?? "";
+      if (!codigoId) return;
+      const resp = await fetch("/api/email/forwarding", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ codigo_id: codigoId }),
+      });
+      if (resp.ok) bloqueCodigoGmail.hidden = true;
+    });
+  }
 
   if (formDesconectar instanceof HTMLFormElement && avisoDesconexion) {
     formDesconectar.addEventListener("submit", async (evento) => {
