@@ -1,6 +1,11 @@
-import { eq } from "drizzle-orm";
-import { deliveryStatus, emailOutbox } from "../../db/schema-email.js";
-import type { WebhookEvento } from "../../modules/email/entregabilidad.js";
+import { and, eq, gte, sql } from "drizzle-orm";
+import { deliveryStatus, emailOutbox, emailSuppressions } from "../../db/schema-email.js";
+import {
+  evaluar_supresion,
+  fusionar_supresion,
+  hash_email,
+  type WebhookEvento,
+} from "../../modules/email/entregabilidad.js";
 import { getSharedDbPlataforma, idsConBasePropia } from "../db.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { esModoShared } from "../tenant-mode.js";
@@ -28,12 +33,72 @@ export type ResultadoWebhookEmail =
   | { readonly tipo: "duplicado" }
   | { readonly tipo: "procesado" };
 
+type Tx = Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
+
+// NE13-SUPRESION [plataforma]: "3 blandos seguidos en 7 días" se cuenta por destinatario en la ventana.
+async function contarBlandos(
+  tx: Tx,
+  fila: { readonly tenantId: string; readonly destinatario: string },
+  ahora: Date,
+): Promise<number> {
+  const desde = new Date(ahora.getTime() - 7 * 24 * 3600_000);
+  const [r] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(deliveryStatus)
+    .innerJoin(emailOutbox, eq(deliveryStatus.outboxId, emailOutbox.id))
+    .where(
+      and(
+        eq(deliveryStatus.tenantId, fila.tenantId),
+        eq(emailOutbox.tenantId, fila.tenantId),
+        eq(emailOutbox.destinatario, fila.destinatario),
+        eq(deliveryStatus.evento, "blando"),
+        gte(deliveryStatus.createdAt, desde),
+      ),
+    );
+  return r?.n ?? 0;
+}
+
+async function aplicarSupresion(
+  tx: Tx,
+  fila: { readonly tenantId: string; readonly destinatario: string },
+  evento: WebhookEvento,
+  ahora: Date,
+): Promise<void> {
+  if (evento !== "duro" && evento !== "blando" && evento !== "queja") return;
+  const blandosSeguidos = evento === "blando" ? await contarBlandos(tx, fila, ahora) : 0;
+  const candidata = evaluar_supresion({ evento, blandosSeguidos, ahoraMs: ahora.getTime() });
+  if (!candidata) return;
+
+  const emailHash = hash_email(fila.destinatario);
+  const [existente] = await tx
+    .select({ motivo: emailSuppressions.motivo, hasta: emailSuppressions.hasta })
+    .from(emailSuppressions)
+    .where(eq(emailSuppressions.emailHash, emailHash))
+    .limit(1);
+  const final = fusionar_supresion(
+    existente ? { motivo: existente.motivo, hasta: existente.hasta?.getTime() ?? null } : null,
+    candidata,
+  );
+  if (!final) return;
+
+  const hasta = final.hasta === null ? null : new Date(final.hasta);
+  await tx
+    .insert(emailSuppressions)
+    .values({ emailHash, motivo: final.motivo, hasta })
+    .onConflictDoUpdate({ target: emailSuppressions.emailHash, set: { motivo: final.motivo, hasta } });
+}
+
 async function procesarEn(
   db: TenantDb,
-  args: { readonly emailId: string; readonly evento: WebhookEvento; readonly providerEventId: string },
+  args: {
+    readonly emailId: string;
+    readonly evento: WebhookEvento;
+    readonly providerEventId: string;
+    readonly ahora: Date;
+  },
 ): Promise<ResultadoWebhookEmail | null> {
   const [fila] = await db
-    .select({ id: emailOutbox.id, tenantId: emailOutbox.tenantId })
+    .select({ id: emailOutbox.id, tenantId: emailOutbox.tenantId, destinatario: emailOutbox.destinatario })
     .from(emailOutbox)
     .where(eq(emailOutbox.providerMessageId, args.emailId))
     .limit(1);
@@ -52,6 +117,7 @@ async function procesarEn(
       .returning({ id: deliveryStatus.id });
     if (insertados.length === 0) return { tipo: "duplicado" };
     await tx.update(emailOutbox).set({ estado: args.evento }).where(eq(emailOutbox.id, fila.id));
+    await aplicarSupresion(tx, fila, args.evento, args.ahora);
     return { tipo: "procesado" };
   });
 }
@@ -60,9 +126,11 @@ export async function procesarWebhookEmail(args: {
   readonly emailId: string;
   readonly evento: WebhookEvento;
   readonly providerEventId: string;
+  readonly ahora?: Date;
 }): Promise<ResultadoWebhookEmail> {
+  const ahora = args.ahora ?? new Date();
   for (const db of basesCandidatas()) {
-    const resultado = await procesarEn(db, args);
+    const resultado = await procesarEn(db, { ...args, ahora });
     if (resultado) return resultado;
   }
   return { tipo: "ignorado" };

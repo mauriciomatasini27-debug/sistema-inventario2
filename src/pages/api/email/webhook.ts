@@ -8,6 +8,7 @@ export const prerender = false;
 const EVENTOS: Readonly<Record<string, WebhookEvento>> = {
   "email.delivered": "entregado",
   "email.delivery_delayed": "demorado",
+  "email.complained": "queja",
 };
 
 function campoDe(body: unknown, clave: string): unknown {
@@ -20,6 +21,19 @@ function campoDe(body: unknown, clave: string): unknown {
 function textoDe(body: unknown, clave: string): string | null {
   const valor = campoDe(body, clave);
   return typeof valor === "string" && valor.length > 0 ? valor : null;
+}
+
+// NE13-SUPRESION [plataforma]: Resend distingue Permanent/Temporary; un tipo raro no se adivina.
+function eventoDe(body: unknown): WebhookEvento | null {
+  const tipo = typeof (body as { type?: unknown } | null)?.type === "string" ? (body as { type: string }).type : null;
+  if (tipo === "email.bounced") {
+    const bounce = campoDe(body, "bounce");
+    const clase = bounce && typeof bounce === "object" ? (bounce as Record<string, unknown>).type : undefined;
+    if (clase === "Permanent") return "duro";
+    if (clase === "Temporary" || clase === "Transient") return "blando";
+    return null;
+  }
+  return tipo ? (EVENTOS[tipo] ?? null) : null;
 }
 
 // NE13-WEBHOOK [plataforma]: la firma cubre el body crudo; parsearlo antes invalida el HMAC.
@@ -46,8 +60,7 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: "json_invalido" }, { status: 422 });
   }
 
-  const tipo = typeof (body as { type?: unknown } | null)?.type === "string" ? (body as { type: string }).type : null;
-  const evento = tipo ? EVENTOS[tipo] : undefined;
+  const evento = eventoDe(body);
   if (!evento) return Response.json({ ok: true, ignored: true });
 
   const emailId = textoDe(body, "email_id");
