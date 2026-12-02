@@ -5,7 +5,6 @@ import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { saleReturns, ticketPaymentCorrections } from "../../db/schema-tickets.js";
 import { customerMovements } from "../../db/schema-credito.js";
 import { dbVivaTenant } from "../server-db.js";
-import { store } from "../store.js";
 import { listarLineasTicket, obtenerTicketFiado } from "../ticket-memoria.js";
 import {
   crearAlmacenCorrecciones,
@@ -14,6 +13,7 @@ import {
   crearAlmacenIdempotenciaVentas,
   crearContadorDevoluciones,
   crearAlmacenLotes,
+  crearAlmacenProductos,
   crearAlmacenStock,
   crearListaMovimientos,
   crearListaMovimientosCredito,
@@ -233,16 +233,17 @@ export async function infoDevolucionPorSku(
   }
   const devueltas = new Map(enBase);
   for (const [clave, valor] of memoria) if (!devueltas.has(clave)) devueltas.set(clave, valor);
+  const productosMem = crearAlmacenProductos();
   if (vendidas.size === 0) {
     for (const l of listarLineasTicket(saleId)) {
       vendidas.set(l.product_id, (vendidas.get(l.product_id) ?? 0) + l.qty);
-      const memProd = store.productos.get(l.product_id);
+      const memProd = productosMem.obtener(l.product_id);
       if (memProd) porPeso.set(l.product_id, Boolean(memProd.porPeso));
     }
   }
   for (const s of skusSolicitados) {
     if (!porPeso.has(s)) {
-      const memProd = store.productos.get(s);
+      const memProd = productosMem.obtener(s);
       if (memProd) porPeso.set(s, Boolean(memProd.porPeso));
     }
   }

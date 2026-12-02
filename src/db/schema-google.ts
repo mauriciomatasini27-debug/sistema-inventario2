@@ -18,6 +18,14 @@ import {
 // google_connections, drafts y events por tenant; gmail_watch_routes por control.
 // Tokens solo cifrados; el plano vive en memoria y nunca se persiste.
 
+export const GOOGLE_CONNECTION_TIPOS = ["gmail", "photos"] as const;
+export const GOOGLE_CONNECTION_ESTADOS = ["activa", "error", "revocada"] as const;
+export const GMAIL_CONNECTION_EVENTOS = ["conectada", "desconectada", "error", "filtros_actualizados"] as const;
+export const EMAIL_DRAFT_CANALES = ["gmail", "whatsapp", "web", "email_reenvio"] as const;
+export const EMAIL_DRAFT_ESTADOS = ["pendiente", "confirmado", "descartado", "vencido"] as const;
+export const GMAIL_JOB_ESTADOS = ["pendiente", "procesando", "hecho", "error"] as const;
+export const GMAIL_JOB_MOTIVOS = ["push", "poll", "inicial"] as const;
+
 export const googleConnections = pgTable(
   "google_connections",
   {
