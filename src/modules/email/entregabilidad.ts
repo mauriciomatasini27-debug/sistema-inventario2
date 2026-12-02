@@ -34,7 +34,7 @@ export function evaluar_supresion(args: {
 // NE13-SUPRESION [plataforma]: una queja no se degrada a duro ni un duro a temporal.
 const RANGO_MOTIVO: Readonly<Record<string, number>> = { blando_temporal: 1, duro: 2, queja: 3 };
 
-export function rango_motivo(motivo: string): number {
+function rango_motivo(motivo: string): number {
   return RANGO_MOTIVO[motivo] ?? 0;
 }
 

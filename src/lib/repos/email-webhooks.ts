@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { deliveryStatus, emailOutbox, emailSuppressions } from "../../db/schema-email.js";
 import {
   evaluar_supresion,
@@ -35,15 +35,15 @@ export type ResultadoWebhookEmail =
 
 type Tx = Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
 
-// NE13-SUPRESION [plataforma]: "3 blandos seguidos en 7 días" se cuenta por destinatario en la ventana.
+// NE13-SUPRESION [plataforma]: "3 blandos seguidos en 7 días"; un entregado corta la racha.
 async function contarBlandos(
   tx: Tx,
   fila: { readonly tenantId: string; readonly destinatario: string },
   ahora: Date,
 ): Promise<number> {
   const desde = new Date(ahora.getTime() - 7 * 24 * 3600_000);
-  const [r] = await tx
-    .select({ n: sql<number>`count(*)::int` })
+  const filas = await tx
+    .select({ evento: deliveryStatus.evento })
     .from(deliveryStatus)
     .innerJoin(emailOutbox, eq(deliveryStatus.outboxId, emailOutbox.id))
     .where(
@@ -51,11 +51,17 @@ async function contarBlandos(
         eq(deliveryStatus.tenantId, fila.tenantId),
         eq(emailOutbox.tenantId, fila.tenantId),
         eq(emailOutbox.destinatario, fila.destinatario),
-        eq(deliveryStatus.evento, "blando"),
         gte(deliveryStatus.createdAt, desde),
       ),
-    );
-  return r?.n ?? 0;
+    )
+    .orderBy(desc(deliveryStatus.createdAt), desc(deliveryStatus.id));
+
+  let seguidos = 0;
+  for (const r of filas) {
+    if (r.evento === "blando") seguidos++;
+    else if (r.evento === "entregado" || r.evento === "duro" || r.evento === "queja") break;
+  }
+  return seguidos;
 }
 
 async function aplicarSupresion(

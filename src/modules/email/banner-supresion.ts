@@ -5,32 +5,14 @@ export interface BannerSupresion {
   readonly clave: string;
 }
 
+const MENSAJE_MOTIVO: Readonly<Record<string, (email: string) => string>> = {
+  queja: (email) => `Marcaste como spam un email nuestro. No vamos a enviar más avisos a ${email}.`,
+  blando_temporal: (email) => `Pausamos los avisos a ${email} por rebotes temporales.`,
+  duro: (email) => `No te podemos mandar emails a ${email}: la dirección rebotó.`,
+};
+
 export function banner_supresion(args: { readonly motivo: string; readonly email: string }): BannerSupresion {
   const clave = `panel.banner.supresion:${args.motivo}`;
-  if (args.motivo === "queja") {
-    return {
-      motivo: args.motivo,
-      clave,
-      detalle: `Marcaste como spam un email nuestro. No vamos a enviar más avisos a ${args.email}.`,
-    };
-  }
-  if (args.motivo === "blando_temporal") {
-    return {
-      motivo: args.motivo,
-      clave,
-      detalle: `Pausamos los avisos a ${args.email} por rebotes temporales.`,
-    };
-  }
-  if (args.motivo === "duro") {
-    return {
-      motivo: args.motivo,
-      clave,
-      detalle: `No te podemos mandar emails a ${args.email}: la dirección rebotó.`,
-    };
-  }
-  return {
-    motivo: args.motivo,
-    clave,
-    detalle: `No te podemos mandar emails a ${args.email}.`,
-  };
+  const detalle = (MENSAJE_MOTIVO[args.motivo] ?? ((e) => `No te podemos mandar emails a ${e}.`))(args.email);
+  return { motivo: args.motivo, clave, detalle };
 }

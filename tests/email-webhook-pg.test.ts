@@ -354,5 +354,16 @@ describe.skipIf(!hayPG)("NE13 webhook Resend/Svix en Postgres", () => {
       await pedido({ tipo: "email.bounced", emailId, id, bounce: { type: "Temporary" } }).peticion;
       expect(await supresion(tenantA, para)).toBeNull();
     });
+
+    it("un entregado entre blandos corta la racha de 3 seguidos", async () => {
+      const para = `racha-${randomUUID()}@ejemplo.com`;
+      for (const tipo of ["email.bounced", "email.bounced", "email.delivered", "email.bounced"] as const) {
+        const emailId = `re_${randomUUID()}`;
+        await encolar(tenantA, emailId, para);
+        const body = tipo === "email.bounced" ? { tipo, emailId, bounce: { type: "Temporary" } } : { tipo, emailId };
+        await pedido(body).peticion;
+      }
+      expect(await supresion(tenantA, para)).toBeNull();
+    });
   });
 });

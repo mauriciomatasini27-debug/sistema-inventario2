@@ -41,8 +41,8 @@ if (sesionCtx) {
   if (tenantId) {
     const m = membershipActiva(tenantId, sesionCtx.googleSub);
     if (m) rolMembresia = m.rol;
-    // NE9-BANNER [plataforma]: la consulta corre en server:defer para no bloquear el primer byte (NAV-S2).
-    if (u?.email) bannerTenantId = tenantId;
+    // NE9-BANNER [rol]: el banner aplica solo al dueño y corre en server:defer (NAV-S2).
+    if (rolMembresia === "dueno" && u?.email) bannerTenantId = tenantId;
   }
 } else {
   const nav = rolParaNav(resolverRolEfectivo(Astro.request));

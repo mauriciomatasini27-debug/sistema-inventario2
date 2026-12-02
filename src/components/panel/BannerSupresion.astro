@@ -23,7 +23,10 @@ const banner = activa ? banner_supresion({ motivo: activa.motivo, email }) : nul
 {banner && (
   <div class="banner-supresion" data-banner-supresion data-clave={banner.clave} role="status">
     <p>{banner.detalle}</p>
-    <button type="button" data-banner-descartar>Entendido</button>
+    <div class="banner-supresion-acciones">
+      <a href="/panel/configuracion">Revisar</a>
+      <button type="button" data-banner-descartar>Entendido</button>
+    </div>
   </div>
 )}
 
@@ -61,5 +64,6 @@ const banner = activa ? banner_supresion({ motivo: activa.motivo, email }) : nul
     font-size: 14px;
   }
   .banner-supresion p { margin: 0; }
+  .banner-supresion-acciones { display: flex; gap: 12px; align-items: center; }
   .banner-supresion[hidden] { display: none; }
 </style>

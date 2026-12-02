@@ -96,15 +96,17 @@ describe.skipIf(!hayPG)("NE9.9 supresión activa en Postgres", () => {
 });
 
 describe("NE9.9 banner en PanelShell", () => {
-  it("delega la consulta a una server island y renderiza el banner descartable", () => {
+  it("delega la consulta a una server island solo para dueño y renderiza el banner descartable", () => {
     const shell = leer("src/components/panel/PanelShell.astro");
     const banner = leer("src/components/panel/BannerSupresion.astro");
     expect(shell).toContain("<BannerSupresion server:defer");
+    expect(shell).toContain('rolMembresia === "dueno"');
     expect(shell).toContain("bannerTenantId");
     expect(banner).toContain("supresionActiva");
     expect(banner).toContain("puedeVerTenantDeRequest");
     expect(banner).toContain('Astro.response.headers.set("Cache-Control", "private, no-store")');
     expect(banner).toContain("data-banner-supresion");
+    expect(banner).toContain("Revisar");
     expect(banner).toContain("data-banner-descartar");
     expect(banner).toContain("sessionStorage");
     expect(banner).not.toContain("emailHash");
