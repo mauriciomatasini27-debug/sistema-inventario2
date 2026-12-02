@@ -1,4 +1,4 @@
-import { Fragment, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 import NumberFlow from "@number-flow/react";
 import {
   TableVirtuoso,
@@ -14,13 +14,16 @@ import {
   etiquetaColumna,
   etiquetaPrecioCatalogo,
   leerCatalogo,
+  leerEditorCodigo,
   leerSkuSeleccionado,
   pesosDesdeCentavos,
   recargoTexto,
   skuNormalizado,
   suscribirCatalogo,
+  suscribirEditorCodigo,
   suscribirSkuSeleccionado,
   type ColumnaCatalogo,
+  type EditorCodigo,
   type ProductoCatalogo,
   type RolCatalogo,
 } from "../../lib/catalogo-panel.js";
@@ -44,6 +47,132 @@ interface ContextoTabla {
 const VACIO: ProductoCatalogo[] = [];
 const sinItemsEnServidor = () => VACIO;
 const sinSeleccionEnServidor = () => null;
+const sinEditorEnServidor = () => null;
+
+function CeldaCodigoProducto({
+  producto,
+  editable,
+  editor,
+}: {
+  producto: ProductoCatalogo;
+  editable: boolean;
+  editor: EditorCodigo | null;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [borrador, setBorrador] = useState(producto.codigo ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  const codigoActual = producto.codigo?.trim() || null;
+
+  const abrirEdicion = () => {
+    setBorrador(codigoActual ?? "");
+    setError(null);
+    setEditando(true);
+  };
+
+  const cancelarEdicion = () => {
+    setEditando(false);
+    setError(null);
+  };
+
+  const errorInline = error ? (
+    <span className="codigo-inline-error" role="status" aria-live="polite">
+      {error}
+    </span>
+  ) : null;
+
+  const guardar = async (valor: string) => {
+    if (!editor || guardando) return;
+    setGuardando(true);
+    setError(null);
+    const res = await editor(producto.sku, valor);
+    setGuardando(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setEditando(false);
+  };
+
+  if (editable && editor && editando) {
+    return (
+      <td className="sku">
+        <form
+          className="codigo-inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void guardar(borrador);
+          }}
+        >
+          <input
+            type="text"
+            className="codigo-inline-input"
+            value={borrador}
+            maxLength={64}
+            autoFocus
+            disabled={guardando}
+            aria-label={`Código de producto para ${producto.nombre}`}
+            placeholder="Escaneá o escribí el código"
+            onChange={(e) => setBorrador(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                cancelarEdicion();
+              }
+            }}
+          />
+          <span className="codigo-inline-acciones">
+            <button type="submit" className="codigo-inline-btn" disabled={guardando}>
+              Guardar
+            </button>
+            <button
+              type="button"
+              className="codigo-inline-btn"
+              disabled={guardando}
+              onClick={cancelarEdicion}
+            >
+              Cancelar
+            </button>
+          </span>
+          {errorInline}
+        </form>
+      </td>
+    );
+  }
+
+  return (
+    <td className="sku">
+      <span className="codigo-valor">{codigoActual ?? "Sin código"}</span>
+      {editable ? <small className="sku-interno">SKU: {producto.sku}</small> : null}
+      {editable && editor ? (
+        <span className="codigo-inline-acciones">
+          <button
+            type="button"
+            className="codigo-inline-btn"
+            disabled={guardando}
+            aria-label={`${codigoActual ? "Editar" : "Asignar"} código de ${producto.nombre}`}
+            onClick={abrirEdicion}
+          >
+            {codigoActual ? "Editar" : "Asignar"}
+          </button>
+          {codigoActual ? (
+            <button
+              type="button"
+              className="codigo-inline-btn"
+              disabled={guardando}
+              aria-label={`Quitar código de ${producto.nombre}`}
+              onClick={() => void guardar("")}
+            >
+              Quitar código
+            </button>
+          ) : null}
+        </span>
+      ) : null}
+      {errorInline}
+    </td>
+  );
+}
 
 function CeldaMonto({ centavos }: { centavos: number | string | null | undefined }) {
   if (centavos === null || centavos === undefined) return <td className="tnum monto">—</td>;
@@ -78,10 +207,15 @@ function CeldaPrecio({ centavos, porPeso }: { centavos: number | string; porPeso
   );
 }
 
-function celdaCatalogo(columna: ColumnaCatalogo, p: ProductoCatalogo): ReactNode {
+function celdaCatalogo(
+  columna: ColumnaCatalogo,
+  p: ProductoCatalogo,
+  editableCodigo: boolean,
+  editorCodigo: EditorCodigo | null,
+): ReactNode {
   switch (columna) {
     case "sku":
-      return <td className="sku">{p.sku}</td>;
+      return <CeldaCodigoProducto producto={p} editable={editableCodigo} editor={editorCodigo} />;
     case "nombre":
       return <td className="nombre">{p.nombre}</td>;
     case "costo":
@@ -140,7 +274,9 @@ const COMPONENTS: TableComponents<ProductoCatalogo, ContextoTabla> = { Table: Ta
 export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
   const items = useSyncExternalStore(suscribirCatalogo, leerCatalogo, sinItemsEnServidor);
   const skuSeleccionado = useSyncExternalStore(suscribirSkuSeleccionado, leerSkuSeleccionado, sinSeleccionEnServidor);
+  const editorCodigo = useSyncExternalStore(suscribirEditorCodigo, leerEditorCodigo, sinEditorEnServidor);
   const columnasVisibles = columnasCatalogo(columnas, rol);
+  const editableCodigo = columnas === "stock";
 
   return (
     <>
@@ -164,7 +300,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
           </tr>
         )}
         itemContent={(_, item) => columnasVisibles.map((columna) => (
-          <Fragment key={columna}>{celdaCatalogo(columna, item)}</Fragment>
+          <Fragment key={columna}>{celdaCatalogo(columna, item, editableCodigo, editorCodigo)}</Fragment>
         ))}
       />
       </div>
@@ -181,6 +317,12 @@ export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
         .tabla-catalogo .tnum { font-variant-numeric: tabular-nums; }
         .tabla-catalogo tbody td { color: var(--tema-texto); }
         .tabla-catalogo tbody td.sku, .tabla-catalogo tbody td.cantidad { font-weight: 500; color: var(--tema-enfasis); }
+        .tabla-catalogo .sku-interno { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-texto-suave); }
+        .tabla-catalogo .codigo-inline-form { display: flex; flex-direction: column; gap: .25rem; }
+        .tabla-catalogo .codigo-inline-input { width: 100%; min-width: 0; font: inherit; font-size: .8125rem; padding: .2rem .35rem; }
+        .tabla-catalogo .codigo-inline-acciones { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .2rem; }
+        .tabla-catalogo .codigo-inline-btn { font: inherit; font-size: .75rem; padding: .1rem .4rem; cursor: pointer; }
+        .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-peligro); }
         .tabla-catalogo tbody tr { background: transparent; }
         .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
         .tabla-catalogo tbody tr[data-seleccionada="true"] { background: var(--tema-fila-seleccionada); }

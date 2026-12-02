@@ -309,7 +309,13 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   import { marcarCargaLista } from "../../lib/panel-dashboard.js";
   import { derivarProximaAccion, resumenPasosRestantes, textoAvisoMinimo } from "../../modules/stock/proxima-accion.js";
   import { armarConteo, armarIngreso, clavesIdempotencia, mensajeResultadoConteo, type AccionCodigo } from "../../modules/stock/operaciones-panel.js";
-  import { catalogoMil, marcarSkuSeleccionado, publicarCatalogo } from "../../lib/catalogo-panel.js";
+  import {
+    actualizarCodigoEnCatalogo,
+    catalogoMil,
+    marcarSkuSeleccionado,
+    publicarCatalogo,
+    registrarEditorCodigo,
+  } from "../../lib/catalogo-panel.js";
   import { cargarCatalogoPanel, type CargaEnCurso, type KpisCatalogo } from "../../lib/catalogo-carga.js";
   import { REQUERIDO, enteroMin, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
@@ -325,8 +331,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     armarAltaProducto,
     avisoCostoCero,
     avisoPorPeso,
+    guardarCodigoProducto,
     mensajeErrorAlta,
   } from "../../modules/stock/alta-producto-panel.js";
+  import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
   import {
     efectoCodigoDesconocido,
     efectoDeTecla,
@@ -1232,6 +1240,14 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     const estado = $("estado-alta-producto");
     const nombre = $("alta-nombre").value.trim();
     const codigo = codigoActual();
+    if (codigo) {
+      const valCod = validarCodigoProducto(codigo);
+      if (!valCod.ok) {
+        estado.textContent = valCod.error;
+        ($("codigo-producto") as HTMLInputElement | null)?.focus();
+        return;
+      }
+    }
     const errores: Record<string, string> = {};
     if (!nombre) errores.nombre = mensajeCampo("nombre", REQUERIDO);
     const precio = parsearPesos($("alta-precio").value);
@@ -1383,6 +1399,31 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
 
   const campoCodigo = $("codigo-producto") as HTMLInputElement;
   campoCodigo.addEventListener("input", () => marcarSkuSeleccionado(codigoActual()));
+
+  registrarEditorCodigo(async (sku, valor) => {
+    try {
+      const res = await guardarCodigoProducto({
+        sku,
+        valor,
+        enviar: async (skuObjetivo, codigo) => {
+          const r = await fetch("/api/products?sku=" + encodeURIComponent(skuObjetivo), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ codigo }),
+          });
+          const body = await r.json().catch(() => ({}));
+          return { status: r.status, body };
+        },
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      actualizarCodigoEnCatalogo(sku, res.codigo);
+      toast.success(res.codigo ? "Código de producto guardado." : "Código de producto quitado.");
+      return { ok: true };
+    } catch (error) {
+      console.warn("[panel/stock] editar código", error);
+      return { ok: false, error: "Sin conexión: no se pudo guardar el código." };
+    }
+  });
   $("lote-buscar")?.addEventListener("click", buscarLotes);
   $("accion-codigo")?.addEventListener("change", () => {
     if (accionActual() === "lotes") buscarLotes();

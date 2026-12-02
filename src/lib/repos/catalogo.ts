@@ -418,6 +418,33 @@ export async function leerStockActualPorSkus(skus: readonly string[]): Promise<M
   return resultado;
 }
 
+// STOCK-E5 [tenant]: lee los códigos activos dentro del tenant para mostrarlos separados del SKU en el panel.
+export async function leerCodigosPorSkus(skus: readonly string[]): Promise<Map<string, string>> {
+  const claves = [...new Set(skus.map((s) => s.trim().toUpperCase()).filter((s) => s !== ""))];
+  const resultado = new Map<string, string>();
+  if (claves.length === 0) return resultado;
+  const db = dbVivaTenant();
+  if (!db) {
+    const codigos = crearAlmacenCodigos().mapaVivo();
+    const buscados = new Set(claves);
+    for (const [codigo, sku] of codigos) {
+      const clave = sku.trim().toUpperCase();
+      if (buscados.has(clave) && !resultado.has(clave)) resultado.set(clave, codigo);
+    }
+    return resultado;
+  }
+  const filtroTenant = dondeTenant(productCodes.tenantId, inArray(productCodes.sku, claves));
+  const filas = await db
+    .select({ sku: productCodes.sku, codigo: productCodes.codigo })
+    .from(productCodes)
+    .where(filtroTenant ?? inArray(productCodes.sku, claves));
+  for (const fila of filas) {
+    const clave = fila.sku.trim().toUpperCase();
+    if (!resultado.has(clave)) resultado.set(clave, fila.codigo);
+  }
+  return resultado;
+}
+
 function filtrar(lista: FichaProducto[], q: string, existencias: AlmacenVivo<number>, precios: AlmacenVivo<number>): FichaProducto[] {
   const query = q.trim().toUpperCase();
   if (lista.length === 0 && existencias.contiene("demo-sku-1")) {

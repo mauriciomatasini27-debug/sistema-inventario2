@@ -15,6 +15,33 @@ export function normalizarCodigo(valor: string | undefined): string | null {
   return valor?.trim().toUpperCase() || null;
 }
 
+export type ValidacionCodigo =
+  | { readonly ok: true; readonly codigo: string | null }
+  | { readonly ok: false; readonly error: string };
+
+function digitoVerificadorEan(codigo: string): number {
+  let suma = 0;
+  let peso = 3;
+  for (let i = codigo.length - 2; i >= 0; i -= 1) {
+    suma += Number(codigo[i]) * peso;
+    peso = peso === 3 ? 1 : 3;
+  }
+  return (10 - (suma % 10)) % 10;
+}
+
+export function validarCodigoProducto(valor: string | undefined): ValidacionCodigo {
+  const codigo = normalizarCodigo(valor);
+  if (!codigo) return { ok: true, codigo: null };
+  if (/^\d{8}$/.test(codigo) || /^\d{13}$/.test(codigo)) {
+    const esperado = digitoVerificadorEan(codigo);
+    if (Number(codigo[codigo.length - 1]) !== esperado) {
+      const formato = codigo.length === 8 ? "EAN-8" : "EAN-13";
+      return { ok: false, error: `El código ${formato} tiene un dígito verificador inválido.` };
+    }
+  }
+  return { ok: true, codigo };
+}
+
 function esConflictoUnico(error: unknown): boolean {
   return typeof (error as { code?: unknown })?.code === "string" && (error as { code: string }).code === "23505";
 }

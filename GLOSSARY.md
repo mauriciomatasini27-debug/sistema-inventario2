@@ -5,7 +5,7 @@ Vocabulario del catálogo de productos del comercio y de la venta.
 ## Language
 
 **Código de producto**:
-Identificador corto y legible que se asigna a un producto para buscarlo y cobrarlo en la venta. Es único dentro de un comercio y es opcional: un producto puede no tenerlo.
+Identificador corto y legible (como un código EAN-8/EAN-13 o un código interno) que se asigna a un producto para buscarlo y cobrarlo en la venta. Cada producto tiene como máximo un Código de producto, es opcional y es único dentro de un comercio.
 _Avoid_: SKU, código de barras, barcode, PLU
 
 **Alta al vuelo**:

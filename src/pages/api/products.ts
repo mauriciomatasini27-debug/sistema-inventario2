@@ -8,9 +8,11 @@ import {
   actualizarProducto,
   altaProducto,
   buscarProductoPorCodigo,
+  leerCodigosPorSkus,
   leerStockActualPorSkus,
   listarProductos,
 } from "../../lib/repos/catalogo.js";
+import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
 import { listarMovimientos } from "../../lib/repos/stock.js";
 import { listarLotes } from "../../lib/repos/lotes.js";
 import { derivarStockCatalogo } from "../../modules/stock/stock-disponible.js";
@@ -47,6 +49,12 @@ function conCamposHttp<
 
 const MENSAJE_NOMBRE_REQUERIDO = "Too small: expected string to have >=1 characters";
 
+function respuestaSiCodigoInvalido(codigo: string | undefined): Response | null {
+  if (codigo === undefined) return null;
+  const validacion = validarCodigoProducto(codigo);
+  return validacion.ok ? null : Response.json({ error: validacion.error }, { status: 422 });
+}
+
 const crearSchema = z.object({
   sku: z.string().min(1).max(64),
   nombre: z.string().max(200).refine((n) => n.trim().length > 0, MENSAJE_NOMBRE_REQUERIDO),
@@ -82,11 +90,12 @@ export const GET: APIRoute = async ({ request, url }) => {
 
     const rolEfectivo = resolverRolEfectivo(request);
     const ocultaCosto = rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado";
-    const [stocks, movimientos, lotes, costosRef] = await Promise.all([
+    const [stocks, movimientos, lotes, costosRef, codigosPorSku] = await Promise.all([
       leerStockActualPorSkus(fichas.map((f) => f.sku)),
       listarMovimientos(),
       listarLotes(),
       ocultaCosto ? Promise.resolve(new Map<string, bigint>()) : leerCostosReferenciaPorSkus(fichas.map((f) => f.sku)),
+      leerCodigosPorSkus(fichas.map((f) => f.sku)),
     ]);
     const restantePorSku = new Map<string, number>();
     for (const lote of lotes) {
@@ -116,6 +125,7 @@ export const GET: APIRoute = async ({ request, url }) => {
         });
         return {
           ...p,
+          codigo: codigosPorSku.get(p.sku.toUpperCase()) ?? null,
           stock_disponible: derivado.celdas.get(p.sku) ?? null,
           costo_referencia_centavos: ocultaCosto ? null : Number(costo),
           recargo_bp: ocultaCosto ? null : ficha.markupBp,
@@ -148,6 +158,8 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = crearSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   const b = parsed.data;
+  const errorCodigo = respuestaSiCodigoInvalido(b.codigo);
+  if (errorCodigo) return errorCodigo;
   const rolEfectivo = resolverRolEfectivo(request);
   if (rolEfectivo.estado === "sin_permiso") {
     return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });
@@ -200,6 +212,8 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   }
   const parsed = z.object({ nombre: z.string().min(1).max(200).optional(), precio_centavos: z.number().int().min(0).optional(), por_peso: z.boolean().optional(), sector: z.string().max(64).optional(), location_id: z.string().uuid().nullable().optional(), archivado: z.boolean().optional(), min_stock: z.number().int().min(0).nullable().optional(), reorder_qty: z.number().int().min(1).nullable().optional(), codigo: z.string().max(64).optional() }).safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
+  const errorCodigo = respuestaSiCodigoInvalido(parsed.data.codigo);
+  if (errorCodigo) return errorCodigo;
   const rolEfectivo = resolverRolEfectivo(request);
   if (rolEfectivo.estado === "sin_permiso") {
     return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });

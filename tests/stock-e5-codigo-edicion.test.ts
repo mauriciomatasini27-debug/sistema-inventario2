@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { ctx } from "./helpers/ctx.js";
@@ -6,6 +7,8 @@ import { control, resetStore, store } from "../src/lib/store.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { products, productCodes } from "../src/db/schema.js";
 import { GET as getProducts, POST as postProducts, PATCH as patchProducts } from "../src/pages/api/products.js";
+import { validarCodigoProducto } from "../src/lib/repos/codigo-producto.js";
+import { guardarCodigoProducto } from "../src/modules/stock/alta-producto-panel.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 
 // STOCK-E5: edición de códigos de un producto existente vía PATCH
@@ -212,5 +215,153 @@ describe.skipIf(!hayPG)("STOCK-E5 multi PG: PATCH edita product_codes", () => {
     const p = await patchear(sku, { codigo: "" });
     expect(p.status).toBe(200);
     expect(await codigosDe(sku)).toEqual([]);
+  });
+});
+
+describe("STOCK-E5 validación EAN-8 / EAN-13", () => {
+  it("acepta EAN-13 y EAN-8 con dígito verificador válido", () => {
+    expect(validarCodigoProducto("7790040123458")).toEqual({ ok: true, codigo: "7790040123458" });
+    expect(validarCodigoProducto("4006381333931")).toEqual({ ok: true, codigo: "4006381333931" });
+    expect(validarCodigoProducto("73513537")).toEqual({ ok: true, codigo: "73513537" });
+  });
+
+  it("rechaza numéricos de 8 o 13 dígitos con dígito verificador inválido", () => {
+    expect(validarCodigoProducto("7790040123459")).toEqual({
+      ok: false,
+      error: "El código EAN-13 tiene un dígito verificador inválido.",
+    });
+    expect(validarCodigoProducto("73513538")).toEqual({
+      ok: false,
+      error: "El código EAN-8 tiene un dígito verificador inválido.",
+    });
+  });
+
+  it("deja pasar códigos internos alfanuméricos, otros largos numéricos y cadena vacía", () => {
+    expect(validarCodigoProducto("medialuna-1")).toEqual({ ok: true, codigo: "MEDIALUNA-1" });
+    expect(validarCodigoProducto("1234")).toEqual({ ok: true, codigo: "1234" });
+    expect(validarCodigoProducto("012345678905")).toEqual({ ok: true, codigo: "012345678905" });
+    expect(validarCodigoProducto("   ")).toEqual({ ok: true, codigo: null });
+    expect(validarCodigoProducto(undefined)).toEqual({ ok: true, codigo: null });
+  });
+});
+
+describe("STOCK-E5 /api/products validación EAN y codigo en ?panel=1", () => {
+  beforeEach(() => {
+    delete process.env.TENANT_MODE;
+    delete process.env.TENANT_DATABASE_URL;
+    resetStore();
+  });
+
+  it("POST /api/products rechaza EAN-13 y EAN-8 con dígito verificador inválido (422)", async () => {
+    const res13 = await postProducts(
+      post("http://local/api/products", { sku: "EAN-BAD-13", nombre: "Galletitas", precio_centavos: 1000, codigo: "7790040123459" }),
+    );
+    expect(res13.status).toBe(422);
+
+    const res8 = await postProducts(
+      post("http://local/api/products", { sku: "EAN-BAD-8", nombre: "Chicle", precio_centavos: 200, codigo: "73513538" }),
+    );
+    expect(res8.status).toBe(422);
+  });
+
+  it("PATCH /api/products rechaza EAN inválido (422) sin pisar el código anterior", async () => {
+    await postProducts(
+      post("http://local/api/products", { sku: "EAN-OK", nombre: "Yerba", precio_centavos: 3500, codigo: "7790040123458" }),
+    );
+    const res = await patchProducts(
+      patch("http://local/api/products?sku=EAN-OK", { codigo: "7790040123459" }),
+    );
+    expect(res.status).toBe(422);
+
+    const busqueda = await getProducts(ctx("http://local/api/products?codigo=7790040123458"));
+    const body = (await busqueda.json()) as { productos: { sku: string }[] };
+    expect(body.productos.map((p) => p.sku)).toEqual(["EAN-OK"]);
+  });
+
+  it("GET /api/products?panel=1 expone codigo por producto y null cuando se limpia", async () => {
+    await postProducts(
+      post("http://local/api/products", { sku: "P-CON-COD", nombre: "Con código", precio_centavos: 1000, codigo: "7790040123458" }),
+    );
+    await postProducts(
+      post("http://local/api/products", { sku: "P-SIN-COD", nombre: "Sin código", precio_centavos: 1000 }),
+    );
+
+    const res1 = await getProducts(ctx("http://local/api/products?panel=1"));
+    const j1 = (await res1.json()) as { productos: Array<{ sku: string; codigo?: string | null }> };
+    const porSku1 = new Map(j1.productos.map((p) => [p.sku, p.codigo]));
+    expect(porSku1.get("P-CON-COD")).toBe("7790040123458");
+    expect(porSku1.get("P-SIN-COD")).toBeNull();
+
+    await patchProducts(patch("http://local/api/products?sku=P-CON-COD", { codigo: "" }));
+    const res2 = await getProducts(ctx("http://local/api/products?panel=1"));
+    const j2 = (await res2.json()) as { productos: Array<{ sku: string; codigo?: string | null }> };
+    const porSku2 = new Map(j2.productos.map((p) => [p.sku, p.codigo]));
+    expect(porSku2.get("P-CON-COD")).toBeNull();
+  });
+});
+
+describe("STOCK-E5 edición y baja inline en panel", () => {
+  it("valida EAN antes de enviar y normaliza al guardar o limpiar", async () => {
+    let llamadas = 0;
+    const falloEan = await guardarCodigoProducto({
+      sku: "SKU-1",
+      valor: "7790040123459",
+      enviar: async () => {
+        llamadas += 1;
+        return { status: 200, body: {} };
+      },
+    });
+    expect(falloEan).toEqual({ ok: false, error: "El código EAN-13 tiene un dígito verificador inválido." });
+    expect(llamadas).toBe(0);
+
+    let enviado = "";
+    const okGuardar = await guardarCodigoProducto({
+      sku: "SKU-1",
+      valor: "  med-1 ",
+      enviar: async (_sku, codigo) => {
+        enviado = codigo;
+        return { status: 200, body: {} };
+      },
+    });
+    expect(enviado).toBe("MED-1");
+    expect(okGuardar).toEqual({ ok: true, codigo: "MED-1" });
+
+    const okLimpiar = await guardarCodigoProducto({
+      sku: "SKU-1",
+      valor: "   ",
+      enviar: async (_sku, codigo) => {
+        enviado = codigo;
+        return { status: 200, body: {} };
+      },
+    });
+    expect(enviado).toBe("");
+    expect(okLimpiar).toEqual({ ok: true, codigo: null });
+  });
+
+  it("mapea 409 y 422 a mensajes claros para mantener el input abierto", async () => {
+    const dup = await guardarCodigoProducto({
+      sku: "SKU-1",
+      valor: "7790040123458",
+      enviar: async () => ({ status: 409, body: { error: "codigo duplicado" } }),
+    });
+    expect(dup).toEqual({ ok: false, error: "Ese código ya está cargado en otro producto de este comercio." });
+
+    const invalido = await guardarCodigoProducto({
+      sku: "SKU-1",
+      valor: "INT-1",
+      enviar: async () => ({ status: 422, body: { error: "El código EAN-8 tiene un dígito verificador inválido." } }),
+    });
+    expect(invalido).toEqual({ ok: false, error: "El código EAN-8 tiene un dígito verificador inválido." });
+  });
+
+  it("TablaCatalogo y /panel/stock cablean edición/baja inline sin romper el contrato sin fetch", () => {
+    const tabla = readFileSync("src/components/panel/TablaCatalogo.tsx", "utf8");
+    const stock = readFileSync("src/pages/panel/stock.astro", "utf8");
+    expect(tabla).not.toMatch(/\bfetch\s*\(/);
+    expect(tabla).not.toContain("/api/products");
+    expect(tabla).toContain("Sin código");
+    expect(tabla).toContain("Quitar código");
+    expect(stock).toContain("registrarEditorCodigo");
+    expect(stock).toContain("guardarCodigoProducto");
   });
 });
