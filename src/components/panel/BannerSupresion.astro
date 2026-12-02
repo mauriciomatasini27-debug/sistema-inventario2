@@ -1,0 +1,69 @@
+---
+import { resolverSesion } from "../../lib/control.js";
+import { supresionActiva } from "../../lib/repos/email-supresiones.js";
+import { control } from "../../lib/store.js";
+import { puedeVerTenantDeRequest } from "../../lib/tenant-context.js";
+import { banner_supresion } from "../../modules/email/banner-supresion.js";
+
+interface Props {
+  tenantId: string;
+}
+const { tenantId } = Astro.props;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const sesionCtx = resolverSesion(Astro.request);
+const autorizado = Boolean(sesionCtx && puedeVerTenantDeRequest(Astro.request, tenantId));
+if (!autorizado) Astro.response.status = 403;
+
+// NE9-BANNER [plataforma]: el hash se resuelve en el repo; al cliente solo va el motivo.
+const email = autorizado && sesionCtx ? control.users.get(sesionCtx.googleSub)?.email ?? "" : "";
+const activa = autorizado && email ? await supresionActiva(tenantId, email) : null;
+const banner = activa ? banner_supresion({ motivo: activa.motivo, email }) : null;
+---
+{banner && (
+  <div class="banner-supresion" data-banner-supresion data-clave={banner.clave} role="status">
+    <p>{banner.detalle}</p>
+    <div class="banner-supresion-acciones">
+      <a href="/panel/configuracion">Revisar</a>
+      <button type="button" data-banner-descartar>Entendido</button>
+    </div>
+  </div>
+)}
+
+<script>
+  for (const banner of document.querySelectorAll<HTMLElement>("[data-banner-supresion]")) {
+    const clave = banner.dataset.clave ?? "";
+    try {
+      if (clave && sessionStorage.getItem(clave) === "1") banner.hidden = true;
+    } catch {
+      // NE9-BANNER [plataforma]: con sessionStorage bloqueado el banner se muestra igual.
+    }
+    banner.querySelector<HTMLButtonElement>("[data-banner-descartar]")?.addEventListener("click", () => {
+      try {
+        if (clave) sessionStorage.setItem(clave, "1");
+      } catch {
+        // NE9-BANNER [plataforma]: sin sessionStorage el descarte vale solo para esta vista.
+      }
+      banner.hidden = true;
+    });
+  }
+</script>
+
+<style>
+  .banner-supresion {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 16px;
+    background: var(--tema-superficie);
+    font-size: 14px;
+  }
+  .banner-supresion p { margin: 0; }
+  .banner-supresion-acciones { display: flex; gap: 12px; align-items: center; }
+  .banner-supresion[hidden] { display: none; }
+</style>

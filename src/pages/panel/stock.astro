@@ -1411,7 +1411,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ codigo }),
           });
-          const body = await r.json().catch(() => ({}));
+          const body = await r.json().catch((error) => {
+            console.warn("[panel/stock] respuesta sin JSON al editar código", error);
+            return {};
+          });
           return { status: r.status, body };
         },
       });
