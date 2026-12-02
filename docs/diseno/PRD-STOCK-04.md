@@ -1,7 +1,7 @@
 ---
 id: PRD-STOCK-04
 tipo: prd
-estado: aceptado
+estado: hecho
 modulos: [inventario, panel]
 depende_de: [ADR-0124, ADR-0107, PRD-CAT-01, PRD-STOCK-01, PRD-STOCK-03]
 reemplaza: []
@@ -15,7 +15,7 @@ resumen: |
 ---
 # PRD-STOCK-04 - Simplificación de /panel/stock
 
-> Estado al 2026-11-22: aceptado. Las decisiones están cerradas en el mapa #421; la ejecución es posterior y se hace en la rama `mauri/ui-productos-simplificacion`.
+> Estado al 2026-12-01: hecho. Implementado en PR #455 (`71a0c4b`); las brechas menores de UI y el `Idempotency-Key` fijo detectados en auditoría posterior quedaron registrados en `docs/traspaso/pendientes-2026-12-01.md`. Las decisiones estaban cerradas en el mapa #421.
 
 Fuente: [Mapa: simplificar la UI de Productos (/panel/stock) con datos y lógica de la app](https://github.com/mauriciomatasini27-debug/sistema-inventario2/issues/421) y [maqueta validada (variante A)](https://github.com/mauriciomatasini27-debug/sistema-inventario2/blob/prototype/ui-productos-stock/prototipos/ui-productos-stock.html). Restringido por [ADR-0124](../adr/0124-historial-stock-unica-fuente.md).
 
