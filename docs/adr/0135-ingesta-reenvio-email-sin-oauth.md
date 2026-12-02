@@ -1,7 +1,7 @@
 ---
 id: ADR-0135
 tipo: adr
-estado: propuesto
+estado: aceptado
 modulos: [compras, ocr, email]
 depende_de: [ADR-0102, ADR-0103, ADR-0005, ADR-0089, PRD-GMAIL-01, MOD-05-CONSUMOS-SERVICIOS]
 reemplaza: []
@@ -9,67 +9,80 @@ reemplazado_por: ""
 modifica: []
 modificado_por: []
 resumen: |
-  Ingesta de facturas de servicios por dirección de reenvío propia sin OAuth de Gmail (GGL-S13 / CS1.8).
-  Define ruta webhook firmada, alias opaco por tenant, validación SPF/DKIM/ARC, límites y deduplicación entre canales.
+  Ingesta por reenvío de facturas de servicios sin OAuth de Gmail (GGL-S13 / CS1.8).
+  Define Resend Inbound detrás de adaptador, Dirección de reenvío opaca por Comercio, validación SPF/DKIM/ARC,
+  cola durable sin contenido, prioridad de adjuntos PDF y deduplicación entre canales por sha256.
 ---
-# ADR-0135 - Ingesta por dirección de reenvío sin OAuth (GGL-S13)
+# ADR-0135 - Ingesta por reenvío sin OAuth (GGL-S13)
 
-Estado: propuesto. Fecha: 2026-12-02. Fuentes: `docs/diseno/PRD-GMAIL-01-conexion-google-ingesta-gmail-photos.md` (GGL-S13), `docs/05-compras-servicios-pagos/consumos-servicios.md` (CS1.8, CS9), `docs/adr/0103-ingesta-gmail-watch-history.md`, `src/pages/api/email/webhook.ts`, `src/modules/email/entregabilidad.ts`, `src/modules/utilities/ingesta_gmail.ts`, `src/db/schema-google.ts`.
+Estado: aceptado (Mauri aceptó este texto el 2026-12-02). Fecha: 2026-12-02. Fuentes: `docs/diseno/PRD-GMAIL-01-conexion-google-ingesta-gmail-photos.md` (GGL-S13), `docs/05-compras-servicios-pagos/consumos-servicios.md` (CS1.8, CS9), `docs/adr/0103-ingesta-gmail-watch-history.md`, `GLOSSARY.md`, `src/pages/api/email/webhook.ts`, `src/modules/email/entregabilidad.ts`, `src/modules/integraciones/gmail-sync.ts`, `src/modules/utilities/ingesta_gmail.ts`, `src/db/schema-google.ts`, `src/db/schema-servicios.ts`.
 
 ## Decisión
 
-1. **Ruta de entrada y proveedor inbound**:
-   - Se habilita un endpoint `POST /api/email/inbound` que recibe correos entrantes parseados vía webhook HTTPS desde el proveedor de correo entrante (Resend Inbound por defecto, reutilizando el esquema de verificación Svix de `src/pages/api/email/webhook.ts` y `verificar_firma_svix` en `src/modules/email/entregabilidad.ts` con secreto propio `RESEND_INBOUND_WEBHOOK_SECRET`, fail-closed en producción si falta).
-   - El adaptador de entrada normaliza el sobre a un DTO interno (`InboundEmailEvent`: `recipientAlias`, `messageId`, `from`, `subject`, `authenticationResults`, `attachments`, `textBody`) para no acoplar el dominio de ingesta al payload de un proveedor único.
-   - Responde `202`/`204` rápido tras validar firma y encolar el job durable; responde `503` si la base no está disponible para que el proveedor reintente.
+1. **Proveedor inbound, adaptador y webhook liviano**:
+   - Se usa **Resend Inbound** en un subdominio MX dedicado (`facturas.<dominio>`) como implementación P1, detrás de un adaptador interno desacoplado (`InboundEmailEvent` / `InboundEmailProvider`) para poder migrar a otro proveedor (ej. Cloudflare Email Routing) sin tocar el dominio.
+   - El endpoint `POST /api/email/inbound` verifica la firma Svix sobre el `rawBody` reutilizando `verificar_firma_svix` (`src/modules/email/entregabilidad.ts`) con secreto propio `RESEND_INBOUND_WEBHOOK_SECRET` (fallo cerrado con `503` si falta configuración en producción).
+   - El webhook `email.received` de Resend entrega únicamente metadatos (`email_id`, `message_id`, `from`, `to`, `received_for`, `subject` y metadatos de adjuntos), sin cuerpo, headers completos ni bytes de adjuntos. El webhook resuelve la ruta, aplica rate-limit, encola un job liviano y responde `202` rápido (`503` solo si la base no está disponible para permitir reintento).
 
-2. **Alias opaco por tenant y ruteo en base de control**:
-   - Cada comercio obtiene una dirección única de reenvío con formato `servicios+<token>@<INBOUND_EMAIL_DOMAIN>` (ej. `facturas.<dominio>`), donde `<token>` es un identificador opaco de alta entropía (16 bytes aleatorios en base32 sin caracteres ambiguos), nunca el `tenant_id`, `slug` ni CUIT.
-   - La base de control guarda únicamente `HMAC-SHA-256(alias_normalizado, EMAIL_INBOUND_PEPPER)`, `tenant_id`, `activo` y `created_at` (en una tabla dedicada `inbound_email_routes` o extendiendo `gmail_watch_routes` con `canal`), sin almacenar la dirección completa en claro si se rota.
-   - El Dueño puede **rotar** el alias desde `/panel` en un toque: el alias anterior queda `activo = false` de inmediato y el nuevo reemplaza al anterior sin afectar borradores ni facturas ya confirmadas.
-   - Si llega un correo a un alias inexistente o revocado, el webhook responde `200 { ok: true, ignored: true }` (sin rebotes ni pistas de enumeración) y no crea job.
+2. **Dirección de reenvío opaca por Comercio y rotación**:
+   - Cada **Comercio** tiene como máximo una **Dirección de reenvío** activa con formato `servicios+<token>@<INBOUND_EMAIL_DOMAIN>`, donde `<token>` es un identificador opaco de alta entropía (16 bytes aleatorios en base32 sin caracteres ambiguos), nunca `tenant_id`, `slug` ni CUIT.
+   - La base de control persiste únicamente `HMAC-SHA-256(direccion_normalizada, EMAIL_INBOUND_PEPPER)`, `tenant_id`, `activo` y `created_at` en una tabla dedicada (`inbound_email_routes`).
+   - Solo el **Dueño** puede habilitar o rotar la Dirección de reenvío desde `/panel`. Al rotar, la dirección anterior queda `activo = false` de inmediato (sin ventana de gracia), sin afectar borradores ni facturas confirmadas.
+   - La resolución del destinatario lee `received_for` (envelope recipient, indispensable para reenvío automático donde el header `To` sigue siendo el correo del Dueño) con fallback a `to`/`bcc`, filtrando por `@INBOUND_EMAIL_DOMAIN`. Si coinciden múltiples Direcciones de reenvío activas en un mismo correo, se encola un job independiente por cada Comercio hasta un tope defensivo de `5` destinos. Si no hay ruta activa, responde `200 { ok: true, ignored: true }` sin dar pistas de enumeración.
 
-3. **Autenticación del correo (SPF, DKIM, DMARC y ARC)**:
-   - Un alias opaco filtrado puede recibir spam o spoofing de `From`. Por eso el adaptador evalúa los resultados de autenticación del proveedor (`SPF`, `DKIM`, `DMARC`, `ARC`) antes de aplicar filtros de remitente:
-     - **Reenvío automático desde Gmail/proveedor**: suele preservar DKIM del emisor original o traer cadena `ARC = pass` cuando Gmail reenvía; el `From` original se mantiene.
-     - **Reenvío manual del Dueño**: el `From` pasa a ser la casilla del Dueño y el `DKIM`/`SPF` validan contra el dominio del Dueño.
-   - Regla: se exige al menos `DKIM = pass` o `SPF = pass` (o `ARC = pass` en reenvíos automáticos). Si todas las señales fallan o están ausentes, el correo **no** se procesa automáticamente como remitente confiable: se descarta con registro sin contenido en `email_ingestion_log` (`motivo: "auth_email_fallida"`), o bien (configurable por flag) se crea borrador marcado `pideRevision = true` si vino por un alias activo y trae adjunto válido. En P1 inicial se falla cerrado (`auth_email_fallida`) para evitar inyección de facturas falsas.
+3. **Cola durable dedicada sin contenido (CS11.3)**:
+   - Como `gmail_ingestion_jobs` exige `connection_id` y `history_id` `NOT NULL`, la **Ingesta por reenvío** usa una tabla de cola dedicada (`email_inbound_jobs`) que guarda únicamente `tenant_id`, `route_id`, `provider_email_id`, `message_id`, estado e intentos — nunca asunto, cuerpo, remitente en claro ni bytes de adjuntos.
+   - El worker consulta al proveedor (`GET /emails/receiving/{email_id}` y API de adjuntos) solo al ejecutar el job.
 
-4. **Límites, validación de adjuntos y rate-limiting**:
-   - Mismos tipos y topes por adjunto que `ADR-0103`: `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `image/heic`, hasta `10 MB` por adjunto, máximo `5` adjuntos por correo y `25 MB` totales por webhook.
-   - El MIME se valida por **magic bytes** en el servidor, nunca solo por `Content-Type` o extensión; se rechazan ejecutables, archivos comprimidos, HTML y PDFs protegidos con contraseña.
-   - Rate-limit por `route_id` / tenant (ej. máximo `60` correos/hora): superado el tope, responde `429` o ignora con evento de alerta en el panel, evitando agotamiento de cuota OCR por spam al alias.
+4. **Autenticación del correo (SPF/DKIM/ARC) y filtro de remitentes**:
+   - El worker evalúa los resultados de autenticación calculados por el servidor receptor del proveedor (`SPF`, `DKIM`, `DMARC` y `ARC`).
+   - Se falla cerrado: se exige al menos `DKIM = pass`, `SPF = pass` o `ARC = pass`. Si todas las señales fallan o faltan, el correo se descarta y se registra `motivo = "auth_email_fallida"` en `email_ingestion_log` sin contenido.
+   - En la **Ingesta por reenvío** no se exige coincidencia dura contra `email_ingestion_filters` (a diferencia de la Ingesta Gmail), porque en un reenvío manual el `From` es la casilla del Dueño y no la del emisor de servicios. Los filtros y `service_accounts` se usan solo para sugerir `account_id`; si no hay coincidencia, el borrador queda con `account_id = null` esperando confirmación obligatoria del Dueño.
 
-5. **Deduplicación entre canales (`gmail`, `reenvio`, `whatsapp`)**:
-   - **Nivel 1 (por mensaje)**: se normaliza el header RFC 5322 `Message-ID` (en minúsculas y sin `< >` inconsistentes) y se reutiliza la restricción única `(tenant_id, message_id)` en `email_ingestion_drafts` y `utility_bills.message_id`. Si un comercio tiene Gmail OAuth (`ADR-0103`) y además reenvío activo, el mismo `Message-ID` produce un solo borrador.
-   - **Nivel 2 (por contenido / reenvío manual)**: cuando el Dueño reenvía manualmente un correo, su cliente genera un `Message-ID` nuevo. Antes de crear el borrador, si el adjunto coincide por `sha256` con un borrador pendiente o una factura ya registrada en `utility_bills` del mismo tenant dentro de una ventana de 90 días, se marca como duplicado (`estado_log = "duplicado_sha256"`) y no se crea un segundo borrador.
-   - **Nivel 3 (cruce con WhatsApp / carga manual)**: conserva la detección de CS9 por `(tenant_id, account_id, periodo, monto_centavos)` al confirmar el borrador.
+5. **Confirmación de reenvío automático de Gmail**:
+   - Cuando el Dueño configura reenvío automático en Gmail, Google envía un correo de verificación desde `forwarding-noreply@google.com`.
+   - Si el worker recibe un correo de `forwarding-noreply@google.com` con `DKIM = pass` o `SPF = pass` de `google.com`, **no** crea borrador de factura: extrae únicamente el código numérico de confirmación (sin guardar el cuerpo ni seguir links) y lo expone en `/panel` con un TTL de `15 minutos` hasta que se consume o vence.
 
-6. **Pipeline compartido y modelo de datos**:
-   - Una vez validado y deduplicado, el job reutiliza `extraer_comprobante`, `resolver_extraccion` y `procesar_email` (`src/modules/utilities/ingesta_gmail.ts`), guardando `canal = "reenvio"` en `email_ingestion_drafts` y `utility_bills` (ambas columnas son `text` desde las migraciones `0030`/`0031`).
-   - `email_ingestion_drafts.connection_id` queda `null` cuando el origen es `reenvio` (la columna ya es nullable en `src/db/schema-google.ts`).
-   - Se registra trazabilidad en `email_ingestion_log` con `message_id`, dominio del remitente y decisión, sin asunto, cuerpo ni dirección en claro (CS11.3).
-   - Nunca se confirma una factura ni se crea un egreso sin acción explícita del Dueño.
+6. **Límites, prioridad de adjuntos y rate-limit**:
+   - Mismos tipos y topes de adjunto que `ADR-0103`: `application/pdf`, `image/jpeg`, `image/png`, `image/webp` y `image/heic`, hasta `10 MB` por adjunto, máximo `5` adjuntos inspeccionados por correo. El MIME se valida por **magic bytes** en el servidor; se rechazan ejecutables, archivos comprimidos, HTML y PDFs protegidos con contraseña.
+   - **Selección del adjunto (un correo = un borrador en P1)**: se prioriza siempre `application/pdf` por sobre imágenes, y se descartan imágenes inline con `content_id` (`content_disposition = "inline"`) o logos chicos de firma (p. ej. `< 15 KB`) para evitar que un logo en la firma tape a la factura. Si hay más de un adjunto válido, se procesa el primero según esa prioridad y se registra en el log cuántos se ignoraron.
+   - **Correos sin adjunto válido**: paridad con `GGL-S10b` (`gmail-sync.ts`). Se intenta `extraer_comprobante` sobre el cuerpo y **solo** si extrae datos de factura se crea borrador con `pideRevision = true` e imagen saneada; cualquier otro correo de texto (avisos, newsletters) se descarta sin borrador con log mínimo.
+   - **Rate-limit sin tormenta de reintentos**: tope de `60 correos/hora` por ruta. Al superarlo, el webhook responde **`200 { ok: true, ignored: true }`** (nunca `429`, que dispararía reintentos exponenciales en Resend/Svix) y registra una alerta en `/panel` sugiriendo al Dueño rotar su Dirección de reenvío.
+
+7. **Deduplicación real entre canales (`gmail`, `reenvio`, `whatsapp`)**:
+   - En la Ingesta Gmail actual (`src/modules/integraciones/gmail-sync.ts`), `message_id` guarda el ID interno de la Gmail API y no el header RFC 5322 `Message-ID`. Por eso la deduplicación se divide en tres niveles sin reescribir la Ingesta Gmail:
+     - **Nivel 1 (intra-canal / idempotencia de webhook)**: `(tenant_id, message_id)` en `email_inbound_jobs`, `email_ingestion_drafts` y `email_ingestion_log` evita reprocesar entregas duplicadas del mismo webhook.
+     - **Nivel 2 (inter-canal por contenido)**: hash `sha256` del adjunto seleccionado (`attachment_sha256`), verificado contra `email_ingestion_drafts` y `utility_bills` del mismo Comercio en una ventana de `90 días`. Cubre tanto un correo que entra por Ingesta Gmail y por Ingesta por reenvío, como un reenvío manual del Dueño (que siempre genera un `Message-ID` nuevo) o un comprobante enviado también por WhatsApp.
+     - **Nivel 3 (cruce de negocio CS9)**: validación existente por `(tenant_id, account_id, periodo, monto_centavos)` al confirmar el borrador.
+
+8. **Pipeline compartido y trazabilidad**:
+   - El worker reutiliza `extraer_comprobante`, `resolver_extraccion` y `procesar_email` (`src/modules/utilities/ingesta_gmail.ts`), guardando `canal = "reenvio"` en `email_ingestion_drafts` y `utility_bills` (ambas columnas son `text`) y `connection_id = null`.
+   - Se registra trazabilidad mínima en `email_ingestion_log` (id, dominio del remitente, decisión y motivo, sin contenido) y nunca se confirma una factura ni se crea un egreso sin acción del Dueño.
 
 ## Por qué
 
-- **Alternativa sin scopes restringidos**: `gmail.readonly` requiere verificación de Google y evaluación CASA anual (riesgo alto en `consumos-servicios.md`). El reenvío permite operar a comercios fuera de la lista de prueba sin esperar CASA ni tocar OAuth.
-- **Alias opaco con HMAC en control DB**: evita enumerar comercios (`servicios-panaderia@...`) y permite rotar la dirección sin migraciones ni pérdida de privacidad, siguiendo el mismo patrón que `gmail_watch_routes` (`ADR-0103`).
-- **Exigir SPF/DKIM/ARC**: sin OAuth no hay garantía de que el correo salió de la casilla del Dueño; validar autenticación del correo mitiga facturas apócrifas enviadas por terceros que conozcan el alias.
-- **Deduplicación en 3 niveles**: cubre tanto el caso en que el correo entra dos veces por webhook o por Gmail + reenvío (`Message-ID`), como el reenvío manual del Dueño (`sha256` del adjunto).
-- **Reutilizar el pipeline de `ADR-0103`**: mantiene un único flujo de OCR, confianza por campo, borradores con vencimiento de 7 días y confirmación en `/panel`.
+- **Sin scopes restringidos ni espera de CASA**: permite habilitar ingesta automática y manual de facturas a cualquier Comercio sin depender de la verificación de `gmail.readonly`.
+- **Resend Inbound + webhook de metadatos**: evita almacenar cuerpos y adjuntos en la cola, reutiliza `verificar_firma_svix` ya probado en producción y delega la evaluación SPF/DKIM/DMARC al servidor SMTP receptor (protegido contra falsificación de headers).
+- **Alias dedicado en vez de filtro duro de remitentes**: hace viable el reenvío manual del Dueño (donde `From` es su propia casilla) sin sacrificar control, porque la confirmación en `/panel` sigue siendo obligatoria y la autenticación SPF/DKIM/ARC falla cerrado.
+- **Código de verificación de Gmail con TTL corto**: destraba el reenvío automático de `CS1.8` sin seguir links ni almacenar el contenido del correo.
+- **Prioridad a PDF + descarte de logos inline**: evita que firmas corporativas con imágenes chicas opaquen el PDF de la factura bajo la regla de un borrador por correo.
+- **`200 ignored` en rate-limit**: corta ráfagas de spam sin provocar tormentas de reintentos Svix.
+- **Deduplicación inter-canal por `sha256`**: resuelve la diferencia real entre el ID interno de Gmail API y el `Message-ID` SMTP, y cubre además reenvíos manuales y WhatsApp.
 
 ## Qué cambia
 
-- Nuevo endpoint `src/pages/api/email/inbound.ts` (webhook firmado + encolado) y módulo de dominio/adaptador para normalización inbound, validación SPF/DKIM/ARC y dedupe por `sha256`.
-- Nueva tabla de control `inbound_email_routes` (o extensión de `gmail_watch_routes` con `canal` + columna `attachment_sha256` en `email_ingestion_drafts` / `utility_bills` si se persiste el hash para Nivel 2) — requiere migración explícita aprobada por Mauri al pasar a implementación.
-- UI en la tarjeta de integraciones de `/panel` para mostrar/copiar/rotar la dirección de reenvío y explicar cómo armar el filtro en Gmail sin OAuth.
-- Variables de entorno nuevas: `INBOUND_EMAIL_DOMAIN`, `RESEND_INBOUND_WEBHOOK_SECRET`, `EMAIL_INBOUND_PEPPER`.
-- No cambia el flujo de Gmail OAuth (`ADR-0102`, `ADR-0103`) ni el pipeline OCR (`ADR-0005`, `ADR-0089`).
+- Nuevo endpoint `src/pages/api/email/inbound.ts`, adaptador Resend Inbound y worker de `email_inbound_jobs`.
+- Migración SQL nueva (pendiente de aprobación explícita de Mauri al implementar):
+  - `inbound_email_routes` en base de control (`email_hmac`, `tenant_id`, `activo`, `created_at`).
+  - `email_inbound_jobs` en base de tenant (`tenant_id`, `route_id`, `provider_email_id`, `message_id`, estado, intentos, timestamps).
+  - Columna `attachment_sha256` (e índice por `(tenant_id, attachment_sha256)`) en `email_ingestion_drafts` y `utility_bills` (y registro temporal de código de verificación Gmail con TTL de 15 min).
+- Ajuste en `guardarBorradorIngesta` (`src/lib/repos/gmail-ingesta.ts`) para aceptar `canal: "gmail" | "reenvio"` y `connectionId: string | null`.
+- UI en `/panel` (solo Dueño) para activar/copiar/rotar la Dirección de reenvío, ver el código de verificación de Gmail (TTL 15 min) y mostrar alertas de rate-limit.
+- Variables de entorno: `INBOUND_EMAIL_DOMAIN`, `RESEND_INBOUND_WEBHOOK_SECRET`, `EMAIL_INBOUND_PEPPER`.
+- Vocabulario canónico agregado en `GLOSSARY.md` (`Dirección de reenvío`, `Ingesta por reenvío`).
+- No cambia el flujo de Ingesta Gmail (`ADR-0102`, `ADR-0103`) ni el motor OCR (`ADR-0005`, `ADR-0089`).
 
 ## Pendientes
 
-- Confirmar el proveedor inbound y el subdominio MX dedicados (Resend Inbound vs Cloudflare Email Routing Worker).
-- Definir el criterio exacto de `ARC = pass` vs `pideRevision` cuando un reenvío manual desde webmail externo rompe alineación SPF/DKIM.
-- Decidir si la rotación de alias se limita por rol exclusivamente a Dueño y si se permite más de un alias por comercio en P2.
-- Aprobar migración para `inbound_email_routes` y `attachment_sha256` antes de implementar `GGL-S13`.
+- Configurar el subdominio MX dedicado (`facturas.<dominio>`) y el webhook `email.received` en Resend Inbound antes de habilitar en producción.
+- Aprobar la migración SQL (`inbound_email_routes`, `email_inbound_jobs`, `attachment_sha256` y soporte de código de verificación con TTL) al abrir el PR de implementación de `GGL-S13`.

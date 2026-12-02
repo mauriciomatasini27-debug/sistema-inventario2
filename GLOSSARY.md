@@ -32,6 +32,14 @@ _Avoid_: número global de devolución, correlativo único en toda la base, núm
 Flujo de lectura de comprobantes (facturas de servicios) que entran por correo Gmail: clasificación capa 1, extracción de PDF/OCR/cuerpo, creación de un borrador pendiente y registro de log.
 _Avoid_: sync Gmail, sincronización, watcheo
 
+**Dirección de reenvío**:
+Dirección de correo única y opaca asignada a un Comercio para recibir facturas de servicios reenviadas (manual o automáticamente) sin conectar Gmail por OAuth.
+_Avoid_: casilla de reenvío, alias de correo, email forwarding
+
+**Ingesta por reenvío**:
+Flujo de lectura de comprobantes (facturas de servicios) que entran por la Dirección de reenvío del Comercio y generan el mismo borrador pendiente que la Ingesta Gmail.
+_Avoid_: ingesta inbound, webhook de facturas, reenvío Gmail
+
 **Baseline**:
 Estado de referencia mínimo aceptado de una pieza (skill, componente, política o gate): el nivel a partir del cual se considera disponible; el resto queda pendiente o como deuda aceptada.
 _Avoid_: Umbral nuevo sin acuerdo, To Do, 'pendiente de definir'
