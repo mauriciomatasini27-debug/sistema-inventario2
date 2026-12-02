@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ctx } from "./helpers/ctx.js";
 import { createHash } from "node:crypto";
+import {
+  clasificarSaludConexionGmail,
+} from "../src/lib/repos/google-conexiones.js";
+import { crearPostDisconnect } from "../src/pages/api/integrations/disconnect.js";
 import {
   construirUrlAutorizacionGmail,
   cookieEstado,
@@ -228,13 +233,129 @@ describe("OAuth de integraciones Google", () => {
     })?.keyId).toBe("clave-1");
   });
 
-  it("desconexión local: disconnect.ts no revoca en Google y la UI enlaza a permisos de Google", () => {
-    expect(GOOGLE_PERMISOS_CUENTA_URL).toBe("https://myaccount.google.com/permissions");
-    const disconnectSrc = readFileSync("src/pages/api/integrations/disconnect.ts", "utf8");
-    expect(disconnectSrc).not.toContain("revocarTokenGoogle");
-    expect(disconnectSrc).toContain('"desconectada"');
-    expect(disconnectSrc).toContain("GOOGLE_PERMISOS_CUENTA_URL");
+  it("clasificarSaludConexionGmail distingue desconexión del usuario de revocación externa y error", () => {
+    expect(clasificarSaludConexionGmail("activa", null)).toEqual({
+      estado: "activa",
+      requiereReconexion: false,
+      avisoDueño: null,
+    });
+    expect(clasificarSaludConexionGmail("revocada", "usuario")).toEqual({
+      estado: "desconectada",
+      requiereReconexion: true,
+      avisoDueño: "Desconectaste Gmail. Podés volver a conectar cuando quieras.",
+    });
+    expect(clasificarSaludConexionGmail("revocada", "invalid_grant")).toMatchObject({
+      estado: "revocada",
+      requiereReconexion: true,
+    });
+    expect(clasificarSaludConexionGmail("error", "invalid_grant")).toMatchObject({
+      estado: "error",
+      requiereReconexion: true,
+    });
+    expect(clasificarSaludConexionGmail("error", "timeout")).toMatchObject({
+      estado: "error",
+      requiereReconexion: false,
+    });
+  });
 
+  it("POST /api/integrations/disconnect rechaza no-Dueño, no llama a Google revoke y marca desconexión local", async () => {
+    const fetchOriginal = globalThis.fetch;
+    let fetchLlamado = false;
+    globalThis.fetch = (async () => {
+      fetchLlamado = true;
+      throw new Error("disconnect no debe llamar a red ni a Google revoke");
+    }) as typeof fetch;
+
+    try {
+      const noDueno = crearPostDisconnect({
+        exigirDueno: () => ({ ok: false, respuesta: Response.json({ error: "forbidden" }, { status: 403 }) }),
+        leerConexion: async () => null,
+        detenerWatch: async () => {},
+        descartarJobs: async () => 0,
+        marcarConexion: async () => {},
+      });
+      const r403 = await noDueno(
+        ctx("http://x/api/integrations/disconnect", { method: "POST" }),
+      );
+      expect(r403.status).toBe(403);
+
+      let watchDetenido = "";
+      let jobsDescartados = "";
+      let marcado: { estado: string; evento: string; motivo: string; actor?: string | undefined } | null = null;
+
+      const handler = crearPostDisconnect({
+        exigirDueno: () => ({
+          ok: true,
+          tenantId: "tenant-1",
+          ctx: {
+            tenantId: "tenant-1",
+            googleSub: "sub-dueno",
+            sesion: {
+              idHash: "hash-1",
+              googleSub: "sub-dueno",
+              tenantId: "tenant-1",
+              expiraAt: "2099-01-01T00:00:00.000Z",
+              expiraAbsoluta: "2099-01-01T00:00:00.000Z",
+              lastSeenAt: "2026-12-02T00:00:00.000Z",
+            },
+          },
+        }),
+        leerConexion: async () => ({
+          id: "conn-1",
+          cuentaEmail: "facturas@ejemplo.com",
+          scopes: ["gmail.readonly"],
+          estado: "activa",
+          ultimoError: null,
+          consentimientoVersion: "v1",
+          createdAt: new Date(),
+          gmailHistoryCursor: null,
+          watchHistoryId: "h-1",
+          watchExpiraAt: null,
+          labels: ["INBOX"],
+        }),
+        detenerWatch: async ({ tenantId }) => {
+          watchDetenido = tenantId;
+        },
+        descartarJobs: async ({ connectionId }) => {
+          jobsDescartados = connectionId;
+          return 2;
+        },
+        marcarConexion: async (input) => {
+          marcado = {
+            estado: input.estado,
+            evento: input.evento,
+            motivo: input.motivo,
+            actor: input.actor,
+          };
+        },
+      });
+
+      const resp = await handler(
+        ctx("http://x/api/integrations/disconnect", { method: "POST" }),
+      );
+      expect(resp.status).toBe(200);
+      expect(resp.headers.get("cache-control")).toBe("no-store");
+      expect(await resp.json()).toEqual({
+        ok: true,
+        revocado_en_google: false,
+        permisos_google_url: GOOGLE_PERMISOS_CUENTA_URL,
+        jobs_descartados: true,
+      });
+      expect(fetchLlamado).toBe(false);
+      expect(watchDetenido).toBe("tenant-1");
+      expect(jobsDescartados).toBe("conn-1");
+      expect(marcado).toEqual({
+        estado: "revocada",
+        evento: "desconectada",
+        motivo: "usuario",
+        actor: "sub-dueno",
+      });
+    } finally {
+      globalThis.fetch = fetchOriginal;
+    }
+  });
+
+  it("IntegracionGmail.astro enlaza a permisos de Google en desconectada y no promete revoke remoto", () => {
     const uiSrc = readFileSync("src/components/panel/IntegracionGmail.astro", "utf8");
     expect(uiSrc).not.toContain("se revoca el token en Google");
     expect(uiSrc).toContain("GOOGLE_PERMISOS_CUENTA_URL");

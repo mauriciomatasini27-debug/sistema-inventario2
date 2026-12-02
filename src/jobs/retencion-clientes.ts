@@ -37,9 +37,7 @@ import {
   whatsappSessions,
   whatsappUsage,
 } from "../db/schema-whatsapp.js";
-import { descifrarRefreshTokenGmail } from "../lib/repos/google-conexiones.js";
 import { cifrarCampoOutbox } from "../modules/email/outbox-cifrado.js";
-import { revocarTokenGoogle } from "../modules/integraciones/google-oauth.js";
 import { type AvisoRetencion, elegir_tenants_retencion, type TenantCerrable } from "../modules/tenants/retencion-clientes.js";
 
 // P10-90: job de retención (/privacidad, PR #369): a los 90 días del cierre
@@ -94,11 +92,9 @@ export interface DepsRetencion {
 }
 
 const depsReales: DepsRetencion = {
-  async revocarGoogle(tenantId) {
-    const token = await descifrarRefreshTokenGmail(tenantId);
-    if (!token) return false;
-    await revocarTokenGoogle(token);
-    return true;
+  // ADR-0104 [plataforma]: no revoca en Google al purgar un comercio para no invalidar otros comercios del mismo Dueño; se borra localmente.
+  async revocarGoogle() {
+    return false;
   },
 };
 

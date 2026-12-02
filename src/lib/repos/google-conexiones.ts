@@ -42,11 +42,14 @@ function idConexion(tenantId: string, tipo: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
+export type EstadoConexionGoogleDb = "activa" | "error" | "revocada";
+export type EstadoSaludGmail = "sin_conexion" | "activa" | "desconectada" | "revocada" | "error";
+
 export interface ConexionGmail {
   readonly id: string;
   readonly cuentaEmail: string;
   readonly scopes: ReadonlyArray<string>;
-  readonly estado: string;
+  readonly estado: EstadoConexionGoogleDb;
   readonly ultimoError: string | null;
   readonly consentimientoVersion: string;
   readonly createdAt: Date;
@@ -57,7 +60,7 @@ export interface ConexionGmail {
 }
 
 export interface SaludConexionGmail {
-  readonly estado: "sin_conexion" | "activa" | "desconectada" | "revocada" | "error";
+  readonly estado: EstadoSaludGmail;
   readonly cuentaEmail: string | null;
   readonly requiereReconexion: boolean;
   readonly avisoDueño: string | null;
@@ -237,12 +240,17 @@ export async function leerConexionGmail(
   return aConexion(fila);
 }
 
+function aEstadoConexionDb(valor: string): EstadoConexionGoogleDb {
+  if (valor === "activa" || valor === "error") return valor;
+  return "revocada";
+}
+
 function aConexion(fila: typeof googleConnections.$inferSelect): ConexionGmail {
   return {
     id: fila.id,
     cuentaEmail: fila.cuentaEmail,
     scopes: fila.scopes,
-    estado: fila.estado,
+    estado: aEstadoConexionDb(fila.estado),
     ultimoError: fila.ultimoError,
     consentimientoVersion: fila.consentimientoVersion,
     createdAt: fila.createdAt,
@@ -253,22 +261,48 @@ function aConexion(fila: typeof googleConnections.$inferSelect): ConexionGmail {
   };
 }
 
-function avisoReconexion(estado: string, ultimoError: string | null): string | null {
-  if (estado !== "desconectada" && estado !== "revocada" && estado !== "error") return null;
+// ADR-0104 [plataforma]: en DB persiste estado='revocada' por el CHECK de 0030; motivo='usuario' se expone como 'desconectada' en salud/UI.
+export function clasificarSaludConexionGmail(
+  estadoDb: EstadoConexionGoogleDb,
+  ultimoError: string | null,
+): {
+  readonly estado: Exclude<EstadoSaludGmail, "sin_conexion">;
+  readonly requiereReconexion: boolean;
+  readonly avisoDueño: string | null;
+} {
   const motivo = ultimoError ?? "";
+  if (estadoDb === "activa") {
+    return { estado: "activa", requiereReconexion: false, avisoDueño: null };
+  }
+  if (estadoDb === "error") {
+    const invalido = motivo.includes("invalid_grant");
+    return {
+      estado: "error",
+      requiereReconexion: invalido,
+      avisoDueño: invalido
+        ? "Google revocó el acceso (invalid_grant). Volvé a conectar Gmail para seguir leyendo facturas."
+        : "Hay un error transitorio con Gmail. Reintentamos solos; si persiste, desconectá y volvé a conectar.",
+    };
+  }
   if (motivo.includes("invalid_grant")) {
-    return "Google revocó el acceso (invalid_grant). Volvé a conectar Gmail para seguir leyendo facturas.";
+    return {
+      estado: "revocada",
+      requiereReconexion: true,
+      avisoDueño: "Google revocó el acceso (invalid_grant). Volvé a conectar Gmail para seguir leyendo facturas.",
+    };
   }
-  if ((estado === "desconectada" || estado === "revocada") && motivo === "usuario") {
-    return "Desconectaste Gmail. Podés volver a conectar cuando quieras.";
+  if (motivo === "usuario") {
+    return {
+      estado: "desconectada",
+      requiereReconexion: true,
+      avisoDueño: "Desconectaste Gmail. Podés volver a conectar cuando quieras.",
+    };
   }
-  if (estado === "error") {
-    return "Hay un error transitorio con Gmail. Reintentamos solos; si persiste, desconectá y volvé a conectar.";
-  }
-  if (estado === "desconectada" || estado === "revocada") {
-    return "La conexión de Gmail ya no está activa. Volvé a conectar para retomar la ingesta.";
-  }
-  return null;
+  return {
+    estado: "revocada",
+    requiereReconexion: true,
+    avisoDueño: "La conexión de Gmail ya no está activa. Volvé a conectar para retomar la ingesta.",
+  };
 }
 
 // GGL-PANEL: descarta la cola durable al desconectar (GGL-S4), sin tocar jobs ya cerrados.
@@ -330,22 +364,12 @@ export async function leerSaludConexionGmail(tenantId: string): Promise<SaludCon
     conexion.estado === "activa" &&
     conexion.watchHistoryId !== null &&
     (conexion.watchExpiraAt === null || conexion.watchExpiraAt.getTime() > ahora);
-  const MAPA_ESTADO_SALUD: Record<string, SaludConexionGmail["estado"]> = {
-    activa: "activa",
-    error: "error",
-    desconectada: "desconectada",
-    revocada: "revocada",
-  };
-  const estadoSalud = MAPA_ESTADO_SALUD[conexion.estado] ?? "revocada";
-  const requiereReconexion =
-    conexion.estado === "desconectada" ||
-    conexion.estado === "revocada" ||
-    (conexion.estado === "error" && (conexion.ultimoError ?? "").includes("invalid_grant"));
+  const clasificacion = clasificarSaludConexionGmail(conexion.estado, conexion.ultimoError);
   return {
-    estado: estadoSalud,
+    estado: clasificacion.estado,
     cuentaEmail: conexion.cuentaEmail,
-    requiereReconexion,
-    avisoDueño: avisoReconexion(conexion.estado, conexion.ultimoError),
+    requiereReconexion: clasificacion.requiereReconexion,
+    avisoDueño: clasificacion.avisoDueño,
     watchActivo,
     watchExpiraAt: conexion.watchExpiraAt?.toISOString() ?? null,
     ultimaIngestaAt: ultimaLog?.createdAt.toISOString() ?? null,
@@ -443,7 +467,7 @@ export async function descifrarRefreshTokenGmail(
 export async function marcarConexionGmail(
   input: {
     readonly tenantId: string;
-    readonly estado: "error" | "desconectada" | "revocada";
+    readonly estado: "error" | "revocada";
     readonly evento: "error" | "desconectada";
     readonly motivo: string;
     readonly actor?: string | undefined;
@@ -467,7 +491,7 @@ export async function marcarConexionGmail(
       estado: input.estado,
       ultimoError: input.motivo,
       updatedAt: new Date(),
-      ...(input.estado === "desconectada" || input.estado === "revocada"
+      ...(input.estado === "revocada"
         ? {
             refreshTokenCifrado: null,
             refreshTokenIv: null,
