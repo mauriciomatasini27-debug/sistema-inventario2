@@ -71,6 +71,8 @@ export const PREFIJOS_DATOS = [
   "/api/alertas",
   // DASH-S2: historial del bot lee bot_turnos del comercio de la sesión.
   "/api/whatsapp/historial",
+  // ADR-0104 [tenant]: Originales en R2 y registro por comercio.
+  "/api/media",
 ];
 
 export function esRutaDatos(path: string): boolean {

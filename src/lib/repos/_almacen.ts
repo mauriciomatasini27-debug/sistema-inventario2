@@ -1,6 +1,7 @@
 import { esModoAisladoPorTenant } from "../tenant-mode.js";
 import { BaseNoDisponible } from "../server-db.js";
-import { control, costHistoryEnMemoria, importacionesEnMemoria, notificationDeliveriesEnMemoria, priceSettingsEnMemoria, pricingAuditLogEnMemoria, productMarkupsEnMemoria, store, type EntregaEnMemoria, type FichaCatalogo, type StoredFiscalDoc, type StoredMovement, type StoredOutbox, type StoredReturn, type StoredStockMovement, type StoredTicket } from "../store.js";
+import { control, costHistoryEnMemoria, importacionesEnMemoria, mediaOriginalesEnMemoria, notificationDeliveriesEnMemoria, priceSettingsEnMemoria, pricingAuditLogEnMemoria, productMarkupsEnMemoria, store, type EntregaEnMemoria, type FichaCatalogo, type StoredFiscalDoc, type StoredMovement, type StoredOutbox, type StoredReturn, type StoredStockMovement, type StoredTicket } from "../store.js";
+export { mediaOriginalesEnMemoria };
 import type { CierreOk } from "../../modules/cash/cierre.js";
 import type { ConciliarOk, Drop, DropOk, Turno } from "../../modules/cash/turnos.js";
 import type { AuditEntry, ReversionOk } from "../../modules/cash/reversion.js";

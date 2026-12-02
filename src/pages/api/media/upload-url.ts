@@ -1,6 +1,13 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { createHmac } from "node:crypto";
+import {
+  construirClaveOriginal,
+  obtenerObjectStorage,
+  StorageNoConfiguradoError,
+} from "../../../lib/media/storage.js";
+import { registrarOriginal } from "../../../lib/repos/media-originales.js";
+import { BaseNoDisponible } from "../../../lib/server-db.js";
+import { tenantActual, tenantPorDefecto } from "../../../lib/tenant.js";
 
 export const prerender = false;
 
@@ -11,7 +18,6 @@ const bodySchema = z.object({
   modulo_origen: z.enum(["inventory", "purchases", "tickets"]),
 });
 
-// R2 real va por env MEDIA_R2_* (documentado, no cableado aún).
 export const POST: APIRoute = async ({ request }) => {
   let body: unknown;
   try {
@@ -22,14 +28,47 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
 
-  const secreto = process.env.MEDIA_UPLOAD_SECRET ?? process.env.JOBS_SECRET ?? "dev-media-secret-solo-tests";
-  const expiraEn = Date.now() + 15 * 60_000;
-  const objectKey = `fotos/${parsed.data.modulo_origen}/${parsed.data.sha256.slice(0, 2)}/${parsed.data.sha256}.jpg`;
-  const firma = createHmac("sha256", secreto)
-    .update(`${objectKey}:${parsed.data.sha256}:${expiraEn}`)
-    .digest("hex");
+  const tenant = tenantActual() ?? tenantPorDefecto();
+  const sha256 = parsed.data.sha256.toLowerCase();
+  const objectKey = construirClaveOriginal({
+    tenantId: tenant,
+    sha256,
+    contentType: parsed.data.content_type,
+  });
 
-  const base = process.env.MEDIA_UPLOAD_BASE ?? "/api/media/subir";
-  const uploadUrl = `${base}?key=${encodeURIComponent(objectKey)}&exp=${expiraEn}&sig=${firma}`;
-  return Response.json({ upload_url: uploadUrl, object_key: objectKey, expira_en: new Date(expiraEn).toISOString() }, { status: 201 });
+  try {
+    const storage = obtenerObjectStorage();
+    const signed = await storage.presignPut({
+      objectKey,
+      contentType: parsed.data.content_type,
+      bytes: parsed.data.bytes,
+    });
+    const original = await registrarOriginal({
+      sha256,
+      contentType: parsed.data.content_type,
+      bytes: parsed.data.bytes,
+      objectKey,
+      moduloOrigen: parsed.data.modulo_origen,
+    });
+    return Response.json(
+      {
+        id: original.id,
+        upload_url: signed.url,
+        object_key: original.objectKey,
+        expira_en: signed.expiraEn,
+        sha256: original.sha256,
+        content_type: original.contentType,
+        bytes: original.bytes,
+      },
+      { status: 201 },
+    );
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) {
+      return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    }
+    if (e instanceof StorageNoConfiguradoError) {
+      return Response.json({ error: "storage_no_configurado" }, { status: 503 });
+    }
+    throw e;
+  }
 };
