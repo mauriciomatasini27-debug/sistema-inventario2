@@ -98,6 +98,14 @@ async function main() {
     if (!estado.ok) sucio = true;
   }
 
+  console.log("--- github cli ---");
+  const gh = spawnSync("gh", ["auth", "status"], { cwd: root, encoding: "utf8" });
+  if (gh.status === 0) {
+    console.log("gh: autenticado");
+  } else {
+    console.log("gh: sin autenticar (corré 'gh auth login' o exportá GH_TOKEN para usar issues/PRs de GitHub)");
+  }
+
   console.log(`--- entorno: ${sucio ? "SUCIO (no atribuyas estos fallos al cambio)" : "limpio"} ---`);
 }
 
