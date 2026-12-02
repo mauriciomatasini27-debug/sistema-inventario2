@@ -46,6 +46,7 @@ export const PREFIJOS_DATOS = [
   "/api/fiscal",
   "/api/whatsapp/consult",
   "/api/email/close-summary",
+  "/api/email/forwarding",
   "/api/payment-orders",
   "/api/payees",
   "/api/counts",

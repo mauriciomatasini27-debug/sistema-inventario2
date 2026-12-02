@@ -56,6 +56,10 @@ const EXCEPCIONES_CONTROL: ReadonlySet<string> = new Set([
   "/api/auth/sesiones",
   "/api/tenants/[id]/sesiones",
   "/api/email/send",
+  // GGL-S13: webhook Svix externo sin sesión; el comercio sale del HMAC del destino en control DB.
+  "/api/email/inbound",
+  // GGL-S13: job de sistema con X-Job-Secret por correrJob, igual que gmail-ingesta.
+  "/api/jobs/email-inbound",
   "/api/jobs/alertas-stock",
   "/api/jobs/bot-pyme",
   "/api/jobs/bot-quiosco",
@@ -112,7 +116,7 @@ describe("SEC2-S2 toda ruta de datos vive bajo un prefijo de PREFIJOS_DATOS", ()
   });
 
   it("las excepciones existen y usan datos de verdad", () => {
-    expect(EXCEPCIONES_CONTROL.size).toBe(31);
+    expect(EXCEPCIONES_CONTROL.size).toBe(33);
     for (const ruta of EXCEPCIONES_CONTROL) {
       const archivo = `src/pages${ruta}.ts`;
       const src = readFileSync(archivo, "utf8");

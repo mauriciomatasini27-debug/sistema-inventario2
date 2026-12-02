@@ -42,8 +42,9 @@ export interface FacturaNueva {
   readonly origen: OrigenExtraccion;
   readonly confianzaMonto: ConfianzaCampo;
   readonly confianzaVencimiento: ConfianzaCampo;
-  readonly canal?: "manual" | "gmail" | "whatsapp" | "web" | "email_reenvio";
+  readonly canal?: "manual" | "gmail" | "whatsapp" | "web" | "email_reenvio" | "reenvio";
   readonly gmailAttachmentId?: string | null;
+  readonly attachmentSha256?: string | null;
 }
 
 export interface RegistrarFacturaOpciones {
@@ -111,6 +112,7 @@ export async function registrarFactura(
       confianza: { monto: r.factura.confianzaMonto, vencimiento: r.factura.confianzaVencimiento },
       canal: input.canal ?? "manual",
       gmailAttachmentId: input.gmailAttachmentId ?? null,
+      attachmentSha256: input.attachmentSha256 ?? null,
     });
     espejoFactura(r.factura);
     return { ok: true, factura: r.factura, advertencias: r.advertencias, fuente: "db" };
