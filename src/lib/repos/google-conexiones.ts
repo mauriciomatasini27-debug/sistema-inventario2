@@ -57,7 +57,7 @@ export interface ConexionGmail {
 }
 
 export interface SaludConexionGmail {
-  readonly estado: "sin_conexion" | "activa" | "revocada" | "error";
+  readonly estado: "sin_conexion" | "activa" | "desconectada" | "revocada" | "error";
   readonly cuentaEmail: string | null;
   readonly requiereReconexion: boolean;
   readonly avisoDueño: string | null;
@@ -254,18 +254,18 @@ function aConexion(fila: typeof googleConnections.$inferSelect): ConexionGmail {
 }
 
 function avisoReconexion(estado: string, ultimoError: string | null): string | null {
-  if (estado !== "revocada" && estado !== "error") return null;
+  if (estado !== "desconectada" && estado !== "revocada" && estado !== "error") return null;
   const motivo = ultimoError ?? "";
   if (motivo.includes("invalid_grant")) {
     return "Google revocó el acceso (invalid_grant). Volvé a conectar Gmail para seguir leyendo facturas.";
   }
-  if (estado === "revocada" && motivo === "usuario") {
+  if ((estado === "desconectada" || estado === "revocada") && motivo === "usuario") {
     return "Desconectaste Gmail. Podés volver a conectar cuando quieras.";
   }
   if (estado === "error") {
     return "Hay un error transitorio con Gmail. Reintentamos solos; si persiste, desconectá y volvé a conectar.";
   }
-  if (estado === "revocada") {
+  if (estado === "desconectada" || estado === "revocada") {
     return "La conexión de Gmail ya no está activa. Volvé a conectar para retomar la ingesta.";
   }
   return null;
@@ -330,13 +330,15 @@ export async function leerSaludConexionGmail(tenantId: string): Promise<SaludCon
     conexion.estado === "activa" &&
     conexion.watchHistoryId !== null &&
     (conexion.watchExpiraAt === null || conexion.watchExpiraAt.getTime() > ahora);
-  const estadoSalud =
-    conexion.estado === "activa"
-      ? "activa"
-      : conexion.estado === "error"
-        ? "error"
-        : "revocada";
+  const MAPA_ESTADO_SALUD: Record<string, SaludConexionGmail["estado"]> = {
+    activa: "activa",
+    error: "error",
+    desconectada: "desconectada",
+    revocada: "revocada",
+  };
+  const estadoSalud = MAPA_ESTADO_SALUD[conexion.estado] ?? "revocada";
   const requiereReconexion =
+    conexion.estado === "desconectada" ||
     conexion.estado === "revocada" ||
     (conexion.estado === "error" && (conexion.ultimoError ?? "").includes("invalid_grant"));
   return {
@@ -441,7 +443,7 @@ export async function descifrarRefreshTokenGmail(
 export async function marcarConexionGmail(
   input: {
     readonly tenantId: string;
-    readonly estado: "error" | "revocada";
+    readonly estado: "error" | "desconectada" | "revocada";
     readonly evento: "error" | "desconectada";
     readonly motivo: string;
     readonly actor?: string | undefined;
@@ -465,7 +467,7 @@ export async function marcarConexionGmail(
       estado: input.estado,
       ultimoError: input.motivo,
       updatedAt: new Date(),
-      ...(input.estado === "revocada"
+      ...(input.estado === "desconectada" || input.estado === "revocada"
         ? {
             refreshTokenCifrado: null,
             refreshTokenIv: null,

@@ -287,7 +287,7 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
     expect(otroState.headers.get("location")).toContain("motivo=state_no_coincide");
   });
 
-  it("desconecta: revoca en Google, borra el token y deja la fila revocada", async () => {
+  it("desconecta: no revoca en Google, borra el token y deja la fila desconectada", async () => {
     let revocado = false;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       if (String(input).includes("oauth2.googleapis.com/revoke")) {
@@ -304,8 +304,12 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       }),
     );
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ ok: true, revocado_en_google: true });
-    expect(revocado).toBe(true);
+    expect(await r.json()).toMatchObject({
+      ok: true,
+      revocado_en_google: false,
+      permisos_google_url: "https://myaccount.google.com/permissions",
+    });
+    expect(revocado).toBe(false);
     expect(await descifrarRefreshTokenGmail(tenantId)).toBeNull();
 
     const cliente = sql;
@@ -313,6 +317,6 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
     const [fila] = await cliente<{ estado: string }[]>`
       select estado from google_connections where tenant_id = ${tenantId}
     `;
-    expect(fila?.estado).toBe("revocada");
+    expect(fila?.estado).toBe("desconectada");
   });
 });

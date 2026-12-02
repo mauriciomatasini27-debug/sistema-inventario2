@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import {
@@ -11,6 +12,7 @@ import {
   leerEstadoFirmado,
   nuevoNonce,
   nuevoState,
+  GOOGLE_PERMISOS_CUENTA_URL,
   revocarTokenGoogle,
   verificarIdToken,
   type EstadoIntegracion,
@@ -50,7 +52,7 @@ describe("OAuth de integraciones Google", () => {
     );
     expect(url.searchParams.get("access_type")).toBe("offline");
     expect(url.searchParams.get("prompt")).toBe("consent");
-    expect(url.searchParams.get("include_granted_scopes")).toBe("true");
+    expect(url.searchParams.get("include_granted_scopes")).toBe("false");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("state")).toBe("state-1");
     expect(url.searchParams.get("nonce")).toBe("nonce-1");
@@ -224,5 +226,18 @@ describe("OAuth de integraciones Google", () => {
       INTEGRATIONS_KMS_KEY_B64: Buffer.alloc(32, 7).toString("base64"),
       INTEGRATIONS_KMS_KEY_ID: "clave-1",
     })?.keyId).toBe("clave-1");
+  });
+
+  it("desconexión local: disconnect.ts no revoca en Google y la UI enlaza a permisos de Google", () => {
+    expect(GOOGLE_PERMISOS_CUENTA_URL).toBe("https://myaccount.google.com/permissions");
+    const disconnectSrc = readFileSync("src/pages/api/integrations/disconnect.ts", "utf8");
+    expect(disconnectSrc).not.toContain("revocarTokenGoogle");
+    expect(disconnectSrc).toContain('"desconectada"');
+    expect(disconnectSrc).toContain("GOOGLE_PERMISOS_CUENTA_URL");
+
+    const uiSrc = readFileSync("src/components/panel/IntegracionGmail.astro", "utf8");
+    expect(uiSrc).not.toContain("se revoca el token en Google");
+    expect(uiSrc).toContain("GOOGLE_PERMISOS_CUENTA_URL");
+    expect(uiSrc).toContain('"desconectada"');
   });
 });
