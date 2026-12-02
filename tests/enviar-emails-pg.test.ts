@@ -107,13 +107,17 @@ describe.skipIf(!hayPG)("P10-92 job enviar-emails en Postgres", () => {
           await db.delete(deliveryStatus).where(inArray(deliveryStatus.outboxId, ids));
           await db.delete(emailOutbox).where(inArray(emailOutbox.id, ids));
         }
-        if (hashes.length) await db.delete(emailSuppressions).where(inArray(emailSuppressions.emailHash, hashes));
       });
+    }
+    if (hashes.length) {
+      await conTenant(tenantA, () =>
+        getTenantDb().delete(emailSuppressions).where(inArray(emailSuppressions.emailHash, hashes)),
+      );
     }
     resetStore();
   });
 
-  async function encolar(tenantId: string, para: string): Promise<string> {
+  async function encolar(tenantId: string, para: string, categoria = "cierre"): Promise<string> {
     const id = randomUUID();
     ids.push(id);
     await conTenant(tenantId, () =>
@@ -122,6 +126,7 @@ describe.skipIf(!hayPG)("P10-92 job enviar-emails en Postgres", () => {
         .values({
           id,
           tenantId,
+          categoria,
           destinatario: para,
           asunto: "Asunto privado",
           // Fila legacy: el job debe seguir enviando el plano sin prefijo.
@@ -131,6 +136,12 @@ describe.skipIf(!hayPG)("P10-92 job enviar-emails en Postgres", () => {
         }),
     );
     return id;
+  }
+
+  async function suprimir(tenantId: string, para: string, motivo: string, hasta: Date | null = null): Promise<void> {
+    const h = hash_email(para);
+    hashes.push(h);
+    await conTenant(tenantId, () => getTenantDb().insert(emailSuppressions).values({ emailHash: h, motivo, hasta }));
   }
 
   async function fila(tenantId: string, id: string) {
@@ -225,5 +236,80 @@ describe.skipIf(!hayPG)("P10-92 job enviar-emails en Postgres", () => {
     const f = await fila(t, id);
     expect(f.estado).toBe("enviado");
     expect(f.intentos).toBe(1);
+  });
+
+  describe("supresión por categoría NE13.4", () => {
+    it("un rebote duro frena las desactivables pero no seguridad/cuenta", async () => {
+      const t = randomUUID();
+      const para = `crit-${randomUUID()}@ejemplo.com`;
+      await suprimir(t, para, "duro");
+      const cierre = await encolar(t, para, "cierre");
+      const r1 = await correr(t, new ProveedorGuion(), new Date());
+      expect(r1.suprimidos).toBe(1);
+      expect(await fila(t, cierre)).toMatchObject({ estado: "suprimido" });
+
+      const seg = await encolar(t, para, "seguridad");
+      const cue = await encolar(t, para, "cuenta");
+      const prov = new ProveedorGuion();
+      const r2 = await correr(t, prov, new Date());
+      expect(r2.enviados).toBe(2);
+      expect(prov.enviados.map((e) => e.categoria).sort()).toEqual(["cuenta", "seguridad"]);
+      expect(await fila(t, seg)).toMatchObject({ estado: "enviado" });
+      expect(await fila(t, cue)).toMatchObject({ estado: "enviado" });
+    });
+
+    it("una queja frena también seguridad y cuenta", async () => {
+      const t = randomUUID();
+      const para = `queja-${randomUUID()}@ejemplo.com`;
+      await suprimir(t, para, "queja");
+      const seg = await encolar(t, para, "seguridad");
+      const cue = await encolar(t, para, "cuenta");
+      const prov = new ProveedorGuion();
+      const r = await correr(t, prov, new Date());
+      expect(r.suprimidos).toBe(2);
+      expect(prov.enviados).toHaveLength(0);
+      expect(await fila(t, seg)).toMatchObject({ estado: "suprimido" });
+      expect(await fila(t, cue)).toMatchObject({ estado: "suprimido" });
+    });
+
+    it("una supresión temporal activa frena desactivables y deja pasar críticas", async () => {
+      const t = randomUUID();
+      const para = `temporal-${randomUUID()}@ejemplo.com`;
+      await suprimir(t, para, "blando_temporal", new Date(Date.now() + 7 * 24 * 3600_000));
+      const cierre = await encolar(t, para, "cierre");
+      const seg = await encolar(t, para, "seguridad");
+      const prov = new ProveedorGuion();
+      const r = await correr(t, prov, new Date());
+      expect(r.suprimidos).toBe(1);
+      expect(r.enviados).toBe(1);
+      expect(prov.enviados.map((e) => e.categoria)).toEqual(["seguridad"]);
+      expect(await fila(t, cierre)).toMatchObject({ estado: "suprimido" });
+      expect(await fila(t, seg)).toMatchObject({ estado: "enviado" });
+    });
+
+    it("una supresión temporal expirada deja pasar de nuevo", async () => {
+      const t = randomUUID();
+      const para = `expirada-${randomUUID()}@ejemplo.com`;
+      await suprimir(t, para, "blando_temporal", new Date(Date.now() - 1000));
+      const cierre = await encolar(t, para, "cierre");
+      const prov = new ProveedorGuion();
+      const r = await correr(t, prov, new Date());
+      expect(r.enviados).toBe(1);
+      expect(r.suprimidos).toBe(0);
+      expect(prov.enviados.map((e) => e.categoria)).toEqual(["cierre"]);
+      expect(await fila(t, cierre)).toMatchObject({ estado: "enviado" });
+    });
+
+    it("una categoría fuera del catálogo se trata como desactivable", async () => {
+      const t = randomUUID();
+      const para = `otra-${randomUUID()}@ejemplo.com`;
+      await suprimir(t, para, "duro");
+      const id = await encolar(t, para, "resumen_mensual");
+      const prov = new ProveedorGuion();
+      const r = await correr(t, prov, new Date());
+      expect(r.suprimidos).toBe(1);
+      expect(prov.enviados).toHaveLength(0);
+      expect(await fila(t, id)).toMatchObject({ estado: "suprimido" });
+    });
   });
 });

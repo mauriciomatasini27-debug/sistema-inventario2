@@ -1,10 +1,11 @@
-import { and, desc, eq, inArray, isNull, gt, notInArray, or } from "drizzle-orm";
-import { deliveryStatus, emailOutbox, emailSuppressions } from "../db/schema-email.js";
+import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { deliveryStatus, emailOutbox } from "../db/schema-email.js";
+import { buscarSupresionActiva } from "../lib/repos/email-supresiones.js";
 import { dbVivaTenant, type TenantDb } from "../lib/server-db.js";
 import { dondeTenant } from "../lib/tenant-scope.js";
 import type { EmailProvider } from "../modules/email/proveedor.js";
 import { clasificar_error, proximo_reintento } from "../modules/email/outbox.js";
-import { hash_email } from "../modules/email/entregabilidad.js";
+import { es_critica } from "../modules/email/catalogo.js";
 import { PLANTILLAS_EMAIL_AVISO_WA } from "../modules/whatsapp/avisos-cuenta.js";
 import { descifrarCampoOutbox } from "../modules/email/outbox-cifrado.js";
 
@@ -56,18 +57,11 @@ export async function listoParaIntentar(db: TenantDb, f: Fila, ahoraMs: number):
   return prox !== null && ahoraMs >= prox;
 }
 
-async function suprimido(db: TenantDb, destinatario: string, ahora: Date): Promise<boolean> {
-  const [s] = await db
-    .select({ h: emailSuppressions.emailHash })
-    .from(emailSuppressions)
-    .where(
-      and(
-        eq(emailSuppressions.emailHash, hash_email(destinatario)),
-        or(isNull(emailSuppressions.hasta), gt(emailSuppressions.hasta, ahora)),
-      ),
-    )
-    .limit(1);
-  return Boolean(s);
+// NE13-CATEGORIAS [plataforma]: seguridad y cuenta se siguen intentando ante rebotes; solo una queja las frena.
+async function suprimido(db: TenantDb, destinatario: string, categoria: string, ahora: Date): Promise<boolean> {
+  const s = await buscarSupresionActiva(db, destinatario, ahora);
+  if (!s) return false;
+  return es_critica(categoria) ? s.motivo === "queja" : true;
 }
 
 export async function marcar(db: TenantDb, f: Fila, estado: string, evento: string, providerMessageId?: string): Promise<void> {
@@ -128,7 +122,7 @@ export async function ejecutarEnvioEmails(
       continue;
     }
     if (!(await tomar(db, f))) continue;
-    if (await suprimido(db, f.destinatario, ahora)) {
+    if (await suprimido(db, f.destinatario, f.categoria, ahora)) {
       await marcar(db, f, "suprimido", "suprimido");
       r.suprimidos++;
       continue;

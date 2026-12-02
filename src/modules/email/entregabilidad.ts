@@ -31,6 +31,22 @@ export function evaluar_supresion(args: {
   return null;
 }
 
+// NE13-SUPRESION [plataforma]: una queja no se degrada a duro ni un duro a temporal.
+const RANGO_MOTIVO: Readonly<Record<string, number>> = { blando_temporal: 1, duro: 2, queja: 3 };
+
+function rango_motivo(motivo: string): number {
+  return RANGO_MOTIVO[motivo] ?? 0;
+}
+
+export function fusionar_supresion(
+  existente: { readonly motivo: string; readonly hasta: number | null } | null,
+  candidata: Supresion,
+): Supresion | null {
+  if (!existente) return candidata;
+  if (rango_motivo(existente.motivo) > rango_motivo(candidata.motivo)) return null;
+  return candidata;
+}
+
 // Webhook idempotente por provider_event_id (delivery_status único).
 export function es_webhook_duplicado(vistos: ReadonlySet<string>, providerEventId: string): boolean {
   return vistos.has(providerEventId);
@@ -45,7 +61,7 @@ export function verificar_firma(esperadaHex: string, recibidaHex: string): boole
 
 export const TOLERANCIA_SVIX_MS = 5 * 60_000;
 
-// GGL-S13 [plataforma]: tolerancia temporal y múltiples firmas v1 para soportar rotación Svix sin cortar el webhook.
+// NE13-WEBHOOK [plataforma]: sin tolerancia ni varias firmas la rotación del secreto rompe el endpoint.
 export function verificar_firma_svix(args: {
   readonly rawBody: string;
   readonly secreto: string;

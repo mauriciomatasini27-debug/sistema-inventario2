@@ -332,7 +332,7 @@ export const emailCloseSummarySchema = z.object({
 });
 export const returnItemSchema = z.object({
   product_id: z.string().min(1).max(64),
-  qty: z.number().int().min(1).max(999),
+  qty: z.number().int().min(1).max(MAX_GRAMOS),
 });
 
 export const postReturnsSchema = z.object({

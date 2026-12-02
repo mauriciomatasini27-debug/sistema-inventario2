@@ -1,4 +1,5 @@
 import { medioSchema, type Medio } from "./validation.js";
+import { formatearKilogramos } from "../modules/sales/linea_peso.js";
 
 const EstadoMarca: unique symbol = Symbol("EstadoDevolucion");
 const LineaIdMarca: unique symbol = Symbol("LineaId");
@@ -57,6 +58,9 @@ export type LineaVista = {
   readonly detalle: string;
   readonly qty: number;
   readonly max: number;
+  readonly porPeso: boolean;
+  readonly bloquearCantidad: boolean;
+  readonly valorMostrado: string;
 };
 
 export type VistaDevolucion = {
@@ -83,7 +87,9 @@ type LineaTicket = {
   readonly lineaId: LineaId;
   readonly sku: string;
   readonly qtyVendida: number;
+  readonly qtyDisponible: number;
   readonly netoCentavos: number;
+  readonly porPeso: boolean;
 };
 
 type TicketCargado = {
@@ -280,7 +286,15 @@ function ticketDesdeJson(json: unknown): TicketCargado | null {
     const qtyVendida = enteroSeguro(linea.qty);
     const netoCentavos = enteroNoNegativo(linea.neto_centavos);
     if (!sku || sku.length > 64 || qtyVendida === null || qtyVendida < 1 || netoCentavos === null) continue;
-    lineas.push({ lineaId: lineaIdDe(lineas.length), sku, qtyVendida, netoCentavos });
+    const qtyDisponible = enteroNoNegativo(linea.qty_disponible) ?? qtyVendida;
+    lineas.push({
+      lineaId: lineaIdDe(lineas.length),
+      sku,
+      qtyVendida,
+      qtyDisponible,
+      netoCentavos,
+      porPeso: linea.por_peso === true,
+    });
   }
   if (lineas.length === 0) return null;
 
@@ -292,9 +306,13 @@ function ticketDesdeJson(json: unknown): TicketCargado | null {
 }
 
 function borradorInicial(ticket: TicketCargado): BorradorEditable {
+  const cantidades = new Map<LineaId, number>();
+  for (const linea of ticket.lineas) {
+    if (linea.porPeso && linea.qtyDisponible > 0) cantidades.set(linea.lineaId, linea.qtyVendida);
+  }
   const base: BorradorBase = {
     ticket,
-    cantidades: new Map(),
+    cantidades,
     motivo: "",
     actor: ACTOR_INICIAL,
     aviso: null,
@@ -401,9 +419,15 @@ function alEditarCantidad(estado: EstadoInterno, lineaId: LineaId, qty: number):
   if (estado.fase.tipo !== "editando") return quieto(estado);
   const linea = estado.fase.borrador.ticket.lineas.find((item) => item.lineaId === lineaId);
   if (!linea) return quieto(estado);
-  let marcada = Number.isFinite(qty) ? Math.trunc(qty) : 0;
-  if (marcada < 0) marcada = 0;
-  if (marcada > linea.qtyVendida) marcada = linea.qtyVendida;
+  let marcada: number;
+  if (linea.porPeso) {
+    if (!Number.isFinite(qty) || qty <= 0 || linea.qtyDisponible <= 0) marcada = 0;
+    else return quieto(estado);
+  } else {
+    marcada = Number.isFinite(qty) ? Math.trunc(qty) : 0;
+    if (marcada < 0) marcada = 0;
+    if (marcada > linea.qtyDisponible) marcada = linea.qtyDisponible;
+  }
   const cantidades = new Map(estado.fase.borrador.cantidades);
   if (marcada === 0) cantidades.delete(lineaId);
   else cantidades.set(lineaId, marcada);
@@ -570,13 +594,23 @@ function borradorVisible(fase: FaseDevolucion): BorradorEditable | BorradorConge
 }
 
 function confirmacionDe(borrador: BorradorEditable, pesos: FormatoPesos, reintento: boolean): VistaDevolucion["confirmacion"] {
-  const unidades = unidadesDe(borrador);
-  const palabra = unidades === 1 ? "unidad" : "unidades";
+  const seleccionadas = borrador.ticket.lineas.filter((l) => (borrador.cantidades.get(l.lineaId) ?? 0) > 0);
+  const soloPeso = seleccionadas.length === 1 && seleccionadas[0]!.porPeso;
+  const hayPeso = seleccionadas.some((l) => l.porPeso);
+  let detalleCantidad: string;
+  if (soloPeso) {
+    detalleCantidad = `${formatearKilogramos(borrador.cantidades.get(seleccionadas[0]!.lineaId) ?? 0)} kg`;
+  } else if (hayPeso) {
+    detalleCantidad = `${seleccionadas.length} ítems`;
+  } else {
+    const unidades = unidadesDe(borrador);
+    detalleCantidad = `${unidades} ${unidades === 1 ? "unidad" : "unidades"}`;
+  }
   const destino =
     borrador.reintegro === "fiado" ? FRASE_FIADO : `Sale de la caja en ${borrador.medio}.`;
   return {
     titulo: "Registrar devolución",
-    mensaje: `Vas a devolver ${unidades} ${palabra} del ticket ${borrador.ticket.numeroVisible} por ${pesos(montoDelBorrador(borrador))}. ${destino}`,
+    mensaje: `Vas a devolver ${detalleCantidad} del ticket ${borrador.ticket.numeroVisible} por ${pesos(montoDelBorrador(borrador))}. ${destino}`,
     accion: reintento ? "Reintentar" : "Registrar",
   };
 }
@@ -612,13 +646,24 @@ export function vistaDe(estado: EstadoDevolucion, pesos: FormatoPesos): VistaDev
         ? { etiqueta: "Registrando…", disabled: true }
         : null;
   const lineas = borrador
-    ? borrador.ticket.lineas.map((linea) => ({
-        lineaId: linea.lineaId,
-        titulo: linea.sku,
-        detalle: linea.qtyVendida === 1 ? "Vendida 1" : `Vendidas ${linea.qtyVendida}`,
-        qty: borrador.cantidades.get(linea.lineaId) ?? 0,
-        max: linea.qtyVendida,
-      }))
+    ? borrador.ticket.lineas.map((linea) => {
+        const qty = borrador.cantidades.get(linea.lineaId) ?? 0;
+        const pesoTexto = `${formatearKilogramos(linea.qtyVendida)} kg`;
+        return {
+          lineaId: linea.lineaId,
+          titulo: linea.sku,
+          detalle: linea.porPeso
+            ? `Vendida ${pesoTexto}`
+            : linea.qtyVendida === 1
+              ? "Vendida 1"
+              : `Vendidas ${linea.qtyVendida}`,
+          qty,
+          max: linea.qtyVendida,
+          porPeso: linea.porPeso,
+          bloquearCantidad: linea.porPeso,
+          valorMostrado: linea.porPeso ? pesoTexto : String(qty),
+        };
+      })
     : [];
   return {
     status: statusDe(fase, pesos),
