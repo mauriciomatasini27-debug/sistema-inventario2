@@ -10,6 +10,7 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:migrate:kit": "drizzle-kit migrate",
     "db:migrate:check": "node scripts/db-migrate.mjs --check",
+    "email:unsuppress": "node scripts/email-unsuppress.mjs",
     "audit:db": "node scripts/audit-db.mjs",
     "check:columnas": "node scripts/check-columnas.mjs",
     "db:studio": "drizzle-kit studio",
