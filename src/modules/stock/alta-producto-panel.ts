@@ -18,6 +18,11 @@ export function avisoPorPeso(porPeso: boolean): string {
   return porPeso ? AVISO_POR_PESO : "";
 }
 
+export function avisoCostoCero(costoCentavos: number | null | undefined): string {
+  if (costoCentavos !== null && costoCentavos !== undefined && costoCentavos > 0) return "";
+  return "Costo en $0: el recargo y la ganancia se calculan cuando cargues un costo.";
+}
+
 export function generarSkuInterno(entropia: string): string {
   const limpio = entropia.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 12);
   const sufijo = limpio.length >= 8 ? limpio : limpio + "00000000".slice(limpio.length);

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { derivarProximaAccion } from "../src/modules/stock/proxima-accion.js";
+import {
+  derivarProximaAccion,
+  resumenPasosRestantes,
+  textoAvisoMinimo,
+} from "../src/modules/stock/proxima-accion.js";
 
 const base = {
   totalPrecioPendiente: 0,
@@ -68,5 +72,20 @@ describe("STOCK-R5: próxima acción por estado del negocio", () => {
     expect(sinPendiente.tipo).toBe("todo_al_dia");
     expect(sinPendiente.avisoMinimo).toBe(true);
     expect(sinPendiente.quedan).toBe(0);
+    expect(textoAvisoMinimo(true)).toBe("Hay productos por debajo del stock mínimo.");
+    expect(textoAvisoMinimo(false)).toBe("");
+  });
+
+  it("lista de forma compacta los pasos restantes cuando hay más de uno", () => {
+    const varios = derivarProximaAccion({
+      ...base,
+      totalPrecioPendiente: 2,
+      totalStockInicialPendiente: 1,
+      sugeridoVigente: true,
+    });
+    expect(resumenPasosRestantes(varios.pasos)).toBe("Después: cargar stock inicial · catálogo sugerido.");
+
+    const uno = derivarProximaAccion({ ...base, totalPrecioPendiente: 2 });
+    expect(resumenPasosRestantes(uno.pasos)).toBe("");
   });
 });

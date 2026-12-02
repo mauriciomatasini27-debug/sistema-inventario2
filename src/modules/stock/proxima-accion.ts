@@ -54,3 +54,21 @@ export function derivarProximaAccion(entrada: EntradaProximaAccion): ProximaAcci
     avisoMinimo: entrada.avisoMinimo,
   };
 }
+
+const ETIQUETA_PASO: Record<TipoPaso, string> = {
+  precio: "completar precio",
+  stock_inicial: "cargar stock inicial",
+  sugerido: "catálogo sugerido",
+};
+
+export function resumenPasosRestantes(pasos: readonly PasoCola[]): string {
+  if (pasos.length <= 1) return "";
+  return `Después: ${pasos
+    .slice(1)
+    .map((p) => ETIQUETA_PASO[p.tipo])
+    .join(" · ")}.`;
+}
+
+export function textoAvisoMinimo(avisoMinimo: boolean): string {
+  return avisoMinimo ? "Hay productos por debajo del stock mínimo." : "";
+}

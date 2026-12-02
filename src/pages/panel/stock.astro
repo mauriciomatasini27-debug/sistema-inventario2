@@ -80,12 +80,13 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       </div>
       <div class="fila">
         <label>Costo (pesos, opcional)
-          <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej. 1.000,00" />
+          <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" value="0" placeholder="Ej. 1.000,00" />
         </label>
         <label>Porcentaje de recargo (%)
           <input id="alta-markup" data-campo="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="30" />
         </label>
       </div>
+      <p class="estado" id="alta-aviso-costo-cero"></p>
       <div class="fila" id="alta-chips-precio" aria-live="polite">
         <span class="estado" id="alta-chip-recargo">Recargo: —</span>
         <span class="estado" id="alta-chip-ganancia">Ganancia: —</span>
@@ -117,7 +118,9 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     <h2>Completá tu catálogo</h2>
     <p>Para vender con precio y con el stock registrado en el Historial.</p>
     <p class="estado"><span id="cola-quedan"></span> <span id="cola-indicador"></span></p>
+    <p class="estado" id="cola-restantes" hidden></p>
   </section>
+  <p class="estado" id="aviso-minimo" hidden></p>
   <section class="card" id="catalogo-sugerido" data-tenant={tenantId ?? ""} hidden>
     <h2>Catálogo sugerido para tu rubro</h2>
     <p>Destildá lo que no vendés. Los creamos sin precio para que los completes.</p>
@@ -183,6 +186,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
             <input id="ingreso-vence" data-campo="vence_el" type="datetime-local" />
           </label>
         </div>
+        <p class="estado" id="ingreso-aviso-costo-cero"></p>
         <p class="estado" id="ingreso-precio-sugerido" aria-live="polite"></p>
         <div class="fila">
           <label>
@@ -205,7 +209,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
         <label>Contado por
           <input id="conteo-por" data-campo="contado_por" type="text" value="panel" autocomplete="off" />
         </label>
-        <label>Motivo (Dueño)
+        <label id="conteo-motivo-wrap">Motivo (Dueño)
           <input id="conteo-motivo" data-campo="motivo" type="text" maxlength="280" placeholder="Ajuste por conteo" autocomplete="off" />
         </label>
         <button id="conteo-enviar" type="submit">Crear y confirmar conteo</button>
@@ -303,8 +307,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   import { toast } from "sonner";
   import { derivarEstado, textoError } from "../../lib/panel-modulos.js";
   import { marcarCargaLista } from "../../lib/panel-dashboard.js";
-  import { derivarProximaAccion } from "../../modules/stock/proxima-accion.js";
-  import { armarConteo, armarIngreso, clavesIdempotencia, type AccionCodigo } from "../../modules/stock/operaciones-panel.js";
+  import { derivarProximaAccion, resumenPasosRestantes, textoAvisoMinimo } from "../../modules/stock/proxima-accion.js";
+  import { armarConteo, armarIngreso, clavesIdempotencia, mensajeResultadoConteo, type AccionCodigo } from "../../modules/stock/operaciones-panel.js";
   import { catalogoMil, marcarSkuSeleccionado, publicarCatalogo } from "../../lib/catalogo-panel.js";
   import { cargarCatalogoPanel, type CargaEnCurso, type KpisCatalogo } from "../../lib/catalogo-carga.js";
   import { REQUERIDO, enteroMin, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
@@ -319,6 +323,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   import {
     accionSiCodigoDuplicado,
     armarAltaProducto,
+    avisoCostoCero,
     avisoPorPeso,
     mensajeErrorAlta,
   } from "../../modules/stock/alta-producto-panel.js";
@@ -330,6 +335,12 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   } from "../../modules/stock/escaner.js";
 
   const $ = (id) => document.getElementById(id);
+  const pintarTextoOcultable = (id: string, texto: string) => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = texto;
+    el.hidden = texto === "";
+  };
   const limpiarCatalogoSkel = () => { $("catalogo-skel")?.remove(); };
   const tenantId = $("catalogo-sugerido")?.dataset.tenant ?? "";
   const permiteAltaCatalogo = true;
@@ -404,6 +415,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     if (quedan) quedan.textContent = accion.quedan > 0 ? `Quedan ${accion.quedan}.` : "Todo al día.";
     const indicador = $("cola-indicador");
     if (indicador) indicador.textContent = accion.mostrarIndicador ? `Paso ${accion.indice} de ${accion.pasos.length}.` : "";
+    pintarTextoOcultable("cola-restantes", resumenPasosRestantes(accion.pasos));
+    pintarTextoOcultable("aviso-minimo", textoAvisoMinimo(accion.avisoMinimo));
+    const cta = $("cta-agregar-producto");
+    if (cta) cta.hidden = accion.tipo !== "todo_al_dia";
   };
 
   const pintarCatalogo = (items, kpis?: KpisCatalogo) => {
@@ -1157,6 +1172,9 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       manual.recargoBp === null ? "Recargo: —" : "Recargo: " + (manual.recargoBp / 100).toFixed(2).replace(/\.00$/, "") + "%";
     chipGanancia.textContent = "Ganancia: " + formatearPesosCorto(manual.gananciaCentavos);
   };
+  const actualizarAvisoCostoAlta = (costoCentavos: number | null) => {
+    pintarTextoOcultable("alta-aviso-costo-cero", avisoCostoCero(costoCentavos));
+  };
   const recalcularAltaDesdeCostoOMarkup = () => {
     const costoInput = $("alta-costo") as HTMLInputElement | null;
     const markupInput = $("alta-markup") as HTMLInputElement | null;
@@ -1167,11 +1185,20 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       altaMarkupBp = null;
       const pPrecio = parsearPesos(precioInput.value);
       pintarChipsAlta(null, pPrecio.ok ? pPrecio.centavos : 0);
+      actualizarAvisoCostoAlta(null);
       return;
     }
     const pCosto = parsearPesos(costoInput.value);
     const pct = Number(markupInput.value);
     if (!pCosto.ok || !Number.isFinite(pct) || pct < 0 || pct > 1000) return;
+    actualizarAvisoCostoAlta(pCosto.centavos);
+    if (pCosto.centavos === 0) {
+      altaModoPrecio = "manual";
+      altaMarkupBp = null;
+      const pPrecio = parsearPesos(precioInput.value);
+      pintarChipsAlta(0, pPrecio.ok ? pPrecio.centavos : 0);
+      return;
+    }
     const bp = Math.round(pct * 100);
     const calc = calcularDesdeCostoOMarkup({
       costoCentavos: BigInt(pCosto.centavos),
@@ -1185,6 +1212,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   };
   $("alta-costo")?.addEventListener("input", recalcularAltaDesdeCostoOMarkup);
   $("alta-markup")?.addEventListener("input", recalcularAltaDesdeCostoOMarkup);
+  actualizarAvisoCostoAlta(0);
   $("alta-precio")?.addEventListener("input", () => {
     altaModoPrecio = "manual";
     altaMarkupBp = null;
@@ -1342,6 +1370,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       toast.success("Producto guardado.");
       estado.textContent = "Producto " + skuCreado + " guardado.";
       form.reset();
+      actualizarAvisoCostoAlta(0);
+      pintarChipsAlta(0, 0);
       ocultarDuplicadoAlta();
       cargarCatalogo();
       marcarSkuSeleccionado(skuCreado);
@@ -1435,6 +1465,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       checkEl.checked = modoProducto === "markup_fijo";
     }
     const pCosto = parsearPesos(costoInput.value);
+    pintarTextoOcultable("ingreso-aviso-costo-cero", avisoCostoCero(pCosto.ok ? pCosto.centavos : null));
     if (!pCosto.ok || costoInput.value.trim() === "") {
       ingresoSugeridoCentavos = null;
       sugeridoEl.textContent = "";
@@ -1477,6 +1508,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       cantidad,
       costoCentavos: costo.ok ? costo.centavos : 0,
       venceEl: vence,
+      entropia: crypto.randomUUID(),
       actualizarPrecio: actualizarCheck && ingresoSugeridoCentavos !== null,
       ...(actualizarCheck && ingresoSugeridoCentavos !== null ? { nuevoPrecioCentavos: ingresoSugeridoCentavos } : {}),
     });
@@ -1507,6 +1539,9 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     }
   });
 
+  const conteoMotivoWrap = $("conteo-motivo-wrap");
+  if (conteoMotivoWrap) conteoMotivoWrap.hidden = rolActual() === "empleado";
+
   // P1-39: formulario CAT-S6 (POST /api/counts + PATCH confirmar dueño).
   $("conteo-form").addEventListener("submit", async (evento) => {
     evento.preventDefault();
@@ -1518,7 +1553,14 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     const contadoPor = $("conteo-por").value.trim() || "panel";
     const motivo = $("conteo-motivo").value.trim() || "Ajuste por conteo";
     const rol = rolActual();
-    const operacion = armarConteo({ sku, fisico, contadoPor, rol, ...(rol === "dueno" ? { motivo } : {}) });
+    const operacion = armarConteo({
+      sku,
+      fisico,
+      contadoPor,
+      rol,
+      entropia: crypto.randomUUID(),
+      ...(rol === "dueno" ? { motivo } : {}),
+    });
     const errores = {};
     if (!sku) errores.sku = mensajeCampo("sku", REQUERIDO);
     if (!Number.isInteger(fisico) || fisico < 0) errores.fisico = mensajeCampo("fisico", REQUERIDO);
@@ -1561,7 +1603,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
           "Conteo " + creado.id + " creado, pero no se confirmó: " + textoError(j.error, conf.status) + ".";
         return;
       }
-      estado.textContent = "Conteo confirmado: " + creado.id + " · " + (j.estado || "confirmado") + ".";
+      const estadoConteo = j.estado === "listo_revisar" || (j.estado !== "confirmado" && rol === "empleado")
+        ? "listo_revisar"
+        : "confirmado";
+      estado.textContent = mensajeResultadoConteo(creado.id, estadoConteo);
       cargarCatalogo();
     } catch (error) {
       console.warn("[panel/stock] conteo", error);
