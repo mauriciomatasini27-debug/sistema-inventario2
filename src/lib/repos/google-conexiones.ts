@@ -775,3 +775,31 @@ export async function descifrarRefreshTokenPhotos(
 export async function marcarConexionPhotos(input: MarcarConexionInput): Promise<void> {
   return marcarConexionPorTipo(TIPO_PHOTOS, input);
 }
+
+export async function guardarAlbumPhotos(
+  tenantId: string,
+  servicio: string,
+  albumId: string,
+): Promise<Record<string, string>> {
+  const db = getTenantDb(tenantId);
+  const [fila] = await db
+    .select({ id: googleConnections.id, photosAlbumes: googleConnections.photosAlbumes })
+    .from(googleConnections)
+    .where(
+      and(eq(googleConnections.tenantId, tenantId), eq(googleConnections.tipo, TIPO_PHOTOS)),
+    )
+    .limit(1);
+  if (!fila) {
+    throw new Error("No existe conexión de Photos para guardar el álbum");
+  }
+  const actual = aMapaAlbumes(fila.photosAlbumes);
+  const siguiente: Record<string, string> = { ...actual, [servicio]: albumId };
+  await db
+    .update(googleConnections)
+    .set({
+      photosAlbumes: siguiente,
+      updatedAt: new Date(),
+    })
+    .where(eq(googleConnections.id, fila.id));
+  return siguiente;
+}

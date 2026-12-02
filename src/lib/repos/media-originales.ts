@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, lt } from "drizzle-orm";
 import { mediaOriginales } from "../../db/schema-media.js";
 import { dbVivaTenant } from "../server-db.js";
 import { mediaOriginalesEnMemoria } from "./_almacen.js";
@@ -150,4 +150,163 @@ export async function obtenerOriginalPorFactura(
     }
   }
   return masReciente;
+}
+
+export async function marcarOriginalPhotosPendiente(
+  id: string,
+  ahora: Date = new Date(),
+): Promise<MediaOriginalRegistro | null> {
+  if (!UUID_TENANT.test(id)) return null;
+  const db = dbVivaTenant();
+  if (db) {
+    const [row] = await db
+      .update(mediaOriginales)
+      .set({
+        photosEstado: "pendiente",
+        photosIntentos: 0,
+        photosUltimoError: null,
+        updatedAt: ahora,
+      })
+      .where(dondeTenant(mediaOriginales.tenantId, eq(mediaOriginales.id, id)))
+      .returning();
+    return row ? mapearFilaDb(row) : null;
+  }
+  const tablaMem = mediaOriginalesEnMemoria();
+  const enMem = tablaMem.get(id);
+  const tenant = tenantActual() ?? tenantPorDefecto();
+  if (!enMem || enMem.tenantId !== tenant) return null;
+  const actualizado: MediaOriginalRegistro = {
+    ...enMem,
+    photosEstado: "pendiente",
+    photosIntentos: 0,
+    photosUltimoError: null,
+    updatedAt: ahora.toISOString(),
+  };
+  tablaMem.set(id, actualizado);
+  return actualizado;
+}
+
+export async function listarOriginalesPendientesPhotos(input?: {
+  readonly limite?: number;
+  readonly maxIntentos?: number;
+}): Promise<ReadonlyArray<MediaOriginalRegistro>> {
+  const limite = input?.limite ?? 20;
+  const maxIntentos = input?.maxIntentos ?? 3;
+  const db = dbVivaTenant();
+  if (db) {
+    const filas = await db
+      .select()
+      .from(mediaOriginales)
+      .where(
+        dondeTenant(
+          mediaOriginales.tenantId,
+          and(
+            eq(mediaOriginales.moduloOrigen, "utilities"),
+            isNotNull(mediaOriginales.utilityBillId),
+            eq(mediaOriginales.photosEstado, "pendiente"),
+            lt(mediaOriginales.photosIntentos, maxIntentos),
+          ),
+        ),
+      )
+      .orderBy(asc(mediaOriginales.createdAt))
+      .limit(limite);
+    return filas.map(mapearFilaDb);
+  }
+  const tenant = tenantActual() ?? tenantPorDefecto();
+  const res: MediaOriginalRegistro[] = [];
+  for (const item of mediaOriginalesEnMemoria().values()) {
+    if (
+      item.tenantId === tenant &&
+      item.moduloOrigen === "utilities" &&
+      item.utilityBillId !== null &&
+      item.photosEstado === "pendiente" &&
+      item.photosIntentos < maxIntentos
+    ) {
+      res.push(item);
+    }
+  }
+  res.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return res.slice(0, limite);
+}
+
+export async function registrarExitoCopiaPhotos(input: {
+  readonly id: string;
+  readonly mediaItemId: string;
+  readonly albumId: string;
+  readonly ahora?: Date;
+}): Promise<MediaOriginalRegistro | null> {
+  if (!UUID_TENANT.test(input.id)) return null;
+  const ahora = input.ahora ?? new Date();
+  const db = dbVivaTenant();
+  if (db) {
+    const [row] = await db
+      .update(mediaOriginales)
+      .set({
+        photosEstado: "copiado",
+        photosMediaItemId: input.mediaItemId,
+        photosAlbumId: input.albumId,
+        photosUltimoError: null,
+        updatedAt: ahora,
+      })
+      .where(dondeTenant(mediaOriginales.tenantId, eq(mediaOriginales.id, input.id)))
+      .returning();
+    return row ? mapearFilaDb(row) : null;
+  }
+  const tablaMem = mediaOriginalesEnMemoria();
+  const enMem = tablaMem.get(input.id);
+  const tenant = tenantActual() ?? tenantPorDefecto();
+  if (!enMem || enMem.tenantId !== tenant) return null;
+  const actualizado: MediaOriginalRegistro = {
+    ...enMem,
+    photosEstado: "copiado",
+    photosMediaItemId: input.mediaItemId,
+    photosAlbumId: input.albumId,
+    photosUltimoError: null,
+    updatedAt: ahora.toISOString(),
+  };
+  tablaMem.set(input.id, actualizado);
+  return actualizado;
+}
+
+export async function registrarFalloCopiaPhotos(input: {
+  readonly id: string;
+  readonly error: string;
+  readonly incrementarIntentos: boolean;
+  readonly intentosForzados?: number;
+  readonly ahora?: Date;
+}): Promise<MediaOriginalRegistro | null> {
+  if (!UUID_TENANT.test(input.id)) return null;
+  const ahora = input.ahora ?? new Date();
+  const actual = await obtenerOriginalPorId(input.id);
+  if (!actual) return null;
+  const siguientesIntentos =
+    input.intentosForzados !== undefined
+      ? input.intentosForzados
+      : input.incrementarIntentos
+        ? actual.photosIntentos + 1
+        : actual.photosIntentos;
+  const db = dbVivaTenant();
+  if (db) {
+    const [row] = await db
+      .update(mediaOriginales)
+      .set({
+        photosEstado: "pendiente",
+        photosIntentos: siguientesIntentos,
+        photosUltimoError: input.error,
+        updatedAt: ahora,
+      })
+      .where(dondeTenant(mediaOriginales.tenantId, eq(mediaOriginales.id, input.id)))
+      .returning();
+    return row ? mapearFilaDb(row) : null;
+  }
+  const tablaMem = mediaOriginalesEnMemoria();
+  const actualizado: MediaOriginalRegistro = {
+    ...actual,
+    photosEstado: "pendiente",
+    photosIntentos: siguientesIntentos,
+    photosUltimoError: input.error,
+    updatedAt: ahora.toISOString(),
+  };
+  tablaMem.set(input.id, actualizado);
+  return actualizado;
 }
