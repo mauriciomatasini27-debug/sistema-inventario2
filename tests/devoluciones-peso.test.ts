@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { products, ticketCounters } from "../src/db/schema.js";
+import { getTenantDb } from "../src/lib/db.js";
+import { filaContadorTicket } from "../src/lib/repos/ticket-counters.js";
+import { conTenant } from "../src/lib/tenant-mode.js";
 import { POST as postProducts } from "../src/pages/api/products.js";
 import { POST as postReturns } from "../src/pages/api/returns.js";
 import { POST as postSales } from "../src/pages/api/sales.js";
@@ -6,6 +12,8 @@ import { GET as getTickets } from "../src/pages/api/tickets.js";
 import { estadoInicial, reducir, vistaDe } from "../src/lib/devolucion-borrador.js";
 import { resetStore, store } from "../src/lib/store.js";
 import { ctx } from "./helpers/ctx.js";
+
+const PG = process.env.PG_TEST_URL_A;
 
 describe("Devoluciones por peso — POST /api/returns", () => {
   beforeEach(() => {
@@ -241,5 +249,136 @@ describe("Devoluciones por peso — POST /api/returns", () => {
     );
     const vistaReabrir = vistaDe(pReabrir.estado, (c) => `$${(c / 100).toFixed(2)}`);
     expect(vistaReabrir.lineas[0]!.qty).toBe(0);
+  });
+});
+
+describe.skipIf(!PG)("Devoluciones por peso — Postgres local (shared)", () => {
+  const tA = randomUUID();
+  let prevMode: string | undefined;
+  let prevUrl: string | undefined;
+  let prevControl: string | undefined;
+
+  beforeAll(async () => {
+    const m = process.env.TENANT_MODE;
+    const u = process.env.TENANT_DATABASE_URL;
+    process.env.TENANT_MODE = "shared";
+    process.env.TENANT_DATABASE_URL = PG;
+    await conTenant(tA, () =>
+      getTenantDb().insert(ticketCounters).values(filaContadorTicket("devolucion", 0)).onConflictDoNothing(),
+    );
+    if (m === undefined) delete process.env.TENANT_MODE;
+    else process.env.TENANT_MODE = m;
+    if (u === undefined) delete process.env.TENANT_DATABASE_URL;
+    else process.env.TENANT_DATABASE_URL = u;
+  });
+
+  beforeEach(() => {
+    prevMode = process.env.TENANT_MODE;
+    prevUrl = process.env.TENANT_DATABASE_URL;
+    prevControl = process.env.CONTROL_DATABASE_URL;
+    resetStore();
+    process.env.TENANT_MODE = "shared";
+    process.env.TENANT_DATABASE_URL = PG;
+    delete process.env.CONTROL_DATABASE_URL;
+  });
+
+  afterEach(() => {
+    if (prevMode === undefined) delete process.env.TENANT_MODE;
+    else process.env.TENANT_MODE = prevMode;
+    if (prevUrl === undefined) delete process.env.TENANT_DATABASE_URL;
+    else process.env.TENANT_DATABASE_URL = prevUrl;
+    if (prevControl === undefined) delete process.env.CONTROL_DATABASE_URL;
+    else process.env.CONTROL_DATABASE_URL = prevControl;
+    resetStore();
+  });
+
+  it("persiste venta por peso, rechaza parcial (422), reingresa gramos en total (201) y actualiza GET /api/tickets", async () => {
+    const sku = `PG-PESO-${randomUUID().slice(0, 8)}`;
+    await conTenant(tA, () =>
+      getTenantDb().insert(products).values({
+        tenantId: tA,
+        sku,
+        nombre: "Queso PG",
+        precioCentavos: 200000n,
+        stockActual: 4000,
+        porPeso: true,
+      }),
+    );
+
+    const ventaRes = await conTenant(tA, () =>
+      postSales(
+        ctx("/api/sales", {
+          headers: { "Idempotency-Key": `v-pg-${randomUUID()}` },
+          body: {
+            lineas: [{ product_id: sku, qty: 1500, precio_centavos: 200000, por_peso: true }],
+            medio: "Efectivo",
+            device_code: "caja-pg-peso",
+            seq_local: 1,
+            client_occurred_at: new Date().toISOString(),
+          },
+        }),
+      ),
+    );
+    expect(ventaRes.status).toBe(201);
+    const venta = (await ventaRes.json()) as { sale_id: string; ticket_definitivo: string | null; ticket_provisorio: string };
+    const numero = venta.ticket_definitivo ?? venta.ticket_provisorio;
+
+    const parcial = await conTenant(tA, () =>
+      postReturns(
+        ctx("/api/returns", {
+          headers: { "Idempotency-Key": `r-pg-parcial-${randomUUID()}` },
+          body: {
+            sale_id: venta.sale_id,
+            monto_centavos: 100000,
+            items: [{ product_id: sku, qty: 500 }],
+            medio: "Efectivo",
+            motivo: "parcial",
+            actor: "cajero",
+            client_occurred_at: new Date().toISOString(),
+          },
+        }),
+      ),
+    );
+    expect(parcial.status).toBe(422);
+
+    const total = await conTenant(tA, () =>
+      postReturns(
+        ctx("/api/returns", {
+          headers: { "Idempotency-Key": `r-pg-total-${randomUUID()}` },
+          body: {
+            sale_id: venta.sale_id,
+            monto_centavos: 300000,
+            items: [{ product_id: sku, qty: 1500 }],
+            medio: "Efectivo",
+            motivo: "total",
+            actor: "cajero",
+            client_occurred_at: new Date().toISOString(),
+          },
+        }),
+      ),
+    );
+    expect(total.status).toBe(201);
+
+    const [prod] = await conTenant(tA, () =>
+      getTenantDb()
+        .select({ stockActual: products.stockActual })
+        .from(products)
+        .where(and(eq(products.tenantId, tA), eq(products.sku, sku))),
+    );
+    expect(prod?.stockActual).toBe(4000);
+
+    const ticketRes = await conTenant(tA, () =>
+      getTickets(ctx(`/api/tickets?incluir_devoluciones=1&numero=${encodeURIComponent(numero)}`)),
+    );
+    expect(ticketRes.status).toBe(200);
+    const ticketJson = (await ticketRes.json()) as {
+      lineas: Array<{ por_peso: boolean; qty_vendida: number; ya_devuelto: number; qty_disponible: number }>;
+    };
+    expect(ticketJson.lineas[0]).toMatchObject({
+      por_peso: true,
+      qty_vendida: 1500,
+      ya_devuelto: 1500,
+      qty_disponible: 0,
+    });
   });
 });
