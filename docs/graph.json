@@ -533,6 +533,10 @@
       "ruta": "docs/adr/0134-markup-defecto-bp-en-price-settings.md"
     },
     {
+      "id": "ADR-0135",
+      "ruta": "docs/adr/0135-ingesta-reenvio-email-sin-oauth.md"
+    },
+    {
       "id": "AUD-PILOTO-2026-11-14",
       "ruta": "docs/guias/aud-piloto-modoops-2026-11-14.md"
     },
@@ -2971,6 +2975,36 @@
     {
       "de": "ADR-0134",
       "a": "ADR-0004",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0135",
+      "a": "ADR-0005",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0135",
+      "a": "ADR-0089",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0135",
+      "a": "ADR-0102",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0135",
+      "a": "ADR-0103",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0135",
+      "a": "MOD-05-CONSUMOS-SERVICIOS",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0135",
+      "a": "PRD-GMAIL-01",
       "tipo": "depende_de"
     },
     {

@@ -134,6 +134,7 @@ Generado por `npm run docs:index`. No editar a mano.
 - [ADR-0132](adr/0132-budget-pintado-motion.md) · propuesto · design-system, admin · Se fija un presupuesto de pintado y motion: se limita backdrop-filter en superficies…
 - [ADR-0133](adr/0133-control-auth-memoria-write-through.md) · aceptado · auth, control · >
 - [ADR-0134](adr/0134-markup-defecto-bp-en-price-settings.md) · aceptado · precios, persistencia, panel · `price_settings` gana `markup_defecto_bp` (30% de fábrica) con fila perezosa por comercio…
+- [ADR-0135](adr/0135-ingesta-reenvio-email-sin-oauth.md) · aceptado · compras, ocr, email · Ingesta por reenvío de facturas de servicios sin OAuth de Gmail (GGL-S13 / CS1.8).
 
 ## PRD
 
