@@ -7,7 +7,7 @@ depende_de: [ADR-0005, ADR-0089, MOD-05-CONSUMOS-SERVICIOS, MOD-05-FACTURAS-PROV
 reemplaza: []
 reemplazado_por: ""
 modifica: []
-modificado_por: []
+modificado_por: [ADR-0104]
 resumen: |
   La conexión de Gmail y Photos usa apps OAuth separadas del login, consentimiento propio
   versionado y refresh token cifrado con AAD por conexión. El login sigue con su cliente.

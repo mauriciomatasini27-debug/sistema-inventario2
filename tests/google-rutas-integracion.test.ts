@@ -5,7 +5,7 @@ import { ctx } from "./helpers/ctx.js";
 import { asegurarBasePrivada } from "./helpers/pg-privada.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
-import { descifrarRefreshTokenGmail } from "../src/lib/repos/google-conexiones.js";
+import { descifrarRefreshTokenGmail, leerSaludConexionGmail } from "../src/lib/repos/google-conexiones.js";
 import { extraerCookie } from "../src/modules/integraciones/google-oauth.js";
 import { POST as postStart } from "../src/pages/api/integrations/start.js";
 import { GET as getCallback } from "../src/pages/api/integrations/callback.js";
@@ -287,7 +287,7 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
     expect(otroState.headers.get("location")).toContain("motivo=state_no_coincide");
   });
 
-  it("desconecta: revoca en Google, borra el token y deja la fila revocada", async () => {
+  it("desconecta: no revoca en Google, borra el token, guarda revocada/usuario y salud expone desconectada", async () => {
     let revocado = false;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       if (String(input).includes("oauth2.googleapis.com/revoke")) {
@@ -304,15 +304,23 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       }),
     );
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ ok: true, revocado_en_google: true });
-    expect(revocado).toBe(true);
+    expect(await r.json()).toMatchObject({
+      ok: true,
+      revocado_en_google: false,
+      permisos_google_url: "https://myaccount.google.com/permissions",
+    });
+    expect(revocado).toBe(false);
     expect(await descifrarRefreshTokenGmail(tenantId)).toBeNull();
 
     const cliente = sql;
     if (!cliente) throw new Error("sin cliente de prueba");
-    const [fila] = await cliente<{ estado: string }[]>`
-      select estado from google_connections where tenant_id = ${tenantId}
+    const [fila] = await cliente<{ estado: string; ultimo_error: string | null }[]>`
+      select estado, ultimo_error from google_connections where tenant_id = ${tenantId}
     `;
-    expect(fila?.estado).toBe("revocada");
+    expect(fila).toEqual({ estado: "revocada", ultimo_error: "usuario" });
+
+    const salud = await leerSaludConexionGmail(tenantId);
+    expect(salud.estado).toBe("desconectada");
+    expect(salud.requiereReconexion).toBe(true);
   });
 });

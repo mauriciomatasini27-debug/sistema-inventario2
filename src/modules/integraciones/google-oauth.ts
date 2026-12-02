@@ -7,6 +7,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 export const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 export const GOOGLE_REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
+export const GOOGLE_PERMISOS_CUENTA_URL = "https://myaccount.google.com/permissions";
 
 export const CONSENTIMIENTO_GOOGLE_VERSION = "2026-10-19-v1";
 
@@ -168,7 +169,8 @@ export function construirUrlAutorizacionGmail(input: {
     scope: SCOPES_GMAIL.join(" "),
     access_type: "offline",
     prompt: input.prompt ?? "consent",
-    include_granted_scopes: "true",
+    // ADR-0104 [plataforma]: sin incluir scopes previos para aislar Gmail y Photos por token.
+    include_granted_scopes: "false",
     state: input.state,
     nonce: input.nonce,
     code_challenge: input.codeChallenge,
