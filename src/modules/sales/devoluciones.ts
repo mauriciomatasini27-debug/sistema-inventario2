@@ -23,6 +23,7 @@
 // Idempotency-Key: retry => 409 con el original (E3), igual que ventas.
 
 import type { Medio } from "../../lib/validation.js";
+import { esCantidadValida } from "../../lib/cantidades.js";
 import { registrar_movimiento, type Movimiento } from "../cash/caja.js";
 import { LEYENDA_NO_FISCAL } from "./vender_mostrador.js";
 import type { MovimientoStock, Sku } from "../inventario/inventario.js";
@@ -43,6 +44,7 @@ export function siguiente_numero_devolucion(ultimo: DevolucionSeq | null): Numer
 export interface ItemDevolucion {
   readonly sku: Sku;
   readonly cantidad: number;
+  readonly porPeso?: boolean | undefined;
 }
 
 export interface DevolucionEmitida {
@@ -103,13 +105,16 @@ export interface DevolucionInput {
   // la venta menos las ya devueltas). Sin mapa (venta sin líneas conocidas)
   // solo rige el tope en plata.
   readonly devolviblesPorSku?: ReadonlyMap<string, number> | null | undefined;
+  readonly vendidasPorSku?: ReadonlyMap<string, number> | null | undefined;
+  readonly porPesoPorSku?: ReadonlyMap<string, boolean> | null | undefined;
 }
 
 export type FalloDevolucion =
   | { readonly ok: false; readonly codigo: "YA_VISTA"; readonly status: 409; readonly original: DevolucionEmitida }
   | { readonly ok: false; readonly codigo: "TOPE_EXCEDIDO"; readonly status: 422; readonly acumuladoCentavos: bigint; readonly ventaTotalCentavos: bigint }
   | { readonly ok: false; readonly codigo: "DEVOLUCION_INVALIDA"; readonly status: 422 }
-  | { readonly ok: false; readonly codigo: "CANTIDAD_EXCEDIDA"; readonly status: 422; readonly sku: string; readonly disponible: number };
+  | { readonly ok: false; readonly codigo: "CANTIDAD_EXCEDIDA"; readonly status: 422; readonly sku: string; readonly disponible: number }
+  | { readonly ok: false; readonly codigo: "PARCIAL_POR_PESO"; readonly status: 422; readonly sku: string; readonly vendida: number };
 
 export type DevolucionResult = { readonly ok: true; readonly efecto: EfectoDevolucion } | FalloDevolucion;
 
@@ -132,7 +137,8 @@ export function registrar_devolucion(input: DevolucionInput): DevolucionResult {
     return { ok: false, codigo: "DEVOLUCION_INVALIDA", status: 422 };
   }
   for (const it of input.items) {
-    if (!it.sku || !Number.isInteger(it.cantidad) || it.cantidad < 1 || it.cantidad > 999) {
+    const porPeso = input.porPesoPorSku?.get(it.sku) ?? it.porPeso ?? false;
+    if (!it.sku || !esCantidadValida(it.cantidad, porPeso)) {
       return { ok: false, codigo: "DEVOLUCION_INVALIDA", status: 422 };
     }
   }
@@ -144,6 +150,13 @@ export function registrar_devolucion(input: DevolucionInput): DevolucionResult {
     for (const [sku, cantidad] of pedido) {
       const disponible = Math.max(0, input.devolviblesPorSku.get(sku) ?? 0);
       if (cantidad > disponible) return { ok: false, codigo: "CANTIDAD_EXCEDIDA", status: 422, sku, disponible };
+      const porPeso = input.porPesoPorSku?.get(sku) ?? input.items.some((i) => i.sku === sku && i.porPeso === true);
+      if (porPeso) {
+        const vendida = input.vendidasPorSku?.get(sku) ?? disponible;
+        if (cantidad !== vendida) {
+          return { ok: false, codigo: "PARCIAL_POR_PESO", status: 422, sku, vendida };
+        }
+      }
     }
   }
   if (input.fueAcuenta && !input.customerId) {

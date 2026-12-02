@@ -5,6 +5,7 @@ import { dondeTenant } from "../tenant-scope.js";
 import { ticketDiscounts, ticketLinkRevocations, ticketLinks } from "../../db/schema-tickets.js";
 import { listarDescuentosTicket, listarLineasTicket, listarTicketsFiado } from "../ticket-memoria.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
+import { infoDevolucionPorSku } from "./ventas.js";
 import {
   crearAlmacenIdempotenciaVentas,
   crearAlmacenTicketEnviosCentral,
@@ -40,6 +41,10 @@ export interface TicketResumen {
 export interface TicketLineaResumen {
   sku: string;
   qty: number;
+  por_peso: boolean;
+  qty_vendida: number;
+  ya_devuelto: number;
+  qty_disponible: number;
   precio_centavos: string;
   bruto_centavos: string;
   desc_linea_centavos: string;
@@ -47,9 +52,40 @@ export interface TicketLineaResumen {
   neto_centavos: string;
 }
 
+type LineaBase = Omit<TicketLineaResumen, "por_peso" | "qty_vendida" | "ya_devuelto" | "qty_disponible">;
+
+async function enriquecerLineas(saleId: string, base: LineaBase[]): Promise<TicketLineaResumen[]> {
+  if (base.length === 0) return [];
+  const info = await infoDevolucionPorSku(
+    saleId,
+    undefined,
+    base.map((l) => l.sku),
+  );
+  const devueltoPendiente = new Map<string, number>();
+  if (info.vendidas && info.devolvibles) {
+    for (const [sku, vendida] of info.vendidas) {
+      const disp = Math.max(0, info.devolvibles.get(sku) ?? 0);
+      devueltoPendiente.set(sku, Math.max(0, vendida - disp));
+    }
+  }
+  return base.map((l) => {
+    const por_peso = info.porPeso.get(l.sku) ?? false;
+    const pendiente = devueltoPendiente.get(l.sku) ?? 0;
+    const ya_devuelto = Math.min(l.qty, pendiente);
+    devueltoPendiente.set(l.sku, Math.max(0, pendiente - ya_devuelto));
+    return {
+      ...l,
+      por_peso,
+      qty_vendida: l.qty,
+      ya_devuelto,
+      qty_disponible: Math.max(0, l.qty - ya_devuelto),
+    };
+  });
+}
+
 // TV1/TV2 (P10-5): las líneas congeladas al emitir. DB primero y, si la
 // tabla no tiene filas, cae al espejo memoria de la misma venta.
-export async function leerLineasTicket(saleId: string): Promise<TicketLineaResumen[]> {
+export async function leerLineasTicket(saleId: string): Promise<LineaBase[]> {
   const db = dbVivaTenant();
   if (db) {
     try {
@@ -66,10 +102,11 @@ export async function leerLineasTicket(saleId: string): Promise<TicketLineaResum
       const desc = await db.select().from(ticketDiscounts).where(eq(ticketDiscounts.saleId, saleId));
       const porSku = new Map(desc.map((d) => [d.sku, d] as const));
       return filas.map((f, idx) => {
+        const sku = f.sku ?? f.productId;
         const bruto = f.precio * BigInt(f.qty);
         const d = porSku.get(f.sku ?? "") ?? desc[idx];
         return {
-          sku: f.sku ?? f.productId,
+          sku,
           qty: f.qty,
           precio_centavos: f.precio.toString(),
           bruto_centavos: d ? d.brutoCentavos.toString() : bruto.toString(),
@@ -85,7 +122,12 @@ export async function leerLineasTicket(saleId: string): Promise<TicketLineaResum
   return leerLineasEnMemoria(saleId);
 }
 
-function leerLineasEnMemoria(saleId: string): TicketLineaResumen[] {
+export async function leerLineasTicketParaDevolucion(saleId: string): Promise<TicketLineaResumen[]> {
+  const base = await leerLineasTicket(saleId);
+  return enriquecerLineas(saleId, base);
+}
+
+function leerLineasEnMemoria(saleId: string): LineaBase[] {
   const lineas = listarLineasTicket(saleId);
   const descuentos = listarDescuentosTicket(saleId);
   if (descuentos.length === 0) {

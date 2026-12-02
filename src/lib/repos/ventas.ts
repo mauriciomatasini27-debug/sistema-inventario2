@@ -1,10 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { products, sales, SERIE_DEVOLUCION, stockLots, stockMovements, ticketCounters, ticketLines } from "../../db/schema.js";
 import { filaContadorTicket, whereContadorTicket } from "./ticket-counters.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { saleReturns, ticketPaymentCorrections } from "../../db/schema-tickets.js";
 import { customerMovements } from "../../db/schema-credito.js";
 import { dbVivaTenant } from "../server-db.js";
+import { store } from "../store.js";
 import { listarLineasTicket, obtenerTicketFiado } from "../ticket-memoria.js";
 import {
   crearAlmacenCorrecciones,
@@ -173,9 +174,20 @@ export async function acumuladoDevoluciones(saleId: string, enTx?: TxVentaAbiert
 // menos las ya devueltas (movimientos COMPENSATORIO cuya key es una devolución
 // de esta venta). null si la venta no tiene líneas conocidas (ventas previas a
 // ticket_lines): ahí solo rige el tope en plata.
-export async function devolviblesPorSku(saleId: string, enTx?: TxVentaAbierta): Promise<Map<string, number> | null> {
+export interface InfoDevolucionPorSku {
+  readonly devolvibles: Map<string, number> | null;
+  readonly vendidas: Map<string, number> | null;
+  readonly porPeso: Map<string, boolean>;
+}
+
+export async function infoDevolucionPorSku(
+  saleId: string,
+  enTx?: TxVentaAbierta,
+  skusSolicitados: readonly string[] = [],
+): Promise<InfoDevolucionPorSku> {
   const vistosRet = crearAlmacenDevolucionVistos();
   const vendidas = new Map<string, number>();
+  const porPeso = new Map<string, boolean>();
   const suma = (mapa: Map<string, { sku: string; cantidad: number }>, sku: string, idemKey: string, delta: number): void => {
     const clave = `${idemKey}:${sku}`;
     mapa.set(clave, { sku, cantidad: (mapa.get(clave)?.cantidad ?? 0) + Math.abs(delta) });
@@ -190,11 +202,24 @@ export async function devolviblesPorSku(saleId: string, enTx?: TxVentaAbierta): 
   if (db) {
     try {
       const lineas = await db
-        .select({ sku: products.sku, qty: ticketLines.qty })
+        .select({ sku: products.sku, qty: ticketLines.qty, porPeso: products.porPeso })
         .from(ticketLines)
         .innerJoin(products, eq(products.id, ticketLines.productId))
         .where(dondeTenant(ticketLines.tenantId, eq(ticketLines.saleId, saleId)));
-      for (const l of lineas) vendidas.set(l.sku, (vendidas.get(l.sku) ?? 0) + l.qty);
+      for (const l of lineas) {
+        vendidas.set(l.sku, (vendidas.get(l.sku) ?? 0) + l.qty);
+        porPeso.set(l.sku, Boolean(l.porPeso));
+      }
+      if (skusSolicitados.length > 0) {
+        const faltantes = skusSolicitados.filter((s) => !porPeso.has(s));
+        if (faltantes.length > 0) {
+          const prods = await db
+            .select({ sku: products.sku, porPeso: products.porPeso })
+            .from(products)
+            .where(dondeTenant(products.tenantId, inArray(products.sku, faltantes)));
+          for (const p of prods) porPeso.set(p.sku, Boolean(p.porPeso));
+        }
+      }
       const movs = await db
         .select({ idemKey: stockMovements.idemKey, sku: stockMovements.sku, delta: stockMovements.delta })
         .from(stockMovements)
@@ -206,18 +231,29 @@ export async function devolviblesPorSku(saleId: string, enTx?: TxVentaAbierta): 
       vistosRet.anteFalloPersistencia(e);
     }
   }
-  // T05: una devolución con varios Lotes escribe varios movimientos; sumar
-  // por idemKey+SKU y elegir la base cuando existe evita contar dos veces el
-  // espejo en memoria ni perder los movimientos anteriores al sobrescribir.
   const devueltas = new Map(enBase);
   for (const [clave, valor] of memoria) if (!devueltas.has(clave)) devueltas.set(clave, valor);
-  // AUD-VTA-03: venta que solo vive en memoria (single sin base o caída).
   if (vendidas.size === 0) {
-    for (const l of listarLineasTicket(saleId)) vendidas.set(l.product_id, (vendidas.get(l.product_id) ?? 0) + l.qty);
+    for (const l of listarLineasTicket(saleId)) {
+      vendidas.set(l.product_id, (vendidas.get(l.product_id) ?? 0) + l.qty);
+      const memProd = store.productos.get(l.product_id);
+      if (memProd) porPeso.set(l.product_id, Boolean(memProd.porPeso));
+    }
   }
-  if (vendidas.size === 0) return null;
-  for (const d of devueltas.values()) vendidas.set(d.sku, (vendidas.get(d.sku) ?? 0) - d.cantidad);
-  return vendidas;
+  for (const s of skusSolicitados) {
+    if (!porPeso.has(s)) {
+      const memProd = store.productos.get(s);
+      if (memProd) porPeso.set(s, Boolean(memProd.porPeso));
+    }
+  }
+  if (vendidas.size === 0) return { devolvibles: null, vendidas: null, porPeso };
+  const devolvibles = new Map(vendidas);
+  for (const d of devueltas.values()) devolvibles.set(d.sku, (devolvibles.get(d.sku) ?? 0) - d.cantidad);
+  return { devolvibles, vendidas, porPeso };
+}
+
+export async function devolviblesPorSku(saleId: string, enTx?: TxVentaAbierta): Promise<Map<string, number> | null> {
+  return (await infoDevolucionPorSku(saleId, enTx)).devolvibles;
 }
 
 interface ConsumoVentaLote {
@@ -400,7 +436,8 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
   if (!venta) return { ok: false, status: 404, error: "venta inexistente" };
   const ventaTotal = BigInt(venta.total_centavos);
   const acumuladoPrevio = await acumuladoDevoluciones(input.saleId);
-  const devolvibles = await devolviblesPorSku(input.saleId);
+  const skus = input.items.map((it) => it.sku);
+  const infoPrev = await infoDevolucionPorSku(input.saleId, undefined, skus);
 
   const factura = await buscarFacturaParaNd(input.saleId, input.tenantId);
   const acumuladoNc = await acumuladoNcParaVenta(input.saleId, input.tenantId);
@@ -414,7 +451,7 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
   const nucleo = (
     ultimo: DevolucionSeq | null,
     acumulado: bigint = acumuladoPrevio,
-    devolviblesVigentes: Map<string, number> | null = devolvibles,
+    info: InfoDevolucionPorSku = infoPrev,
   ) =>
     registrar_devolucion({
       idempotencyKey: input.key,
@@ -430,7 +467,9 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
       actor: input.actor,
       ultimoDevolucion: ultimo,
       vistos: new Map(),
-      devolviblesPorSku: devolviblesVigentes,
+      devolviblesPorSku: info.devolvibles,
+      vendidasPorSku: info.vendidas,
+      porPesoPorSku: info.porPeso,
     });
 
   const mapearFallo = (dev: Extract<DevolucionResult, { ok: false }>): RegistrarDevolucionResultado => {
@@ -444,6 +483,9 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
     }
     if (dev.codigo === "CANTIDAD_EXCEDIDA") {
       return { ok: false, status: 422, error: "devolución supera lo vendido", sku: dev.sku, disponible: dev.disponible };
+    }
+    if (dev.codigo === "PARCIAL_POR_PESO") {
+      return { ok: false, status: 422, error: "no se permiten devoluciones parciales para productos por peso", sku: dev.sku };
     }
     return { ok: false, status: 422, error: "devolución inválida" };
   };
@@ -529,8 +571,8 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
           return { estado: "repetida", original: v };
         }
         const acumuladoTx = await acumuladoDevoluciones(input.saleId, tx);
-        const devolviblesTx = await devolviblesPorSku(input.saleId, tx);
-        const dev = nucleo(seq, acumuladoTx, devolviblesTx);
+        const infoTx = await infoDevolucionPorSku(input.saleId, tx, skus);
+        const dev = nucleo(seq, acumuladoTx, infoTx);
         if (!dev.ok) return { estado: "fallo", fallo: dev };
         const n = ultimo + 1;
         const num = siguiente_numero_devolucion(seq);

@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { buscarTicketPorNumero, leerLineasTicket } from "../../lib/repos/tickets.js";
+import { buscarTicketPorNumero, leerLineasTicket, leerLineasTicketParaDevolucion } from "../../lib/repos/tickets.js";
 
 export const prerender = false;
 
@@ -11,7 +11,7 @@ function forma(t: {
   medio: string;
   sobreventa: boolean;
   fuente: "db" | "memoria";
-}, lineas: Awaited<ReturnType<typeof leerLineasTicket>>) {
+}, lineas: Awaited<ReturnType<typeof leerLineasTicket>> | Awaited<ReturnType<typeof leerLineasTicketParaDevolucion>>) {
   return Response.json(
     {
       sale_id: t.sale_id,
@@ -32,10 +32,15 @@ function forma(t: {
 // El provisorio offline sigue buscable tras promover a definitivo (E6).
 // PERS2-S5: el repo de tickets lee DB-first; sin DB cae a memoria.
 export const GET: APIRoute = async ({ request }) => {
-  const numero = new URL(request.url).searchParams.get("numero")?.trim() ?? "";
+  const params = new URL(request.url).searchParams;
+  const numero = params.get("numero")?.trim() ?? "";
   if (!numero) return Response.json({ error: "falta numero" }, { status: 422 });
   const hallado = await buscarTicketPorNumero(numero);
   if (!hallado) return Response.json({ error: "no encontrado" }, { status: 404 });
+  const incluirDevoluciones = params.get("incluir_devoluciones") === "1";
+  const lineas = incluirDevoluciones
+    ? await leerLineasTicketParaDevolucion(hallado.ticket.sale_id)
+    : await leerLineasTicket(hallado.ticket.sale_id);
   return forma(
     {
       sale_id: hallado.ticket.sale_id,
@@ -46,6 +51,6 @@ export const GET: APIRoute = async ({ request }) => {
       sobreventa: hallado.ticket.sobreventa,
       fuente: hallado.fuente,
     },
-    await leerLineasTicket(hallado.ticket.sale_id),
+    lineas,
   );
 };
