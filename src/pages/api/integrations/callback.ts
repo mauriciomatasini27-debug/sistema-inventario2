@@ -1,10 +1,16 @@
 import type { APIRoute } from "astro";
+import { control } from "../../../lib/store.js";
 import { exigirDuenoDeRequest } from "../../../lib/tenant-context.js";
-import { guardarConexionGmail } from "../../../lib/repos/google-conexiones.js";
+import {
+  guardarConexionGmail,
+  guardarConexionPhotos,
+} from "../../../lib/repos/google-conexiones.js";
 import {
   CONSENTIMIENTO_GOOGLE_VERSION,
+  CONSENTIMIENTO_PHOTOS_VERSION,
   ErrorOAuthGoogle,
   SCOPES_GMAIL,
+  SCOPES_PHOTOS,
   cookieEstadoVacia,
   extraerCookie,
   intercambiarCodigoGmail,
@@ -45,7 +51,9 @@ export const GET: APIRoute = async ({ request }) => {
   } catch {
     return redirigirError("state_invalido");
   }
-  if (!estado || estado.tipo !== "gmail") return redirigirError("state_invalido");
+  if (!estado || (estado.tipo !== "gmail" && estado.tipo !== "photos")) {
+    return redirigirError("state_invalido");
+  }
   if (url.searchParams.get("state") !== estado.state) {
     return redirigirError("state_no_coincide");
   }
@@ -78,6 +86,27 @@ export const GET: APIRoute = async ({ request }) => {
       config,
     });
     if (!tokens.refreshToken) return redirigirError("sin_refresh_token");
+    if (estado.tipo === "photos") {
+      let cuentaEmail = control.users.get(dueno.ctx.googleSub)?.email ?? dueno.ctx.googleSub;
+      if (tokens.idToken) {
+        const identidad = await verificarIdToken({
+          idToken: tokens.idToken,
+          expectedAud: config.clientId,
+          nonceEsperado: estado.nonce,
+        });
+        cuentaEmail = identidad.email;
+      }
+      await guardarConexionPhotos({
+        tenantId: estado.tenantId,
+        cuentaEmail,
+        scopes: tokens.scopes.length > 0 ? tokens.scopes : SCOPES_PHOTOS,
+        refreshToken: tokens.refreshToken,
+        consentimientoVersion: CONSENTIMIENTO_PHOTOS_VERSION,
+        consentidoPor: dueno.ctx.googleSub,
+      });
+      return redirigir("/panel/integraciones?photos=conectado");
+    }
+
     if (!tokens.idToken) return redirigirError("sin_id_token");
     const identidad = await verificarIdToken({
       idToken: tokens.idToken,

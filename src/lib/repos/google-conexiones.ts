@@ -16,6 +16,9 @@ import { hmacCasilla } from "../repos/gmail-watch.js";
 // (tenant, tipo, connection id); mover la fila invalida el descifrado.
 
 const TIPO = "gmail";
+const TIPO_PHOTOS = "photos";
+
+export type TipoConexionGoogle = typeof TIPO | typeof TIPO_PHOTOS;
 
 function kmsPara(env: NodeJS.ProcessEnv, kms?: Kms): Kms {
   if (kms) return kms;
@@ -43,7 +46,39 @@ function idConexion(tenantId: string, tipo: string): string {
 }
 
 export type EstadoConexionGoogleDb = "activa" | "error" | "revocada";
-export type EstadoSaludGmail = "sin_conexion" | "activa" | "desconectada" | "revocada" | "error";
+export type EstadoSaludGoogle = "sin_conexion" | "activa" | "desconectada" | "revocada" | "error";
+export type EstadoSaludGmail = EstadoSaludGoogle;
+export type EstadoSaludPhotos = EstadoSaludGoogle;
+
+export interface ConexionPhotos {
+  readonly id: string;
+  readonly cuentaEmail: string;
+  readonly scopes: ReadonlyArray<string>;
+  readonly estado: EstadoConexionGoogleDb;
+  readonly ultimoError: string | null;
+  readonly consentimientoVersion: string;
+  readonly createdAt: Date;
+  readonly photosAlbumes: Readonly<Record<string, string>>;
+}
+
+export interface SaludConexionPhotos {
+  readonly estado: EstadoSaludPhotos;
+  readonly activa: boolean;
+  readonly cuentaEmail: string | null;
+  readonly requiereReconexion: boolean;
+  readonly avisoDueño: string | null;
+}
+
+export interface GuardarConexionPhotosInput {
+  readonly tenantId: string;
+  readonly cuentaEmail: string;
+  readonly scopes: ReadonlyArray<string>;
+  readonly refreshToken: string | null;
+  readonly consentimientoVersion: string;
+  readonly consentidoPor: string;
+  readonly kms?: Kms;
+  readonly env?: NodeJS.ProcessEnv;
+}
 
 export interface ConexionGmail {
   readonly id: string;
@@ -426,7 +461,8 @@ export async function actualizarCursorGmail(tenantId: string, cursor: string): P
     .where(and(eq(googleConnections.tenantId, tenantId), eq(googleConnections.tipo, TIPO)));
 }
 
-export async function descifrarRefreshTokenGmail(
+async function descifrarRefreshTokenPorTipo(
+  tipo: TipoConexionGoogle,
   tenantId: string,
   kms?: Kms,
   env: NodeJS.ProcessEnv = process.env,
@@ -436,7 +472,7 @@ export async function descifrarRefreshTokenGmail(
     .select()
     .from(googleConnections)
     .where(
-      and(eq(googleConnections.tenantId, tenantId), eq(googleConnections.tipo, TIPO)),
+      and(eq(googleConnections.tenantId, tenantId), eq(googleConnections.tipo, tipo)),
     )
     .limit(1);
   if (
@@ -460,18 +496,29 @@ export async function descifrarRefreshTokenGmail(
       tagB64: fila.refreshTokenTag,
       version: fila.cifradoVersion,
     },
-    aad(tenantId, TIPO, fila.id),
+    aad(tenantId, tipo, fila.id),
   );
 }
 
-export async function marcarConexionGmail(
-  input: {
-    readonly tenantId: string;
-    readonly estado: "error" | "revocada";
-    readonly evento: "error" | "desconectada";
-    readonly motivo: string;
-    readonly actor?: string | undefined;
-  },
+export async function descifrarRefreshTokenGmail(
+  tenantId: string,
+  kms?: Kms,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  return descifrarRefreshTokenPorTipo(TIPO, tenantId, kms, env);
+}
+
+interface MarcarConexionInput {
+  readonly tenantId: string;
+  readonly estado: "error" | "revocada";
+  readonly evento: "error" | "desconectada";
+  readonly motivo: string;
+  readonly actor?: string | undefined;
+}
+
+async function marcarConexionPorTipo(
+  tipo: TipoConexionGoogle,
+  input: MarcarConexionInput,
 ): Promise<void> {
   const db = getTenantDb(input.tenantId);
   const [fila] = await db
@@ -480,7 +527,7 @@ export async function marcarConexionGmail(
     .where(
       and(
         eq(googleConnections.tenantId, input.tenantId),
-        eq(googleConnections.tipo, TIPO),
+        eq(googleConnections.tipo, tipo),
       ),
     )
     .limit(1);
@@ -497,8 +544,7 @@ export async function marcarConexionGmail(
             refreshTokenIv: null,
             refreshTokenTag: null,
             kmsKeyId: null,
-            watchHistoryId: null,
-            watchExpiraAt: null,
+            ...(tipo === TIPO ? { watchHistoryId: null, watchExpiraAt: null } : {}),
           }
         : {}),
     })
@@ -510,4 +556,222 @@ export async function marcarConexionGmail(
     ...(input.actor !== undefined ? { actor: input.actor } : {}),
     motivo: input.motivo,
   });
+}
+
+export async function marcarConexionGmail(input: MarcarConexionInput): Promise<void> {
+  return marcarConexionPorTipo(TIPO, input);
+}
+
+function aMapaAlbumes(valor: unknown): Record<string, string> {
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
+    if (typeof v === "string") out[k] = v;
+  }
+  return out;
+}
+
+function aConexionPhotos(fila: typeof googleConnections.$inferSelect): ConexionPhotos {
+  return {
+    id: fila.id,
+    cuentaEmail: fila.cuentaEmail,
+    scopes: fila.scopes,
+    estado: aEstadoConexionDb(fila.estado),
+    ultimoError: fila.ultimoError,
+    consentimientoVersion: fila.consentimientoVersion,
+    createdAt: fila.createdAt,
+    photosAlbumes: aMapaAlbumes(fila.photosAlbumes),
+  };
+}
+
+// ADR-0104 [plataforma]: en DB persiste estado='revocada' por el CHECK de 0030; motivo='usuario' se expone como 'desconectada' en salud/UI.
+export function clasificarSaludConexionPhotos(
+  estadoDb: EstadoConexionGoogleDb,
+  ultimoError: string | null,
+): {
+  readonly estado: Exclude<EstadoSaludPhotos, "sin_conexion">;
+  readonly requiereReconexion: boolean;
+  readonly avisoDueño: string | null;
+} {
+  const motivo = ultimoError ?? "";
+  if (estadoDb === "activa") {
+    return { estado: "activa", requiereReconexion: false, avisoDueño: null };
+  }
+  if (estadoDb === "error") {
+    const invalido = motivo.includes("invalid_grant");
+    return {
+      estado: "error",
+      requiereReconexion: invalido,
+      avisoDueño: invalido
+        ? "Google revocó el acceso de Photos (invalid_grant). Volvé a activar la copia para reconectar."
+        : "Hay un error transitorio con Google Photos. Reintentamos solos; si persiste, desactivá y volvé a activar.",
+    };
+  }
+  if (motivo.includes("invalid_grant")) {
+    return {
+      estado: "revocada",
+      requiereReconexion: true,
+      avisoDueño: "Google revocó el acceso de Photos (invalid_grant). Volvé a activar la copia para reconectar.",
+    };
+  }
+  if (motivo === "usuario") {
+    return {
+      estado: "desconectada",
+      requiereReconexion: true,
+      avisoDueño: "Desconectaste Google Photos. Podés volver a activar la copia cuando quieras.",
+    };
+  }
+  return {
+    estado: "revocada",
+    requiereReconexion: true,
+    avisoDueño: "La conexión de Google Photos ya no está activa. Volvé a activar para retomar las copias.",
+  };
+}
+
+export async function guardarConexionPhotos(
+  input: GuardarConexionPhotosInput,
+): Promise<ConexionPhotos> {
+  const db = getTenantDb(input.tenantId);
+  const [existente] = await db
+    .select()
+    .from(googleConnections)
+    .where(
+      and(
+        eq(googleConnections.tenantId, input.tenantId),
+        eq(googleConnections.tipo, TIPO_PHOTOS),
+      ),
+    )
+    .limit(1);
+
+  const id = existente?.id ?? idConexion(input.tenantId, TIPO_PHOTOS);
+  const emailCambio = Boolean(existente && existente.cuentaEmail !== input.cuentaEmail);
+  if (emailCambio && input.refreshToken === null) {
+    throw new Error("Cambió la cuenta de Google y no devolvió refresh token");
+  }
+
+  const kms = kmsPara(input.env ?? process.env, input.kms);
+  const token =
+    input.refreshToken !== null
+      ? await kms.encrypt(input.refreshToken, aad(input.tenantId, TIPO_PHOTOS, id))
+      : null;
+
+  if (!existente && token === null) {
+    throw new Error("Google no devolvió refresh token");
+  }
+
+  const tokenSet =
+    token !== null
+      ? {
+          refreshTokenCifrado: token.ciphertextB64,
+          refreshTokenIv: token.ivB64,
+          refreshTokenTag: token.tagB64,
+          cifradoVersion: token.version,
+          kmsKeyId: token.keyId,
+        }
+      : {};
+
+  const photosAlbumes = existente && !emailCambio ? aMapaAlbumes(existente.photosAlbumes) : {};
+
+  await db
+    .insert(googleConnections)
+    .values({
+      id,
+      tenantId: input.tenantId,
+      tipo: TIPO_PHOTOS,
+      cuentaEmail: input.cuentaEmail,
+      scopes: [...input.scopes],
+      estado: "activa",
+      consentimientoVersion: input.consentimientoVersion,
+      consentimientoAt: new Date(),
+      consentidoPor: input.consentidoPor,
+      cifradoVersion: token?.version ?? existente?.cifradoVersion ?? 1,
+      photosAlbumes,
+      ...(token !== null
+        ? {
+            refreshTokenCifrado: token.ciphertextB64,
+            refreshTokenIv: token.ivB64,
+            refreshTokenTag: token.tagB64,
+            kmsKeyId: token.keyId,
+          }
+        : {}),
+    })
+    .onConflictDoUpdate({
+      target: [googleConnections.tenantId, googleConnections.tipo],
+      set: {
+        cuentaEmail: input.cuentaEmail,
+        scopes: [...input.scopes],
+        estado: "activa",
+        ultimoError: null,
+        consentimientoVersion: input.consentimientoVersion,
+        consentimientoAt: new Date(),
+        consentidoPor: input.consentidoPor,
+        updatedAt: new Date(),
+        ...tokenSet,
+        ...(emailCambio ? { photosAlbumes: {} } : {}),
+      },
+    });
+
+  await db.insert(gmailConnectionEvents).values({
+    tenantId: input.tenantId,
+    connectionId: id,
+    evento: "conectada",
+    actor: input.consentidoPor,
+  });
+
+  return {
+    id,
+    cuentaEmail: input.cuentaEmail,
+    scopes: [...input.scopes],
+    estado: "activa",
+    ultimoError: null,
+    consentimientoVersion: input.consentimientoVersion,
+    createdAt: existente?.createdAt ?? new Date(),
+    photosAlbumes,
+  };
+}
+
+export async function leerConexionPhotos(tenantId: string): Promise<ConexionPhotos | null> {
+  const db = getTenantDb(tenantId);
+  const [fila] = await db
+    .select()
+    .from(googleConnections)
+    .where(
+      and(eq(googleConnections.tenantId, tenantId), eq(googleConnections.tipo, TIPO_PHOTOS)),
+    )
+    .limit(1);
+  if (!fila) return null;
+  return aConexionPhotos(fila);
+}
+
+export async function leerSaludConexionPhotos(tenantId: string): Promise<SaludConexionPhotos> {
+  const conexion = await leerConexionPhotos(tenantId);
+  if (!conexion) {
+    return {
+      estado: "sin_conexion",
+      activa: false,
+      cuentaEmail: null,
+      requiereReconexion: false,
+      avisoDueño: null,
+    };
+  }
+  const clasificacion = clasificarSaludConexionPhotos(conexion.estado, conexion.ultimoError);
+  return {
+    estado: clasificacion.estado,
+    activa: clasificacion.estado === "activa",
+    cuentaEmail: conexion.cuentaEmail,
+    requiereReconexion: clasificacion.requiereReconexion,
+    avisoDueño: clasificacion.avisoDueño,
+  };
+}
+
+export async function descifrarRefreshTokenPhotos(
+  tenantId: string,
+  kms?: Kms,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  return descifrarRefreshTokenPorTipo(TIPO_PHOTOS, tenantId, kms, env);
+}
+
+export async function marcarConexionPhotos(input: MarcarConexionInput): Promise<void> {
+  return marcarConexionPorTipo(TIPO_PHOTOS, input);
 }

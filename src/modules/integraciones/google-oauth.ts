@@ -10,6 +10,11 @@ export const GOOGLE_REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 export const GOOGLE_PERMISOS_CUENTA_URL = "https://myaccount.google.com/permissions";
 
 export const CONSENTIMIENTO_GOOGLE_VERSION = "2026-10-19-v1";
+export const CONSENTIMIENTO_PHOTOS_VERSION = "2026-12-02-v1";
+
+export const TEXTO_CONSENTIMIENTO_PHOTOS_TITULO = "Guardar una copia en Google Photos";
+export const TEXTO_CONSENTIMIENTO_PHOTOS =
+  "Cada factura de servicio que guardes en la app se va a copiar también a un álbum de tu Google Photos. La app solo puede ver las fotos que ella misma creó: no ve ni toca el resto de tu biblioteca. La copia queda sujeta a las políticas de Google. Si la borrás desde Photos, tu factura sigue completa en la app. Podés desactivar esto cuando quieras.";
 
 // GGL-S12: sin GOOGLE_INTEGRATIONS_MODO la app sigue en testing. Google no
 // verificó gmail.readonly, el refresh vence a los 7 días y solo la lista abre OAuth.
@@ -115,6 +120,11 @@ export const SCOPES_GMAIL = [
   "https://www.googleapis.com/auth/gmail.readonly",
 ] as const;
 
+export const SCOPES_PHOTOS = [
+  "https://www.googleapis.com/auth/photoslibrary.appendonly",
+  "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
+] as const;
+
 export interface ConfigIntegracionGoogle {
   readonly clientId: string;
   readonly clientSecret: string;
@@ -154,19 +164,24 @@ export function leerConfigIntegracionGmail(
   return { clientId, clientSecret, redirectUri };
 }
 
-export function construirUrlAutorizacionGmail(input: {
+interface ParamsUrlAutorizacionGoogle {
   readonly config: ConfigIntegracionGoogle;
   readonly state: string;
   readonly nonce: string;
   readonly codeChallenge: string;
   readonly loginHint?: string | undefined;
   readonly prompt?: "consent" | "select_account" | undefined;
-}): string {
+}
+
+function construirUrlAutorizacionGoogle(
+  input: ParamsUrlAutorizacionGoogle,
+  scopes: ReadonlyArray<string>,
+): string {
   const q = new URLSearchParams({
     client_id: input.config.clientId,
     redirect_uri: input.config.redirectUri,
     response_type: "code",
-    scope: SCOPES_GMAIL.join(" "),
+    scope: scopes.join(" "),
     access_type: "offline",
     prompt: input.prompt ?? "consent",
     // ADR-0104 [plataforma]: sin incluir scopes previos para aislar Gmail y Photos por token.
@@ -178,6 +193,14 @@ export function construirUrlAutorizacionGmail(input: {
   });
   if (input.loginHint) q.set("login_hint", input.loginHint);
   return `${GOOGLE_AUTH_ENDPOINT}?${q.toString()}`;
+}
+
+export function construirUrlAutorizacionGmail(input: ParamsUrlAutorizacionGoogle): string {
+  return construirUrlAutorizacionGoogle(input, SCOPES_GMAIL);
+}
+
+export function construirUrlAutorizacionPhotos(input: ParamsUrlAutorizacionGoogle): string {
+  return construirUrlAutorizacionGoogle(input, SCOPES_PHOTOS);
 }
 
 export class ErrorOAuthGoogle extends Error {

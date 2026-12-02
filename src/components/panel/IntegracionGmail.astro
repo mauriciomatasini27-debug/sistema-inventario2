@@ -1,5 +1,10 @@
 ---
-import { leerSaludConexionGmail, type SaludConexionGmail } from "../../lib/repos/google-conexiones.js";
+import {
+  leerSaludConexionGmail,
+  leerSaludConexionPhotos,
+  type SaludConexionGmail,
+  type SaludConexionPhotos,
+} from "../../lib/repos/google-conexiones.js";
 import {
   leerCodigoVerificacionGmailVigente,
   leerEstadoRutaInbound,
@@ -7,7 +12,10 @@ import {
 import { puedeVerTenantDeRequest } from "../../lib/tenant-context.js";
 import {
   CONSENTIMIENTO_GOOGLE_VERSION,
+  CONSENTIMIENTO_PHOTOS_VERSION,
   GOOGLE_PERMISOS_CUENTA_URL,
+  TEXTO_CONSENTIMIENTO_PHOTOS,
+  TEXTO_CONSENTIMIENTO_PHOTOS_TITULO,
   vistaModoPruebaGmail,
   type DecisionInicioGmail,
 } from "../../modules/integraciones/google-oauth.js";
@@ -25,6 +33,13 @@ const autorizado = puedeVerTenantDeRequest(Astro.request, tenantId);
 if (!autorizado) Astro.response.status = 403;
 // NAV-S2 [plataforma]: la consulta de salud corre en la isla, después del primer byte.
 let salud: SaludConexionGmail | null = null;
+let saludPhotos: SaludConexionPhotos = {
+  estado: "sin_conexion",
+  activa: false,
+  cuentaEmail: null,
+  requiereReconexion: false,
+  avisoDueño: null,
+};
 let estadoReenvio: { readonly activa: boolean; readonly alertaRateLimitAt: Date | null } = {
   activa: false,
   alertaRateLimitAt: null,
@@ -36,6 +51,11 @@ if (autorizado) {
     salud = await leerSaludConexionGmail(tenantId);
   } catch {
     errorCarga = true;
+  }
+  try {
+    saludPhotos = await leerSaludConexionPhotos(tenantId);
+  } catch {
+    // ADR-0104 [plataforma]: si falla la lectura de Photos no bloquea el resto del panel de Integraciones.
   }
   if (dueno) {
     try {
@@ -57,7 +77,7 @@ const vista = salud
       esDueno: dueno,
     })
   : { mostrarFormulario: false, textoLimite: null, textoRefresh7Dias: null };
-const ETIQUETAS_ESTADO_GMAIL: Record<SaludConexionGmail["estado"], string> = {
+const ETIQUETAS_ESTADO_CONEXION: Record<SaludConexionGmail["estado"], string> = {
   sin_conexion: "Sin conexión",
   activa: "Activa",
   error: "Error transitorio",
@@ -84,7 +104,7 @@ const mostrarConectar = salud
   ) : (
     <>
       <p><strong>Cuenta:</strong> {salud.cuentaEmail}</p>
-      <p><strong>Estado:</strong> {ETIQUETAS_ESTADO_GMAIL[salud.estado]}</p>
+      <p><strong>Estado:</strong> {ETIQUETAS_ESTADO_CONEXION[salud.estado]}</p>
       {salud.watchActivo ? (
         <p>Notificaciones push activas{salud.watchExpiraAt ? ` (renovación ~ ${new Date(salud.watchExpiraAt).toLocaleString("es-AR")})` : ""}.</p>
       ) : conectada ? (
@@ -197,15 +217,68 @@ const mostrarConectar = salud
     </button>
   </section>
 ) : null}
+
+<section
+  class="card"
+  id="integracion-photos"
+  data-estado={saludPhotos.estado}
+  data-activa={saludPhotos.activa ? "1" : "0"}
+>
+  <h2>Copia en Google Photos</h2>
+  <p><strong>Estado:</strong> {ETIQUETAS_ESTADO_CONEXION[saludPhotos.estado]}</p>
+  <label class="acepto" for="toggle-photos">
+    <input
+      id="toggle-photos"
+      type="checkbox"
+      role="switch"
+      checked={saludPhotos.activa}
+      disabled={!dueno}
+      aria-checked={saludPhotos.activa ? "true" : "false"}
+    />
+    Guardar copia en Google Photos
+  </label>
+  {saludPhotos.avisoDueño ? (
+    <p class="aviso-alerta" role="status">{saludPhotos.avisoDueño}</p>
+  ) : null}
+  {dueno && saludPhotos.estado === "desconectada" ? (
+    <p class="aviso" id="enlace-permisos-google-photos">
+      Si querés quitar el permiso al proyecto completo desde Google, podés hacerlo en{" "}
+      <a href={GOOGLE_PERMISOS_CUENTA_URL} target="_blank" rel="noopener noreferrer">
+        los permisos de tu cuenta de Google
+      </a>.
+    </p>
+  ) : null}
+  {!dueno ? (
+    <p id="aviso-rol-photos" class="aviso">Solo el dueño del comercio puede configurar Google Photos.</p>
+  ) : null}
+  {dueno && !saludPhotos.activa ? (
+    <div id="consentimiento-photos" hidden>
+      <h3>{TEXTO_CONSENTIMIENTO_PHOTOS_TITULO}</h3>
+      <p>{TEXTO_CONSENTIMIENTO_PHOTOS}</p>
+      <form id="form-photos" method="post" action="/api/integrations/start">
+        <input type="hidden" name="tipo" value="photos" />
+        <input type="hidden" name="consentimiento_version" value={CONSENTIMIENTO_PHOTOS_VERSION} />
+        <label class="acepto" for="acepto-photos">
+          <input id="acepto-photos" name="acepto" type="checkbox" value="si" />
+          Leí el texto y acepto guardar una copia en Google Photos.
+        </label>
+        <p id="aviso-photos" class="aviso" role="status"></p>
+        <button id="conectar-photos" type="submit" disabled>Conectar Google Photos</button>
+      </form>
+    </div>
+  ) : dueno ? (
+    <p id="aviso-photos" class="aviso" role="status"></p>
+  ) : null}
+</section>
   </>
 ) : null}
 
 <style>
   .acepto { display: flex; gap: 12px; align-items: center; min-height: 44px; }
-  #acepto-gmail { width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; flex: 0 0 auto; }
+  #acepto-gmail, #acepto-photos, #toggle-photos { width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; flex: 0 0 auto; }
   .aviso { color: var(--tema-texto-suave); margin: 0; }
   .aviso-alerta { color: var(--tema-alerta, #b45309); margin: 0.5rem 0 0; }
-  #conectar-gmail:disabled { cursor: not-allowed; opacity: 0.45; }
+  #conectar-gmail:disabled, #conectar-photos:disabled { cursor: not-allowed; opacity: 0.45; }
   .nav-remitentes { margin-top: 0.75rem; }
 </style>
 
@@ -343,5 +416,68 @@ const mostrarConectar = salud
         avisoRol.hidden = false;
         puedeEnviar();
       });
+  }
+
+  const seccionPhotos = document.getElementById("integracion-photos");
+  const togglePhotos = document.getElementById("toggle-photos");
+  const consentimientoPhotos = document.getElementById("consentimiento-photos");
+  const formPhotos = document.getElementById("form-photos");
+  const aceptarPhotos = document.getElementById("acepto-photos");
+  const botonPhotos = document.getElementById("conectar-photos");
+  const avisoPhotos = document.getElementById("aviso-photos");
+
+  if (seccionPhotos instanceof HTMLElement && togglePhotos instanceof HTMLInputElement) {
+    togglePhotos.addEventListener("change", async () => {
+      const activa = seccionPhotos.dataset.activa === "1";
+      togglePhotos.setAttribute("aria-checked", togglePhotos.checked ? "true" : "false");
+      if (!activa) {
+        if (consentimientoPhotos instanceof HTMLElement) {
+          consentimientoPhotos.hidden = !togglePhotos.checked;
+        }
+        return;
+      }
+      if (!togglePhotos.checked) {
+        if (avisoPhotos) avisoPhotos.textContent = "Desconectando Google Photos…";
+        try {
+          const resp = await fetch("/api/integrations/disconnect", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ tipo: "photos" }),
+          });
+          if (!resp.ok) {
+            togglePhotos.checked = true;
+            togglePhotos.setAttribute("aria-checked", "true");
+            if (avisoPhotos) avisoPhotos.textContent = "No se pudo desconectar Google Photos.";
+            return;
+          }
+          window.location.reload();
+        } catch {
+          togglePhotos.checked = true;
+          togglePhotos.setAttribute("aria-checked", "true");
+          if (avisoPhotos) avisoPhotos.textContent = "No se pudo desconectar Google Photos. Probá de nuevo.";
+        }
+      }
+    });
+  }
+
+  if (
+    formPhotos instanceof HTMLFormElement &&
+    aceptarPhotos instanceof HTMLInputElement &&
+    botonPhotos instanceof HTMLButtonElement &&
+    avisoPhotos
+  ) {
+    aceptarPhotos.addEventListener("change", () => {
+      limpiarErrores(formPhotos);
+      avisoPhotos.textContent = "";
+      botonPhotos.disabled = !aceptarPhotos.checked;
+    });
+
+    formPhotos.addEventListener("submit", (evento) => {
+      if (!aceptarPhotos.checked) {
+        evento.preventDefault();
+        mostrarErrores(formPhotos, { acepto: "Aceptá el texto antes de conectar Google Photos." });
+      }
+    });
   }
 </script>

@@ -4,10 +4,15 @@ import { ctx } from "./helpers/ctx.js";
 import { createHash } from "node:crypto";
 import {
   clasificarSaludConexionGmail,
+  clasificarSaludConexionPhotos,
 } from "../src/lib/repos/google-conexiones.js";
 import { crearPostDisconnect } from "../src/pages/api/integrations/disconnect.js";
 import {
+  CONSENTIMIENTO_PHOTOS_VERSION,
+  SCOPES_PHOTOS,
+  TEXTO_CONSENTIMIENTO_PHOTOS,
   construirUrlAutorizacionGmail,
+  construirUrlAutorizacionPhotos,
   cookieEstado,
   extraerCookie,
   firmarEstado,
@@ -63,6 +68,35 @@ describe("OAuth de integraciones Google", () => {
     expect(url.searchParams.get("nonce")).toBe("nonce-1");
     expect(url.searchParams.get("scope")).not.toContain("gmail.modify");
     expect(url.searchParams.get("scope")).not.toContain("gmail.send");
+  });
+
+  it("pide solo scopes de Photos creados por la app, sin lectura de biblioteca ni include_granted_scopes", () => {
+    const url = new URL(
+      construirUrlAutorizacionPhotos({
+        config,
+        state: "state-photos-1",
+        nonce: "nonce-photos-1",
+        codeChallenge: "challenge-photos-1",
+      }),
+    );
+    const scopes = (url.searchParams.get("scope") ?? "").split(" ").filter(Boolean);
+    expect(scopes).toEqual([
+      "https://www.googleapis.com/auth/photoslibrary.appendonly",
+      "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
+    ]);
+    expect(SCOPES_PHOTOS).toEqual(scopes);
+    expect(scopes).not.toContain("https://www.googleapis.com/auth/photoslibrary.readonly");
+    expect(scopes).not.toContain("https://www.googleapis.com/auth/photoslibrary");
+    expect(scopes.some((s) => s.includes("sharing") || s.includes("edit") || s.includes("gmail"))).toBe(false);
+    expect(url.searchParams.get("client_id")).toBe(config.clientId);
+    expect(url.searchParams.get("redirect_uri")).toBe(config.redirectUri);
+    expect(url.searchParams.get("access_type")).toBe("offline");
+    expect(url.searchParams.get("prompt")).toBe("consent");
+    expect(url.searchParams.get("include_granted_scopes")).toBe("false");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("state")).toBe("state-photos-1");
+    expect(CONSENTIMIENTO_PHOTOS_VERSION).toBeTruthy();
+    expect(TEXTO_CONSENTIMIENTO_PHOTOS).toContain("no ve ni toca el resto de tu biblioteca");
   });
 
   it("lee la config de Gmail y falla si falta una variable", () => {
@@ -258,6 +292,31 @@ describe("OAuth de integraciones Google", () => {
     });
   });
 
+  it("clasificarSaludConexionPhotos distingue desconexión del usuario de revocación externa y error", () => {
+    expect(clasificarSaludConexionPhotos("activa", null)).toEqual({
+      estado: "activa",
+      requiereReconexion: false,
+      avisoDueño: null,
+    });
+    expect(clasificarSaludConexionPhotos("revocada", "usuario")).toEqual({
+      estado: "desconectada",
+      requiereReconexion: true,
+      avisoDueño: "Desconectaste Google Photos. Podés volver a activar la copia cuando quieras.",
+    });
+    expect(clasificarSaludConexionPhotos("revocada", "invalid_grant")).toMatchObject({
+      estado: "revocada",
+      requiereReconexion: true,
+    });
+    expect(clasificarSaludConexionPhotos("error", "invalid_grant")).toMatchObject({
+      estado: "error",
+      requiereReconexion: true,
+    });
+    expect(clasificarSaludConexionPhotos("error", "timeout")).toMatchObject({
+      estado: "error",
+      requiereReconexion: false,
+    });
+  });
+
   it("POST /api/integrations/disconnect rechaza no-Dueño, no llama a Google revoke y marca desconexión local", async () => {
     const fetchOriginal = globalThis.fetch;
     let fetchLlamado = false;
@@ -360,5 +419,10 @@ describe("OAuth de integraciones Google", () => {
     expect(uiSrc).not.toContain("se revoca el token en Google");
     expect(uiSrc).toContain("GOOGLE_PERMISOS_CUENTA_URL");
     expect(uiSrc).toContain('"desconectada"');
+    expect(uiSrc).toContain("Guardar copia en Google Photos");
+    expect(uiSrc).toContain("CONSENTIMIENTO_PHOTOS_VERSION");
+    expect(uiSrc).toContain("TEXTO_CONSENTIMIENTO_PHOTOS");
+    expect(uiSrc).toContain('role="switch"');
+    expect(uiSrc).toContain("disabled={!dueno}");
   });
 });
