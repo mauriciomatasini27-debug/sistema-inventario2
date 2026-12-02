@@ -1,4 +1,5 @@
 // STOCK-S19: alta manual desde /panel/stock (nombre, código opcional, SKU interno).
+import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
 
 export type CuerpoAltaProducto = {
   readonly sku: string;
@@ -16,6 +17,11 @@ export const AVISO_POR_PESO = "Se vende por peso: el precio cargado significa ce
 
 export function avisoPorPeso(porPeso: boolean): string {
   return porPeso ? AVISO_POR_PESO : "";
+}
+
+export function avisoCostoCero(costoCentavos: number | null | undefined): string {
+  if (costoCentavos !== null && costoCentavos !== undefined && costoCentavos > 0) return "";
+  return "Costo en $0: el recargo y la ganancia se calculan cuando cargues un costo.";
 }
 
 export function generarSkuInterno(entropia: string): string {
@@ -90,4 +96,31 @@ export function mensajeErrorAlta(status: number, error: unknown): string {
   if (status === 422) return "Revisá los datos del producto.";
   if (status === 503) return "La base no está disponible. Probá de nuevo.";
   return "No se pudo crear el producto.";
+}
+
+export type ResultadoGuardarCodigo =
+  | { readonly ok: true; readonly codigo: string | null }
+  | { readonly ok: false; readonly error: string };
+
+// STOCK-E5 [plataforma]: valida EAN en cliente antes de pegar a PATCH para evitar un viaje de red innecesario.
+export async function guardarCodigoProducto(input: {
+  sku: string;
+  valor: string;
+  enviar: (sku: string, codigo: string) => Promise<{ status: number; body: { error?: unknown } }>;
+}): Promise<ResultadoGuardarCodigo> {
+  const validacion = validarCodigoProducto(input.valor);
+  if (!validacion.ok) return { ok: false, error: validacion.error };
+  const codigoEnviar = validacion.codigo ?? "";
+  const resp = await input.enviar(input.sku, codigoEnviar);
+  if (resp.status === 409) {
+    return { ok: false, error: "Ese código ya está cargado en otro producto de este comercio." };
+  }
+  if (resp.status === 422) {
+    const msg = typeof resp.body?.error === "string" ? resp.body.error : "Revisá el código ingresado.";
+    return { ok: false, error: msg };
+  }
+  if (resp.status < 200 || resp.status >= 300) {
+    return { ok: false, error: "No se pudo guardar el código." };
+  }
+  return { ok: true, codigo: validacion.codigo };
 }

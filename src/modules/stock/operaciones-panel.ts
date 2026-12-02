@@ -47,7 +47,7 @@ export function armarIngreso(input: IngresoPanelInput): {
         ? { nuevo_precio_centavos: input.nuevoPrecioCentavos }
         : {}),
     },
-    idempotencyKey: clavesIdempotencia(input.entropia ?? "").ingreso,
+    idempotencyKey: clavesIdempotencia(input.entropia || crypto.randomUUID()).ingreso,
   };
 }
 
@@ -79,6 +79,13 @@ export function armarConteo(input: ConteoPanelInput): {
         ...(input.rol === "dueno" && input.motivo ? { motivo: input.motivo } : {}),
       },
     },
-    idempotencyKey: clavesIdempotencia(input.entropia ?? "").conteo,
+    idempotencyKey: clavesIdempotencia(input.entropia || crypto.randomUUID()).conteo,
   };
+}
+
+export type EstadoConteoConfirmado = "listo_revisar" | "confirmado";
+
+export function mensajeResultadoConteo(id: string, estado: EstadoConteoConfirmado): string {
+  if (estado === "listo_revisar") return `Conteo enviado para revisar: ${id} · listo_revisar.`;
+  return `Conteo confirmado: ${id} · ${estado}.`;
 }

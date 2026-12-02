@@ -2,6 +2,7 @@ import { formatearPesos } from "./pesos.js";
 
 export interface ProductoCatalogo {
   sku: string;
+  codigo?: string | null | undefined;
   nombre: string;
   precioCentavos: number | string;
   porPeso?: boolean | undefined;
@@ -182,4 +183,50 @@ export function suscribirSkuSeleccionado(oyente: (sku: string | null) => void): 
   return () => {
     s.oyentes.delete(oyente);
   };
+}
+
+export type ResultadoEdicionCodigo =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: string };
+
+export type EditorCodigo = (sku: string, valor: string) => Promise<ResultadoEdicionCodigo>;
+
+interface AlmacenEditorCodigo {
+  editor: EditorCodigo | null;
+  oyentes: Set<(editor: EditorCodigo | null) => void>;
+}
+
+type GlobalConEditorCodigo = typeof globalThis & { __catalogoEditorCodigo?: AlmacenEditorCodigo };
+
+function almacenEditorCodigo(): AlmacenEditorCodigo {
+  const g = globalThis as GlobalConEditorCodigo;
+  if (!g.__catalogoEditorCodigo) g.__catalogoEditorCodigo = { editor: null, oyentes: new Set() };
+  return g.__catalogoEditorCodigo;
+}
+
+export function registrarEditorCodigo(editor: EditorCodigo | null): void {
+  const a = almacenEditorCodigo();
+  a.editor = editor;
+  for (const oyente of [...a.oyentes]) oyente(editor);
+}
+
+export function leerEditorCodigo(): EditorCodigo | null {
+  return almacenEditorCodigo().editor;
+}
+
+export function suscribirEditorCodigo(oyente: (editor: EditorCodigo | null) => void): () => void {
+  const a = almacenEditorCodigo();
+  a.oyentes.add(oyente);
+  oyente(a.editor);
+  return () => {
+    a.oyentes.delete(oyente);
+  };
+}
+
+export function actualizarCodigoEnCatalogo(sku: string, codigo: string | null): void {
+  const objetivo = skuNormalizado(sku);
+  if (!objetivo) return;
+  const s = almacen();
+  s.items = s.items.map((item) => (skuNormalizado(item.sku) === objetivo ? { ...item, codigo } : item));
+  for (const oyente of [...s.oyentes]) oyente(s.items);
 }

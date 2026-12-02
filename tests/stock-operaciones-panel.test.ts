@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   accionesDisponibles,
   armarConteo,
   armarIngreso,
   clavesIdempotencia,
+  mensajeResultadoConteo,
 } from "../src/modules/stock/operaciones-panel.js";
+import { avisoCostoCero } from "../src/modules/stock/alta-producto-panel.js";
+import { POST as postCounts } from "../src/pages/api/counts.js";
+import { resetStore } from "../src/lib/store.js";
+import { ctx } from "./helpers/ctx.js";
 
 describe("STOCK-R7: campo de código único y operaciones", () => {
   it("el alta de producto y el ingreso usan claves de idempotencia distintas", () => {
@@ -40,5 +45,50 @@ describe("STOCK-R7: campo de código único y operaciones", () => {
   it("el alta solo aparece si hay permiso para crear productos", () => {
     expect(accionesDisponibles(true)).toEqual(["agregar", "ingreso", "conteo", "lotes"]);
     expect(accionesDisponibles(false)).toEqual(["ingreso", "conteo", "lotes"]);
+  });
+
+  describe("claves únicas por envío sin entropía explícita", () => {
+    beforeEach(() => {
+      resetStore();
+      delete process.env.TENANT_MODE;
+      delete process.env.TENANT_DATABASE_URL;
+    });
+
+    it("armarIngreso y armarConteo generan claves únicas por operación si no se pasa entropía", () => {
+      const i1 = armarIngreso({ sku: "A", cantidad: 1, costoCentavos: 0 });
+      const i2 = armarIngreso({ sku: "A", cantidad: 1, costoCentavos: 0 });
+      expect(i1.idempotencyKey).not.toBe("panel-ingreso:");
+      expect(i1.idempotencyKey).not.toBe(i2.idempotencyKey);
+
+      const c1 = armarConteo({ sku: "A", fisico: 2, contadoPor: "panel", rol: "dueno", motivo: "ajuste" });
+      const c2 = armarConteo({ sku: "A", fisico: 3, contadoPor: "panel", rol: "dueno", motivo: "ajuste" });
+      expect(c1.idempotencyKey).not.toBe("panel-conteo:");
+      expect(c1.idempotencyKey).not.toBe(c2.idempotencyKey);
+    });
+
+    it("dos POST /api/counts seguidos con claves de armarConteo devuelven 201 sin 409 duplicado", async () => {
+      const c1 = armarConteo({ sku: "A", fisico: 2, contadoPor: "panel", rol: "dueno", motivo: "ajuste" });
+      const c2 = armarConteo({ sku: "A", fisico: 3, contadoPor: "panel", rol: "dueno", motivo: "ajuste" });
+
+      const r1 = (await postCounts(
+        ctx("http://x/api/counts", { body: c1.crear.body, headers: { "Idempotency-Key": c1.idempotencyKey } }),
+      )) as Response;
+      const r2 = (await postCounts(
+        ctx("http://x/api/counts", { body: c2.crear.body, headers: { "Idempotency-Key": c2.idempotencyKey } }),
+      )) as Response;
+
+      expect(r1.status).toBe(201);
+      expect(r2.status).toBe(201);
+    });
+
+    it("diferencia el mensaje de conteo listo_revisar vs confirmado y avisa si el costo queda en 0", () => {
+      expect(mensajeResultadoConteo("cnt-1", "listo_revisar")).toBe(
+        "Conteo enviado para revisar: cnt-1 · listo_revisar.",
+      );
+      expect(mensajeResultadoConteo("cnt-2", "confirmado")).toBe("Conteo confirmado: cnt-2 · confirmado.");
+      expect(avisoCostoCero(0)).toContain("$0");
+      expect(avisoCostoCero(null)).toContain("$0");
+      expect(avisoCostoCero(150)).toBe("");
+    });
   });
 });

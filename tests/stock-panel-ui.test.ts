@@ -47,5 +47,16 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
     expect(stock).toContain('$("precio-pendiente").hidden = accion.tipo !== "precio"');
     expect(stock).toContain('$("stock-inicial").hidden = accion.tipo !== "stock_inicial"');
     expect(stock).toContain('$("catalogo-sugerido").hidden = accion.tipo !== "sugerido"');
+    expect(stock).toContain("resumenPasosRestantes");
+    expect(stock).toContain('id="aviso-minimo"');
+    expect(stock).toContain('cta.hidden = accion.tipo !== "todo_al_dia"');
+  });
+
+  it("muestra aviso de costo en 0 y oculta motivo de conteo al Empleado", () => {
+    const stock = leer("src/pages/panel/stock.astro");
+    expect(stock).toContain("avisoCostoCero");
+    expect(stock).toContain('id="conteo-motivo-wrap"');
+    expect(stock).toContain('rolActual() === "empleado"');
+    expect(stock).toContain("mensajeResultadoConteo");
   });
 });
