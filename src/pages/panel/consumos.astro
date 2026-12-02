@@ -55,6 +55,20 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
     </section>
   </div>
 
+  <section class="card" id="ficha-factura" hidden>
+    <div class="ficha-cabecera">
+      <h2>Ficha de la factura</h2>
+      <button type="button" id="ficha-cerrar">Cerrar</button>
+    </div>
+    <p class="estado" id="ficha-resumen"></p>
+    <div id="ficha-original">
+      <div class="estado" id="ficha-original-estado" role="status"></div>
+      <a id="ficha-original-link" target="_blank" rel="noopener noreferrer" hidden>Abrir Original</a>
+      <img id="ficha-original-img" alt="Original del comprobante" hidden />
+      <iframe id="ficha-original-pdf" title="Original PDF de la factura" hidden></iframe>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Borradores de email</h2>
     <p class="estado">Facturas detectadas en Gmail. No se registran hasta que las confirmes.</p>
@@ -100,6 +114,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 <script>
   import { derivarEstado, formatearCentavos, montoParaInput, textoError } from "../../lib/panel-modulos.js";
   import { crearCargadorCuentasConsumos } from "../../lib/panel-consumos-carga.js";
+  import { resolverOriginalFicha } from "../../lib/panel-consumos-ficha.js";
   import { REQUERIDO, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
@@ -171,6 +186,86 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 
   const cargarCuentas = () => cargadorCuentas.cargar();
 
+  const resumenFactura = (f) =>
+    nombreCuenta(f.account_id) +
+    " · " +
+    f.periodo +
+    " · " +
+    formatearCentavos(f.monto_centavos) +
+    " · vence " +
+    f.vencimiento;
+
+  const pintarFacturas = (id, filas) => {
+    const ul = $(id);
+    ul.textContent = "";
+    filas.forEach((f) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      const texto = resumenFactura(f);
+      span.textContent = texto;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Ver ficha";
+      button.setAttribute("aria-label", "Ver ficha " + texto);
+      button.dataset.factura = f.bill_id;
+      li.append(span, button);
+      ul.appendChild(li);
+    });
+    return filas.length;
+  };
+
+  const abrirFichaFactura = async (billId) => {
+    const factura = facturasPorId.get(billId);
+    if (!factura) return;
+    $("ficha-resumen").textContent = resumenFactura(factura);
+    const estado = $("ficha-original-estado");
+    const link = $("ficha-original-link");
+    const img = $("ficha-original-img");
+    const pdf = $("ficha-original-pdf");
+    link.hidden = true;
+    link.removeAttribute("href");
+    img.hidden = true;
+    img.removeAttribute("src");
+    pdf.hidden = true;
+    pdf.removeAttribute("src");
+    estado.textContent = "Cargando Original…";
+    $("ficha-factura").hidden = false;
+    $("ficha-factura").scrollIntoView({ block: "nearest" });
+    try {
+      const r = await fetch("/api/utility-bills/" + encodeURIComponent(billId) + "/original");
+      const j = await r.json().catch((error) => {
+        console.warn("[panel/consumos] respuesta sin JSON", r.status, error);
+        return {};
+      });
+      const vista = resolverOriginalFicha(r.status, j);
+      if (vista.estado === "sin_original") {
+        estado.textContent = "Esta factura todavía no tiene un Original guardado.";
+        return;
+      }
+      if (vista.estado === "error") {
+        estado.textContent = "No se pudo obtener el Original de la factura.";
+        return;
+      }
+      link.href = vista.readUrl;
+      link.textContent = vista.visor === "pdf" ? "Abrir Original (PDF)" : "Abrir Original";
+      link.hidden = false;
+      if (vista.visor === "pdf") {
+        pdf.src = vista.readUrl;
+        pdf.hidden = false;
+        estado.textContent = "Mostrando Original propio (PDF, enlace temporal).";
+      } else if (vista.visor === "imagen") {
+        img.src = vista.readUrl;
+        img.hidden = false;
+        estado.textContent = "Mostrando Original propio (enlace temporal).";
+      } else {
+        estado.textContent = "Original propio disponible (enlace temporal).";
+      }
+    } catch (error) {
+      console.warn("[panel/consumos] original factura", error);
+      estado.textContent = "Sin conexión con el servidor.";
+    }
+  };
+
   const cargarVencimientos = () =>
     fetch("/api/utility-bills/due?dentro_dias=7")
       .then((r) => {
@@ -180,9 +275,8 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
       .then((j) => {
         const proximas = j.proximas || [];
         const vencidas = j.vencidas || [];
-        const texto = (f) => nombreCuenta(f.account_id) + " · " + f.periodo + " · " + formatearCentavos(f.monto_centavos) + " · vence " + f.vencimiento;
-        pintarLista("consumos-proximas", proximas.map(texto), "");
-        pintarLista("consumos-vencidas", vencidas.map(texto), "");
+        pintarFacturas("consumos-proximas", proximas);
+        pintarFacturas("consumos-vencidas", vencidas);
         const select = $("pago-bill");
         select.textContent = "";
         [...proximas, ...vencidas].forEach((f) => {
@@ -203,6 +297,20 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
         pintarLista("consumos-vencidas", [], "");
         $("estado-vencimientos").textContent = mensaje("error", "");
       });
+
+  const manejarClickFactura = (evento) => {
+    const target = evento.target;
+    if (!(target instanceof Element)) return;
+    const boton = target.closest("button[data-factura]");
+    if (!(boton instanceof HTMLButtonElement)) return;
+    const id = boton.dataset.factura;
+    if (id) abrirFichaFactura(id);
+  };
+  $("consumos-proximas").addEventListener("click", manejarClickFactura);
+  $("consumos-vencidas").addEventListener("click", manejarClickFactura);
+  $("ficha-cerrar").addEventListener("click", () => {
+    $("ficha-factura").hidden = true;
+  });
 
   const cargarBorradores = () =>
     fetch("/api/email-drafts")
@@ -549,16 +657,48 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 </script>
 
 <style>
+  #consumos-proximas li,
+  #consumos-vencidas li,
   #consumos-borradores li {
     display: flex;
     gap: 8px;
     align-items: center;
     justify-content: space-between;
   }
+  #consumos-proximas li button,
+  #consumos-vencidas li button,
   #consumos-borradores li button {
     min-height: 36px;
     padding: 6px 12px;
     font-size: 13px;
+  }
+  #ficha-factura[hidden] {
+    display: none;
+  }
+  .ficha-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  #ficha-original-img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-top: 8px;
+    border: 1px solid var(--tema-linea);
+  }
+  #ficha-original-pdf {
+    display: block;
+    width: 100%;
+    height: 480px;
+    margin-top: 8px;
+    border: 1px solid var(--tema-linea);
+  }
+  #ficha-original-img[hidden],
+  #ficha-original-pdf[hidden],
+  #ficha-original-link[hidden] {
+    display: none;
   }
   #borrador-form {
     margin-top: 12px;

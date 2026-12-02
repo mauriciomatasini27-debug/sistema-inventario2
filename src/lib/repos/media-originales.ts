@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { mediaOriginales } from "../../db/schema-media.js";
 import { dbVivaTenant } from "../server-db.js";
 import { mediaOriginalesEnMemoria } from "./_almacen.js";
@@ -125,4 +125,29 @@ export async function obtenerOriginalPorId(id: string): Promise<MediaOriginalReg
   const tenant = tenantActual() ?? tenantPorDefecto();
   if (!enMem || enMem.tenantId !== tenant) return null;
   return enMem;
+}
+
+export async function obtenerOriginalPorFactura(
+  utilityBillId: string,
+): Promise<MediaOriginalRegistro | null> {
+  if (!UUID_TENANT.test(utilityBillId)) return null;
+  const db = dbVivaTenant();
+  if (db) {
+    const [row] = await db
+      .select()
+      .from(mediaOriginales)
+      .where(dondeTenant(mediaOriginales.tenantId, eq(mediaOriginales.utilityBillId, utilityBillId)))
+      .orderBy(desc(mediaOriginales.createdAt))
+      .limit(1);
+    return row ? mapearFilaDb(row) : null;
+  }
+  const tenant = tenantActual() ?? tenantPorDefecto();
+  let masReciente: MediaOriginalRegistro | null = null;
+  for (const item of mediaOriginalesEnMemoria().values()) {
+    if (item.tenantId !== tenant || item.utilityBillId !== utilityBillId) continue;
+    if (!masReciente || item.createdAt > masReciente.createdAt) {
+      masReciente = item;
+    }
+  }
+  return masReciente;
 }
