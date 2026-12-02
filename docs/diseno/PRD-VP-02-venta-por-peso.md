@@ -1,7 +1,7 @@
 ---
 id: PRD-VP-02
 tipo: prd
-estado: aceptado
+estado: hecho
 modulos: [catalogo, ventas, inventario, tickets]
 depende_de: [ADR-0121]
 reemplaza: []

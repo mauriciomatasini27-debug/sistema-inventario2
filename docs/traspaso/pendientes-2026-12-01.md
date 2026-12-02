@@ -37,7 +37,7 @@ Repo: `mauriciomatasini27-debug/sistema-inventario2` (base `main` en `0576eda`).
 2. **Pulido y bugs detectados en auditoría de `PRD-STOCK-04` (`/panel/stock`)**:
    - **Bug de `Idempotency-Key` fijo** en `src/pages/panel/stock.astro`: `ingreso-form` (`armarIngreso`) y `conteo-form` (`armarConteo`) no pasan `entropia: crypto.randomUUID()`, enviando siempre `"panel-ingreso:"` y `"panel-conteo:"` (el segundo conteo devuelve `409 duplicado`).
    - **Brechas menores de UI/AC**: `accion.avisoMinimo` se calcula en `derivarProximaAccion` pero no se renderiza en `pintarCola()`; falta el listado compacto no accionable de pasos restantes (`STOCK-S22`); `#cta-agregar-producto` queda visible aunque haya cola (`STOCK-S23`); falta aviso si el costo se deja en 0 (`STOCK-S25`); y en `conteo-form` (`STOCK-S26`) el mensaje dice `"Conteo confirmado"` incluso cuando queda `listo_revisar` y el campo motivo no se oculta para Empleado.
-3. **`#292`** *(si Mauri aprueba la migración)*: persistir `AuditoriaUbicacion` en base de datos con `tenant_id` y limpiar la lista en memoria en `src/modules/cash/reversion.ts`.
+3. **`#292`** *(implementado en rama `mauri/auditoria-ubicaciones`, `6a464f7`, migración `0063_location_audit_log`, pendiente de PR/merge)*: persiste `AuditoriaUbicacion` en `location_audit_log` con `tenant_id`.
 
 ## 5. Cómo retomar en la próxima sesión
 
