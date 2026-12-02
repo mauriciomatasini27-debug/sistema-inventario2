@@ -8,6 +8,7 @@ import PwaRegistro from "../ui/PwaRegistro.astro";
 import TemaInicial from "../ui/TemaInicial.astro";
 import NavTablero from "./NavTablero.astro";
 import PanelTopbar from "./PanelTopbar.astro";
+import BannerSupresion from "./BannerSupresion.astro";
 import { control } from "../../lib/store.js";
 import { membershipActiva, resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
@@ -31,6 +32,7 @@ const { titulo, subtitulo = "", activo, comercio = "", ocultarTitulo = false } =
 const sesionCtx = resolverSesion(Astro.request);
 let nombreCrudo: string | null = null;
 let rolMembresia: "dueno" | "empleado" | null = null;
+let bannerTenantId: string | null = null;
 if (sesionCtx) {
   const u = control.users.get(sesionCtx.googleSub);
   nombreCrudo = u?.nombre?.trim() || (u?.email ? enmascararEmail(u.email) : null);
@@ -39,6 +41,8 @@ if (sesionCtx) {
   if (tenantId) {
     const m = membershipActiva(tenantId, sesionCtx.googleSub);
     if (m) rolMembresia = m.rol;
+    // NE9-BANNER [plataforma]: la consulta corre en server:defer para no bloquear el primer byte (NAV-S2).
+    if (u?.email) bannerTenantId = tenantId;
   }
 } else {
   const nav = rolParaNav(resolverRolEfectivo(Astro.request));
@@ -235,6 +239,7 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
       />
       <div class="tablero-contenido">
         <main>
+          {bannerTenantId && <BannerSupresion server:defer tenantId={bannerTenantId} />}
           {ocultarTitulo ? null : <h1>{titulo}</h1>}
           {subtitulo ? <p class="sub">{subtitulo}</p> : null}
           <slot />
