@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { productCodes, products, locations, productPhotos, ticketLines } from "../../db/schema.js";
+import { locationAuditLog, productCodes, products, locations, productPhotos, ticketLines } from "../../db/schema.js";
 import { escribirPreciosAltaEnTx, espejarPreciosAltaEnMemoria } from "./precios.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant } from "../tenant-mode.js";
@@ -892,6 +892,7 @@ export async function renombrarUbicacion(id: string, nombre: string): Promise<Re
 export interface AsignacionMasivaInput {
   readonly locationId: string;
   readonly skus: ReadonlyArray<string>;
+  readonly actor?: string;
 }
 
 export type AsignarUbicacionResultado =
@@ -911,6 +912,7 @@ export async function asignarUbicacionMasiva(input: AsignacionMasivaInput): Prom
     return { ok: false, codigo: "UBICACION_DESCONOCIDA", error: "ubicacion desconocida" };
   }
   const db = dbVivaTenant();
+  const actor = input.actor?.trim() || "sistema";
   const no_encontrados: string[] = [];
   let asignados = 0;
   const vistos = new Set<string>();
@@ -944,8 +946,13 @@ export async function asignarUbicacionMasiva(input: AsignacionMasivaInput): Prom
       }
       const antes = base.locationId;
       productos.guardar(sku, { ...base, locationId: input.locationId });
-      if (db) await fijarLocationDb(db, sku, input.locationId);
-      auditoria.agregar({ accion: "ubicacion_asignada", sku, antes, despues: input.locationId, actor: "sistema" });
+      if (db) {
+        await fijarLocationDb(db, sku, input.locationId);
+        await db.insert(locationAuditLog).values(
+          filaConTenant({ sku, antes, despues: input.locationId, actor }),
+        );
+      }
+      auditoria.agregar({ accion: "ubicacion_asignada", sku, antes, despues: input.locationId, actor });
       asignados += 1;
     }
     return { ok: true, asignados, no_encontrados };
