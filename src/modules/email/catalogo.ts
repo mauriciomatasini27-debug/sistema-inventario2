@@ -202,6 +202,12 @@ export function es_desactivable(tipo: TipoEmail): boolean {
   return CATALOGO[tipo].desactivable;
 }
 
+// NE13-CATEGORIAS [plataforma]: seguridad y cuenta sobreviven a rebotes; una queja las frena.
+export function es_critica(tipo: string): boolean {
+  const def = CATALOGO[tipo as TipoEmail];
+  return def !== undefined && !def.desactivable;
+}
+
 // Texto fijo para la UI; no hay selector de canal (NE1, NE9.1).
 export function canal_texto(tipo: TipoEmail): string {
   return CATALOGO[tipo].canal === "wa+email" ? "Por WhatsApp y email" : "Por email";
