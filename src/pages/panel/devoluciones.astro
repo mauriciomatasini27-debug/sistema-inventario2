@@ -110,13 +110,20 @@ const medios = medioSchema.options;
         const texto = document.createElement("span");
         texto.textContent = `${linea.titulo} · ${linea.detalle}`;
         const input = document.createElement("input");
-        input.type = "number";
-        input.min = "0";
-        input.inputMode = "numeric";
-        input.setAttribute("aria-label", `Unidades de ${linea.titulo}`);
+        if (linea.porPeso) {
+          input.type = "text";
+          input.readOnly = true;
+          input.setAttribute("aria-label", `Peso de ${linea.titulo}`);
+        } else {
+          input.type = "number";
+          input.min = "0";
+          input.inputMode = "numeric";
+          input.setAttribute("aria-label", `Unidades de ${linea.titulo}`);
+        }
         input.dataset.linea = linea.lineaId;
         const lineaId: LineaId = linea.lineaId;
         input.addEventListener("input", () => {
+          if (linea.bloquearCantidad) return;
           estado = reducir(estado, { tipo: "cantidad", lineaId, qty: Number(input.value) }).estado;
           pintar();
         });
@@ -127,9 +134,10 @@ const medios = medioSchema.options;
     for (const linea of vista.lineas) {
       const input = ul.querySelector(`input[data-linea="${CSS.escape(linea.lineaId)}"]`);
       if (!(input instanceof HTMLInputElement)) continue;
-      input.max = String(linea.max);
+      if (!linea.porPeso) input.max = String(linea.max);
+      input.readOnly = linea.bloquearCantidad;
       input.disabled = vista.bloquearEdicion;
-      if (document.activeElement !== input && input.value !== String(linea.qty)) input.value = String(linea.qty);
+      if (document.activeElement !== input && input.value !== linea.valorMostrado) input.value = linea.valorMostrado;
     }
   }
 
@@ -179,7 +187,7 @@ const medios = medioSchema.options;
     if (paso.efecto.tipo !== "buscar") return;
     const busqueda = paso.efecto.busqueda;
     try {
-      const respuesta = await fetch("/api/tickets?numero=" + encodeURIComponent(paso.efecto.numero));
+      const respuesta = await fetch("/api/tickets?incluir_devoluciones=1&numero=" + encodeURIComponent(paso.efecto.numero));
       const json: unknown = await respuesta.json().catch((error) => {
         console.warn("[panel/devoluciones] respuesta sin JSON", respuesta.status, error);
         return null;
