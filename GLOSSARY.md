@@ -119,3 +119,13 @@ _Avoid_: usuario, operador
 **Cuestionario de configuración**:
 Serie guiada de pasos con los que el Dueño completa la configuración inicial de su comercio. No es un requisito para entrar a la aplicación.
 _Avoid_: wizard, onboarding
+
+## Comprobantes
+
+**Original**:
+El archivo de un comprobante (factura, ticket o foto) tal como lo guarda la app en su propio almacenamiento. Es la fuente de verdad del comprobante y no depende de ningún servicio externo.
+_Avoid_: archivo fuente, adjunto, espejo
+
+**Copia en Photos**:
+Duplicado opcional de un Original que la app sube a la cuenta de Google Photos del Dueño. Puede desaparecer sin que el comprobante pierda nada.
+_Avoid_: espejo, respaldo en Google, backup
