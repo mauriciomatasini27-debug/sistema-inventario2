@@ -525,6 +525,14 @@
       "ruta": "docs/adr/0132-budget-pintado-motion.md"
     },
     {
+      "id": "ADR-0133",
+      "ruta": "docs/adr/0133-control-auth-memoria-write-through.md"
+    },
+    {
+      "id": "ADR-0134",
+      "ruta": "docs/adr/0134-markup-defecto-bp-en-price-settings.md"
+    },
+    {
       "id": "AUD-PILOTO-2026-11-14",
       "ruta": "docs/guias/aud-piloto-modoops-2026-11-14.md"
     },
@@ -551,6 +559,14 @@
     {
       "id": "GUIA-DEV-01",
       "ruta": "docs/guias/desarrollo-windows-opencode.md"
+    },
+    {
+      "id": "GUIA-E2E-01",
+      "ruta": "docs/guias/e2e-local.md"
+    },
+    {
+      "id": "GUIA-NAVEGACION-01",
+      "ruta": "docs/guias/gotchas-navegacion.md"
     },
     {
       "id": "HIST-ARCHIVO",
@@ -957,6 +973,10 @@
       "ruta": "docs/diseno/PRD-PLAN-03-cobro-y-publicacion-precios.md"
     },
     {
+      "id": "PRD-PRECIOS-01",
+      "ruta": "docs/diseno/PRD-PRECIOS-01-formacion-precio-venta-desde-costo.md"
+    },
+    {
       "id": "PRD-PROC-01",
       "ruta": "docs/diseno/PRD-PROC-01-auditoria-proceso.md"
     },
@@ -1071,6 +1091,10 @@
     {
       "id": "PRD-VP-02",
       "ruta": "docs/diseno/PRD-VP-02-venta-por-peso.md"
+    },
+    {
+      "id": "PRD-VP-03",
+      "ruta": "docs/diseno/PRD-VP-03-escaneo-y-alta-en-venta.md"
     },
     {
       "id": "PRECIOS-DEFAULTS",
@@ -2640,6 +2664,11 @@
       "tipo": "depende_de"
     },
     {
+      "de": "ADR-0106",
+      "a": "PRD-VP-03",
+      "tipo": "modificado_por"
+    },
+    {
       "de": "ADR-0107",
       "a": "ADR-0011",
       "tipo": "depende_de"
@@ -2930,6 +2959,21 @@
       "tipo": "depende_de"
     },
     {
+      "de": "ADR-0133",
+      "a": "ADR-0011",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0133",
+      "a": "ADR-0116",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "ADR-0134",
+      "a": "ADR-0004",
+      "tipo": "depende_de"
+    },
+    {
       "de": "AUD-PILOTO-2026-11-14",
       "a": "ADR-0116",
       "tipo": "depende_de"
@@ -3027,6 +3071,11 @@
     {
       "de": "GUIA-DEV-01",
       "a": "ADR-0086",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "GUIA-NAVEGACION-01",
+      "a": "ADR-0131",
       "tipo": "depende_de"
     },
     {
@@ -4360,6 +4409,26 @@
       "tipo": "depende_de"
     },
     {
+      "de": "PRD-PRECIOS-01",
+      "a": "ADR-0004",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "PRD-PRECIOS-01",
+      "a": "ADR-0107",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "PRD-PRECIOS-01",
+      "a": "ADR-0108",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "PRD-PRECIOS-01",
+      "a": "PRD-STOCK-04",
+      "tipo": "depende_de"
+    },
+    {
       "de": "PRD-PROC-01",
       "a": "ADR-0076",
       "tipo": "depende_de"
@@ -4892,6 +4961,26 @@
     {
       "de": "PRD-VP-02",
       "a": "ADR-0121",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "PRD-VP-03",
+      "a": "ADR-0106",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "PRD-VP-03",
+      "a": "ADR-0106",
+      "tipo": "modifica"
+    },
+    {
+      "de": "PRD-VP-03",
+      "a": "ADR-0121",
+      "tipo": "depende_de"
+    },
+    {
+      "de": "PRD-VP-03",
+      "a": "ADR-0128",
       "tipo": "depende_de"
     },
     {
