@@ -1,0 +1,6 @@
+{
+  "tag": "0063_location_audit_log",
+  "fecha": "2026-12-02",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada por Mauri en sesión de triage/grill-me de #292 el 2026-12-02. Crea la tabla location_audit_log (tenant_id, id, sku, antes, despues, actor, created_at) e índice location_audit_log_tenant_sku_idx para persistir AuditoriaUbicacion. Aplicada en la base real de Supabase (proyecto rpdrzvrmuuglfavynyph) el 2026-12-02 vía MCP: drizzle.__drizzle_migrations id=66, hash=c762ba8905676f804eeffbcdaa554480103b073691076b81f2f67b4f18080f72, created_at=1796342400000 (1 ocurrencia); supabase_migrations.schema_migrations version=20261202030229. Verificado: public.location_audit_log con tenant_id uuid NOT NULL, id uuid PK DEFAULT gen_random_uuid() NOT NULL, sku text NOT NULL, antes uuid NULL, despues uuid NOT NULL, actor text NOT NULL, created_at timestamp NOT NULL DEFAULT now(); índice location_audit_log_tenant_sku_idx(tenant_id, sku, created_at)."
+}

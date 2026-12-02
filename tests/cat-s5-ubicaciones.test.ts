@@ -3,7 +3,8 @@ import { eq, sql } from "drizzle-orm";
 import { resetStore, store } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
-import { locations, products } from "../src/db/schema.js";
+import { locationAuditLog, locations, products } from "../src/db/schema.js";
+import { asignarUbicacionMasiva } from "../src/lib/repos/catalogo.js";
 import { POST as postLocations } from "../src/pages/api/locations.js";
 import { POST as postAsignar } from "../src/pages/api/locations/asignar.js";
 import { GET as getProducts, POST as postProducts } from "../src/pages/api/products.js";
@@ -88,6 +89,22 @@ describe("CAT-S5 ubicaciones + asignacion masiva", () => {
     )) as Response;
     expect([404, 422]).toContain(r4.status);
   });
+
+  it("asignarUbicacionMasiva registra actor personalizado en memoria y usa sistema por defecto", async () => {
+    const loc = (await postLocations(post("http://x/api/locations", { nombre: "Gondola Actor" }))) as Response;
+    const ubicacion = (await loc.json()) as { id: string };
+    await postProducts(post("http://x/api/products", { sku: "UBI-ACT", nombre: "Act", precio_centavos: 100 }));
+    const res = await asignarUbicacionMasiva({ locationId: ubicacion.id, skus: ["UBI-ACT"], actor: "dueno-sub" });
+    expect(res).toEqual({ ok: true, asignados: 1, no_encontrados: [] });
+    const ultima = store.auditoria.at(-1);
+    expect(ultima).toEqual({
+      accion: "ubicacion_asignada",
+      sku: "UBI-ACT",
+      antes: null,
+      despues: ubicacion.id,
+      actor: "dueno-sub",
+    });
+  });
 });
 
 const hayPG = Boolean(process.env.PG_TEST_URL_A && process.env.PG_TEST_URL_B);
@@ -112,6 +129,7 @@ describe.skipIf(!hayPG)("CAT-S5 PG: location_id persiste y FK deja null al borra
     fijarMulti();
     await conTenant("tenant-a", async () => {
       const db = getTenantDb();
+      await db.delete(locationAuditLog).where(eq(locationAuditLog.sku, skuPG));
       await db.delete(products).where(eq(products.sku, skuPG));
       await db.delete(locations).where(eq(locations.nombre, nombreUbiPG));
     });
@@ -152,6 +170,21 @@ describe.skipIf(!hayPG)("CAT-S5 PG: location_id persiste y FK deja null al borra
       getTenantDb().select({ locationId: products.locationId }).from(products).where(eq(products.sku, skuPG)),
     );
     expect(filas[0]?.locationId).toBe(ubicacion.id);
+    const audits = await conTenant("tenant-a", async () =>
+      getTenantDb().select().from(locationAuditLog).where(eq(locationAuditLog.sku, skuPG)),
+    );
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.antes).toBeNull();
+    expect(audits[0]?.despues).toBe(ubicacion.id);
+    expect(audits[0]?.actor).toBe("sistema");
+    const aRep = (await conTenant("tenant-a", () =>
+      postAsignar(post("http://x/api/locations/asignar", { location_id: ubicacion.id, skus: [skuPG] })),
+    )) as Response;
+    expect(aRep.status).toBe(200);
+    const auditsTrasRep = await conTenant("tenant-a", async () =>
+      getTenantDb().select().from(locationAuditLog).where(eq(locationAuditLog.sku, skuPG)),
+    );
+    expect(auditsTrasRep).toHaveLength(1);
     await conTenant("tenant-a", async () => getTenantDb().delete(locations).where(eq(locations.id, ubicacion.id)));
     const trasBorrado = await conTenant("tenant-a", async () =>
       getTenantDb().select({ locationId: products.locationId }).from(products).where(eq(products.sku, skuPG)),

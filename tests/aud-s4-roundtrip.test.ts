@@ -9,6 +9,7 @@ import {
   cashMovements,
   cashQrReceipts,
   inventoryCounts,
+  locationAuditLog,
   locations,
   productCodes,
   productPhotos,
@@ -188,6 +189,7 @@ describe.skipIf(!hayPG)("AUD-S4: round-trip por módulo crítico (ADR-0126)", ()
         sector: "general",
         origen: "alta_al_vender",
       });
+      await roundTrip(db, locationAuditLog, { tenantId: tenant, sku: producto["sku"], despues: ubicacion["id"] });
       const lote = await roundTrip(db, stockLots, { tenantId: tenant, sku: producto["sku"] });
       await roundTrip(db, productCodes, { tenantId: tenant, sku: producto["sku"] });
       await roundTrip(db, productPhotos, { tenantId: tenant, sku: producto["sku"] });

@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
+import { resolverSesion } from "../../../lib/control.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { asignarUbicacionMasiva } from "../../../lib/repos/catalogo.js";
 
@@ -20,9 +21,14 @@ export const POST: APIRoute = async ({ request }) => {
     .object({ location_id: z.string().uuid(), skus: z.array(z.string().min(1).max(64)).max(500) })
     .safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
+  const actor = resolverSesion(request)?.googleSub;
   let r: Awaited<ReturnType<typeof asignarUbicacionMasiva>>;
   try {
-    r = await asignarUbicacionMasiva({ locationId: parsed.data.location_id, skus: parsed.data.skus });
+    r = await asignarUbicacionMasiva({
+      locationId: parsed.data.location_id,
+      skus: parsed.data.skus,
+      ...(actor ? { actor } : {}),
+    });
   } catch (e) {
     if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
     throw e;

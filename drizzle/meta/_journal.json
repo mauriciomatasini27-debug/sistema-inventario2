@@ -442,6 +442,13 @@
       "when": 1796256000000,
       "tag": "0062_markup_defecto_bp",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796342400000,
+      "tag": "0063_location_audit_log",
+      "breakpoints": true
     }
   ]
 }

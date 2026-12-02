@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -433,6 +434,21 @@ export const locations = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("locations_tenant_nombre_lower_uq").on(t.tenantId, sql`lower(${t.nombre})`)],
+);
+
+// #292: auditoría persistente de asignaciones de ubicación (CAT-S5).
+export const locationAuditLog = pgTable(
+  "location_audit_log",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    id: uuid("id").primaryKey().defaultRandom(),
+    sku: text("sku").notNull(),
+    antes: uuid("antes"),
+    despues: uuid("despues").notNull(),
+    actor: text("actor").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("location_audit_log_tenant_sku_idx").on(t.tenantId, t.sku, t.createdAt)],
 );
 
 export const stockCounts = pgTable(
