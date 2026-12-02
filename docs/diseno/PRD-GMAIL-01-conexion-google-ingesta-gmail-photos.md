@@ -56,7 +56,7 @@ Requisito GGL-R2: cada correo nuevo de un remitente elegido se procesa una sola 
 Requisito GGL-R3: la app funciona en modo prueba mientras Google no aprueba el scope restringido, y existe un camino sin OAuth.
 
 - Historia GGL-S12. Modo prueba. AC: Given la app no está verificada When un usuario que no está en la lista de prueba intenta conectar Then la UI explica el límite y no inicia OAuth. En modo Testing Google vence el refresh token a los 7 días: la UI avisa y pide reconectar en vez de prometer una ingesta continua. ADR: 0102. Talla S. Depende de: GGL-S1.
-- Historia GGL-S13. Dirección de reenvío. AC: Given OAuth no está disponible When el Dueño reenvía una factura a la dirección del producto Then se crea el mismo borrador sin pedir scopes de Gmail. Es P1, necesita un ADR propio por ruta de entrada, SPF/DKIM, alias por tenant, límites y deduplicación entre canales, y no se implementa en este PRD. ADR: pendiente. Talla M. Depende de: GGL-S10.
+- Historia GGL-S13. Dirección de reenvío. AC: Given OAuth no está disponible When el Dueño reenvía una factura a la dirección del producto Then se crea el mismo borrador sin pedir scopes de Gmail. Es P1, necesita un ADR propio por ruta de entrada, SPF/DKIM, alias por tenant, límites y deduplicación entre canales, y no se implementa en este PRD. ADR: 0135 (propuesto). Talla M. Depende de: GGL-S10.
 - Historia GGL-S14. Salud de la conexión. AC: Given una conexión activa When pasa un día sin ingesta Then el panel muestra el estado del watch y la última ingesta, sin contenido de correo. ADR: 0103. Talla S. Depende de: GGL-S6.
 
 ## Épica GGL-E4. Google Photos opcional (segunda ola)
