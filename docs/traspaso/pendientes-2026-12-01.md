@@ -27,19 +27,22 @@ Repo: `mauriciomatasini27-debug/sistema-inventario2` (base `main` en `0576eda`).
 - **`#94`** (`bloqueado`): `Mostrar el diálogo de bienvenida...`
 - **`#60`–`#67`, `#69`, `#70`, `#90`** (`necesita-mauri` / `bloqueado`): credenciales externas, certificado WSASS/ARCA, contador y abogado, Mercado Pago, corpus OCR, número central WhatsApp, etc.
 
-## 4. Pendientes de desarrollo según `docs/ESTADO.md` / `docs/ROADMAP.md`
+## 4. Pendientes de desarrollo verificados contra el código
+
+*(Nota de auditoría 2026-12-02: `TB-169` / `PRD-STOCK-04` ya estaba mergeado en PR `#455` (`71a0c4b`) y `P10-93` / `PRD-VP-02` ya estaba mergeado en PRs `#396`, `#408` y `#506`; se actualizaron `docs/roadmap/avances/TB-169.md` y `docs/roadmap/avances/P10-93.md` a `estado: hecho` para alinear `docs/ESTADO.md`.)*
 
 Ítems de código sin bloqueo externo de credenciales para retomar en próximas sesiones:
 
-1. **`TB-169`** *(spec aceptada, `PRD-STOCK-04`)*: simplificar `/panel/stock` con una próxima acción por estado del negocio.
-2. **`STOCK-E5`** *(parcial, `PRD-STOCK-01` / `ADR-0114`)*: falta la UI de edición/baja de códigos en `/panel/stock` y la validación EAN.
-3. **`P10-93`** *(propuesto, `PRD-VP-02` / `ADR-0121`)*: venta por peso con gramos enteros, precio por kilogramo y ticket en kilogramos.
-4. **`#292`** *(si Mauri aprueba la migración)*: persistir `AuditoriaUbicacion` en base de datos y limpiar la lista en memoria en `src/modules/cash/reversion.ts`.
+1. **`STOCK-E5`** *(parcial, `PRD-STOCK-01` / `ADR-0114`)*: falta la UI de edición/baja de códigos en `/panel/stock` y la validación EAN (`PATCH /api/products` ya está implementado).
+2. **Pulido y bugs detectados en auditoría de `PRD-STOCK-04` (`/panel/stock`)**:
+   - **Bug de `Idempotency-Key` fijo** en `src/pages/panel/stock.astro`: `ingreso-form` (`armarIngreso`) y `conteo-form` (`armarConteo`) no pasan `entropia: crypto.randomUUID()`, enviando siempre `"panel-ingreso:"` y `"panel-conteo:"` (el segundo conteo devuelve `409 duplicado`).
+   - **Brechas menores de UI/AC**: `accion.avisoMinimo` se calcula en `derivarProximaAccion` pero no se renderiza en `pintarCola()`; falta el listado compacto no accionable de pasos restantes (`STOCK-S22`); `#cta-agregar-producto` queda visible aunque haya cola (`STOCK-S23`); falta aviso si el costo se deja en 0 (`STOCK-S25`); y en `conteo-form` (`STOCK-S26`) el mensaje dice `"Conteo confirmado"` incluso cuando queda `listo_revisar` y el campo motivo no se oculta para Empleado.
+3. **`#292`** *(si Mauri aprueba la migración)*: persistir `AuditoriaUbicacion` en base de datos con `tenant_id` y limpiar la lista en memoria en `src/modules/cash/reversion.ts`.
 
 ## 5. Cómo retomar en la próxima sesión
 
 1. Consultar este archivo (`docs/traspaso/pendientes-2026-12-01.md`) y `docs/ESTADO.md`.
 2. Elegir el próximo ítem:
-   - Si ya tiene spec/ticket (`TB-169`, `STOCK-E5`, `#292` aprobado): arrancar con **`/implement`** (usando `/tdd` y `/code-review`).
+   - Si ya tiene spec/ticket (`STOCK-E5`, pulido `PRD-STOCK-04`, `#292` aprobado): arrancar con **`/implement`** (usando `/tdd` y `/code-review`).
    - Si es una feature nueva o necesita bajar alcance/decisiones: arrancar con **`/grill-with-docs`** → **`/to-spec`** → **`/to-tickets`**.
 3. Antes de abrir PR: correr `npm run verify` en verde y seguir las reglas de `AGENTS.md` (rama `mauri/<tema>`, nunca tocar generados ni `main`).
