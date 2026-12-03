@@ -33,6 +33,11 @@ export const GET: APIRoute = async ({ params }) => {
           content_type: original.contentType,
           bytes: original.bytes,
         },
+        photos: {
+          estado: original.photosEstado,
+          media_item_id: original.photosMediaItemId,
+          album_id: original.photosAlbumId,
+        },
       },
       { status: 200, headers: SIN_CACHE },
     );

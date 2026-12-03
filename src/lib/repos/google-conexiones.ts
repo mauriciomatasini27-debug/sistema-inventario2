@@ -10,6 +10,7 @@ import {
 import { emailIngestionLog } from "../../db/schema-servicios.js";
 import { kms_integraciones_desde_env, type Kms } from "../../modules/fiscal/kms.js";
 import { hmacCasilla } from "../repos/gmail-watch.js";
+import { contarCopiasPendientesPhotos } from "./media-originales.js";
 
 // Repositorio de conexiones Google (ADR-0102). La fila vive en la base del
 // tenant y el token solo se guarda cifrado. El AAD ata el ciphertext a
@@ -67,6 +68,7 @@ export interface SaludConexionPhotos {
   readonly cuentaEmail: string | null;
   readonly requiereReconexion: boolean;
   readonly avisoDueño: string | null;
+  readonly copiasPendientes: number;
 }
 
 export interface GuardarConexionPhotosInput {
@@ -744,7 +746,10 @@ export async function leerConexionPhotos(tenantId: string): Promise<ConexionPhot
 }
 
 export async function leerSaludConexionPhotos(tenantId: string): Promise<SaludConexionPhotos> {
-  const conexion = await leerConexionPhotos(tenantId);
+  const [conexion, copiasPendientes] = await Promise.all([
+    leerConexionPhotos(tenantId),
+    contarCopiasPendientesPhotos(tenantId),
+  ]);
   if (!conexion) {
     return {
       estado: "sin_conexion",
@@ -752,6 +757,7 @@ export async function leerSaludConexionPhotos(tenantId: string): Promise<SaludCo
       cuentaEmail: null,
       requiereReconexion: false,
       avisoDueño: null,
+      copiasPendientes,
     };
   }
   const clasificacion = clasificarSaludConexionPhotos(conexion.estado, conexion.ultimoError);
@@ -761,6 +767,7 @@ export async function leerSaludConexionPhotos(tenantId: string): Promise<SaludCo
     cuentaEmail: conexion.cuentaEmail,
     requiereReconexion: clasificacion.requiereReconexion,
     avisoDueño: clasificacion.avisoDueño,
+    copiasPendientes,
   };
 }
 

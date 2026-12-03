@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, isNotNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, lt, sql } from "drizzle-orm";
 import { mediaOriginales } from "../../db/schema-media.js";
 import { dbVivaTenant } from "../server-db.js";
 import { mediaOriginalesEnMemoria } from "./_almacen.js";
-import { dondeTenant, filaConTenant, tenantActual, tenantPorDefecto, UUID_TENANT } from "../tenant.js";
+import {
+  dondeTenant,
+  dondeTenantExplicito,
+  filaConTenant,
+  tenantActual,
+  tenantPorDefecto,
+  UUID_TENANT,
+} from "../tenant.js";
 import type { MediaContentType } from "../media/storage.js";
 import type {
   MediaOriginalRegistro,
@@ -227,6 +234,39 @@ export async function listarOriginalesPendientesPhotos(input?: {
   }
   res.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return res.slice(0, limite);
+}
+
+export async function contarCopiasPendientesPhotos(tenantId?: string): Promise<number> {
+  const tenant = tenantId ?? tenantActual() ?? tenantPorDefecto();
+  const db = dbVivaTenant(tenantId);
+  if (db) {
+    const condicion = and(
+      eq(mediaOriginales.moduloOrigen, "utilities"),
+      isNotNull(mediaOriginales.utilityBillId),
+      eq(mediaOriginales.photosEstado, "pendiente"),
+    );
+    const [row] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(mediaOriginales)
+      .where(
+        tenantId
+          ? dondeTenantExplicito(mediaOriginales.tenantId, tenantId, condicion)
+          : dondeTenant(mediaOriginales.tenantId, condicion),
+      );
+    return row?.total ?? 0;
+  }
+  let total = 0;
+  for (const item of mediaOriginalesEnMemoria().values()) {
+    if (
+      item.tenantId === tenant &&
+      item.moduloOrigen === "utilities" &&
+      item.utilityBillId !== null &&
+      item.photosEstado === "pendiente"
+    ) {
+      total += 1;
+    }
+  }
+  return total;
 }
 
 export async function registrarExitoCopiaPhotos(input: {

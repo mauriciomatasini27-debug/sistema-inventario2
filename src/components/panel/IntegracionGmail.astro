@@ -39,6 +39,7 @@ let saludPhotos: SaludConexionPhotos = {
   cuentaEmail: null,
   requiereReconexion: false,
   avisoDueño: null,
+  copiasPendientes: 0,
 };
 let estadoReenvio: { readonly activa: boolean; readonly alertaRateLimitAt: Date | null } = {
   activa: false,
@@ -134,6 +135,9 @@ const mostrarConectar = salud
       ) : null}
     </>
   )}
+  <p id="photos-copias-pendientes" data-pendientes={saludPhotos.copiasPendientes}>
+    Copias en Photos pendientes: {saludPhotos.copiasPendientes}.
+  </p>
   {dueno && conectada ? (
     <form id="form-desconectar-gmail" method="post" action="/api/integrations/disconnect">
       <button type="submit" id="desconectar-gmail">Desconectar Gmail</button>

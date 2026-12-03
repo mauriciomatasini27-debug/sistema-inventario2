@@ -57,7 +57,10 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 
   <section class="card" id="ficha-factura" hidden>
     <div class="ficha-cabecera">
-      <h2>Ficha de la factura</h2>
+      <div class="ficha-titulo">
+        <h2>Ficha de la factura</h2>
+        <span id="ficha-photos-estado" class="ficha-photos-marca" hidden></span>
+      </div>
       <button type="button" id="ficha-cerrar">Cerrar</button>
     </div>
     <p class="estado" id="ficha-resumen"></p>
@@ -66,6 +69,11 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
       <a id="ficha-original-link" target="_blank" rel="noopener noreferrer" hidden>Abrir Original</a>
       <img id="ficha-original-img" alt="Original del comprobante" hidden />
       <iframe id="ficha-original-pdf" title="Original PDF de la factura" hidden></iframe>
+    </div>
+    <div id="ficha-photos-secundario" hidden>
+      <button type="button" id="ficha-photos-ver">Ver copia en Photos</button>
+      <a id="ficha-photos-link" target="_blank" rel="noopener noreferrer" hidden>Abrir copia temporal en Photos</a>
+      <p class="estado" id="ficha-photos-aviso" role="status" hidden></p>
     </div>
   </section>
 
@@ -114,7 +122,11 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 <script>
   import { derivarEstado, formatearCentavos, montoParaInput, textoError } from "../../lib/panel-modulos.js";
   import { crearCargadorCuentasConsumos } from "../../lib/panel-consumos-carga.js";
-  import { resolverOriginalFicha } from "../../lib/panel-consumos-ficha.js";
+  import {
+    resolverCopiaPhotosFicha,
+    resolverOriginalFicha,
+    resolverRespuestaCopiaPhotos,
+  } from "../../lib/panel-consumos-ficha.js";
   import { REQUERIDO, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
@@ -128,6 +140,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
   const facturasPorId = new Map();
   const borradoresPorId = new Map();
   let borradorAbierto = null;
+  let fichaBillIdActual = null;
   const nombreCuenta = (id) => {
     const c = cuentasPorId.get(id);
     return c ? (c.alias || c.proveedor) + " · " + c.servicio : "cuenta";
@@ -217,17 +230,30 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
   const abrirFichaFactura = async (billId) => {
     const factura = facturasPorId.get(billId);
     if (!factura) return;
+    fichaBillIdActual = billId;
     $("ficha-resumen").textContent = resumenFactura(factura);
     const estado = $("ficha-original-estado");
     const link = $("ficha-original-link");
     const img = $("ficha-original-img");
     const pdf = $("ficha-original-pdf");
+    const marcaPhotos = $("ficha-photos-estado");
+    const bloquePhotos = $("ficha-photos-secundario");
+    const linkPhotos = $("ficha-photos-link");
+    const avisoPhotos = $("ficha-photos-aviso");
     link.hidden = true;
     link.removeAttribute("href");
     img.hidden = true;
     img.removeAttribute("src");
     pdf.hidden = true;
     pdf.removeAttribute("src");
+    marcaPhotos.hidden = true;
+    marcaPhotos.textContent = "";
+    delete marcaPhotos.dataset.estado;
+    bloquePhotos.hidden = true;
+    linkPhotos.hidden = true;
+    linkPhotos.removeAttribute("href");
+    avisoPhotos.hidden = true;
+    avisoPhotos.textContent = "";
     estado.textContent = "Cargando Original…";
     $("ficha-factura").hidden = false;
     $("ficha-factura").scrollIntoView({ block: "nearest" });
@@ -237,6 +263,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
         console.warn("[panel/consumos] respuesta sin JSON", r.status, error);
         return {};
       });
+      if (fichaBillIdActual !== billId) return;
       const vista = resolverOriginalFicha(r.status, j);
       if (vista.estado === "sin_original") {
         estado.textContent = "Esta factura todavía no tiene un Original guardado.";
@@ -260,11 +287,51 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
       } else {
         estado.textContent = "Original propio disponible (enlace temporal).";
       }
+      const copiaPhotos = resolverCopiaPhotosFicha(j);
+      if (copiaPhotos) {
+        marcaPhotos.textContent = copiaPhotos.etiqueta;
+        marcaPhotos.dataset.estado = copiaPhotos.estado;
+        marcaPhotos.hidden = false;
+        if (copiaPhotos.tieneCopiaConsultable) {
+          bloquePhotos.hidden = false;
+        }
+      }
     } catch (error) {
       console.warn("[panel/consumos] original factura", error);
       estado.textContent = "Sin conexión con el servidor.";
     }
   };
+
+  $("ficha-photos-ver").addEventListener("click", async () => {
+    const billId = fichaBillIdActual;
+    if (!billId) return;
+    const linkPhotos = $("ficha-photos-link");
+    const avisoPhotos = $("ficha-photos-aviso");
+    linkPhotos.hidden = true;
+    linkPhotos.removeAttribute("href");
+    avisoPhotos.hidden = false;
+    avisoPhotos.textContent = "Consultando copia en Google Photos…";
+    try {
+      const r = await fetch("/api/utility-bills/" + encodeURIComponent(billId) + "/photos-copia");
+      const j = await r.json().catch((error) => {
+        console.warn("[panel/consumos] respuesta photos-copia sin JSON", r.status, error);
+        return {};
+      });
+      if (fichaBillIdActual !== billId) return;
+      const res = resolverRespuestaCopiaPhotos(r.status, j);
+      if (res.estado === "disponible") {
+        linkPhotos.href = res.url;
+        linkPhotos.hidden = false;
+        avisoPhotos.textContent = "Copia en Google Photos lista (enlace temporal; el Original propio sigue arriba).";
+      } else {
+        avisoPhotos.textContent = res.mensaje;
+      }
+    } catch (error) {
+      if (fichaBillIdActual !== billId) return;
+      console.warn("[panel/consumos] copia photos factura", error);
+      avisoPhotos.textContent = "No se pudo consultar Google Photos. El Original sigue disponible.";
+    }
+  });
 
   const cargarVencimientos = () =>
     fetch("/api/utility-bills/due?dentro_dias=7")
@@ -695,6 +762,38 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
     margin-top: 8px;
     border: 1px solid var(--tema-linea);
   }
+  .ficha-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ficha-photos-marca {
+    font-size: 0.78rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    color: var(--tema-texto-suave);
+  }
+  #ficha-photos-secundario {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--tema-linea);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  #ficha-photos-ver {
+    background: transparent;
+    color: var(--tema-texto-suave);
+    border: 1px solid var(--tema-linea);
+    font-size: 0.85rem;
+  }
+  #ficha-photos-estado[hidden],
+  #ficha-photos-secundario[hidden],
+  #ficha-photos-link[hidden],
+  #ficha-photos-aviso[hidden],
   #ficha-original-img[hidden],
   #ficha-original-pdf[hidden],
   #ficha-original-link[hidden] {

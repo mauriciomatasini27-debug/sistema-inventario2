@@ -31,6 +31,12 @@ export interface MediaItemPhotos {
   readonly id: string;
 }
 
+export interface MediaItemDetallePhotos {
+  readonly id: string;
+  readonly baseUrl: string;
+  readonly productUrl: string | null;
+}
+
 export interface PhotosApi {
   createAlbum(input: { readonly title: string }): Promise<AlbumPhotos>;
   uploadBytes(input: {
@@ -44,6 +50,12 @@ export interface PhotosApi {
     readonly description: string;
   }): Promise<MediaItemPhotos>;
 }
+
+export interface PhotosLecturaApi {
+  getMediaItem(input: { readonly mediaItemId: string }): Promise<MediaItemDetallePhotos | null>;
+}
+
+export interface PhotosCliente extends PhotosApi, PhotosLecturaApi {}
 
 const ETIQUETA_SERVICIO: Readonly<Record<string, string>> = {
   luz: "Luz",
@@ -108,6 +120,7 @@ async function fetchPhotos(
   url: string,
   init: RequestInit,
   operacion: string,
+  opts?: { readonly permitir404?: boolean },
 ): Promise<Response> {
   let res: Response;
   try {
@@ -117,6 +130,9 @@ async function fetchPhotos(
       "red",
       `Error de red en Google Photos (${operacion}): ${e instanceof Error ? e.message : "red"}`,
     );
+  }
+  if (opts?.permitir404 && res.status === 404) {
+    return res;
   }
   if (!res.ok) {
     const detalle = await res.text().catch(() => "");
@@ -133,7 +149,7 @@ async function fetchPhotos(
 export function crearClientePhotos(input: {
   readonly accessToken: string;
   readonly fetchImpl?: typeof fetch;
-}): PhotosApi {
+}): PhotosCliente {
   const fetchFn = input.fetchImpl ?? fetch;
   const authHeader = `Bearer ${input.accessToken}`;
 
@@ -234,6 +250,35 @@ export function crearClientePhotos(input: {
         throw new ErrorPhotos("respuesta_invalida", "Google Photos no devolvió mediaItem.id");
       }
       return { id };
+    },
+
+    async getMediaItem({ mediaItemId }): Promise<MediaItemDetallePhotos | null> {
+      const res = await fetchPhotos(
+        fetchFn,
+        `${PHOTOS_BASE}/v1/mediaItems/${encodeURIComponent(mediaItemId)}`,
+        {
+          method: "GET",
+          headers: { Authorization: authHeader },
+        },
+        "getMediaItem",
+        { permitir404: true },
+      );
+      if (res.status === 404) {
+        return null;
+      }
+      const data = (await res.json()) as {
+        id?: unknown;
+        baseUrl?: unknown;
+        productUrl?: unknown;
+      };
+      if (typeof data.id !== "string" || !data.id || typeof data.baseUrl !== "string" || !data.baseUrl) {
+        throw new ErrorPhotos("respuesta_invalida", "Google Photos no devolvió baseUrl para el mediaItem");
+      }
+      return {
+        id: data.id,
+        baseUrl: data.baseUrl,
+        productUrl: typeof data.productUrl === "string" && data.productUrl ? data.productUrl : null,
+      };
     },
   };
 }
