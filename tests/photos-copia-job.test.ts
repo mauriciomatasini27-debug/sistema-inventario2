@@ -7,6 +7,8 @@ import { getTenantDb } from "../src/lib/db.js";
 import { googleConnections } from "../src/db/schema-google.js";
 import { mediaOriginales } from "../src/db/schema-media.js";
 import { FakeObjectStorage, setObjectStorageParaTests } from "../src/lib/media/storage.js";
+import { subirOriginalServidor } from "../src/lib/media/subir-original.js";
+import { ErrorRenderPdf } from "../src/lib/media/pdf-render.js";
 import { registrarOriginal, obtenerOriginalPorId } from "../src/lib/repos/media-originales.js";
 import {
   guardarConexionPhotos,
@@ -14,7 +16,7 @@ import {
   leerSaludConexionPhotos,
   marcarConexionPhotos,
 } from "../src/lib/repos/google-conexiones.js";
-import { altaCuenta, registrarFactura } from "../src/lib/repos/servicios.js";
+import { altaCuenta, obtenerMetadatosFacturaServicio, registrarFactura } from "../src/lib/repos/servicios.js";
 import { CONSENTIMIENTO_PHOTOS_VERSION, SCOPES_PHOTOS } from "../src/modules/integraciones/google-oauth.js";
 import {
   crearClientePhotos,
@@ -769,5 +771,342 @@ suite("Ticket 05 — Job asíncrono de Copia en Photos para facturas de servicio
     expect(rCompra.status).toBe(201);
     const j3 = (await rCompra.json()) as { id: string };
     expect((await conTenant(TENANT_A, () => obtenerOriginalPorId(j3.id)))?.photosEstado).toBeNull();
+  });
+
+  it("Ticket 06: subirOriginalServidor encola PDF de factura de servicio solo cuando Photos está activo", async () => {
+    const pdfBytes = new Uint8Array(Buffer.from("%PDF-1.4\n%factura-servicio\n%%EOF"));
+
+    const sinConn = await conTenant(TENANT_A, () =>
+      subirOriginalServidor({
+        body: pdfBytes,
+        contentType: "application/pdf",
+        utilityBillId: BILL_ID_1,
+        moduloOrigen: "utilities",
+      }),
+    );
+    expect(sinConn.contentType).toBe("application/pdf");
+    expect((await conTenant(TENANT_A, () => obtenerOriginalPorId(sinConn.id)))?.photosEstado).toBeNull();
+
+    await guardarConexionPhotos({
+      tenantId: TENANT_A,
+      cuentaEmail: "dueno-a@comercio.test",
+      scopes: SCOPES_PHOTOS,
+      refreshToken: "rt-photos-pdf-1",
+      consentimientoVersion: CONSENTIMIENTO_PHOTOS_VERSION,
+      consentidoPor: "sub-dueno-a",
+    });
+
+    const pdfBytes2 = new Uint8Array(Buffer.from("%PDF-1.4\n%factura-servicio-2\n%%EOF"));
+    const conConn = await conTenant(TENANT_A, () =>
+      subirOriginalServidor({
+        body: pdfBytes2,
+        contentType: "application/pdf",
+        utilityBillId: BILL_ID_2,
+        moduloOrigen: "utilities",
+      }),
+    );
+    expect((await conTenant(TENANT_A, () => obtenerOriginalPorId(conConn.id)))?.photosEstado).toBe("pendiente");
+
+    const pdfCompra = new Uint8Array(Buffer.from("%PDF-1.4\n%factura-compra\n%%EOF"));
+    const deCompra = await conTenant(TENANT_A, () =>
+      subirOriginalServidor({
+        body: pdfCompra,
+        contentType: "application/pdf",
+        utilityBillId: BILL_ID_2,
+        moduloOrigen: "purchases",
+      }),
+    );
+    expect((await conTenant(TENANT_A, () => obtenerOriginalPorId(deCompra.id)))?.photosEstado).toBeNull();
+  });
+
+  it("Ticket 06: cuando el Original es PDF, el job renderiza página 1 a JPEG, la sube a Photos y preserva el PDF intacto en R2", async () => {
+    const pdfBytes = new Uint8Array(Buffer.from("%PDF-1.4\n%factura-luz-pdf-multipage\n%%EOF"));
+    const jpegRenderizado = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x11, 0x22, 0xff, 0xd9]);
+    const llamadasRender: Uint8Array[] = [];
+    const subidasPhotos: Array<{
+      bytes: Uint8Array;
+      contentType: string;
+      fileName: string;
+      albumId: string;
+      description: string;
+    }> = [];
+
+    await guardarConexionPhotos({
+      tenantId: TENANT_A,
+      cuentaEmail: "dueno-a@comercio.test",
+      scopes: SCOPES_PHOTOS,
+      refreshToken: "rt-photos-pdf-2",
+      consentimientoVersion: CONSENTIMIENTO_PHOTOS_VERSION,
+      consentidoPor: "sub-dueno-a",
+    });
+
+    const numCuenta = `CTAPDF${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+    const cuenta = await conTenant(TENANT_A, () =>
+      altaCuenta({
+        servicio: "luz",
+        proveedor: "Edenor",
+        titular: "Comercio Alfa",
+        numeroCuenta: numCuenta,
+        debitoAutomatico: false,
+      }),
+    );
+    expect(cuenta.ok).toBe(true);
+    if (!cuenta.ok) throw new Error("cuenta fallida");
+
+    const factura = await conTenant(TENANT_A, () =>
+      registrarFactura({
+        accountId: cuenta.accountId,
+        messageId: `msg-pdf-luz-${randomUUID()}`,
+        periodo: "2026-12",
+        vencimiento: "2026-12-20",
+        montoCentavos: 4520000n,
+        necesitaRevision: false,
+        origen: "ocr",
+        confianzaMonto: "alta",
+        confianzaVencimiento: "alta",
+      }),
+    );
+    expect(factura.ok).toBe(true);
+    if (!factura.ok) throw new Error("factura fallida");
+
+    const original = await conTenant(TENANT_A, () =>
+      subirOriginalServidor({
+        body: pdfBytes,
+        contentType: "application/pdf",
+        utilityBillId: factura.factura.id,
+        moduloOrigen: "utilities",
+      }),
+    );
+
+    let ultimoUpload: { bytes: Uint8Array; contentType: string } | null = null;
+    const photosFake: PhotosApi = {
+      async createAlbum({ title }) {
+        return { id: `alb-${title.toLowerCase()}`, title };
+      },
+      async uploadBytes({ bytes, contentType }) {
+        ultimoUpload = { bytes, contentType };
+        return "tok-pdf-jpg-1";
+      },
+      async createMediaItem({ albumId, fileName, description }) {
+        subidasPhotos.push({
+          bytes: ultimoUpload!.bytes,
+          contentType: ultimoUpload!.contentType,
+          fileName,
+          albumId,
+          description,
+        });
+        return { id: "media-pdf-1" };
+      },
+    };
+
+    const fetchOAuth = async () =>
+      new Response(JSON.stringify({ access_token: "at-pdf-1", expires_in: 3600 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+
+    const resumen = await conTenant(TENANT_A, () =>
+      ejecutarJobCopiaPhotos(
+        { tenantId: TENANT_A },
+        {
+          fetchImpl: fetchOAuth as typeof fetch,
+          crearClientePhotos: () => photosFake,
+          storage: fakeStorage,
+          renderPdfPagina1: async (bytes) => {
+            llamadasRender.push(bytes);
+            return jpegRenderizado;
+          },
+          ahoraMs: Date.parse("2026-12-02T23:10:00.000Z"),
+        },
+      ),
+    );
+
+    expect(resumen.procesados).toBe(1);
+    expect(resumen.copiados).toBe(1);
+    expect(resumen.pendientes).toBe(0);
+    expect(resumen.omitidos).toBe(0);
+
+    expect(llamadasRender).toHaveLength(1);
+    expect(Buffer.from(llamadasRender[0]!)).toEqual(Buffer.from(pdfBytes));
+
+    expect(subidasPhotos).toHaveLength(1);
+    expect(subidasPhotos[0]!.contentType).toBe("image/jpeg");
+    expect(subidasPhotos[0]!.fileName.endsWith(".jpg")).toBe(true);
+    expect(Buffer.from(subidasPhotos[0]!.bytes)).toEqual(Buffer.from(jpegRenderizado));
+    expect(subidasPhotos[0]!.description).toContain("Edenor");
+
+    const registroActualizado = await conTenant(TENANT_A, () => obtenerOriginalPorId(original.id));
+    expect(registroActualizado?.photosEstado).toBe("copiado");
+    expect(registroActualizado?.photosMediaItemId).toBe("media-pdf-1");
+    expect(registroActualizado?.contentType).toBe("application/pdf");
+
+    // El PDF original completo permanece intacto en R2
+    const objetoEnR2 = await fakeStorage.getObject({ objectKey: original.objectKey });
+    expect(objetoEnR2).not.toBeNull();
+    expect(objetoEnR2?.contentType).toBe("application/pdf");
+    expect(Buffer.from(objetoEnR2!.body)).toEqual(Buffer.from(pdfBytes));
+  });
+
+  it("Ticket 06: si el renderizado de PDF falla, reintenta con backoff y tras 3 fallos marca pendiente sin afectar factura ni Original", async () => {
+    const pdfBytes = new Uint8Array(Buffer.from("%PDF-1.4\n%pdf-roto\n%%EOF"));
+
+    await guardarConexionPhotos({
+      tenantId: TENANT_A,
+      cuentaEmail: "dueno-a@comercio.test",
+      scopes: SCOPES_PHOTOS,
+      refreshToken: "rt-photos-pdf-fail",
+      consentimientoVersion: CONSENTIMIENTO_PHOTOS_VERSION,
+      consentidoPor: "sub-dueno-a",
+    });
+
+    const numCuentaFail = `CTAGAS${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+    const cuenta = await conTenant(TENANT_A, () =>
+      altaCuenta({
+        servicio: "gas",
+        proveedor: "Metrogas",
+        titular: "Comercio Alfa",
+        numeroCuenta: numCuentaFail,
+        debitoAutomatico: false,
+      }),
+    );
+    expect(cuenta.ok).toBe(true);
+    if (!cuenta.ok) throw new Error("cuenta fallida");
+
+    const factura = await conTenant(TENANT_A, () =>
+      registrarFactura({
+        accountId: cuenta.accountId,
+        messageId: `msg-pdf-gas-${randomUUID()}`,
+        periodo: "2026-12",
+        vencimiento: "2026-12-25",
+        montoCentavos: 1890000n,
+        necesitaRevision: false,
+        origen: "ocr",
+        confianzaMonto: "alta",
+        confianzaVencimiento: "alta",
+      }),
+    );
+    expect(factura.ok).toBe(true);
+    if (!factura.ok) throw new Error("factura fallida");
+
+    const original = await conTenant(TENANT_A, () =>
+      subirOriginalServidor({
+        body: pdfBytes,
+        contentType: "application/pdf",
+        utilityBillId: factura.factura.id,
+        moduloOrigen: "utilities",
+      }),
+    );
+
+    const photosFake: PhotosApi = {
+      async createAlbum({ title }) {
+        return { id: `alb-${title.toLowerCase()}`, title };
+      },
+      async uploadBytes() {
+        throw new Error("no debería subir bytes si falló el render");
+      },
+      async createMediaItem() {
+        throw new Error("no debería crear media item si falló el render");
+      },
+    };
+
+    const fetchOAuth = async () =>
+      new Response(JSON.stringify({ access_token: "at-pdf-fail", expires_in: 3600 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+
+    const renderQueFalla = async () => {
+      throw new ErrorRenderPdf("render_pdf_fallido", "Error de renderizado en página 1");
+    };
+
+    const t0 = Date.parse("2026-12-02T23:20:00.000Z");
+    const r1 = await conTenant(TENANT_A, () =>
+      ejecutarJobCopiaPhotos(
+        { tenantId: TENANT_A },
+        {
+          fetchImpl: fetchOAuth as typeof fetch,
+          crearClientePhotos: () => photosFake,
+          storage: fakeStorage,
+          renderPdfPagina1: renderQueFalla,
+          ahoraMs: t0,
+        },
+      ),
+    );
+    expect(r1).toMatchObject({ procesados: 1, copiados: 0, reintentar: 1, pendientes: 0 });
+
+    // Antes de cumplir el backoff no reintenta
+    const rAntes = await conTenant(TENANT_A, () =>
+      ejecutarJobCopiaPhotos(
+        { tenantId: TENANT_A },
+        {
+          fetchImpl: fetchOAuth as typeof fetch,
+          crearClientePhotos: () => photosFake,
+          storage: fakeStorage,
+          renderPdfPagina1: renderQueFalla,
+          ahoraMs: t0 + backoffCopiaPhotosMs(1) - 1000,
+        },
+      ),
+    );
+    expect(rAntes.procesados).toBe(0);
+
+    const t1 = t0 + backoffCopiaPhotosMs(1);
+    const r2 = await conTenant(TENANT_A, () =>
+      ejecutarJobCopiaPhotos(
+        { tenantId: TENANT_A },
+        {
+          fetchImpl: fetchOAuth as typeof fetch,
+          crearClientePhotos: () => photosFake,
+          storage: fakeStorage,
+          renderPdfPagina1: renderQueFalla,
+          ahoraMs: t1,
+        },
+      ),
+    );
+    expect(r2).toMatchObject({ procesados: 1, copiados: 0, reintentar: 1, pendientes: 0 });
+
+    const t2 = t1 + backoffCopiaPhotosMs(2);
+    const r3 = await conTenant(TENANT_A, () =>
+      ejecutarJobCopiaPhotos(
+        { tenantId: TENANT_A },
+        {
+          fetchImpl: fetchOAuth as typeof fetch,
+          crearClientePhotos: () => photosFake,
+          storage: fakeStorage,
+          renderPdfPagina1: renderQueFalla,
+          ahoraMs: t2,
+        },
+      ),
+    );
+    expect(r3).toMatchObject({ procesados: 1, copiados: 0, reintentar: 0, pendientes: 1 });
+
+    const registroFinal = await conTenant(TENANT_A, () => obtenerOriginalPorId(original.id));
+    expect(registroFinal?.photosEstado).toBe("pendiente");
+    expect(registroFinal?.photosIntentos).toBe(MAX_INTENTOS_COPIA_PHOTOS);
+    expect(registroFinal?.photosUltimoError).toBe("render_pdf_fallido");
+
+    // No vuelve a reintentar después de alcanzar MAX_INTENTOS_COPIA_PHOTOS
+    const r4 = await conTenant(TENANT_A, () =>
+      ejecutarJobCopiaPhotos(
+        { tenantId: TENANT_A },
+        {
+          fetchImpl: fetchOAuth as typeof fetch,
+          crearClientePhotos: () => photosFake,
+          storage: fakeStorage,
+          renderPdfPagina1: renderQueFalla,
+          ahoraMs: t2 + backoffCopiaPhotosMs(3) + 60_000,
+        },
+      ),
+    );
+    expect(r4.procesados).toBe(0);
+
+    // La factura y el PDF original permanecen intactos
+    const metaFactura = await conTenant(TENANT_A, () =>
+      obtenerMetadatosFacturaServicio(factura.factura.id),
+    );
+    expect(metaFactura).not.toBeNull();
+    expect(metaFactura?.proveedor).toBe("Metrogas");
+
+    const objetoEnR2 = await fakeStorage.getObject({ objectKey: original.objectKey });
+    expect(Buffer.from(objetoEnR2!.body)).toEqual(Buffer.from(pdfBytes));
   });
 });

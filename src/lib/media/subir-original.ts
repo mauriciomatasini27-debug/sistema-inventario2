@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { encolarCopiaPhotosSiCorresponde } from "../../jobs/photos.js";
 import {
   construirClaveOriginal,
   obtenerObjectStorage,
@@ -91,12 +92,22 @@ export async function subirOriginalServidor(
     body: input.body,
   });
 
-  return registrarOriginal({
+  const moduloOrigen = input.moduloOrigen ?? "utilities";
+  const original = await registrarOriginal({
     sha256,
     contentType: "application/pdf",
     bytes: input.body.byteLength,
     objectKey,
-    moduloOrigen: input.moduloOrigen ?? "utilities",
+    moduloOrigen,
     utilityBillId: input.utilityBillId,
   });
+
+  // ADR-0104 [plataforma]: Copia en Photos es best-effort; jamás bloquea la subida del Original ni el OCR.
+  try {
+    await encolarCopiaPhotosSiCorresponde({ tenantId, original });
+  } catch {
+    return original;
+  }
+
+  return original;
 }

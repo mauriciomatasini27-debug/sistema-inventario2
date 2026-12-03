@@ -1,3 +1,8 @@
+import {
+  ErrorRenderPdf,
+  renderizarPrimeraPaginaPdfAJpeg,
+  type RenderPdfPagina1AJpeg,
+} from "../lib/media/pdf-render.js";
 import { obtenerObjectStorage, type ObjectStorage } from "../lib/media/storage.js";
 import type { MediaOriginalRegistro } from "../lib/media/types.js";
 import {
@@ -39,6 +44,14 @@ export function esImagenCopiablePhotos(contentType: string): boolean {
   return mime === "image/jpeg" || mime === "image/webp";
 }
 
+export function esPdfContentType(contentType: string): boolean {
+  return contentType.trim().toLowerCase() === "application/pdf";
+}
+
+export function esFormatoCopiablePhotos(contentType: string): boolean {
+  return esImagenCopiablePhotos(contentType) || esPdfContentType(contentType);
+}
+
 export type MotivoEncoladoPhotos =
   | "encolado"
   | "modulo_no_alcanzado"
@@ -60,7 +73,7 @@ export async function encolarCopiaPhotosSiCorresponde(input: {
   if (original.moduloOrigen !== "utilities" || !original.utilityBillId) {
     return { encolado: false, motivo: "modulo_no_alcanzado" };
   }
-  if (!esImagenCopiablePhotos(original.contentType)) {
+  if (!esFormatoCopiablePhotos(original.contentType)) {
     return { encolado: false, motivo: "formato_no_soportado" };
   }
   if (original.photosEstado === "pendiente" || original.photosEstado === "copiado") {
@@ -79,6 +92,7 @@ export interface DepsJobPhotos {
   readonly fetchImpl?: typeof fetch;
   readonly crearClientePhotos?: (accessToken: string) => PhotosApi;
   readonly storage?: ObjectStorage;
+  readonly renderPdfPagina1?: RenderPdfPagina1AJpeg;
   readonly ahoraMs?: number;
   readonly limite?: number;
 }
@@ -266,6 +280,7 @@ export async function ejecutarJobCopiaPhotos(
         ...(deps?.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
       });
   const storage = deps?.storage ?? obtenerObjectStorage();
+  const renderPdfPagina1 = deps?.renderPdfPagina1 ?? renderizarPrimeraPaginaPdfAJpeg;
   const albumesCache: Record<string, string> = { ...conexion.photosAlbumes };
 
   let copiados = 0;
@@ -274,7 +289,7 @@ export async function ejecutarJobCopiaPhotos(
   let omitidos = 0;
 
   for (const orig of listos) {
-    if (!orig.utilityBillId || !esImagenCopiablePhotos(orig.contentType)) {
+    if (!orig.utilityBillId || !esFormatoCopiablePhotos(orig.contentType)) {
       omitidos++;
       continue;
     }
@@ -286,6 +301,10 @@ export async function ejecutarJobCopiaPhotos(
           "Original aún no disponible en R2",
         );
       }
+
+      const esPdf = esPdfContentType(orig.contentType);
+      const bytesParaSubir = esPdf ? await renderPdfPagina1(objeto.body) : objeto.body;
+      const contentTypeParaSubir = esPdf ? "image/jpeg" : orig.contentType;
 
       const meta = await obtenerMetadatosFacturaServicio(orig.utilityBillId);
       const servicio = meta?.servicio ?? "otro";
@@ -301,11 +320,11 @@ export async function ejecutarJobCopiaPhotos(
       const description = meta
         ? construirDescripcionCopiaPhotos(meta)
         : `Servicio: ${nombreAlbumServicio(servicio)}`;
-      const fileName = `factura-${servicio}-${orig.sha256.slice(0, 12)}.${extensionParaMime(orig.contentType)}`;
+      const fileName = `factura-${servicio}-${orig.sha256.slice(0, 12)}.${extensionParaMime(contentTypeParaSubir)}`;
 
       const uploadToken = await photos.uploadBytes({
-        bytes: objeto.body,
-        contentType: orig.contentType,
+        bytes: bytesParaSubir,
+        contentType: contentTypeParaSubir,
       });
       const item = await photos.createMediaItem({
         albumId,
@@ -323,7 +342,12 @@ export async function ejecutarJobCopiaPhotos(
       copiados++;
     } catch (e) {
       const esTransitorio = e instanceof ErrorPhotosTransitorio || !(e instanceof ErrorPhotos);
-      const codigo = e instanceof ErrorPhotos ? e.codigo : e instanceof Error ? e.message : "photos_error";
+      const codigo =
+        e instanceof ErrorPhotos || e instanceof ErrorRenderPdf
+          ? e.codigo
+          : e instanceof Error
+            ? e.message
+            : "photos_error";
       const resultado = await registrarFalloYClasificar({
         orig,
         error: codigo,
