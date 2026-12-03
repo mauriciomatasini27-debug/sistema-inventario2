@@ -236,8 +236,8 @@ function espejoMemoria(
       movimientos,
       lotes,
       {
-        ...(bajar && m.loteId !== null ? { condicionResto: -m.delta } : {}),
         bajarCantidades: bajar,
+        ...(bajar && m.loteId !== null ? { restoMinimo: -m.delta } : {}),
         exigirResto: false,
       },
     );

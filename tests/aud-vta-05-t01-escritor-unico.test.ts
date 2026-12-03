@@ -73,7 +73,7 @@ describe.skipIf(!hayPG)("AUD-VTA-05 T01 el escritor único con Postgres", () => 
     const key = keyNueva("uno");
     await conTenant("tenant-a", async () => {
       const loteId = await sembrar(sku, 10, 10);
-      const r = await aplicarMovimiento({ idemKey: key, sku, loteId, delta: -3, tipo: "VENTA", condicionResto: 3 });
+      const r = await aplicarMovimiento({ idemKey: key, sku, loteId, delta: -3, tipo: "VENTA", proyeccion: { bajarCantidades: true, restoMinimo: 3 } });
       expect(r.fuente).toBe("db");
       const db = getTenantDb();
       const movs = await db.select().from(stockMovements).where(eq(stockMovements.idemKey, key));
@@ -96,7 +96,7 @@ describe.skipIf(!hayPG)("AUD-VTA-05 T01 el escritor único con Postgres", () => 
     await conTenant("tenant-a", async () => {
       const loteId = await sembrar(sku, 2, 2);
       await expect(
-        aplicarMovimiento({ idemKey: key, sku, loteId, delta: -3, tipo: "VENTA", condicionResto: 3 }),
+        aplicarMovimiento({ idemKey: key, sku, loteId, delta: -3, tipo: "VENTA", proyeccion: { bajarCantidades: true, restoMinimo: 3 } }),
       ).rejects.toThrow("el lote no alcanzó");
       const db = getTenantDb();
       const movs = await db.select().from(stockMovements).where(eq(stockMovements.idemKey, key));
@@ -119,8 +119,8 @@ describe.skipIf(!hayPG)("AUD-VTA-05 T01 el escritor único con Postgres", () => 
     await conTenant("tenant-a", async () => {
       const loteId = await sembrar(sku, 5, 5);
       const resultados = await Promise.allSettled([
-        aplicarMovimiento({ idemKey: k1, sku, loteId, delta: -3, tipo: "VENTA", condicionResto: 3 }),
-        aplicarMovimiento({ idemKey: k2, sku, loteId, delta: -3, tipo: "VENTA", condicionResto: 3 }),
+        aplicarMovimiento({ idemKey: k1, sku, loteId, delta: -3, tipo: "VENTA", proyeccion: { bajarCantidades: true, restoMinimo: 3 } }),
+        aplicarMovimiento({ idemKey: k2, sku, loteId, delta: -3, tipo: "VENTA", proyeccion: { bajarCantidades: true, restoMinimo: 3 } }),
       ]);
       expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(resultados.filter((r) => r.status === "rejected")).toHaveLength(1);
@@ -152,7 +152,7 @@ describe("AUD-VTA-05 T01 el escritor único en memoria", () => {
     const key = `t01-mem-${sufijo}`;
     crearAlmacenStock().guardar(sku, 5);
     crearAlmacenLotes().guardar(loteId, { id: loteId, sku, cantidad: 5, cantidadRestante: 5, venceEl: null, costoCentavos: "100" });
-    const r = await aplicarMovimiento({ idemKey: key, sku, loteId, delta: -2, tipo: "VENTA", condicionResto: 2 });
+    const r = await aplicarMovimiento({ idemKey: key, sku, loteId, delta: -2, tipo: "VENTA", proyeccion: { bajarCantidades: true, restoMinimo: 2 } });
     expect(r.fuente).toBe("memoria");
     expect(crearAlmacenStock().obtener(sku)).toBe(3);
     expect(crearAlmacenLotes().obtener(loteId)?.cantidadRestante).toBe(3);
@@ -166,7 +166,7 @@ describe("AUD-VTA-05 T01 el escritor único en memoria", () => {
     crearAlmacenStock().guardar(sku, 1);
     crearAlmacenLotes().guardar(loteId, { id: loteId, sku, cantidad: 1, cantidadRestante: 1, venceEl: null, costoCentavos: "100" });
     await expect(
-      aplicarMovimiento({ idemKey: key, sku, loteId, delta: -2, tipo: "VENTA", condicionResto: 2 }),
+      aplicarMovimiento({ idemKey: key, sku, loteId, delta: -2, tipo: "VENTA", proyeccion: { bajarCantidades: true, restoMinimo: 2 } }),
     ).rejects.toThrow("el lote no alcanzó");
     expect(crearAlmacenStock().obtener(sku)).toBe(1);
     expect(crearAlmacenLotes().obtener(loteId)?.cantidadRestante).toBe(1);

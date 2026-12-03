@@ -195,7 +195,7 @@ export async function aplicarImportacionStock(
           delta: fila.cantidad,
           tipo: "ALTA",
           motivo: "importacion",
-          condicionResto: 0,
+          proyeccion: { bajarCantidades: true, restoMinimo: 0 },
           tx,
         });
       }
@@ -265,7 +265,7 @@ async function aplicarEnMemoria(entrada: AplicarImportacionEntrada): Promise<Apl
       delta: fila.cantidad,
       tipo: "ALTA",
       motivo: "importacion",
-      condicionResto: 0,
+      proyeccion: { bajarCantidades: true, restoMinimo: 0 },
     });
   }
 

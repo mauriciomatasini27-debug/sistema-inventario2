@@ -180,7 +180,7 @@ export async function sembrarControlApp(vencidoHaceDias?: number, flota = false)
       delta: p.stock,
       tipo: "ALTA",
       motivo: "seed control-app",
-      condicionResto: 0,
+      proyeccion: { bajarCantidades: true, restoMinimo: 0 },
     });
   }
   await crearProveedorCobro().crearSuscripcion({ tenantId: TENANT_CONTROL_APP, planId: "plus" });

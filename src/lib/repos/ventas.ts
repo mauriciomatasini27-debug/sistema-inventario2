@@ -368,7 +368,7 @@ async function reingresarLotes(
       loteId,
       delta: r.cantidad,
       tipo: "COMPENSATORIO",
-      ...(loteId !== null ? { condicionResto: 0 } : {}),
+      ...(loteId !== null ? { proyeccion: { bajarCantidades: true, restoMinimo: 0 } } : {}),
       ...(motivo != null ? { motivo } : {}),
       ...(tx !== undefined ? { tx } : {}),
     });
@@ -668,7 +668,7 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
         tipo: "COMPENSATORIO" as const,
         ...(r.motivo ? { motivo: r.motivo } : {}),
       };
-      aplicarEnMemoria(registro, existencias, movimientosStock, lotes, { condicionResto: 0, exigirResto: false });
+      aplicarEnMemoria(registro, existencias, movimientosStock, lotes, { bajarCantidades: true, restoMinimo: 0, exigirResto: false });
     }
     if (e.movimientoCaja) {
       crearListaMovimientos().agregar({

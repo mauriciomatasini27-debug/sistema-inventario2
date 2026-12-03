@@ -98,28 +98,28 @@ Cuatro leyes:
 
 - `TresNumeros`: en cada store, Stock disponible = Historial (suma de deltas sin la sobreventa marcada) = suma del resto de los Lotes.
 - `SinEspejoTrasFallo`: si la base configurada falla, el intento no cambia memoria y ningún movimiento vive solo en el espejo.
-- `DevolucionAlLoteOriginal`: cada devolución reingresa a los Lotes consumidos por la venta de la misma clave de idempotencia, con reparto proporcional, sobrante por redondeo al Lote de vencimiento más cercano y movimientos escritos en la misma transacción.
+- `DevolucionAlLoteOriginal`: cada devolución reingresa a los Lotes consumidos por la venta de la misma clave de idempotencia, con reparto proporcional entre TODOS los Lotes consumidos, sobrante por redondeo al Lote de vencimiento más cercano y movimientos escritos en la misma transacción.
 - `BajaConMovimiento`: toda baja de Lote tiene su movimiento en el Historial, y todo movimiento de salida (salvo la sobreventa) tiene su baja.
 
 Además de `stock-lotes.cfg`, una config de quiebre reproduce el bug original:
 
 | Config | Banderas | Ley | Esperado |
 |---|---|---|---|
-| `stock-lotes` | `ESPEJO_TRAS_FALLO=FALSE` | las cuatro | se cumplen (55.054 estados distintos) |
+| `stock-lotes` | `ESPEJO_TRAS_FALLO=FALSE` | las cuatro | se cumplen (31.651 estados distintos) |
 | `quiebre-stock-espejo` | `ESPEJO_TRAS_FALLO=TRUE` | `SinEspejoTrasFallo` | violada (traza de 3 estados) |
 
 El contraejemplo del quiebre es `Alta` → `Falla de base`: con `ESPEJO_TRAS_FALLO`, la memoria baja el Stock disponible y el resto del Lote y escribe un movimiento `VENTA` que la base nunca confirmó. Se demostró primero la violación con la config de quiebre (rojo) y después se verificó la config principal (verde).
 
 ## Cotas de StockLotes
 
-`MAXCANT = 3` unidades por Lote, `MAXSTOCK = 6`, `MAXMOV = 5` movimientos en el Historial, `MAXOPS = 2` operaciones por escritor (`Ops = {o1, o2}`) y `Idem = {k1, k2, k3}`. Tres Lotes (`l1` vence antes, `l2` después, `gen` genérico sin vencimiento). Búsqueda completa, `-workers 1` y `CHECK_DEADLOCK FALSE`.
+`MAXCANT = 2` unidades por Lote, `MAXSTOCK = 5`, `MAXMOV = 5` movimientos en el Historial, `MAXOPS = 2` operaciones por escritor (`Ops = {o1, o2}`) y `Idem = {k1, k2, k3}`. El conjunto `Lotes` es finito y arbitrario: la config usa cuatro (`l1`, `l2`, `l3` y `gen`, el genérico sin vencimiento, último en `PREFIJOS`). Cambiar `Lotes` y `PREFIJOS` en la config generaliza el modelo sin tocar el spec. Una venta es una función `[Lotes -> 0..MAXCANT]`, así que puede consumir y repartir entre todos los Lotes. Búsqueda completa, `-workers 1` y `CHECK_DEADLOCK FALSE`.
 
 ## Qué queda afuera de StockLotes
 
 - El modo sin base configurada: la memoria es legítima y atómica; acá siempre hay base y lo que se comprueba es que un fallo no se espeje.
 - Costos, precios, caja, fiado y el informe de rotación. La sobreventa se modela como movimiento marcado que no baja proyecciones.
-- FEFO real por fecha civil: `Expira` es un orden fijo de tres Lotes, con `gen` al final.
-- El reparto con más de dos Lotes por SKU: una venta consume a lo sumo dos, suficiente para probar proporcionalidad y sobrante.
+- FEFO real por fecha civil: el orden de vencimiento es `PREFIJOS` (prefijos anidados de Lotes), con `gen` al final.
+- Lotes más allá de los cuatro de la config. El modelo acepta cualquier conjunto finito; se acota para que TLC termine.
 - La conciliación read-only (`npm run conciliar:stock`) y la reparación de desvíos históricos: están fuera de este modelo.
 - El modelo de `VentaSync.tla`: este es un spec separado y no toca la cola offline.
 
@@ -153,7 +153,7 @@ ok  quiebre-dos-cambios: TLC encontró la violación esperada de UnSoloCambio (t
 ok  quiebre-subida-sin-cobro: TLC encontró la violación esperada de SinUpgradeSinCobro (traza de 4 estados)
 ok  quiebre-sin-hasta: TLC encontró la violación esperada de ProgramadoCompleto (traza de 4 estados)
 ok  quiebre-no-cancela: TLC encontró la violación esperada de CancelaMismoPlan (traza de 7 estados)
-ok  stock-lotes: se cumplen TresNumeros, SinEspejoTrasFallo, DevolucionAlLoteOriginal, BajaConMovimiento (55054 estados distintos)
+ok  stock-lotes: se cumplen TresNumeros, SinEspejoTrasFallo, DevolucionAlLoteOriginal, BajaConMovimiento (31651 estados distintos)
 ok  quiebre-stock-espejo: TLC encontró la violación esperada de SinEspejoTrasFallo (traza de 3 estados)
 ```
 

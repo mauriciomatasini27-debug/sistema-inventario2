@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { stockLots } from "../../db/schema.js";
+import { and, eq } from "drizzle-orm";
+import { stockLots, stockMovements } from "../../db/schema.js";
 import { dbVivaTenant } from "../server-db.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { costoUnitarioPorSku } from "../../modules/inventario/inventario.js";
@@ -86,11 +86,7 @@ export interface BajaMerma {
   cantidad: number;
 }
 
-// Baja CAT-S4: cada vencido con restante > 0 genera UN movimiento MERMA
-// (delta -restante, motivo "vencido", idemKey merma:vencido:<lote_id>) y pone
-// el restante en 0 en memoria y en stock_lots con DB viva. Idempotente: la
-// segunda corrida no aplica ni reporta nada (duplicado o restante ya en 0).
-// Devuelve solo lo dado de baja en ESTA corrida.
+// AUD-VTA-05-T01 [tenant]: bloquear el lote en tx antes de leer el restante evita descalzar los tres números si entra una venta concurrente.
 export async function darDeBajaVencidos(vencidos: ReadonlyArray<{ lote_id: string; sku: string; cantidad_restante: number }>): Promise<BajaMerma[]> {
   const bajas: BajaMerma[] = [];
   const almacenLotes = crearAlmacenLotes();
@@ -98,32 +94,55 @@ export async function darDeBajaVencidos(vencidos: ReadonlyArray<{ lote_id: strin
   for (const v of vencidos) {
     if (v.cantidad_restante <= 0) continue;
     const idemKey = `merma:vencido:${v.lote_id}`;
-    const actual = almacenLotes.obtener(v.lote_id)?.cantidadRestante ?? v.cantidad_restante;
-    if (actual <= 0 || (await movimientoDuplicado(idemKey, "MERMA"))) {
-      await ponerLoteEnCero(v.lote_id, almacenLotes, db);
+    if (db) {
+      const aplicado = await db.transaction(async (tx) => {
+        const wLote = dondeTenant(stockLots.tenantId, eq(stockLots.id, v.lote_id)) ?? eq(stockLots.id, v.lote_id);
+        const filas = await tx
+          .select({ cantidadRestante: stockLots.cantidadRestante })
+          .from(stockLots)
+          .where(wLote)
+          .for("update");
+        const actual = filas[0]?.cantidadRestante ?? 0;
+        if (actual <= 0) return null;
+        const wDup =
+          dondeTenant(stockMovements.tenantId, and(eq(stockMovements.idemKey, idemKey), eq(stockMovements.tipo, "MERMA"))) ??
+          and(eq(stockMovements.idemKey, idemKey), eq(stockMovements.tipo, "MERMA"));
+        const dup = await tx.select({ id: stockMovements.id }).from(stockMovements).where(wDup).limit(1);
+        if (dup[0]) return null;
+        const registro = {
+          idemKey,
+          sku: v.sku,
+          loteId: v.lote_id,
+          delta: -actual,
+          tipo: "MERMA" as const,
+          motivo: "vencido",
+        };
+        await aplicarMovimiento({ ...registro, proyeccion: { bajarCantidades: true, restoMinimo: actual }, tx });
+        return { registro, actual };
+      });
+      if (!aplicado) continue;
+      aplicarEnMemoria(aplicado.registro, crearAlmacenStock(), crearListaMovimientosStock(), almacenLotes, {
+        bajarCantidades: true,
+        restoMinimo: aplicado.actual,
+        exigirResto: false,
+      });
+      bajas.push({ lote_id: v.lote_id, sku: v.sku, cantidad: aplicado.actual });
       continue;
     }
-    await aplicarMovimiento({ idemKey, sku: v.sku, loteId: v.lote_id, delta: -actual, tipo: "MERMA", motivo: "vencido" });
-    await ponerLoteEnCero(v.lote_id, almacenLotes, db);
+    const actual = almacenLotes.obtener(v.lote_id)?.cantidadRestante ?? v.cantidad_restante;
+    if (actual <= 0 || (await movimientoDuplicado(idemKey, "MERMA"))) continue;
+    await aplicarMovimiento({
+      idemKey,
+      sku: v.sku,
+      loteId: v.lote_id,
+      delta: -actual,
+      tipo: "MERMA",
+      motivo: "vencido",
+      proyeccion: { bajarCantidades: true, restoMinimo: actual },
+    });
     bajas.push({ lote_id: v.lote_id, sku: v.sku, cantidad: actual });
   }
   return bajas;
-}
-
-async function ponerLoteEnCero(
-  loteId: string,
-  almacenLotes: ReturnType<typeof crearAlmacenLotes>,
-  db: ReturnType<typeof dbVivaTenant>,
-): Promise<void> {
-  const lote = almacenLotes.obtener(loteId);
-  if (lote) almacenLotes.guardar(loteId, { ...lote, cantidadRestante: 0 });
-  if (!db) return;
-  try {
-    const w = dondeTenant(stockLots.tenantId, eq(stockLots.id, loteId)) ?? eq(stockLots.id, loteId);
-    await db.update(stockLots).set({ cantidadRestante: 0 }).where(w);
-  } catch (e) {
-    almacenLotes.anteFalloPersistencia(e);
-  }
 }
 
 export interface LoteDetalle {
@@ -253,14 +272,18 @@ export async function crearLote(input: CrearLoteInput): Promise<CrearLoteResulta
     ...(input.creadoPor !== undefined ? { creadoPor: input.creadoPor } : {}),
   };
   const db = dbVivaTenant();
+  const registro = { idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA" as const };
+  const proyeccion = { bajarCantidades: true as const, restoMinimo: 0 };
   if (!db) {
-    almacenLotes.guardar(id, { ...lote });
-    const r = await aplicarMovimiento({ idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA" });
+    almacenLotes.guardar(id, { ...lote, cantidadRestante: 0 });
+    const r = await aplicarMovimiento({ ...registro, proyeccion });
     reflejarPreciosIngresoEnMemoria(preciosInput);
     return { ok: true, lote, fuente: r.fuente };
   }
   try {
     await db.transaction(async (tx) => {
+      // CAT-S4: el insert lleva el id generado para que la fila DB y el espejo
+      // en memoria compartan id (el UPDATE de baja por id acierta).
       await tx
         .insert(stockLots)
         .values(
@@ -268,23 +291,20 @@ export async function crearLote(input: CrearLoteInput): Promise<CrearLoteResulta
             id,
             sku: input.sku,
             cantidad: input.cantidad,
-            cantidadRestante: input.cantidad,
+            cantidadRestante: 0,
             venceEl: input.venceEl ? new Date(input.venceEl) : null,
             costoCentavos: BigInt(input.costoCentavos),
           }),
         )
         .onConflictDoNothing();
-      await aplicarMovimiento({ idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA", tx });
+      await aplicarMovimiento({ ...registro, proyeccion, tx });
       await escribirPreciosIngresoEnTx(tx, preciosInput, new Date());
     });
-    almacenLotes.guardar(id, { ...lote });
-    aplicarEnMemoria(
-      { idemKey: input.idemKey, sku: input.sku, loteId: id, delta: input.cantidad, tipo: "ALTA" },
-      crearAlmacenStock(),
-      crearListaMovimientosStock(),
-      almacenLotes,
-      { exigirResto: false },
-    );
+    almacenLotes.guardar(id, { ...lote, cantidadRestante: 0 });
+    aplicarEnMemoria(registro, crearAlmacenStock(), crearListaMovimientosStock(), almacenLotes, {
+      ...proyeccion,
+      exigirResto: false,
+    });
     reflejarPreciosIngresoEnMemoria(preciosInput);
     return { ok: true, lote, fuente: "db" };
   } catch (e) {

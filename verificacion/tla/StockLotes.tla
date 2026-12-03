@@ -15,38 +15,45 @@ Describe el seam de src/lib/repos/stock.ts y sus caller de T01..T05:
   sobreventa             -> movimiento VENTA con motivo "sobreventa"; se
                             registra pero no baja stock ni lote ( exclusion
                             de la proyeccion de Stock disponible ).
-  devolucion             -> lee del Historial por idemKey de la venta los
-                            Lotes consumidos, reparte proporcionalmente y
-                            da el sobrante por redondeo al Lote que vence
-                            antes, todo en la misma transaccion.
+  devolucion             -> lee del Historial por idemKey de la venta TODOS
+                            los Lotes consumidos, reparte proporcionalmente
+                            entre todos ellos y da el sobrante por redondeo
+                            al Lote de vencimiento mas cercano, en la misma
+                            transaccion (ticket 05:12, ley 07:11).
 
 Banderas (el codigo arreglado va en stock-lotes.cfg):
   ESPEJO_TRAS_FALLO TRUE = ante un fallo de base se escribe igual el espejo
                            en memoria (el bug que corrige T04). FALSE = se
                            propaga y no queda rastro.
 
-Se modelan dos escritores concurrentes (Ops) y claves de idempotencia acotadas
-(Idem): reintentar una clave ya aplicada no produce movimientos nuevos.
+El conjunto de Lotes es FINITO y arbitrario (constante Lotes de la config);
+PREFIJOS son los conjuntos de Lotes que vencen hasta cada fecha, con el generico al final.
+Una venta consume una cantidad por Lote, representada como una funcion
+[Lotes -> 0..MAXCANT]; asi el reparto cubre todos los consumidos, no solo dos.
+Se modelan dos escritores concurrentes (Ops) y claves acotadas (Idem):
+reintentar una clave ya aplicada no produce movimientos nuevos.
 ***************************************************************************)
 
-CONSTANTS L1, L2, GEN, NA, Idem, Ops, MAXCANT, MAXSTOCK, MAXMOV, MAXOPS,
+CONSTANTS Lotes, GEN, NA, PREFIJOS, Idem, Ops, MAXCANT, MAXSTOCK, MAXMOV, MAXOPS,
           SOBREVENTA, ESPEJO_TRAS_FALLO
 
-Lotes == {L1, L2, GEN}
 Item == [lote: Lotes, cantidad: 1..MAXCANT]
+Consumo == [Lotes -> 0..MAXCANT]
+RECURSIVE SumaCantR(_, _)
+SumaCantR(S, c) == IF S = {} THEN 0
+                   ELSE LET x == CHOOSE e \in S : TRUE IN c[x] + SumaCantR(S \ {x}, c)
+SumaCant(c) == SumaCantR(Lotes, c)
+ConsumoPosible == {c \in Consumo : SumaCant(c) > 0 /\ SumaCant(c) <= MAXSTOCK}
 Mov == [idem: Idem, lote: Lotes \cup {NA}, delta: (0 - MAXCANT)..MAXCANT,
         tipo: {"ALTA", "VENTA", "COMPENSATORIO", "MERMA"},
         motivo: {"", SOBREVENTA}]
-Consumo1 == {<<i>> : i \in Item}
-Consumo2 == {<<i, j>> : i \in Item, j \in Item}
-ConsumoPosible == Consumo1 \cup Consumo2
-LotesDistintos(s) == \A a, b \in DOMAIN s : a /= b => s[a].lote /= s[b].lote
 Snapshot == [stock: 0..MAXSTOCK, lotes: [Lotes -> 0..MAXCANT], hist: Seq(Mov)]
 Fallo == [idem: Idem, antes: Snapshot, despues: Snapshot]
 
-Expira(l) == CASE l = L1 -> 1
-                [] l = L2 -> 2
-                [] OTHER  -> 3  \* Lote generico: sin vencimiento, va al final
+\* Orden de vencimiento dado por prefijos anidados: Antes(x,y) significa que
+\* x vence antes que y. No hace falta asignar numeros a los Lotes.
+AntesIgual(x, y) == \A p \in PREFIJOS : y \in p => x \in p
+Antes(x, y) == \E p \in PREFIJOS : x \in p /\ y \notin p
 
 VARIABLES
   bdStock,    \* products.stock_actual en la base (proyeccion)
@@ -56,9 +63,9 @@ VARIABLES
   memLotes,   \* espejo de cantidad_restante en memoria
   memHist,    \* espejo del Historial en memoria
   idemp,      \* idemKey ya aplicadas con exito
-  consumos,   \* por idemKey de venta, Lotes consumidos (del Historial)
+  consumos,   \* por idemKey de venta, cantidad consumida por Lote (Historial)
   devoluciones, \* [idem, sale, cantidad] registradas
-  reingresos, \* por idemKey de devolucion, la secuencia del reparto
+  reingresos, \* por idemKey de devolucion, reparto por Lote
   bajas,      \* todo evento que bajo cantidad_restante
   fallos,     \* intentos de escritura con la base caida
   hechos      \* operaciones iniciadas por escritor
@@ -70,17 +77,12 @@ RECURSIVE SumSeqR(_)
 SumSeqR(s) == IF Len(s) = 0 THEN 0 ELSE Head(s) + SumSeqR(Tail(s))
 SumSeq(s) == SumSeqR(s)
 
-RECURSIVE SumaCantR(_)
-SumaCantR(S) == IF S = {} THEN 0
-                ELSE LET x == CHOOSE e \in S : TRUE IN x.cantidad + SumaCantR(S \ {x})
-SumaCant(S) == SumaCantR(S)
 SeqToSet(s) == {s[i] : i \in DOMAIN s}
 
-SumaItems(s) == SumSeq([i \in DOMAIN s |-> s[i].cantidad])
 SumaDeltas(h) ==
   LET sel == SelectSeq(h, LAMBDA m : m.motivo /= SOBREVENTA)
   IN SumSeq([i \in DOMAIN sel |-> sel[i].delta])
-SumaLotes(L) == L[L1] + L[L2] + L[GEN]
+SumaLotes(L) == SumaCant(L)
 
 \* Una entrada/salida escribe movimiento y proyecciones juntos. La sobreventa
 \* se registra en el Historial pero no toca stock ni Lote.
@@ -99,28 +101,30 @@ AplicarMsR(ms, S, L, H) ==
        IN AplicarMsR([i \in 1..(Len(ms) - 1) |-> ms[i + 1]], r.stock, r.lotes, r.hist)
 AplicarMs(ms, S, L, H) == AplicarMsR(ms, S, L, H)
 
-\* FEFO: si queda un Lote que vence antes, la venta tiene que consumirlo.
-FefoOk(s, L) ==
-  \A i \in DOMAIN s :
-    \A l \in Lotes :
-      (Expira(l) < Expira(s[i].lote) /\ L[l] > 0) =>
-        \E j \in DOMAIN s : s[j].lote = l
+\* Aplica una funcion de movimientos indexada por un conjunto finito de Lotes;
+\* el orden no altera las proyecciones porque son sumas.
+RECURSIVE AplicarMsFR(_, _, _, _, _)
+AplicarMsFR(dom, ms, S, L, H) ==
+  IF dom = {} THEN [stock |-> S, lotes |-> L, hist |-> H]
+  ELSE LET x == CHOOSE e \in dom : TRUE
+           r == AplicarMov(ms[x], S, L, H)
+       IN AplicarMsFR(dom \ {x}, ms, r.stock, r.lotes, r.hist)
+AplicarMsF(dom, ms, S, L, H) == AplicarMsFR(dom, ms, S, L, H)
 
-\* Reparto proporcional por SKU; el sobrante por redondeo va al Lote que
-\* vence antes. Devuelve una secuencia ordenada por vencimiento (a lo sumo 2).
-Reparto(consum, c) ==
-  LET total == SumaCant(consum)
-      crudas == {[lote |-> x.lote, cantidad |-> (c * x.cantidad) \div total] : x \in consum}
-      sobr == c - SumaCant(crudas)
-      cerc == (CHOOSE x \in consum : \A y \in consum : Expira(x.lote) <= Expira(y.lote)).lote
-      pCerc == CHOOSE p \in crudas : p.lote = cerc
-      ajustadas == IF sobr = 0 THEN crudas
-                   ELSE (crudas \ {pCerc}) \cup {[pCerc EXCEPT !.cantidad = @ + sobr]}
-      positivas == {p \in ajustadas : p.cantidad > 0}
-      primero == CHOOSE p \in positivas : \A q \in positivas : Expira(p.lote) <= Expira(q.lote)
-      resto == positivas \ {primero}
-      segundo == IF resto = {} THEN <<>> ELSE <<CHOOSE q \in resto : TRUE>>
-  IN <<primero>> \o segundo
+\* FEFO: si queda un Lote que vence antes, la venta tiene que consumirlo.
+FefoOk(c, L) ==
+  \A m \in Lotes : c[m] > 0 =>
+    \A l \in Lotes : Antes(l, m) /\ L[l] > 0 => c[l] > 0
+
+\* Reparto proporcional entre TODOS los Lotes consumidos. El sobrante por
+\* redondeo va al de vencimiento mas cercano. Devuelve una funcion por Lote,
+\* con cero en los que no se consumieron.
+Reparto(c, cant) ==
+  LET total == SumaCant(c)
+      crudas == [l \in Lotes |-> (cant * c[l]) \div total]
+      sobr == cant - SumaCant(crudas)
+      cerc == CHOOSE x \in Lotes : c[x] > 0 /\ \A y \in Lotes : c[y] > 0 => AntesIgual(x, y)
+  IN [crudas EXCEPT ![cerc] = @ + sobr]
 
 \* Confirmacion con base: commit y espejo se modelan en un solo paso; el
 \* Historial de la base y el de la memoria quedan iguales.
@@ -138,9 +142,9 @@ Init ==
   /\ bdLotes = [l \in Lotes |-> 0] /\ memLotes = [l \in Lotes |-> 0]
   /\ bdHist = <<>> /\ memHist = <<>>
   /\ idemp = {}
-  /\ consumos = [k \in Idem |-> {}]
+  /\ consumos = [k \in Idem |-> [l \in Lotes |-> 0]]
   /\ devoluciones = {}
-  /\ reingresos = [k \in Idem |-> <<>>]
+  /\ reingresos = [k \in Idem |-> [l \in Lotes |-> 0]]
   /\ bajas = {}
   /\ fallos = {}
   /\ hechos = [o \in Ops |-> 0]
@@ -159,24 +163,22 @@ Alta(o, k, l, c) ==
         /\ UNCHANGED <<consumos, devoluciones, reingresos, bajas, fallos>>
   /\ hechos' = [hechos EXCEPT ![o] = @ + 1]
 
-Venta(o, k, s) ==
+Venta(o, k, c) ==
   /\ hechos[o] < MAXOPS
   /\ k \notin idemp
-  /\ s \in ConsumoPosible
-  /\ LotesDistintos(s)
-  /\ FefoOk(s, bdLotes)
-  /\ \A i \in DOMAIN s : bdLotes[s[i].lote] >= s[i].cantidad
-  /\ SumaItems(s) <= bdStock
-  /\ Len(bdHist) + Len(s) <= MAXMOV
-  /\ LET ms == [i \in DOMAIN s |-> [idem |-> k, lote |-> s[i].lote,
-                                    delta |-> (0 - s[i].cantidad),
-                                    tipo |-> "VENTA", motivo |-> ""]]
-         nuevo == AplicarMs(ms, bdStock, bdLotes, bdHist)
+  /\ c \in ConsumoPosible
+  /\ FefoOk(c, bdLotes)
+  /\ \A l \in Lotes : bdLotes[l] >= c[l]
+  /\ SumaCant(c) <= bdStock
+  /\ Len(bdHist) + Cardinality({l \in Lotes : c[l] > 0}) <= MAXMOV
+  /\ LET dom == {l \in Lotes : c[l] > 0}
+         ms == [l \in Lotes |-> [idem |-> k, lote |-> l,
+                                  delta |-> (0 - c[l]),
+                                  tipo |-> "VENTA", motivo |-> ""]]
+         nuevo == AplicarMsF(dom, ms, bdStock, bdLotes, bdHist)
      IN /\ Confirmar(k, nuevo)
-        /\ consumos' = [consumos EXCEPT ![k] =
-             {[lote |-> s[i].lote, cantidad |-> s[i].cantidad] : i \in DOMAIN s}]
-        /\ bajas' = bajas \cup
-             {[lote |-> s[i].lote, delta |-> (0 - s[i].cantidad)] : i \in DOMAIN s}
+        /\ consumos' = [consumos EXCEPT ![k] = c]
+        /\ bajas' = bajas \cup {[lote |-> l, delta |-> (0 - c[l])] : l \in dom}
         /\ UNCHANGED <<devoluciones, reingresos, fallos>>
   /\ hechos' = [hechos EXCEPT ![o] = @ + 1]
 
@@ -196,7 +198,7 @@ Sobreventa(o, k, c) ==
 BajaVencido(o, k, l) ==
   /\ hechos[o] < MAXOPS
   /\ k \notin idemp
-  /\ l \in {L1, L2}
+  /\ l \in Lotes \ {GEN}
   /\ bdLotes[l] > 0
   /\ Len(bdHist) < MAXMOV
   /\ LET c == bdLotes[l]
@@ -212,16 +214,17 @@ Devolucion(o, k, ks, c) ==
   /\ k \notin idemp
   /\ ks \in idemp
   /\ ks /= k
-  /\ consumos[ks] /= {}
+  /\ SumaCant(consumos[ks]) > 0
   /\ c \in 1..SumaCant(consumos[ks])
   /\ LET rep == Reparto(consumos[ks], c)
-         ms == [i \in DOMAIN rep |-> [idem |-> k, lote |-> rep[i].lote,
-                                      delta |-> rep[i].cantidad,
-                                      tipo |-> "COMPENSATORIO", motivo |-> ""]]
-         nuevo == AplicarMs(ms, bdStock, bdLotes, bdHist)
-     IN /\ Len(bdHist) + Len(rep) <= MAXMOV
+         dom == {l \in Lotes : rep[l] > 0}
+         ms == [l \in Lotes |-> [idem |-> k, lote |-> l,
+                                  delta |-> rep[l],
+                                  tipo |-> "COMPENSATORIO", motivo |-> ""]]
+         nuevo == AplicarMsF(dom, ms, bdStock, bdLotes, bdHist)
+     IN /\ Len(bdHist) + Cardinality(dom) <= MAXMOV
         /\ bdStock + c <= MAXSTOCK
-        /\ \A i \in DOMAIN rep : bdLotes[rep[i].lote] + rep[i].cantidad <= MAXCANT
+        /\ \A l \in Lotes : bdLotes[l] + rep[l] <= MAXCANT
         /\ Confirmar(k, nuevo)
         /\ reingresos' = [reingresos EXCEPT ![k] = rep]
         /\ devoluciones' = devoluciones \cup {[idem |-> k, sale |-> ks, cantidad |-> c]}
@@ -257,9 +260,9 @@ Falla(o, k, l, c) ==
 Next ==
   \E o \in Ops, k \in Idem :
     \/ \E l \in Lotes, c \in 1..MAXCANT : \/ Alta(o, k, l, c) \/ Falla(o, k, l, c)
-    \/ \E s \in ConsumoPosible : Venta(o, k, s)
+    \/ \E c \in ConsumoPosible : Venta(o, k, c)
     \/ \E c \in 1..MAXCANT : Sobreventa(o, k, c)
-    \/ \E l \in {L1, L2} : BajaVencido(o, k, l)
+    \/ \E l \in Lotes \ {GEN} : BajaVencido(o, k, l)
     \/ \E ks \in Idem, c \in 1..MAXCANT : Devolucion(o, k, ks, c)
 
 Spec == Init /\ [][Next]_vars
@@ -278,16 +281,16 @@ SinEspejoTrasFallo ==
   /\ SeqToSet(memHist) \subseteq SeqToSet(bdHist)
   /\ \A f \in fallos : f.antes = f.despues
 
-\* 3. Toda devolucion reingresa a los Lotes consumidos por la venta (clave de
-\*    idempotencia), con el reparto proporcional y el sobrante al que vence
-\*    antes, escrito en la misma transaccion que la devolucion.
+\* 3. Toda devolucion reingresa a TODOS los Lotes consumidos por la venta
+\*    (clave de idempotencia), con el reparto proporcional y el sobrante al que
+\*    vence antes, escrito en la misma transaccion que la devolucion.
 DevolucionAlLoteOriginal ==
   \A d \in devoluciones :
     /\ reingresos[d.idem] = Reparto(consumos[d.sale], d.cantidad)
-    /\ \A p \in {reingresos[d.idem][i] : i \in DOMAIN reingresos[d.idem]} :
+    /\ \A l \in Lotes : reingresos[d.idem][l] > 0 =>
          \E m \in SeqToSet(bdHist) :
            /\ m.tipo = "COMPENSATORIO" /\ m.idem = d.idem
-           /\ m.lote = p.lote /\ m.delta = p.cantidad
+           /\ m.lote = l /\ m.delta = reingresos[d.idem][l]
 
 \* 4. Toda baja de Lote tiene su movimiento en el Historial, y todo
 \*    movimiento de salida (salvo la sobreventa) tiene su baja.
