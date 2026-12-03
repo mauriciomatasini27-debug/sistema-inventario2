@@ -74,7 +74,6 @@ export function crearPostDisconnect(deps: DepsDisconnect = depsReales): APIRoute
     }
 
     if (lecturaTipo.tipo === "photos") {
-      // ADR-0104 [plataforma]: desconectar Photos solo limpia la fila tipo='photos' sin tocar Gmail ni llamar a revoke.
       await (deps.marcarConexionPhotos ?? marcarConexionPhotos)({
         tenantId: dueno.tenantId,
         estado: "revocada",
