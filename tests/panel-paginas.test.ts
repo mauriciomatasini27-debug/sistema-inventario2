@@ -136,7 +136,7 @@ describe("pantallas de módulo: solo APIs existentes, tokens y táctil", () => {
     const src = leer("src/pages/panel/devoluciones.astro");
     expect(src).not.toContain("sale_id");
     expect(src).not.toContain("Idempotency-Key");
-    expect(src).toContain('fetch("/api/tickets?numero="');
+    expect(src).toContain('fetch("/api/tickets?incluir_devoluciones=1&numero="');
     expect(src).toContain('fetch("/api/returns"');
   });
 
