@@ -5,8 +5,19 @@ import { ctx } from "./helpers/ctx.js";
 import { asegurarBasePrivada } from "./helpers/pg-privada.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
-import { descifrarRefreshTokenGmail, leerSaludConexionGmail } from "../src/lib/repos/google-conexiones.js";
-import { extraerCookie } from "../src/modules/integraciones/google-oauth.js";
+import {
+  descifrarRefreshTokenGmail,
+  descifrarRefreshTokenPhotos,
+  guardarConexionGmail,
+  leerSaludConexionGmail,
+  leerSaludConexionPhotos,
+} from "../src/lib/repos/google-conexiones.js";
+import {
+  CONSENTIMIENTO_GOOGLE_VERSION,
+  CONSENTIMIENTO_PHOTOS_VERSION,
+  extraerCookie,
+} from "../src/modules/integraciones/google-oauth.js";
+import { kms_integraciones_desde_env } from "../src/modules/fiscal/kms.js";
 import { POST as postStart } from "../src/pages/api/integrations/start.js";
 import { GET as getCallback } from "../src/pages/api/integrations/callback.js";
 import { POST as postDisconnect } from "../src/pages/api/integrations/disconnect.js";
@@ -322,5 +333,218 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
     const salud = await leerSaludConexionGmail(tenantId);
     expect(salud.estado).toBe("desconectada");
     expect(salud.requiereReconexion).toBe(true);
+  });
+
+  describe("flujo OAuth y desconexión de Copia en Photos", () => {
+    let photosStateCookie = "";
+    let photosStateQuery = "";
+
+    it("arranca apagada por defecto y rechaza a un Empleado en start y disconnect", async () => {
+      const saludInicial = await leerSaludConexionPhotos(tenantId);
+      expect(saludInicial.estado).toBe("sin_conexion");
+      expect(saludInicial.activa).toBe(false);
+
+      const subEmpleado = "g-rutas-empleado-photos";
+      control.memberships.set("m-integ-empleado-photos", {
+        id: "m-integ-empleado-photos",
+        tenantId,
+        googleSub: subEmpleado,
+        rol: "empleado",
+        permisos: [],
+        estado: "activo",
+      });
+      const sesion = crearSesion({ googleSub: subEmpleado, tenantId });
+      control.sessions.set(sesion.registro.idHash, {
+        idHash: sesion.registro.idHash,
+        googleSub: subEmpleado,
+        tenantId,
+        expiraAt: sesion.registro.expiraAt,
+        expiraAbsoluta: sesion.registro.expiraAbsoluta,
+        lastSeenAt: new Date().toISOString(),
+      });
+
+      const rStart = await postStart(
+        ctx("http://x/api/integrations/start", {
+          body: { tipo: "photos", consentimiento_version: CONSENTIMIENTO_PHOTOS_VERSION },
+          headers: { cookie: `__Host-sesion=${sesion.idPlano}` },
+        }),
+      );
+      expect(rStart.status).toBe(403);
+
+      const rDisconnect = await postDisconnect(
+        ctx("http://x/api/integrations/disconnect", {
+          method: "POST",
+          body: { tipo: "photos" },
+          headers: { cookie: `__Host-sesion=${sesion.idPlano}` },
+        }),
+      );
+      expect(rDisconnect.status).toBe(403);
+    });
+
+    it("exige la versión vigente del consentimiento de Photos antes de redirigir a Google", async () => {
+      const conVersionGmail = await postStart(
+        ctx("http://x/api/integrations/start", {
+          body: { tipo: "photos", consentimiento_version: CONSENTIMIENTO_GOOGLE_VERSION },
+          headers: conSesion(),
+        }),
+      );
+      expect(conVersionGmail.status).toBe(422);
+
+      const conVersionVieja = await postStart(
+        ctx("http://x/api/integrations/start", {
+          method: "POST",
+          body: new URLSearchParams({
+            tipo: "photos",
+            consentimiento_version: "v0",
+          }).toString(),
+          headers: {
+            ...conSesion(),
+            "content-type": "application/x-www-form-urlencoded",
+          },
+        }),
+      );
+      expect(conVersionVieja.status).toBe(422);
+      expect(await conVersionVieja.text()).toContain("El consentimiento no es la versión vigente.");
+    });
+
+    it("inicia OAuth de Photos con cliente compartido, scopes estrictos e include_granted_scopes=false", async () => {
+      const r = await postStart(
+        ctx("http://x/api/integrations/start", {
+          body: { tipo: "photos", consentimiento_version: CONSENTIMIENTO_PHOTOS_VERSION },
+          headers: conSesion(),
+        }),
+      );
+      expect(r.status).toBe(303);
+      const location = new URL(r.headers.get("location") ?? "");
+      expect(location.origin).toBe("https://accounts.google.com");
+      expect(location.searchParams.get("client_id")).toBe(clientId);
+      expect(location.searchParams.get("include_granted_scopes")).toBe("false");
+      expect(location.searchParams.get("code_challenge_method")).toBe("S256");
+      expect(location.searchParams.get("access_type")).toBe("offline");
+      const scopes = (location.searchParams.get("scope") ?? "").split(" ").filter(Boolean);
+      expect(scopes).toEqual([
+        "https://www.googleapis.com/auth/photoslibrary.appendonly",
+        "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
+      ]);
+      expect(scopes).not.toContain("https://www.googleapis.com/auth/photoslibrary.readonly");
+      expect(scopes.some((s) => s.includes("sharing") || s.includes("edit") || s.includes("gmail"))).toBe(false);
+
+      photosStateQuery = location.searchParams.get("state") ?? "";
+      const setCookie = r.headers.get("set-cookie") ?? "";
+      photosStateCookie = extraerCookie(setCookie, "__Host-integrations-state") ?? "";
+      expect(photosStateCookie).not.toBe("");
+    });
+
+    it("callback persiste tipo='photos' con refresh token cifrado con AAD ligado a (tenant_id, tipo, connection_id)", async () => {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("oauth2.googleapis.com/token")) {
+          return Response.json({
+            access_token: "access-photos-1",
+            refresh_token: "refresh-photos-1",
+            expires_in: 3600,
+            scope:
+              "https://www.googleapis.com/auth/photoslibrary.appendonly https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
+          });
+        }
+        throw new Error(`fetch inesperado: ${url}`);
+      }) as typeof fetch;
+
+      const r = await getCallback(
+        ctx(
+          `http://x/api/integrations/callback?code=code-photos-1&state=${encodeURIComponent(photosStateQuery)}`,
+          {
+            headers: conSesion(`__Host-integrations-state=${photosStateCookie}`),
+          },
+        ),
+      );
+      expect(r.status).toBe(303);
+      expect(r.headers.get("location")).toBe("/panel/integraciones?photos=conectado");
+      expect(await descifrarRefreshTokenPhotos(tenantId)).toBe("refresh-photos-1");
+
+      const salud = await leerSaludConexionPhotos(tenantId);
+      expect(salud.estado).toBe("activa");
+      expect(salud.activa).toBe(true);
+
+      const cliente = sql;
+      if (!cliente) throw new Error("sin cliente de prueba");
+      const [fila] = await cliente<
+        {
+          id: string;
+          tipo: string;
+          refresh_token_cifrado: string | null;
+          refresh_token_iv: string | null;
+          refresh_token_tag: string | null;
+          cifrado_version: number;
+          kms_key_id: string | null;
+          consentimiento_version: string;
+        }[]
+      >`
+        select id, tipo, refresh_token_cifrado, refresh_token_iv, refresh_token_tag, cifrado_version, kms_key_id, consentimiento_version
+        from google_connections
+        where tenant_id = ${tenantId} and tipo = 'photos'
+      `;
+      expect(fila?.tipo).toBe("photos");
+      expect(fila?.consentimiento_version).toBe(CONSENTIMIENTO_PHOTOS_VERSION);
+      expect(fila?.refresh_token_cifrado).toBeTruthy();
+      expect(fila?.refresh_token_cifrado).not.toBe("refresh-photos-1");
+
+      const kms = kms_integraciones_desde_env(process.env);
+      expect(kms).not.toBeNull();
+      const envelope = {
+        ciphertextB64: fila!.refresh_token_cifrado!,
+        ivB64: fila!.refresh_token_iv!,
+        tagB64: fila!.refresh_token_tag!,
+        version: fila!.cifrado_version,
+        keyId: fila!.kms_key_id!,
+      };
+      expect(await kms!.decrypt(envelope, `${tenantId}:photos:${fila!.id}`)).toBe("refresh-photos-1");
+      await expect(kms!.decrypt(envelope, `${tenantId}:gmail:${fila!.id}`)).rejects.toThrow();
+      await expect(kms!.decrypt(envelope, `otro-tenant:photos:${fila!.id}`)).rejects.toThrow();
+    });
+
+    it("desconectar Photos borra su material cifrado, apaga el interruptor sin llamar a revoke y mantiene Gmail activo", async () => {
+      await guardarConexionGmail({
+        tenantId,
+        cuentaEmail: "casilla-activa@ejemplo.com",
+        scopes: ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"],
+        refreshToken: "refresh-gmail-activo",
+        consentimientoVersion: CONSENTIMIENTO_GOOGLE_VERSION,
+        consentidoPor: googleSub,
+      });
+
+      let revocado = false;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        if (String(input).includes("oauth2.googleapis.com/revoke")) {
+          revocado = true;
+          return new Response("", { status: 200 });
+        }
+        throw new Error(`fetch inesperado: ${String(input)}`);
+      }) as typeof fetch;
+
+      const r = await postDisconnect(
+        ctx("http://x/api/integrations/disconnect", {
+          method: "POST",
+          body: { tipo: "photos" },
+          headers: conSesion(),
+        }),
+      );
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({
+        ok: true,
+        revocado_en_google: false,
+        permisos_google_url: "https://myaccount.google.com/permissions",
+      });
+      expect(revocado).toBe(false);
+      expect(await descifrarRefreshTokenPhotos(tenantId)).toBeNull();
+
+      const saludPhotos = await leerSaludConexionPhotos(tenantId);
+      expect(saludPhotos.estado).toBe("desconectada");
+      expect(saludPhotos.activa).toBe(false);
+
+      expect(await descifrarRefreshTokenGmail(tenantId)).toBe("refresh-gmail-activo");
+      const saludGmail = await leerSaludConexionGmail(tenantId);
+      expect(saludGmail.estado).toBe("activa");
+    });
   });
 });

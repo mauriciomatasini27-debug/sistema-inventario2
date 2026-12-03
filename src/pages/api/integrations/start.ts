@@ -4,7 +4,9 @@ import { control } from "../../../lib/store.js";
 import { exigirDuenoDeRequest } from "../../../lib/tenant-context.js";
 import {
   CONSENTIMIENTO_GOOGLE_VERSION,
+  CONSENTIMIENTO_PHOTOS_VERSION,
   construirUrlAutorizacionGmail,
+  construirUrlAutorizacionPhotos,
   cookieEstado,
   decidirInicioGmail,
   firmarEstado,
@@ -19,10 +21,16 @@ import {
 
 export const prerender = false;
 
-const bodySchema = z.object({
-  tipo: z.literal("gmail"),
-  consentimiento_version: z.literal(CONSENTIMIENTO_GOOGLE_VERSION),
-});
+const bodySchema = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("gmail"),
+    consentimiento_version: z.literal(CONSENTIMIENTO_GOOGLE_VERSION),
+  }),
+  z.object({
+    tipo: z.literal("photos"),
+    consentimiento_version: z.literal(CONSENTIMIENTO_PHOTOS_VERSION),
+  }),
+]);
 
 const DIEZ_MINUTOS_MS = 10 * 60 * 1000;
 
@@ -80,17 +88,24 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
+    const tipoSolicitado =
+      body && typeof body === "object" && "tipo" in body ? (body as { tipo?: unknown }).tipo : null;
+    const version =
+      tipoSolicitado === "photos" ? CONSENTIMIENTO_PHOTOS_VERSION : CONSENTIMIENTO_GOOGLE_VERSION;
     return responderError(
       request,
-      { error: "consentimiento_invalido", version: CONSENTIMIENTO_GOOGLE_VERSION },
+      { error: "consentimiento_invalido", version },
       422,
     );
   }
 
-  // GGL-S12: el gate corre antes del redirect. Fuera de la lista no hay OAuth.
+  const tipo = parsed.data.tipo;
   const email = control.users.get(dueno.ctx.googleSub)?.email ?? "";
-  const decision = decidirInicioGmail({ email });
-  if (!decision.iniciar) return responderBloqueo(request, decision);
+  if (tipo === "gmail") {
+    // GGL-S12: el gate corre antes del redirect. Fuera de la lista no hay OAuth.
+    const decision = decidirInicioGmail({ email });
+    if (!decision.iniciar) return responderBloqueo(request, decision);
+  }
 
   let config;
   try {
@@ -110,20 +125,24 @@ export const POST: APIRoute = async ({ request }) => {
       nonce,
       tenantId: dueno.tenantId,
       googleSub: dueno.ctx.googleSub,
-      tipo: "gmail",
+      tipo,
       exp: Date.now() + DIEZ_MINUTOS_MS,
     });
   } catch {
     return responderError(request, { error: "integracion_no_configurada" }, 503);
   }
 
-  const location = construirUrlAutorizacionGmail({
+  const authInput = {
     config,
     state,
     nonce,
     codeChallenge: pkce.challenge,
     loginHint: normalizarEmailPrueba(email) ?? undefined,
-  });
+  };
+  const location =
+    tipo === "photos"
+      ? construirUrlAutorizacionPhotos(authInput)
+      : construirUrlAutorizacionGmail(authInput);
   return new Response(null, {
     status: 303,
     headers: {

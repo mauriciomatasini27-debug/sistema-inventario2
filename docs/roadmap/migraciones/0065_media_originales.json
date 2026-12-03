@@ -1,0 +1,6 @@
+{
+  "tag": "0065_media_originales",
+  "fecha": "2026-12-03",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada por Mauri vía MCP de Supabase (proyecto rpdrzvrmuuglfavynyph) el 2026-12-03 para GGL-E4 / ADR-0104. drizzle.__drizzle_migrations id=68, hash=b75924cfa1cf497d797e5611715e59d14992344552cb93679ba6e8e4af44a566, created_at=1796515200000; supabase_migrations.schema_migrations version=20261203004516 (0065_media_originales). Verificado en public: tabla media_originales y sus índices (media_originales_pkey, media_originales_tenant_object_key_unique, media_originales_tenant_sha256_idx, media_originales_tenant_utility_bill_idx)."
+}

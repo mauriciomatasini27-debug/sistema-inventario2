@@ -435,3 +435,55 @@ export async function listarCuentasDetalle(): Promise<CuentaVista[]> {
 function aVista(c: CuentaServicio): CuentaVista {
   return { account_id: c.id, servicio: c.servicio, proveedor: c.proveedor, titular: c.titular, alias: c.alias, activa: c.activa };
 }
+
+export interface MetadatosFacturaServicio {
+  readonly billId: string;
+  readonly servicio: string;
+  readonly proveedor: string;
+  readonly cuenta: string | null;
+  readonly vencimiento: string;
+  readonly montoCentavos: bigint;
+  readonly periodo: string;
+}
+
+export async function obtenerMetadatosFacturaServicio(
+  billId: string,
+): Promise<MetadatosFacturaServicio | null> {
+  const db = dbVivaTenant();
+  if (db) {
+    const [factura] = await db
+      .select()
+      .from(utilityBills)
+      .where(dondeTenant(utilityBills.tenantId, eq(utilityBills.id, billId)))
+      .limit(1);
+    if (!factura) return null;
+    const [cuenta] = await db
+      .select()
+      .from(serviceAccounts)
+      .where(dondeTenant(serviceAccounts.tenantId, eq(serviceAccounts.id, factura.accountId)))
+      .limit(1);
+    if (!cuenta) return null;
+    return {
+      billId: factura.id,
+      servicio: cuenta.servicio,
+      proveedor: cuenta.proveedor,
+      cuenta: cuenta.numeroCuenta ?? cuenta.alias ?? cuenta.titular,
+      vencimiento: factura.vencimiento,
+      montoCentavos: BigInt(factura.montoCentavos),
+      periodo: factura.periodo,
+    };
+  }
+  const factura = crearAlmacenFacturasServicio().obtener(billId);
+  if (!factura) return null;
+  const cuenta = crearAlmacenCuentasServicio().obtener(factura.accountId);
+  if (!cuenta) return null;
+  return {
+    billId: factura.id,
+    servicio: cuenta.servicio,
+    proveedor: cuenta.proveedor,
+    cuenta: cuenta.numeroCuenta ?? cuenta.alias ?? cuenta.titular,
+    vencimiento: factura.vencimiento,
+    montoCentavos: factura.montoCentavos,
+    periodo: factura.periodo,
+  };
+}

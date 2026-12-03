@@ -1,4 +1,5 @@
 import type { Medio } from "./validation.js";
+import type { MediaOriginalRegistro } from "./media/types.js";
 import type { Turno, ConciliarOk, Drop, DropOk } from "../modules/cash/turnos.js";
 import type { CierreOk } from "../modules/cash/cierre.js";
 import type { ReversionOk, AuditEntry } from "../modules/cash/reversion.js";
@@ -257,6 +258,7 @@ function crearEstado() {
   // (minúsculas) -> { object_key, upload_url, expira_en }. En memoria en
   // Slice-0; el cutover a Postgres/R2 lo unifica con media_items.
   mediaUploads: new Map<string, { objectKey: string; uploadUrl: string; expiraEn: string; contentType: string; moduloOrigen: string }>(),
+  mediaOriginales: new Map<string, MediaOriginalRegistro>(),
   priceSettings: new Map<string, PriceSettingsMem>(),
   costHistory: [] as CostHistoryMem[],
   productMarkups: new Map<string, ProductMarkupMem>(),
@@ -315,6 +317,10 @@ export function notificationDeliveriesEnMemoria(): Map<string, EntregaEnMemoria>
 
 export function priceSettingsEnMemoria() {
   return estadoActual().priceSettings;
+}
+
+export function mediaOriginalesEnMemoria() {
+  return estadoActual().mediaOriginales;
 }
 
 export function costHistoryEnMemoria() {
@@ -412,6 +418,7 @@ export function resetStore() {
   s.ticketEnviosCentral.clear();
   s.  deviceSync.clear();
   s.mediaUploads.clear();
+  s.mediaOriginales.clear();
   s.priceSettings.clear();
   s.costHistory = [];
   s.productMarkups.clear();
