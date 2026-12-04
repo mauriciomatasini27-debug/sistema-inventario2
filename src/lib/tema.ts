@@ -10,7 +10,10 @@ export function resolverTema(guardado: string | null, prefiereOscuro: boolean): 
   return prefiereOscuro ? "oscuro" : "claro";
 }
 
+const FN_APLICAR_SIN_ARRASTRE = `var __temaSeq=0;function aplicarSinArrastre(raiz,fn){var w=typeof window!=="undefined"?window:null;var token=++__temaSeq;raiz.dataset.temaCambiando="";fn(raiz);void raiz.offsetHeight;var raf=typeof requestAnimationFrame==="function"?requestAnimationFrame:(w&&typeof w.requestAnimationFrame==="function"?w.requestAnimationFrame:null);if(raf){raf(function(){raf(function(){if(__temaSeq===token)delete raiz.dataset.temaCambiando;});});}else{delete raiz.dataset.temaCambiando;}}`;
+
 export const SCRIPT_TEMA_INICIAL = `(function(){
+  ${FN_APLICAR_SIN_ARRASTRE}
   var raiz=document.documentElement;
   var guardado=null;
   try{guardado=localStorage.getItem("tema");}catch(e){guardado=null;}
@@ -24,7 +27,7 @@ export const SCRIPT_TEMA_INICIAL = `(function(){
       var ahora=null;
       try{ahora=localStorage.getItem("tema");}catch(e){ahora=null;}
       if(ahora==="claro"||ahora==="oscuro")return;
-      raiz.dataset.tema=ev.matches?"oscuro":"claro";
+      aplicarSinArrastre(raiz,function(r){r.dataset.tema=ev.matches?"oscuro":"claro";});
       var w=typeof window!=="undefined"?window:null;
       if(w&&w.__temaPintar)w.__temaPintar();
     };
@@ -34,12 +37,11 @@ export const SCRIPT_TEMA_INICIAL = `(function(){
 })();`;
 
 export const SCRIPT_TEMA_TOGGLE = `(function(){
-  // Una sola instancia aunque la página tenga más de un toggle: si no, cada
-  // copia del script suma su listener y un click alterna dos veces.
+  // DS-S4 [plataforma]: una sola instancia aunque la página tenga más de un toggle; si no, un click alterna dos veces.
   var w=typeof window!=="undefined"?window:{};
   if(w.__temaPintar)return;
   function temaActual(){return document.documentElement.dataset.tema==="oscuro"?"oscuro":"claro";}
-  // El botón dice a qué tema lleva: en claro "Oscuro" (☾), en oscuro "Claro" (☀).
+  // DS-S4 [plataforma]: el botón anuncia el tema destino (en claro "Oscuro" ☾, en oscuro "Claro" ☀).
   function pintar(){
     var oscuro=temaActual()==="oscuro";
     var botones=document.querySelectorAll("button[data-tema-toggle]");
@@ -58,15 +60,15 @@ export const SCRIPT_TEMA_TOGGLE = `(function(){
       }
     }
   }
+  ${FN_APLICAR_SIN_ARRASTRE}
   function alternar(){
     var t=temaActual()==="oscuro"?"claro":"oscuro";
-    document.documentElement.dataset.tema=t;
+    aplicarSinArrastre(document.documentElement,function(raiz){raiz.dataset.tema=t;});
     try{localStorage.setItem("tema",t);}catch(e){console.warn("[tema] sin persistencia", e);}
     pintar();
   }
   w.__temaPintar=pintar;
-  // Pintar ya: el script va después del botón, así no parpadea la etiqueta entre
-  // el HTML servido y el DOMContentLoaded.
+  // DS-S4 [plataforma]: pintar al instante porque el script va después del botón y evita parpadeo antes de DOMContentLoaded.
   pintar();
   function iniciar(){
     var botones=document.querySelectorAll("button[data-tema-toggle]");
