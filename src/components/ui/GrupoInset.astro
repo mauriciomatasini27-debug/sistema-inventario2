@@ -1,0 +1,27 @@
+---
+import "../../styles/panel-primitivas.css";
+
+interface Props {
+  id?: string;
+  titulo?: string;
+  pie?: string;
+  clase?: string;
+}
+
+const { id, titulo, pie, clase } = Astro.props;
+const tituloId = titulo && id ? `${id}-titulo` : undefined;
+---
+
+<section id={id} class:list={["grupo-inset", clase]} aria-labelledby={tituloId}>
+  {
+    titulo && (
+      <h2 id={tituloId} class="grupo-inset-titulo">
+        {titulo}
+      </h2>
+    )
+  }
+  <div class="grupo-inset-lista">
+    <slot />
+  </div>
+  {pie && <p class="grupo-inset-pie">{pie}</p>}
+</section>

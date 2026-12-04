@@ -1,0 +1,85 @@
+---
+import "../../styles/panel-primitivas.css";
+
+export interface SegmentoItem {
+  valor: string;
+  etiqueta: string;
+  href?: string;
+  activo?: boolean;
+}
+
+interface Props {
+  id?: string;
+  etiquetaAria: string;
+  items: SegmentoItem[];
+  valorActivo?: string;
+  clase?: string;
+}
+
+const { id, etiquetaAria, items, valorActivo, clase } = Astro.props;
+const esNavegacion = items.some((item) => Boolean(item.href));
+const activoResuelto = valorActivo ?? items.find((i) => i.activo)?.valor ?? items[0]?.valor;
+---
+
+{
+  esNavegacion ? (
+    <nav id={id} class:list={["segmented-control", clase]} aria-label={etiquetaAria}>
+      {items.map((item) => {
+        const activo = item.activo ?? item.valor === activoResuelto;
+        return (
+          <a
+            href={item.href}
+            class="segmented-item"
+            data-valor={item.valor}
+            aria-current={activo ? "page" : undefined}
+          >
+            {item.etiqueta}
+          </a>
+        );
+      })}
+    </nav>
+  ) : (
+    <div
+      id={id}
+      class:list={["segmented-control", clase]}
+      role="tablist"
+      aria-label={etiquetaAria}
+      data-segmented-control
+    >
+      {items.map((item) => {
+        const activo = item.activo ?? item.valor === activoResuelto;
+        return (
+          <button
+            type="button"
+            role="tab"
+            class="segmented-item"
+            data-valor={item.valor}
+            aria-selected={activo ? "true" : "false"}
+            tabindex={activo ? 0 : -1}
+          >
+            {item.etiqueta}
+          </button>
+        );
+      })}
+    </div>
+  )
+}
+
+<script>
+  import { conectarSegmentedControl } from "../lib/segmented-control.js";
+
+  const listas = document.querySelectorAll<HTMLElement>("[data-segmented-control]");
+  for (const lista of listas) {
+    if (lista.dataset.segmentedConectado === "1") continue;
+    lista.dataset.segmentedConectado = "1";
+    const ctrl = conectarSegmentedControl(lista, (valor, indice) => {
+      lista.dispatchEvent(
+        new CustomEvent("segmented:cambio", {
+          bubbles: true,
+          detail: { valor, indice },
+        }),
+      );
+    });
+    window.addEventListener("pagehide", () => ctrl.destruir(), { once: true });
+  }
+</script>
