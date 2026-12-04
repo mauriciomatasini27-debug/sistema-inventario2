@@ -1,0 +1,155 @@
+---
+// PROTOTIPO (desechable) — íconos estilo Phosphor (grilla 256×256, currentColor).
+// Variante `regular` (trazo limpio 1.5–1.75px equivalente) y `fill` (para tab activo)
+// sobre la misma caja para cero layout shift (decisión #571).
+import type { IdIconoProto } from "./datos.js";
+
+interface Props {
+  nombre: IdIconoProto;
+  relleno?: boolean;
+  tamano?: number;
+  clase?: string;
+}
+
+const { nombre, relleno = false, tamano = 24, clase = "" } = Astro.props;
+---
+
+<svg
+  class:list={["proto-icono", clase]}
+  viewBox="0 0 256 256"
+  width={tamano}
+  height={tamano}
+  fill="none"
+  stroke="currentColor"
+  stroke-width="18"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  {nombre === "inicio" && (
+    relleno ? (
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M219.3 108.7l-80-75.5a16 16 0 0 0-22.6 0l-80 75.5A16 16 0 0 0 32 120v96a16 16 0 0 0 16 16h48a8 8 0 0 0 8-8v-56h48v56a8 8 0 0 0 8 8h48a16 16 0 0 0 16-16v-96a16 16 0 0 0-4.7-11.3z"
+      />
+    ) : (
+      <path d="M40 116l88-80 88 80v96a8 8 0 0 1-8 8h-52v-56a8 8 0 0 0-8-8h-40a8 8 0 0 0-8 8v56H48a8 8 0 0 1-8-8z" />
+    )
+  )}
+
+  {nombre === "vender" && (
+    relleno ? (
+      <g fill="currentColor" stroke="none">
+        <path d="M216 64H40a16 16 0 0 0-16 16v112a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V80a16 16 0 0 0-16-16zm-136 96H56v-16h24zm0-32H56v-16h24zm48 32h-24v-16h24zm0-32h-24v-16h24zm64 32h-40v-48h40z" />
+        <rect x="64" y="32" width="128" height="24" rx="8" />
+      </g>
+    ) : (
+      <g>
+        <rect x="32" y="72" width="192" height="136" rx="16" />
+        <path d="M72 72V44a12 12 0 0 1 12-12h88a12 12 0 0 1 12 12v28" />
+        <path d="M68 116h24M68 156h24M116 116h24M116 156h24M164 116h24v40h-24z" />
+      </g>
+    )
+  )}
+
+  {nombre === "caja" && (
+    relleno ? (
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M216 72H56a8 8 0 0 1 0-16h136a8 8 0 0 0 0-16H56a24 24 0 0 0-24 24v128a24 24 0 0 0 24 24h160a16 16 0 0 0 16-16V88a16 16 0 0 0-16-16zm-36 84a12 12 0 1 1 12-12 12 12 0 0 1-12 12z"
+      />
+    ) : (
+      <g>
+        <path d="M40 72a20 20 0 0 1 20-20h132" />
+        <rect x="40" y="72" width="176" height="128" rx="16" />
+        <circle cx="176" cy="136" r="10" fill="currentColor" stroke="none" />
+      </g>
+    )
+  )}
+
+  {nombre === "productos" && (
+    relleno ? (
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M223.7 66.9l-88-48.1a16 16 0 0 0-15.4 0l-88 48.1A16 16 0 0 0 24 80.9v94.2a16 16 0 0 0 8.3 14l88 48.1a16 16 0 0 0 15.4 0l88-48.1a16 16 0 0 0 8.3-14V80.9a16 16 0 0 0-8.3-14zM128 34.4l74.9 41-29.8 16.3-74.9-41zM120 218.2l-76-41.6V95.1l76 41.5zm8-95.5L53.1 81.8l27.7-15.2 74.9 41z"
+      />
+    ) : (
+      <g>
+        <path d="M128 28l88 48v104l-88 48-88-48V76z" />
+        <path d="M40 76l88 48 88-48" />
+        <path d="M128 124v104" />
+        <path d="M84 52l88 48" />
+      </g>
+    )
+  )}
+
+  {nombre === "fiado" && (
+    relleno ? (
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M200 32H64a24 24 0 0 0-24 24v144a24 24 0 0 0 24 24h136a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16zm-24 128H96a8 8 0 0 1 0-16h80a8 8 0 0 1 0 16zm0-40H96a8 8 0 0 1 0-16h80a8 8 0 0 1 0 16z"
+      />
+    ) : (
+      <g>
+        <rect x="48" y="32" width="160" height="192" rx="16" />
+        <path d="M84 32v192" />
+        <path d="M116 96h56M116 136h56M116 176h36" />
+      </g>
+    )
+  )}
+
+  {nombre === "reportes" && (
+    <g>
+      <path d="M44 208h168" />
+      <rect x="56" y="128" width="32" height="80" rx="6" />
+      <rect x="112" y="88" width="32" height="120" rx="6" />
+      <rect x="168" y="48" width="32" height="160" rx="6" />
+    </g>
+  )}
+
+  {nombre === "devoluciones" && (
+    <g>
+      <path d="M80 100L40 64l40-36" />
+      <path d="M44 64h108a64 64 0 0 1 0 128H80" />
+    </g>
+  )}
+
+  {nombre === "proveedores" && (
+    <g>
+      <path d="M24 72h128v104H24z" />
+      <path d="M152 104h48l32 36v36h-80z" />
+      <circle cx="72" cy="184" r="20" />
+      <circle cx="188" cy="184" r="20" />
+    </g>
+  )}
+
+  {nombre === "servicios" && (
+    <path d="M144 28L56 144h64l-16 84 96-116h-64z" />
+  )}
+
+  {nombre === "bot" && (
+    <g>
+      <rect x="44" y="72" width="168" height="132" rx="28" />
+      <path d="M128 36v36" />
+      <circle cx="128" cy="30" r="10" fill="currentColor" stroke="none" />
+      <circle cx="96" cy="132" r="12" fill="currentColor" stroke="none" />
+      <circle cx="160" cy="132" r="12" fill="currentColor" stroke="none" />
+      <path d="M96 172h64" />
+    </g>
+  )}
+
+  {nombre === "ajustes" && (
+    <g>
+      <circle cx="128" cy="128" r="36" />
+      <path d="M128 32v24M128 200v24M32 128h24M200 128h24M60 60l18 18M178 178l18 18M196 60l-18 18M78 178l-18 18" />
+    </g>
+  )}
+
+  {nombre === "chevron" && (
+    <path d="M96 56l72 72-72 72" />
+  )}
+</svg>

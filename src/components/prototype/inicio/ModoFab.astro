@@ -1,0 +1,189 @@
+---
+// PROTOTIPO (desechable) — botón flotante chico de Modo (decisión #574):
+// esquina inferior derecha, por encima de la barra inferior, sin tapar contenido.
+// Unifica Asistente IA + Problemas y sugerencias.
+interface Props {
+  offsetBottom?: string;
+}
+
+const { offsetBottom = "84px" } = Astro.props;
+---
+
+<button
+  type="button"
+  class="proto-modo-fab modo-control"
+  data-proto-modo-abrir
+  style={`--proto-fab-bottom:${offsetBottom}`}
+  aria-haspopup="dialog"
+  aria-controls="proto-modo-sheet"
+  aria-label="Abrir Modo: Asistente IA y Problemas y sugerencias"
+>
+  <svg viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
+    <defs>
+      <linearGradient id="llama-proto-fab" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="var(--color-llama)"></stop>
+        <stop offset="45%" stop-color="var(--color-naranja)"></stop>
+        <stop offset="100%" stop-color="var(--color-star-warm)"></stop>
+      </linearGradient>
+    </defs>
+    <line x1="18" y1="8" x2="18" y2="4.2" stroke="var(--color-void)" stroke-width="1.4"></line>
+    <circle cx="18" cy="3" r="2.1" fill="var(--color-llama)"></circle>
+    <rect x="6" y="8" width="24" height="22" rx="8" fill="url(#llama-proto-fab)"></rect>
+    <rect x="9" y="13" width="18" height="8" rx="3" fill="var(--color-void)"></rect>
+    <circle cx="14" cy="17" r="2.15" fill="var(--color-llama)"></circle>
+    <circle cx="22" cy="17" r="2.15" fill="var(--color-llama)"></circle>
+  </svg>
+</button>
+
+<dialog id="proto-modo-sheet" class="proto-sheet" aria-labelledby="proto-modo-titulo">
+  <div class="proto-sheet-manija" aria-hidden="true"></div>
+  <div class="proto-sheet-cabeza">
+    <h2 id="proto-modo-titulo">Modo · Asistente</h2>
+    <button type="button" class="proto-sheet-cerrar modo-control" data-proto-modo-cerrar aria-label="Cerrar">✕</button>
+  </div>
+  <p class="proto-sheet-desc">
+    Hoja inferior unificada (decisión #574): desde este botón chico se abre el Asistente IA y el acceso a Problemas y sugerencias.
+  </p>
+  <div class="proto-sheet-acciones">
+    <button type="button" class="proto-sheet-item modo-control" data-proto-modo-opcion="Asistente IA">
+      <span>Preguntar al Asistente IA</span>
+      <span aria-hidden="true">›</span>
+    </button>
+    <button type="button" class="proto-sheet-item modo-control" data-proto-modo-opcion="Problemas y sugerencias">
+      <span>Problemas y sugerencias</span>
+      <span aria-hidden="true">›</span>
+    </button>
+  </div>
+</dialog>
+
+<style is:global>
+  #proto-raiz button.proto-modo-fab {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--proto-fab-bottom, 84px) + env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 150ms ease;
+  }
+  #proto-raiz button.proto-modo-fab:active {
+    transform: scale(0.96);
+  }
+  #proto-raiz button.proto-modo-fab:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+  }
+  @media (min-width: 900px) {
+    #proto-raiz button.proto-modo-fab {
+      bottom: 24px;
+      right: 24px;
+    }
+  }
+  .proto-sheet {
+    width: min(520px, 100%);
+    max-width: none;
+    margin: auto auto 0;
+    padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+    border: 1px solid var(--tema-linea);
+    border-bottom: 0;
+    border-radius: 22px 22px 0 0;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+  }
+  .proto-sheet::backdrop {
+    background: rgba(0, 0, 0, 0.42);
+  }
+  .proto-sheet-manija {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--tema-linea);
+    margin: 0 auto 12px;
+  }
+  .proto-sheet-cabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .proto-sheet-cabeza h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  #proto-raiz button.proto-sheet-cerrar {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    font-size: 16px;
+    display: grid;
+    place-items: center;
+  }
+  .proto-sheet-desc {
+    margin: 0 0 16px;
+    font-size: 14px;
+    color: var(--tema-texto-suave);
+    line-height: 1.45;
+  }
+  .proto-sheet-acciones {
+    display: grid;
+    gap: 10px;
+  }
+  #proto-raiz button.proto-sheet-item {
+    min-height: 52px;
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+  }
+</style>
+
+<script>
+  const btn = document.querySelector<HTMLButtonElement>("[data-proto-modo-abrir]");
+  const dlg = document.getElementById("proto-modo-sheet") as HTMLDialogElement | null;
+  const cerrar = dlg?.querySelector<HTMLButtonElement>("[data-proto-modo-cerrar]");
+  if (btn && dlg) {
+    btn.addEventListener("click", () => {
+      if (!dlg.open) dlg.showModal();
+    });
+    cerrar?.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    dlg.querySelectorAll<HTMLButtonElement>("[data-proto-modo-opcion]").forEach((op) => {
+      op.addEventListener("click", () => {
+        const texto = op.dataset.protoModoOpcion ?? "Modo";
+        document.dispatchEvent(new CustomEvent("proto:accion", { detail: { texto: `Modo → ${texto}` } }));
+        dlg.close();
+      });
+    });
+  }
+</script>

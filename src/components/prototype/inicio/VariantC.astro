@@ -1,0 +1,508 @@
+---
+// PROTOTIPO Variante C — Tira viva compacta (3 con dato) + Lista agrupada estilo iOS Settings
+// (inset-grouped, 0 truncamiento) + Split Dock (cápsula 3 pestañas + botón Vender separado a la derecha)
+// + Large Title que colapsa al scrollear con IntersectionObserver.
+import IconoProto from "./IconoProto.astro";
+import ModoFab from "./ModoFab.astro";
+import type { IdIconoProto, TarjetaAccesoProto } from "./datos.js";
+
+interface Props {
+  saludo: string;
+  tarjetas: TarjetaAccesoProto[];
+  verSaldo: boolean;
+}
+
+const { saludo, tarjetas, verSaldo } = Astro.props;
+
+const vivas = tarjetas.filter((t) => Boolean(t.datoVivo));
+const grupoOperacion = tarjetas.filter((t) => !t.datoVivo && t.grupo === "operacion");
+const grupoGestion = tarjetas.filter((t) => !t.datoVivo && t.grupo === "gestion");
+
+const tabsNav: { id: string; label: string; href: string; icono: IdIconoProto }[] = [
+  { id: "inicio", label: "Inicio", href: "/panel", icono: "inicio" },
+  { id: "productos", label: "Productos", href: "/panel/stock", icono: "productos" },
+  { id: "caja", label: "Caja", href: "/panel/caja", icono: "caja" },
+];
+---
+
+<div class="proto-c" data-proto-variante="C">
+  <div class="proto-c-sticky" data-proto-c-sticky aria-hidden="true">
+    <span>{saludo}</span>
+  </div>
+
+  <header class="proto-c-saludo" data-proto-c-sentinel>
+    <h1>{saludo}</h1>
+  </header>
+
+  <section class="proto-c-vivas" aria-label="Indicadores vivos">
+    {vivas.map((t) => {
+      const mostrarDato = t.datoVivo && (!t.datoVivo.ocultarSinPermisoCaja || verSaldo);
+      return (
+        <a href={t.href} class="proto-c-viva" data-proto-tarjeta={t.nombre}>
+          <span class:list={["proto-c-viva-ico", { "proto-c-viva-ico--aviso": t.datoVivo?.tono === "aviso" }]}>
+            <IconoProto nombre={t.icono} tamano={19} />
+          </span>
+          <span class="proto-c-viva-nombre">{t.nombre}</span>
+          {mostrarDato && t.datoVivo ? (
+            <strong
+              id={t.datoVivo.idElemento}
+              class:list={[
+                "proto-c-viva-val",
+                "tnum",
+                {
+                  "proto-c-viva-val--aviso": t.datoVivo.tono === "aviso",
+                  "proto-c-viva-val--ok": t.datoVivo.tono === "ok",
+                },
+              ]}
+            >
+              {t.datoVivo.valorInicial}
+            </strong>
+          ) : (
+            <span class="proto-c-viva-sin">Abrir</span>
+          )}
+        </a>
+      );
+    })}
+  </section>
+
+  <section class="proto-c-grupo" aria-label="Operación diaria">
+    <ul class="proto-c-lista">
+      {grupoOperacion.map((t) => (
+        <li>
+          <a href={t.href} class="proto-c-fila" data-proto-tarjeta={t.nombre}>
+            <span class="proto-c-fila-ico"><IconoProto nombre={t.icono} tamano={20} /></span>
+            <span class="proto-c-fila-nombre">{t.nombre}</span>
+            <span class="proto-c-fila-chev"><IconoProto nombre="chevron" tamano={16} /></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="proto-c-grupo" aria-label="Gestión del comercio">
+    <ul class="proto-c-lista">
+      {grupoGestion.map((t) => (
+        <li>
+          <a href={t.href} class="proto-c-fila" data-proto-tarjeta={t.nombre}>
+            <span class="proto-c-fila-ico"><IconoProto nombre={t.icono} tamano={20} /></span>
+            <span class="proto-c-fila-nombre">{t.nombre}</span>
+            <span class="proto-c-fila-chev"><IconoProto nombre="chevron" tamano={16} /></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <ModoFab offsetBottom="88px" />
+
+  <nav class="proto-c-split" aria-label="Navegación principal" data-proto-nav>
+    <div class="proto-c-capsula">
+      {tabsNav.map((tab) => (
+        <a
+          href={tab.href}
+          class:list={["proto-c-tab", { "is-active": tab.id === "inicio" }]}
+          aria-current={tab.id === "inicio" ? "page" : undefined}
+          data-proto-tab={tab.id}
+          data-proto-tab-label={tab.label}
+        >
+          <span class="proto-c-tab-ico">
+            <span class="ico-reg"><IconoProto nombre={tab.icono} tamano={21} /></span>
+            <span class="ico-fill"><IconoProto nombre={tab.icono} relleno tamano={21} /></span>
+          </span>
+          <span class="proto-c-tab-txt">{tab.label}</span>
+          <span class="proto-c-punto" aria-hidden="true"></span>
+        </a>
+      ))}
+    </div>
+
+    <a
+      href="/venta"
+      class="proto-c-vender"
+      data-proto-tab="vender"
+      data-proto-tab-label="Vender"
+    >
+      <IconoProto nombre="vender" relleno tamano={22} />
+      <span>Vender</span>
+    </a>
+  </nav>
+</div>
+
+<style is:global>
+  .proto-c {
+    padding-bottom: 168px;
+  }
+  .proto-c-sticky {
+    position: sticky;
+    top: 57px;
+    z-index: 25;
+    margin: -16px -16px 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--tema-linea);
+    background: var(--tema-barra);
+    font-size: 15px;
+    font-weight: 700;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px);
+  }
+  .proto-c-sticky.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .proto-c-sticky {
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .proto-c-sticky {
+      transition: opacity 160ms ease-out, transform 160ms ease-out;
+    }
+  }
+
+  .proto-c-saludo {
+    margin: 0 0 18px;
+  }
+  #proto-raiz .proto-c-saludo h1 {
+    margin: 0;
+    font-size: clamp(30px, 7.5vw, 36px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
+  }
+
+  /* Tira compacta de 3 tarjetas con dato vivo */
+  .proto-c-vivas {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+  #proto-raiz a.proto-c-viva {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    min-height: 92px;
+    padding: 12px;
+    border-radius: 16px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    text-decoration: none;
+    box-sizing: border-box;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .proto-c-viva-ico {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--tema-fondo);
+    color: var(--tema-acento);
+    display: grid;
+    place-items: center;
+  }
+  .proto-c-viva-ico--aviso {
+    background: var(--estado-aviso-tint);
+    color: var(--estado-aviso);
+  }
+  .proto-c-viva-nombre {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tema-texto-suave);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proto-c-viva-val {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.15;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proto-c-viva-val--ok {
+    color: var(--estado-ok);
+  }
+  .proto-c-viva-val--aviso {
+    color: var(--estado-aviso);
+  }
+  .proto-c-viva-sin {
+    font-size: 12px;
+    color: var(--tema-texto-suave);
+  }
+
+  /* Listas agrupadas estilo iOS inset-grouped */
+  .proto-c-grupo {
+    margin-bottom: 18px;
+  }
+  .proto-c-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-radius: 18px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    overflow: hidden;
+  }
+  .proto-c-lista li {
+    position: relative;
+  }
+  .proto-c-lista li + li::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 60px;
+    right: 0;
+    height: 1px;
+    background: var(--tema-linea);
+  }
+  #proto-raiz a.proto-c-fila {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    padding: 10px 14px;
+    color: var(--tema-texto);
+    text-decoration: none;
+    box-sizing: border-box;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .proto-c-fila-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .proto-c-fila-nombre {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .proto-c-fila-chev {
+    color: var(--tema-texto-suave);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    opacity: 0.7;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    #proto-raiz a.proto-c-viva,
+    #proto-raiz a.proto-c-fila,
+    #proto-raiz a.proto-c-tab,
+    #proto-raiz a.proto-c-vender {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease;
+    }
+    #proto-raiz a.proto-c-viva:active,
+    #proto-raiz a.proto-c-tab:active,
+    #proto-raiz a.proto-c-vender:active {
+      transform: scale(0.96);
+    }
+    #proto-raiz a.proto-c-fila:active {
+      background: var(--tema-fila-hover);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #proto-raiz a.proto-c-fila:hover {
+      background: var(--tema-fila-hover);
+    }
+  }
+  #proto-raiz a.proto-c-viva:focus-visible,
+  #proto-raiz a.proto-c-fila:focus-visible,
+  #proto-raiz a.proto-c-tab:focus-visible,
+  #proto-raiz a.proto-c-vender:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: -2px;
+  }
+
+  /* Split Dock: 3 pestañas en cápsula + botón Vender separado a la derecha */
+  .proto-c-split {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 480px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+  .proto-c-capsula {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .proto-c-capsula {
+      background: var(--tema-barra);
+      -webkit-backdrop-filter: blur(12px) saturate(1.2);
+      backdrop-filter: blur(12px) saturate(1.2);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .proto-c-capsula {
+      background: var(--tema-superficie);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  #proto-raiz a.proto-c-tab {
+    position: relative;
+    min-height: 48px;
+    min-width: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px 6px;
+    border-radius: 999px;
+    text-decoration: none;
+    color: var(--tema-texto-suave);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .proto-c-tab .ico-fill {
+    display: none;
+  }
+  .proto-c-punto {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: transparent;
+    position: absolute;
+    bottom: 2px;
+  }
+  #proto-raiz a.proto-c-tab.is-active {
+    color: var(--estado-vivo);
+    font-weight: 700;
+  }
+  .proto-c-tab.is-active .ico-reg {
+    display: none;
+  }
+  .proto-c-tab.is-active .ico-fill {
+    display: block;
+  }
+  .proto-c-tab.is-active .proto-c-punto {
+    background: var(--estado-vivo);
+  }
+
+  #proto-raiz a.proto-c-vender {
+    flex: 0 0 auto;
+    min-height: 58px;
+    min-width: 58px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--color-star-glow);
+    color: var(--color-star-white);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    box-shadow: var(--sombra-cta);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Adaptación a desktop */
+  @media (min-width: 900px) {
+    .proto-c {
+      padding-left: 236px;
+      padding-bottom: 84px;
+      max-width: 780px;
+    }
+    .proto-c-split {
+      top: 57px;
+      bottom: 0;
+      left: 0;
+      right: auto;
+      margin: 0;
+      width: 220px;
+      max-width: none;
+      flex-direction: column-reverse;
+      justify-content: flex-end;
+      align-items: stretch;
+      gap: 12px;
+      padding: 16px 12px;
+      background: var(--tema-fondo);
+      border-right: 1px solid var(--tema-linea);
+    }
+    .proto-c-capsula {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    #proto-raiz a.proto-c-tab {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+    #proto-raiz a.proto-c-tab.is-active {
+      background: var(--tema-fila-seleccionada);
+    }
+    .proto-c-punto {
+      display: none;
+    }
+    #proto-raiz a.proto-c-vender {
+      width: 100%;
+      min-height: 48px;
+      box-sizing: border-box;
+    }
+  }
+</style>
+
+<script>
+  const sentinel = document.querySelector<HTMLElement>("[data-proto-c-sentinel]");
+  const sticky = document.querySelector<HTMLElement>("[data-proto-c-sticky]");
+  if (sentinel && sticky && "IntersectionObserver" in window) {
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const fuera = entries[0] ? !entries[0].isIntersecting : false;
+        sticky.classList.toggle("is-visible", fuera);
+        sticky.setAttribute("aria-hidden", fuera ? "false" : "true");
+      },
+      { rootMargin: "-58px 0px 0px 0px", threshold: 0 },
+    );
+    obs.observe(sentinel);
+  }
+</script>

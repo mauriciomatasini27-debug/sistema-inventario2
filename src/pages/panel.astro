@@ -1,221 +1,154 @@
 ---
+// PROTOTIPO (desechable) — resuelve issue #576 (parte de mapa #569).
+// Tres variantes estructurales de la barra inferior + inicio (saludo + Tarjetas de acceso)
+// en la ruta real /panel, alternables con ?variant=A|B|C (y ?rol=dueno|empleado).
 import PanelShell from "../components/panel/PanelShell.astro";
-import BienvenidaDialog from "../components/panel/BienvenidaDialog.astro";
-import GuiaEmpleado from "../components/panel/GuiaEmpleado.astro";
-import KpiStrip from "../components/panel/KpiStrip.astro";
-import UpsellCard from "../components/panel/UpsellCard.astro";
-import AsistenteDrawer from "../components/panel/AsistenteDrawer.astro";
-import { esDueno, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
+import PrototypeSwitcher from "../components/prototype/PrototypeSwitcher.astro";
+import VariantA from "../components/prototype/inicio/VariantA.astro";
+import VariantB from "../components/prototype/inicio/VariantB.astro";
+import VariantC from "../components/prototype/inicio/VariantC.astro";
+import { saludoPersona, tarjetasParaRol } from "../components/prototype/inicio/datos.js";
+import { resolverRolEfectivo, resolverSesion } from "../lib/control.js";
 import { control } from "../lib/store.js";
 import { tenantDeRequest } from "../lib/tenant-context.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../lib/panel-modulos.js";
-import { orientacionParaPanel, urlCuestionario } from "../modules/onboarding/orientacion-panel.js";
 
-// BIEN-S2 (ADR-0115): tenant y sub en servidor; el diálogo solo para Dueño.
-// P1-35: el nombre del comercio activo va en el saludo (antes era genérico).
 const tenantRes = tenantDeRequest(Astro.request);
 const sesion = resolverSesion(Astro.request);
-const esDuenoDelComercio =
-  tenantRes.ok &&
-  sesion !== null &&
-  esDueno(tenantRes.tenantId, sesion.googleSub);
-// TB-165 [rol]: rol efectivo desde sesión y membership activa (nunca del body).
 const efectivo = resolverRolEfectivo(Astro.request);
-const orientacion = orientacionParaPanel(
-  efectivo.estado === "sesion" ? efectivo.rol : null,
-  efectivo.estado === "sesion" ? efectivo.permisos : [],
-  esDuenoDelComercio,
-);
-const mostrarBienvenida = orientacion.mostrarBienvenida;
-const guiaEmpleado = orientacion.pasosEmpleado;
-const bienvenidaTenantId = mostrarBienvenida ? tenantRes.tenantId : "";
-const bienvenidaGoogleSub = mostrarBienvenida ? sesion.googleSub : "";
-// TB-165 [rol]: el cuestionario es opcional del Dueño, no la entrada post-login.
-const cuestionarioHref = urlCuestionario(
-  mostrarBienvenida,
-  tenantRes.ok ? tenantRes.tenantId : "",
-);
+const nav = rolParaNav(efectivo);
+
+const nombreUsuario = sesion ? (control.users.get(sesion.googleSub)?.nombre ?? null) : null;
 const nombreComercio = tenantRes.ok
   ? (control.tenants.get(tenantRes.tenantId)?.nombreComercio?.trim() || null)
-  : null;
+  : "Almacén Don Julio";
+
+// Parámetros del prototipo (?variant=A|B|C y ?rol=dueno|empleado para probar visibilidad sin cambiar sesión)
+const variantes = [
+  { key: "A", nombre: "2 cols + Tab bar" },
+  { key: "B", nombre: "Bento + 3×N + Dock" },
+  { key: "C", nombre: "Lista iOS + Split Dock" },
+];
+const rawVariant = (Astro.url.searchParams.get("variant") ?? "A").toUpperCase();
+const actual = variantes.some((v) => v.key === rawVariant) ? rawVariant : "A";
+
+const rawRol = Astro.url.searchParams.get("rol")?.toLowerCase();
+const rolProto: "dueno" | "empleado" =
+  rawRol === "empleado" ? "empleado" : rawRol === "dueno" ? "dueno" : nav.rol === "empleado" ? "empleado" : "dueno";
+
+const verSaldo = rolProto === "dueno" ? true : puedeVerSaldoCaja(nav.rol, nav.permisos) && rawRol !== "empleado";
+const saludo = saludoPersona(nombreUsuario, nombreComercio);
+const tarjetas = tarjetasParaRol(rolProto);
 const tituloPanel = nombreComercio ? `Inicio · ${nombreComercio}` : "Inicio";
-const nav = rolParaNav(efectivo);
-const verSaldo = puedeVerSaldoCaja(nav.rol, nav.permisos);
 ---
 
 <PanelShell titulo={tituloPanel} comercio={nombreComercio ?? ""} activo="dashboard" ocultarTitulo>
-  <h1 class="hello">Hola{nombreComercio ? ` · ${nombreComercio}` : ""}</h1>
-  <p class="sub">Números de hoy, avisos y los tres accesos del día.</p>
-
-  <KpiStrip verSaldo={verSaldo} />
-
-  {guiaEmpleado.length > 0 && <GuiaEmpleado pasos={guiaEmpleado} />}
-
-  <section class="card" aria-label="Avisos">
-    <h2>Avisos</h2>
-    <p id="aviso-stock" hidden></p>
-    <p id="aviso-stock-vacio" class="estado">Sin avisos de stock por ahora.</p>
-  </section>
-
-  <nav class="atajos" aria-label="Atajos">
-    <a class="sg-flame-cta atajo" href="/venta">Vender</a>
-    <a class="atajo" href="/panel/stock">Productos</a>
-    <a class="atajo" href="/panel/fiado">Fiado</a>
-    {cuestionarioHref && (
-      <a class="atajo" data-cuestionario-link href={cuestionarioHref}>Configurar comercio</a>
-    )}
-  </nav>
-
-  <UpsellCard />
-  <AsistenteDrawer />
+  <div id="proto-raiz" class="proto-inicio-raiz" data-proto-inicio>
+    {actual === "A" && <VariantA saludo={saludo} tarjetas={tarjetas} verSaldo={verSaldo} />}
+    {actual === "B" && <VariantB saludo={saludo} tarjetas={tarjetas} verSaldo={verSaldo} />}
+    {actual === "C" && <VariantC saludo={saludo} tarjetas={tarjetas} verSaldo={verSaldo} />}
+    <PrototypeSwitcher variantes={variantes} actual={actual} rol={rolProto} />
+  </div>
 
   <style is:global>
-    .atajos { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-    .atajos a {
-      min-height: 44px;
-      min-width: 44px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      padding: 8px 16px;
-      border-radius: 999px;
-      text-decoration: none;
-      white-space: nowrap;
-      flex-shrink: 0;
-      font-weight: 700;
+    /* En el prototipo ocultamos la nav vieja, el robot duplicado y el dev toolbar de Astro */
+    .tablero-inicio .nav-tablero,
+    .tablero-inicio .topbar-panel-modo-btn,
+    astro-dev-toolbar {
+      display: none !important;
     }
-    .panel-shell .atajos a.sg-flame-cta { color: var(--color-star-white); }
-    .panel-shell .atajos a:not(.sg-flame-cta) {
-      background: var(--color-charcoal);
-      color: var(--color-star-white);
-      border: 1px solid var(--color-mid);
+    @media (min-width: 900px) {
+      .tablero-inicio.tablero {
+        display: block;
+      }
+      .tablero-inicio .tablero-contenido {
+        max-width: none;
+        padding: 20px 24px;
+      }
     }
   </style>
 
   <script>
-    import { renderResumen, renderResumenError } from "../lib/panel-dashboard.js";
-    import {
-      CLAVE_DESCARTES_UPSELL,
-      elegirOferta,
-      esOfertaUpsell,
-      type OfertaUpsell,
-    } from "../lib/panel-upsell.js";
-
-    const CLAVE_DESCARTES = CLAVE_DESCARTES_UPSELL;
-
-    function leerDescartes(): Record<string, number> | null {
-      try {
-        const crudo = localStorage.getItem(CLAVE_DESCARTES);
-        if (crudo === null) return {};
-        const datos: unknown = JSON.parse(crudo);
-        if (typeof datos !== "object" || datos === null || Array.isArray(datos)) return null;
-        const salida: Record<string, number> = {};
-        for (const [modulo, marca] of Object.entries(datos)) {
-          if (typeof marca === "number" && Number.isFinite(marca)) salida[modulo] = marca;
-        }
-        return salida;
-      } catch (error) {
-        console.warn("[panel] no pudimos leer los descartes de upsell", error);
-        return null;
-      }
+    // 1. Interactividad de prueba en la barra inferior y tarjetas (mantiene al usuario
+    //    en /panel?variant=... para comparar tabs activos sin perder la variante;
+    //    Ctrl/Cmd+click navega a la ruta real).
+    const nav = document.querySelector<HTMLElement>("[data-proto-nav]");
+    if (nav) {
+      const tabs = nav.querySelectorAll<HTMLAnchorElement>("[data-proto-tab]");
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", (e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          tabs.forEach((otro) => {
+            otro.classList.remove("is-active");
+            otro.removeAttribute("aria-current");
+          });
+          tab.classList.add("is-active");
+          tab.setAttribute("aria-current", "page");
+          const label = tab.dataset.protoTabLabel ?? tab.textContent?.trim() ?? "";
+          document.dispatchEvent(new CustomEvent("proto:tab", { detail: { label } }));
+        });
+      });
     }
 
-    function pintarAvisoStock(crudo: { stock_bajo?: unknown }): void {
-      const aviso = document.getElementById("aviso-stock");
-      const vacio = document.getElementById("aviso-stock-vacio");
-      if (!aviso || !vacio) return;
-      // TB-159: con cero avisos el nodo sigue hidden y vacío. Sin esta marca Modo no ve que la carga terminó.
-      aviso.dataset.cargado = "si";
-      const n = Number(crudo.stock_bajo ?? 0);
-      aviso.replaceChildren();
-      if (!Number.isFinite(n) || n <= 0) {
-        aviso.hidden = true;
-        vacio.hidden = false;
-        return;
-      }
-      const texto = document.createTextNode(
-        n === 1 ? "1 producto con stock bajo. " : `${n} productos con stock bajo. `,
-      );
-      const link = document.createElement("a");
-      link.href = "/panel/stock";
-      link.textContent = "Ver productos";
-      aviso.append(texto, link);
-      aviso.hidden = false;
-      vacio.hidden = true;
-    }
+    document.querySelectorAll<HTMLAnchorElement>("[data-proto-tarjeta]").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        const nombre = card.dataset.protoTarjeta ?? "";
+        document.dispatchEvent(
+          new CustomEvent("proto:accion", { detail: { texto: `Tocaste ${nombre}` } }),
+        );
+      });
+    });
 
-    function aplicarUpsell(crudo: unknown): void {
-      if (typeof crudo !== "object" || crudo === null) return;
-      const card = document.querySelector<HTMLElement>("[data-upsell]");
-      if (!card) return;
-      const datos = crudo as { upsell?: unknown; rol?: unknown };
-      if (!Array.isArray(datos.upsell)) return;
-      const ofertas: OfertaUpsell[] = [];
-      for (const item of datos.upsell) {
-        if (esOfertaUpsell(item)) ofertas.push(item);
-      }
-      const descartes = leerDescartes();
-      if (descartes === null) return;
-      const oferta = elegirOferta({ ofertas, descartes, ahora: Date.now() });
-      if (oferta === null) return;
+    // 2. Hidratación de los 3 datos vivos si la API real responde (mismo endpoint que hoy,
+    //    sin llamadas nuevas; si no hay sesión/base local, conserva los valores demo).
+    const pesos = (n: number) =>
+      `$ ${Math.round(n).toLocaleString("es-AR")}`;
 
-      const titulo = card.querySelector<HTMLElement>("[data-upsell-titulo]");
-      const texto = card.querySelector<HTMLElement>("[data-upsell-texto]");
-      const link = card.querySelector<HTMLElement>("[data-upsell-link]");
-      const empleado = card.querySelector<HTMLElement>("[data-upsell-empleado]");
-      if (!titulo || !texto || !link || !empleado) return;
-
-      titulo.textContent = oferta.titulo;
-      texto.textContent = oferta.texto;
-      const dueno = datos.rol === "dueno";
-      link.hidden = !dueno;
-      empleado.hidden = dueno;
-      card.dataset.upsellModulo = oferta.modulo;
-      card.hidden = false;
-    }
-
-    function descartarUpsell(): void {
-      const card = document.querySelector<HTMLElement>("[data-upsell]");
-      if (!card) return;
-      const modulo = card.dataset.upsellModulo;
-      if (modulo) {
-        const descartes = leerDescartes() ?? {};
-        descartes[modulo] = Date.now();
-        try {
-          localStorage.setItem(CLAVE_DESCARTES, JSON.stringify(descartes));
-        } catch (error) {
-          console.warn("[panel] no pudimos guardar el descarte de upsell", error);
-        }
-      }
-      card.hidden = true;
-    }
-
-    document
-      .querySelector<HTMLButtonElement>("[data-upsell-descartar]")
-      ?.addEventListener("click", descartarUpsell);
-
-    fetch("/api/panel/indice")
+    fetch("/api/sales/resumen")
       .then((r) => (r.ok ? r.json() : null))
-      .then((crudo) => {
-        aplicarUpsell(crudo);
+      .then((res) => {
+        if (!res || typeof res !== "object") return;
+        const stockBajo = typeof res.stock_bajo === "number" && Number.isFinite(res.stock_bajo) ? res.stock_bajo : 0;
+        const cant = typeof res.cantidad_ventas === "number" ? res.cantidad_ventas : (typeof res.tickets === "number" ? res.tickets : 0);
+        // Solo sobrescribimos los datos demo si hay actividad real en la base local.
+        if (stockBajo <= 0 && cant <= 0) return;
+        const elProd = document.getElementById("proto-dato-productos");
+        if (elProd) {
+          if (stockBajo > 0) {
+            elProd.textContent = stockBajo === 1 ? "1 bajo" : `${stockBajo} bajos`;
+          } else {
+            elProd.hidden = true;
+          }
+        }
+        const elRep = document.getElementById("proto-dato-reportes");
+        if (elRep && Number.isFinite(cant)) {
+          elRep.textContent = `${cant} hoy`;
+        }
       })
-      .catch((error) => {
-        console.warn("[panel] no pudimos leer el índice de módulos", error);
+      .catch(() => {
+        // Sin API local: mantenemos datos demo en memoria.
       });
 
-    fetch("/api/sales/resumen").then(async (r) => {
-      if (!r.ok) throw new Error("http " + r.status);
-      const resumen = await r.json();
-      renderResumen(resumen);
-      pintarAvisoStock(resumen);
-    }).catch(() => {
-      renderResumenError();
-      const aviso = document.getElementById("aviso-stock");
-      if (aviso) aviso.dataset.cargado = "error";
-    });
+    fetch("/api/cash/balance")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (!res || typeof res !== "object") return;
+        const elCaja = document.getElementById("proto-dato-caja");
+        const total =
+          typeof res.saldo_total === "number"
+            ? res.saldo_total
+            : typeof res.total === "number"
+              ? res.total
+              : null;
+        if (elCaja && total !== null && Number.isFinite(total) && total !== 0) {
+          elCaja.textContent = pesos(total);
+        }
+      })
+      .catch(() => {
+        // Sin API local: mantenemos dato demo en memoria.
+      });
   </script>
-  {mostrarBienvenida ? (
-    <BienvenidaDialog tenantId={bienvenidaTenantId} googleSub={bienvenidaGoogleSub} />
-  ) : null}
 </PanelShell>

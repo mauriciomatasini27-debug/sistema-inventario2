@@ -1,0 +1,255 @@
+---
+// PROTOTIPO (desechable) — barra flotante para alternar variantes de un prototipo UI.
+// No sale a producción (gated por !import.meta.env.PROD).
+interface VarianteItem {
+  key: string;
+  nombre: string;
+}
+
+interface Props {
+  variantes: VarianteItem[];
+  actual: string;
+  rol?: "dueno" | "empleado";
+  clave?: string;
+}
+
+const { variantes, actual, rol = "dueno", clave = "variant" } = Astro.props;
+const mostrar = !import.meta.env.PROD;
+const nombreActual = variantes.find((v) => v.key === actual)?.nombre ?? "";
+---
+{mostrar && (
+  <div
+    class="proto-switch"
+    data-clave={clave}
+    data-actual={actual}
+    data-rol={rol}
+    data-keys={variantes.map((v) => v.key).join(",")}
+    role="region"
+    aria-label="Selector de variantes del prototipo"
+  >
+    <div class="proto-switch-fila">
+      <button type="button" class="proto-switch-btn modo-control" data-dir="-1" aria-label="Variante anterior">←</button>
+      <span class="proto-switch-etiqueta">
+        <b>{actual}</b><i> · {nombreActual}</i>
+      </span>
+      <button type="button" class="proto-switch-btn modo-control" data-dir="1" aria-label="Variante siguiente">→</button>
+      <span class="proto-switch-sep" aria-hidden="true"></span>
+      <button type="button" class="proto-switch-chip modo-control" data-proto-tema aria-label="Cambiar tema claro u oscuro">
+        <span data-proto-tema-txt>Claro</span>
+      </button>
+      <button type="button" class="proto-switch-chip modo-control" data-proto-rol aria-label="Cambiar rol Dueño o Empleado">
+        {rol === "dueno" ? "Dueño" : "Empleado"}
+      </button>
+    </div>
+    <div class="proto-switch-estado" data-proto-estado aria-live="polite">
+      Variante {actual} · {rol === "dueno" ? "Dueño" : "Empleado"} · Tab activo: Inicio
+    </div>
+  </div>
+)}
+
+<style is:global>
+  .proto-switch {
+    position: fixed;
+    left: 50%;
+    bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border-radius: 20px;
+    background: #5b21b6;
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    font-family: system-ui, -apple-system, sans-serif;
+    max-width: calc(100vw - 20px);
+    box-sizing: border-box;
+  }
+  @media (min-width: 900px) {
+    .proto-switch {
+      bottom: 18px;
+    }
+  }
+  .proto-switch-fila {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+  }
+  #proto-raiz .proto-switch button.proto-switch-btn,
+  #proto-raiz .proto-switch button.proto-switch-chip {
+    min-height: 30px;
+    min-width: 30px;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 0;
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  #proto-raiz .proto-switch button.proto-switch-btn {
+    width: 30px;
+    padding: 0;
+    font-size: 14px;
+  }
+  #proto-raiz .proto-switch button.proto-switch-btn:hover,
+  #proto-raiz .proto-switch button.proto-switch-chip:hover {
+    background: rgba(255, 255, 255, 0.32);
+    filter: none;
+  }
+  .proto-switch-etiqueta {
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 145px;
+  }
+  @media (min-width: 520px) {
+    .proto-switch-etiqueta {
+      max-width: 260px;
+      font-size: 13px;
+    }
+  }
+  .proto-switch-etiqueta b {
+    font-weight: 800;
+  }
+  .proto-switch-etiqueta i {
+    font-style: normal;
+    opacity: 0.92;
+  }
+  .proto-switch-sep {
+    width: 1px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.28);
+    flex-shrink: 0;
+  }
+  .proto-switch-estado {
+    font-size: 11px;
+    opacity: 0.88;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .proto-sin-transicion *,
+  .proto-sin-transicion *::before,
+  .proto-sin-transicion *::after {
+    transition: none !important;
+  }
+</style>
+
+<script>
+  const caja = document.querySelector<HTMLElement>(".proto-switch");
+  if (caja) {
+    const clave = caja.dataset.clave ?? "variant";
+    const keys = (caja.dataset.keys ?? "").split(",").filter(Boolean);
+    const actual = caja.dataset.actual ?? "A";
+    const rol = caja.dataset.rol ?? "dueno";
+
+    const navegar = (params: Record<string, string>) => {
+      const url = new URL(window.location.href);
+      for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+      window.location.assign(url.toString());
+    };
+
+    const ir = (dir: number) => {
+      if (keys.length === 0) return;
+      const idx = Math.max(0, keys.indexOf(actual));
+      const next = keys[(idx + dir + keys.length) % keys.length];
+      navegar({ [clave]: next });
+    };
+
+    caja.querySelectorAll<HTMLButtonElement>("button[data-dir]").forEach((b) => {
+      b.addEventListener("click", () => ir(Number(b.dataset.dir)));
+    });
+
+    const btnRol = caja.querySelector<HTMLButtonElement>("[data-proto-rol]");
+    btnRol?.addEventListener("click", () => {
+      navegar({ rol: rol === "dueno" ? "empleado" : "dueno" });
+    });
+
+    const btnTema = caja.querySelector<HTMLButtonElement>("[data-proto-tema]");
+    const txtTema = caja.querySelector<HTMLElement>("[data-proto-tema-txt]");
+
+    const sincronizarTemaTexto = () => {
+      const oscuro = document.documentElement.dataset.tema === "oscuro";
+      if (txtTema) txtTema.textContent = oscuro ? "Oscuro" : "Claro";
+    };
+    sincronizarTemaTexto();
+
+    btnTema?.addEventListener("click", () => {
+      const root = document.documentElement;
+      const seraOscuro = root.dataset.tema !== "oscuro";
+      // Suprimir transiciones durante el cambio de tema (better-ui).
+      root.classList.add("proto-sin-transicion");
+      if (seraOscuro) root.dataset.tema = "oscuro";
+      else delete root.dataset.tema;
+      try {
+        localStorage.setItem("tema", seraOscuro ? "oscuro" : "claro");
+      } catch {
+        // Sin persistencia obligatoria en prototipo.
+      }
+      void root.offsetHeight;
+      requestAnimationFrame(() => root.classList.remove("proto-sin-transicion"));
+      sincronizarTemaTexto();
+      actualizarEstado();
+    });
+
+    const estadoEl = caja.querySelector<HTMLElement>("[data-proto-estado]");
+    let tabActivo = "Inicio";
+    let ultimaAccion = "";
+
+    const actualizarEstado = () => {
+      if (!estadoEl) return;
+      const tema = document.documentElement.dataset.tema === "oscuro" ? "Oscuro" : "Claro";
+      const rolTxt = rol === "dueno" ? "Dueño" : "Empleado";
+      const extra = ultimaAccion ? ` · ${ultimaAccion}` : "";
+      estadoEl.textContent = `${actual} · ${tema} · ${rolTxt} · Tab: ${tabActivo}${extra}`;
+    };
+
+    document.addEventListener("proto:tab", (ev) => {
+      const detalle = (ev as CustomEvent<{ label: string }>).detail;
+      if (detalle?.label) {
+        tabActivo = detalle.label;
+        ultimaAccion = "";
+        actualizarEstado();
+      }
+    });
+
+    document.addEventListener("proto:accion", (ev) => {
+      const detalle = (ev as CustomEvent<{ texto: string }>).detail;
+      if (detalle?.texto) {
+        ultimaAccion = detalle.texto;
+        actualizarEstado();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") ir(-1);
+      else if (e.key === "ArrowRight") ir(1);
+    });
+
+    actualizarEstado();
+  }
+</script>

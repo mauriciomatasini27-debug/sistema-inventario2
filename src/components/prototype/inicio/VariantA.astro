@@ -1,0 +1,336 @@
+---
+// PROTOTIPO Variante A — Grilla 2×N uniforme con tarjetas ricas + Tab bar clásica iOS edge-to-edge.
+// Barra (4 accesos): Inicio · Productos · Caja · Vender (integrado como píldora).
+// Activo: tinte --tema-acento + ícono relleno.
+import IconoProto from "./IconoProto.astro";
+import ModoFab from "./ModoFab.astro";
+import type { IdIconoProto, TarjetaAccesoProto } from "./datos.js";
+
+interface Props {
+  saludo: string;
+  tarjetas: TarjetaAccesoProto[];
+  verSaldo: boolean;
+}
+
+const { saludo, tarjetas, verSaldo } = Astro.props;
+
+const tabs: { id: string; label: string; href: string; icono: IdIconoProto; vender?: boolean }[] = [
+  { id: "inicio", label: "Inicio", href: "/panel", icono: "inicio" },
+  { id: "productos", label: "Productos", href: "/panel/stock", icono: "productos" },
+  { id: "caja", label: "Caja", href: "/panel/caja", icono: "caja" },
+  { id: "vender", label: "Vender", href: "/venta", icono: "vender", vender: true },
+];
+---
+
+<div class="proto-a" data-proto-variante="A">
+  <header class="proto-a-saludo">
+    <h1>{saludo}</h1>
+  </header>
+
+  <section class="proto-a-grilla" aria-label="Tarjetas de acceso">
+    {tarjetas.map((t) => {
+      const mostrarDato = t.datoVivo && (!t.datoVivo.ocultarSinPermisoCaja || verSaldo);
+      return (
+        <a
+          href={t.href}
+          class="proto-a-card"
+          data-proto-tarjeta={t.nombre}
+        >
+          <div class="proto-a-card-top">
+            <span class:list={["proto-a-ico", { "proto-a-ico--aviso": mostrarDato && t.datoVivo?.tono === "aviso" }]}>
+              <IconoProto nombre={t.icono} tamano={22} />
+            </span>
+            {mostrarDato && t.datoVivo && (
+              <span
+                id={t.datoVivo.idElemento}
+                class:list={[
+                  "proto-a-dato",
+                  "tnum",
+                  {
+                    "proto-a-dato--aviso": t.datoVivo.tono === "aviso",
+                    "proto-a-dato--ok": t.datoVivo.tono === "ok",
+                  },
+                ]}
+              >
+                {t.datoVivo.valorInicial}
+              </span>
+            )}
+          </div>
+          <span class="proto-a-nombre">{t.nombre}</span>
+        </a>
+      );
+    })}
+  </section>
+
+  <ModoFab offsetBottom="76px" />
+
+  <nav class="proto-a-bar" aria-label="Navegación principal" data-proto-nav>
+    {tabs.map((tab) => (
+      <a
+        href={tab.href}
+        class:list={[
+          "proto-a-tab",
+          {
+            "is-active": tab.id === "inicio",
+            "proto-a-tab--vender": tab.vender,
+          },
+        ]}
+        aria-current={tab.id === "inicio" ? "page" : undefined}
+        data-proto-tab={tab.id}
+        data-proto-tab-label={tab.label}
+      >
+        <span class="proto-a-tab-ico">
+          <span class="ico-reg"><IconoProto nombre={tab.icono} tamano={22} /></span>
+          <span class="ico-fill"><IconoProto nombre={tab.icono} relleno tamano={22} /></span>
+        </span>
+        <span class="proto-a-tab-txt">{tab.label}</span>
+      </a>
+    ))}
+  </nav>
+</div>
+
+<style is:global>
+  .proto-a {
+    padding-bottom: 156px;
+  }
+  .proto-a-saludo {
+    margin: 4px 0 18px;
+  }
+  #proto-raiz .proto-a-saludo h1 {
+    margin: 0;
+    font-size: clamp(28px, 6.5vw, 34px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+  }
+  .proto-a-grilla {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (min-width: 680px) {
+    .proto-a-grilla {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+  }
+  @media (min-width: 1080px) {
+    .proto-a-grilla {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  #proto-raiz a.proto-a-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 96px;
+    min-width: 0;
+    padding: 13px;
+    border-radius: 18px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    text-decoration: none;
+    box-sizing: border-box;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #proto-raiz a.proto-a-card {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms ease;
+    }
+    #proto-raiz a.proto-a-card:active {
+      transform: scale(0.96);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #proto-raiz a.proto-a-card:hover {
+      border-color: var(--tema-texto-suave);
+    }
+  }
+  #proto-raiz a.proto-a-card:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+  }
+  .proto-a-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .proto-a-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--tema-fondo);
+    color: var(--tema-acento);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .proto-a-ico--aviso {
+    background: var(--estado-aviso-tint);
+    color: var(--estado-aviso);
+  }
+  .proto-a-dato {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    text-align: right;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .proto-a-dato--ok {
+    background: var(--estado-ok-tint);
+    color: var(--estado-ok);
+  }
+  .proto-a-dato--aviso {
+    background: var(--estado-aviso-tint);
+    color: var(--estado-aviso);
+  }
+  .proto-a-nombre {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Barra inferior clásica iOS edge-to-edge */
+  .proto-a-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: var(--tema-superficie);
+    border-top: 1px solid var(--tema-linea);
+    box-sizing: border-box;
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .proto-a-bar {
+      background: var(--tema-barra);
+      -webkit-backdrop-filter: blur(10px) saturate(1.2);
+      backdrop-filter: blur(10px) saturate(1.2);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .proto-a-bar {
+      background: var(--tema-superficie);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  #proto-raiz a.proto-a-tab {
+    min-height: 48px;
+    min-width: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: var(--tema-texto-suave);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .proto-a-tab-ico {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+  }
+  .proto-a-tab .ico-fill {
+    display: none;
+  }
+  #proto-raiz a.proto-a-tab.is-active {
+    color: var(--tema-acento);
+    font-weight: 700;
+  }
+  .proto-a-tab.is-active .ico-reg {
+    display: none;
+  }
+  .proto-a-tab.is-active .ico-fill {
+    display: block;
+  }
+  #proto-raiz a.proto-a-tab--vender {
+    background: var(--color-star-glow);
+    color: var(--color-star-white);
+    border-radius: 14px;
+    font-weight: 700;
+    box-shadow: var(--sombra-cta);
+  }
+  #proto-raiz a.proto-a-tab--vender.is-active {
+    color: var(--color-star-white);
+  }
+  #proto-raiz a.proto-a-tab:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #proto-raiz a.proto-a-tab:active {
+      transform: scale(0.96);
+    }
+  }
+
+  /* Adaptación a desktop (estilo iPad: mismo <nav> pasa a sidebar izquierda) */
+  @media (min-width: 900px) {
+    .proto-a {
+      padding-left: 236px;
+      padding-bottom: 84px;
+    }
+    .proto-a-bar {
+      top: 57px;
+      bottom: 0;
+      left: 0;
+      right: auto;
+      width: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 6px;
+      padding: 16px 12px;
+      border-top: 0;
+      border-right: 1px solid var(--tema-linea);
+      background: var(--tema-fondo);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    #proto-raiz a.proto-a-tab {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+    }
+    #proto-raiz a.proto-a-tab.is-active:not(.proto-a-tab--vender) {
+      background: var(--estado-pendiente-tint);
+    }
+    #proto-raiz a.proto-a-tab--vender {
+      justify-content: center;
+      margin-top: 8px;
+    }
+  }
+</style>
