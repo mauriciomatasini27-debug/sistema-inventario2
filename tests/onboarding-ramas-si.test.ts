@@ -8,7 +8,7 @@ function destino(key: string, respuesta: string): string | null {
 
 describe("TB-165: ramas «sí» del cuestionario", () => {
   it("productos con «Sí» sale a importar, con «Más tarde» no", () => {
-    expect(destino("productos", "Sí, cargar productos")).toBe("/panel/stock/importar");
+    expect(destino("productos", "Sí, cargar productos")).toBe("/panel/productos?accion=importar");
     expect(destino("productos", "Más tarde")).toBeNull();
   });
 
@@ -34,7 +34,7 @@ describe("TB-165: ramas «sí» del cuestionario", () => {
       completado: false,
     };
     const t = transicionConSalida(estado, "Sí, cargar productos");
-    expect(t.salida).toBe("/panel/stock/importar");
+    expect(t.salida).toBe("/panel/productos?accion=importar");
     expect(t.state.respuestas.productos).toBe("Sí, cargar productos");
     expect(t.state.paso).toBe(2);
   });

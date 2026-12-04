@@ -123,7 +123,7 @@ describe("Modo: panel, avisos y reposo", () => {
     expect(leerCuentaOpcional("no")).toBeNull();
     expect(avisosModo({ stockBajo: 0, fiadoAtrasado: null })).toEqual([]);
     expect(avisosModo({ stockBajo: 1, fiadoAtrasado: null })).toEqual([
-      { id: "stock", texto: "1 producto con stock bajo.", href: "/panel/stock" },
+      { id: "stock", texto: "1 producto con stock bajo.", href: "/panel/productos" },
     ]);
     expect(avisosModo({ stockBajo: null, fiadoAtrasado: 2 })).toEqual([
       { id: "fiado", texto: "2 fiados atrasados.", href: "/panel/fiado" },
