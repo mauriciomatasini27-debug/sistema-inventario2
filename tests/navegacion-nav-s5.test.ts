@@ -7,7 +7,7 @@ const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
 
 const shell = leer("src/components/panel/PanelShell.astro");
 const tema = leer("src/styles/tema.css");
-const topbar = leer("src/components/panel/PanelTopbar.astro");
+const nav = leer("src/components/panel/NavTablero.astro");
 const medidor = leer("scripts/medir-pintado.mjs");
 
 describe("NAV-S5: blur de tarjetas y medidor de pintado", () => {
@@ -19,7 +19,7 @@ describe("NAV-S5: blur de tarjetas y medidor de pintado", () => {
   });
 
   it("el vidrio queda en superficies chicas con fallback de transparencia", () => {
-    expect(topbar).toContain("backdrop-filter: blur(16px)");
+    expect(nav).toContain("backdrop-filter: blur(10px) saturate(1.2)");
     expect(tema).toContain(".vidrio-barra");
     expect(tema).toContain("backdrop-filter: blur(16px) saturate(1.2)");
     expect(tema).toContain("prefers-reduced-transparency");

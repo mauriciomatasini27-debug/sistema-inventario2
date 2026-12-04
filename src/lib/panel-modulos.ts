@@ -194,27 +194,23 @@ export function pillsPanel(activo?: DestinoPanel): PillPanel[] {
   });
 }
 
-// TB-158: la barra muestra cinco accesos. El resto vive en grupos de Más.
-// El índice de plan (MODULOS_INDICE / indicePanel) no cambia: DASH-S12 sigue
-// siendo la lista que el cliente filtra. Un id de Más solo lleva `indice`
-// cuando ese id ya está en MODULOS_INDICE, para no ocultar de más si el
-// índice falla (P1-46).
-export type IdBarra = "inicio" | "productos" | "vender" | "fiado" | "mas";
+// PANEL-589: la barra muestra cuatro accesos fijos (Inicio, Productos, Caja, Vender).
+export type IdBarra = "inicio" | "productos" | "caja" | "vender";
 
 export interface AccesoBarra {
   readonly id: IdBarra;
   readonly label: string;
-  readonly href: string | null;
+  readonly href: string;
+  readonly icono: string;
   readonly activo?: DestinoPanel;
   readonly destacado?: boolean;
 }
 
 export const BARRA_TABLERO: readonly AccesoBarra[] = Object.freeze([
-  { id: "inicio", label: "Inicio", href: "/panel", activo: "dashboard" },
-  { id: "productos", label: "Productos", href: "/panel/stock", activo: "stock" },
-  { id: "vender", label: "Vender", href: "/venta", activo: "ventas", destacado: true },
-  { id: "fiado", label: "Fiado", href: "/panel/fiado", activo: "fiado" },
-  { id: "mas", label: "Más", href: null },
+  { id: "inicio", label: "Inicio", href: "/panel", icono: "house", activo: "dashboard" },
+  { id: "productos", label: "Productos", href: "/panel/stock", icono: "package", activo: "stock" },
+  { id: "caja", label: "Caja", href: "/panel/caja", icono: "cash-register", activo: "caja" },
+  { id: "vender", label: "Vender", href: "/venta", icono: "storefront", activo: "ventas", destacado: true },
 ]);
 
 export type IdGrupoMas = "vender" | "productos" | "caja" | "compras" | "servicios" | "reportes" | "ajustes";

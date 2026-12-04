@@ -1,5 +1,14 @@
 ---
 import { ANTENA_MODO, CUERPO_MODO } from "../../lib/modo.js";
+import HojaModal from "../ui/HojaModal.astro";
+import Icono from "../ui/Icono.astro";
+
+interface Props {
+  variante?: "inline" | "fab";
+}
+
+const { variante = "inline" } = Astro.props;
+const esFab = variante === "fab";
 
 const vars = [
   `--modo-antena-calmado:${ANTENA_MODO.calmado}`,
@@ -14,7 +23,7 @@ const vars = [
 ---
 
 <div
-  class="modo"
+  class:list={["modo", { "modo--fab": esFab }]}
   data-modo
   data-modo-estado="calmado"
   data-modo-gesto="flotar"
@@ -70,22 +79,97 @@ const vars = [
       <text class="modo-bang" x="26.2" y="12" font-size="8" font-weight="700" fill="var(--color-peligro)">!</text>
     </svg>
   </button>
-  <div id="panel-modo" class="modo-panel" role="dialog" aria-labelledby="panel-modo-titulo" hidden>
-    <div class="modo-panel-cabeza">
-      <h2 id="panel-modo-titulo">Modo</h2>
-      <button type="button" class="modo-cerrar modo-control">Cerrar</button>
+  {esFab ? (
+    <HojaModal
+      id="panel-modo"
+      detent="medium"
+      titulo="Modo"
+      tituloId="panel-modo-titulo"
+      clase="modo-hoja"
+    >
+      <p class="modo-vacio">Sin avisos por ahora.</p>
+      <ul class="modo-avisos" hidden></ul>
+      <div class="modo-acciones">
+        <button type="button" class="modo-accion modo-control" data-modo-asistente data-hoja-foco>
+          <Icono nombre="sparkle" tamano={18} />
+          <span>Asistente IA</span>
+        </button>
+        <button type="button" class="modo-accion modo-reportes modo-control" data-abrir-reportes-comercio>
+          <Icono nombre="chat-circle-dots" tamano={18} />
+          <span>Problemas y sugerencias</span>
+        </button>
+        <button type="button" class="modo-minimizar modo-control">Minimizar</button>
+      </div>
+    </HojaModal>
+  ) : (
+    <div id="panel-modo" class="modo-panel" role="dialog" aria-labelledby="panel-modo-titulo" hidden>
+      <div class="modo-panel-cabeza">
+        <h2 id="panel-modo-titulo">Modo</h2>
+        <button type="button" class="modo-cerrar modo-control">Cerrar</button>
+      </div>
+      <p class="modo-vacio">Sin avisos por ahora.</p>
+      <ul class="modo-avisos" hidden></ul>
+      <button type="button" class="modo-minimizar modo-control">Minimizar</button>
+      <button type="button" class="modo-reportes modo-control" data-abrir-reportes-comercio>
+        Problemas y sugerencias
+      </button>
     </div>
-    <p class="modo-vacio">Sin avisos por ahora.</p>
-    <ul class="modo-avisos" hidden></ul>
-    <button type="button" class="modo-minimizar modo-control">Minimizar</button>
-    <button type="button" class="modo-reportes modo-control" data-abrir-reportes-comercio>
-      Problemas y sugerencias
-    </button>
-  </div>
+  )}
 </div>
 
 <style is:global>
   .modo { position: relative; flex: 0 0 auto; }
+  .modo--fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    z-index: 38;
+    view-transition-name: panel-modo-fab;
+  }
+  .modo--fab .modo-abrir {
+    width: 48px;
+    height: 48px;
+    background: var(--tema-superficie);
+    border: 1px solid var(--tema-linea);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--color-void) 14%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (min-width: 900px) {
+    .modo--fab {
+      right: 20px;
+      bottom: 20px;
+    }
+  }
+  .modo-acciones {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .modo-accion {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 12px;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    font: inherit;
+    font-weight: 600;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+  .modo-hoja .modo-minimizar,
+  .modo-hoja .modo-reportes {
+    margin-top: 0;
+    width: 100%;
+    border: 1px solid var(--tema-linea);
+    border-radius: 12px;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+  }
   .modo-control {
     min-width: 44px;
     min-height: 44px;
@@ -191,11 +275,14 @@ const vars = [
     transform-origin: center;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .modo[data-modo-gesto="flotar"] .modo-figura {
+    .modo:not(.modo--fab)[data-modo-gesto="flotar"] .modo-figura {
       animation: modo-flotar 2.4s ease-in-out infinite;
     }
-    .modo[data-modo-gesto="flotar"] .modo-ojos-abiertos {
+    .modo:not(.modo--fab)[data-modo-gesto="flotar"] .modo-ojos-abiertos {
       animation: modo-parpadeo 3.2s ease-in-out infinite;
+    }
+    .modo:not(.modo--fab)[data-modo-gesto="flotar-lento"] .modo-figura {
+      animation: modo-flotar 6.4s ease-in-out infinite;
     }
     .modo[data-modo-gesto="mecer"] .modo-figura {
       animation: modo-mecer 1.1s ease-in-out infinite;
@@ -205,9 +292,6 @@ const vars = [
     }
     .modo[data-modo-gesto="sacudir"] .modo-figura {
       animation: modo-sacudir 0.45s ease-in-out infinite;
-    }
-    .modo[data-modo-gesto="flotar-lento"] .modo-figura {
-      animation: modo-flotar 6.4s ease-in-out infinite;
     }
     .modo[data-modo-confeti="si"] .modo-confeti {
       display: block;
@@ -252,6 +336,7 @@ const vars = [
 </style>
 
 <script>
+  import { conectarHojaModal, type ControlHojaModal } from "../../lib/hoja-modal.js";
   import {
     alternarPanel,
     alternarReposo,
@@ -282,10 +367,20 @@ const vars = [
   const vacio = raiz?.querySelector<HTMLElement>(".modo-vacio");
   const reducido = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  if (raiz && abrir && panel && cerrar && minimizar && lista && vacio) {
+  if (raiz && abrir && panel && minimizar && lista && vacio) {
+    const esDialogo = panel instanceof HTMLDialogElement;
     let nodo = crearNodoModo();
     const inicial = raiz.dataset.modoEstado ?? "";
     if (esEstadoModo(inicial)) nodo = fijarEstado(nodo, inicial);
+
+    const hoja: ControlHojaModal | null = esDialogo
+      ? conectarHojaModal(panel, {
+          trigger: abrir,
+          alCerrar: () => {
+            if (nodo.panelAbierto) pintar(cerrarPanel(nodo));
+          },
+        })
+      : null;
 
     const pintarAvisos = (avisos: readonly AvisoModo[]) => {
       lista.replaceChildren();
@@ -310,7 +405,7 @@ const vars = [
       raiz.dataset.modoConfeti = muestraConfeti(nodo.estado, reducido.matches) ? "si" : "no";
       abrir.setAttribute("aria-label", nodo.ariaLabel);
       abrir.setAttribute("aria-expanded", nodo.ariaExpanded ? "true" : "false");
-      panel.hidden = !nodo.panelAbierto;
+      if (!esDialogo) panel.hidden = !nodo.panelAbierto;
       minimizar.textContent = nodo.estado === "minimizado" ? "Mostrar" : "Minimizar";
       pintarAvisos(nodo.avisos);
       raiz.dispatchEvent(
@@ -341,11 +436,20 @@ const vars = [
     pintar(nodo);
 
     abrir.addEventListener("click", () => {
+      if (hoja && esDialogo) {
+        if (panel.open) {
+          hoja.cerrar("boton");
+        } else {
+          pintar(alternarPanel(nodo));
+          hoja.abrir(abrir);
+        }
+        return;
+      }
       const estaba = nodo.panelAbierto;
       pintar(alternarPanel(nodo));
-      if (!estaba) cerrar.focus();
+      if (!estaba) cerrar?.focus();
     });
-    cerrar.addEventListener("click", () => {
+    cerrar?.addEventListener("click", () => {
       pintar(cerrarPanel(nodo));
       abrir.focus();
     });
@@ -353,19 +457,24 @@ const vars = [
       const reposo = alternarReposo(nodo);
       const cierra = reposo.estado === "minimizado";
       pintar(cierra ? cerrarPanel(reposo) : reposo);
-      if (cierra) abrir.focus();
+      if (cierra) {
+        if (hoja && esDialogo && panel.open) hoja.cerrar("boton");
+        else abrir.focus();
+      }
     });
-    document.addEventListener("keydown", (event) => {
-      const siguiente = alTecla(nodo, event.key);
-      if (siguiente === nodo) return;
-      pintar(siguiente);
-      abrir.focus();
-    });
-    document.addEventListener("pointerdown", (event) => {
-      if (!nodo.panelAbierto) return;
-      if (!(event.target instanceof Node) || raiz.contains(event.target)) return;
-      pintar(cerrarPanel(nodo));
-    });
+    if (!esDialogo) {
+      document.addEventListener("keydown", (event) => {
+        const siguiente = alTecla(nodo, event.key);
+        if (siguiente === nodo) return;
+        pintar(siguiente);
+        abrir.focus();
+      });
+      document.addEventListener("pointerdown", (event) => {
+        if (!nodo.panelAbierto) return;
+        if (!(event.target instanceof Node) || raiz.contains(event.target)) return;
+        pintar(cerrarPanel(nodo));
+      });
+    }
     reducido.addEventListener("change", () => pintar(nodo));
 
     // TB-159: el fiado atrasado no tiene un total en la app. Solo se lee si alguien ya lo publicó.
@@ -408,9 +517,17 @@ const vars = [
         });
     }
 
+  const abrirAsistente = raiz.querySelector<HTMLButtonElement>("[data-modo-asistente]");
+    abrirAsistente?.addEventListener("click", () => {
+      if (hoja && esDialogo && panel.open) hoja.cerrar("boton");
+      else pintar(cerrarPanel(nodo));
+      document.getElementById("asistente-abrir")?.click();
+    });
+
   const abrirReportes = raiz.querySelector<HTMLButtonElement>("[data-abrir-reportes-comercio]");
     abrirReportes?.addEventListener("click", () => {
-      pintar(cerrarPanel(nodo));
+      if (hoja && esDialogo && panel.open) hoja.cerrar("boton");
+      else pintar(cerrarPanel(nodo));
       document.dispatchEvent(new CustomEvent("reportes-comercio:abrir"));
     });
   }

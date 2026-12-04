@@ -20,8 +20,8 @@ describe("TB-TEMA-CLARO: piel B solo en oscuro", () => {
     expect(nav).not.toMatch(/\.nav-tablero\s*\{[^}]*color:\s*var\(--color-star-white\)/);
   });
 
-  it("PanelTopbar usa tema-barra y tema-texto", () => {
-    const barra = leer("src/components/panel/PanelTopbar.astro");
+  it("NavTablero usa tema-barra y tema-texto", () => {
+    const barra = leer("src/components/panel/NavTablero.astro");
     expect(barra).toContain("background: var(--tema-barra)");
     expect(barra).toContain("color: var(--tema-texto)");
     expect(barra).not.toContain("background: color-mix(in srgb, var(--color-void)");

@@ -8,7 +8,7 @@ import ConfirmDialog from "../ui/ConfirmDialog.astro";
 import PwaRegistro from "../ui/PwaRegistro.astro";
 import TemaInicial from "../ui/TemaInicial.astro";
 import NavTablero from "./NavTablero.astro";
-import PanelTopbar from "./PanelTopbar.astro";
+import PanelCuentaMenu from "./PanelCuentaMenu.astro";
 import BannerSupresion from "./BannerSupresion.astro";
 import { control } from "../../lib/store.js";
 import { membershipActiva, resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
@@ -17,6 +17,8 @@ import { datosCuentaBarra } from "../../lib/panel-topbar.js";
 import { enmascararEmail } from "../../modules/auth/auditoria.js";
 import { rolParaNav } from "../../lib/panel-modulos.js";
 import ReportesComercioDialog from "./ReportesComercioDialog.astro";
+import Modo from "./Modo.astro";
+import AsistenteDrawer from "./AsistenteDrawer.astro";
 import type { DestinoPanel } from "../../lib/panel-modulos.js";
 
 interface Props {
@@ -110,14 +112,16 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
       .panel-shell ul.lista li { padding: 8px 0; border-bottom: 1px solid var(--tema-linea); }
       .panel-shell form { display: grid; gap: 8px; }
       .panel-shell label { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--tema-texto-suave); }
-      .panel-shell input, .panel-shell select, .panel-shell button:not(.tema-toggle):not([data-nav-mas]):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.topbar-panel-avatar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.segmented-item):not(.pill-filtro):not(.fila-inset) { min-height: 44px; font-size: 16px; border-radius: 8px; padding: 8px 10px; font-family: inherit; }
+      .panel-shell input, .panel-shell select, .panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.segmented-item):not(.pill-filtro):not(.fila-inset) { min-height: 44px; font-size: 16px; border-radius: 8px; padding: 8px 10px; font-family: inherit; }
       .panel-shell .opciones button { min-height: 44px; font-size: 16px; padding: 8px 12px; font-family: inherit; }
       .panel-shell input, .panel-shell select { border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-texto); }
       .panel-shell label > input, .panel-shell label > select { box-sizing: border-box; width: 100%; min-width: 0; }
       .panel-shell select { text-overflow: ellipsis; }
-      .panel-shell button:not(.tema-toggle):not([data-nav-mas]):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.topbar-panel-avatar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset) { border: 0; border-radius: 999px; padding: 8px 16px; background: var(--color-star-glow); color: var(--color-star-white); font-weight: 600; cursor: pointer; }
+      .panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset) { border: 0; border-radius: 999px; padding: 8px 16px; background: var(--color-star-glow); color: var(--color-star-white); font-weight: 600; cursor: pointer; }
       .panel-shell .opciones button { border-radius: 12px; padding: 8px 12px; background: var(--tema-superficie); color: var(--tema-texto); font-weight: 500; border: 1px solid var(--tema-linea); }
-      .panel-shell button:not(.tema-toggle):not([data-nav-mas]):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.topbar-panel-avatar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):hover { filter: brightness(0.92); }
+      @media (hover: hover) and (pointer: fine) {
+        .panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):hover { filter: brightness(0.92); }
+      }
       .panel-shell button:disabled { opacity: 0.6; cursor: progress; }
       .panel-shell .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
       .panel-shell .fila > label { flex: 1 1 120px; }
@@ -153,7 +157,9 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
         box-sizing: border-box;
       }
       .tablero.panel-shell .accion-rapida--completo { grid-column: 1 / -1; }
-      .tablero.panel-shell .accion-rapida:hover { border-color: var(--tema-texto); }
+      @media (hover: hover) and (pointer: fine) {
+        .tablero.panel-shell .accion-rapida:hover { border-color: var(--tema-texto); }
+      }
       .tablero.panel-shell .accion-rapida:focus-visible {
         outline: 2px solid var(--tema-acento);
         outline-offset: 2px;
@@ -204,9 +210,11 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
       :root[data-tema="oscuro"] .tablero.panel-shell th { color: var(--color-muted-dark); border-color: var(--color-mid); }
       :root[data-tema="oscuro"] .tablero.panel-shell td,
       :root[data-tema="oscuro"] .tablero.panel-shell ul.lista li { border-color: var(--color-mid); }
-      :root[data-tema="oscuro"] .tablero.panel-shell button:not(.tema-toggle):not([data-nav-mas]):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.topbar-panel-avatar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):hover {
-        background: var(--color-mid);
-        filter: none;
+      @media (hover: hover) and (pointer: fine) {
+        :root[data-tema="oscuro"] .tablero.panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):hover {
+          background: var(--color-mid);
+          filter: none;
+        }
       }
       :root[data-tema="oscuro"] .tablero.panel-shell a:not(.nav-link):not(.atajo):not(.upsell-ver):not(.logo):not(.modo-aviso):not(.accion-rapida):not(.topbar-panel-marca) {
         color: var(--color-star-glow);
@@ -217,22 +225,18 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
         background: var(--color-charcoal);
         color: var(--color-star-white);
       }
-      :root[data-tema="oscuro"] .tablero.panel-shell .accion-rapida:hover { border-color: var(--color-star-white); }
+      @media (hover: hover) and (pointer: fine) {
+        :root[data-tema="oscuro"] .tablero.panel-shell .accion-rapida:hover { border-color: var(--color-star-white); }
+      }
       :root[data-tema="oscuro"] .tablero.panel-shell .accion-rapida:focus-visible {
         outline-color: var(--color-star-white);
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .tablero.panel-shell, .tablero.panel-shell * {
-          animation: none !important;
-          transition: none !important;
-        }
       }
     </style>
   </head>
   <body>
     <div class:list={["panel-shell", "tablero", { "tablero-inicio": activo === "dashboard" }]}>
-      <NavTablero activo={activo} />
-      <PanelTopbar
+      <NavTablero
+        activo={activo}
         comercio={comercio}
         nombreUsuario={cuentaBarra.nombre}
         rolEtiqueta={cuentaBarra.rol}
@@ -247,7 +251,15 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
         </main>
       </div>
     </div>
+    <PanelCuentaMenu
+      nombre={cuentaBarra.nombre}
+      rol={cuentaBarra.rol}
+      comercio={comercio}
+      inicial={cuentaBarra.inicial}
+    />
     <Toaster client:idle />
+    <Modo variante="fab" />
+    <AsistenteDrawer ocultarTrigger />
     <ConfirmDialog />
     <ReportesComercioDialog />
     <PwaRegistro />

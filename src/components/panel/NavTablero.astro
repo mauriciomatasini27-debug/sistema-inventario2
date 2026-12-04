@@ -1,269 +1,334 @@
 ---
-import { resolverRolEfectivo } from "../../lib/control.js";
-import {
-  BARRA_TABLERO,
-  gruposMasVisibles,
-  rolParaNav,
-  type DestinoPanel,
-  type EntradaMas,
-} from "../../lib/panel-modulos.js";
+import Icono from "../ui/Icono.astro";
+import PanelBuscar from "./PanelBuscar.astro";
+import { BARRA_TABLERO, type DestinoPanel } from "../../lib/panel-modulos.js";
 
 interface Props {
   activo?: DestinoPanel;
+  comercio?: string;
+  nombreUsuario?: string;
+  rolEtiqueta?: string;
+  inicialAvatar?: string;
+  incluirBuscar?: boolean;
+  incluirPerfil?: boolean;
 }
 
-const { activo } = Astro.props;
-const nav = rolParaNav(resolverRolEfectivo(Astro.request));
-const grupos = gruposMasVisibles(nav.rol);
-const ruta = Astro.url.pathname;
+const {
+  activo,
+  comercio = "",
+  nombreUsuario = "Miembro",
+  rolEtiqueta = "—",
+  inicialAvatar = "M",
+  incluirBuscar = true,
+  incluirPerfil = true,
+} = Astro.props;
 
-function actual(href: string): "page" | undefined {
-  return ruta === href ? "page" : undefined;
-}
+const logoTexto = comercio.trim() || "Comercio";
 ---
 
-<div class="nav-tablero">
-  <div class="nav-columna">
-    <button type="button" class="nav-buscar-side" data-panel-buscar-abrir>
-      Buscar función
-    </button>
-    <nav class="nav-primarios" aria-label="Accesos principales">
-      {BARRA_TABLERO.filter((a) => a.href).map((a) => (
-        <a
-          href={a.href}
-          class:list={["nav-link", { "sg-flame-cta": a.destacado, "is-active": a.activo === activo }]}
-          aria-current={a.activo === activo ? "page" : undefined}
-        >{a.label}</a>
-      ))}
-    </nav>
-    <nav class="nav-mas nav-mas-cerrado" id="nav-mas" aria-label="Más secciones">
-      {grupos.map((grupo) => (
-        <details class="nav-grupo" open={grupo.id === "ajustes"}>
-          <summary>{grupo.label}</summary>
-          <ul>
-            {grupo.entradas.map((entrada: EntradaMas) => (
-              <li>
-                {entrada.dialogo === "reportes-comercio" ? (
-                  <button
-                    type="button"
-                    class="nav-link"
-                    data-abrir-reportes-comercio
-                  >{entrada.label}</button>
-                ) : (
-                  <a
-                    href={entrada.href}
-                    class:list={["nav-link", { "is-active": actual(entrada.href) === "page" }]}
-                    data-modulo-indice={entrada.indice}
-                    aria-current={actual(entrada.href)}
-                  >{entrada.label}</a>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
-    </nav>
+<nav class="nav-tablero" aria-label="Navegación del panel">
+  <div class="nav-cabecera">
+    <a class="nav-comercio" href="/panel" title={logoTexto}>
+      <span>{logoTexto}</span>
+    </a>
   </div>
-  <nav class="nav-bar" aria-label="Accesos">
-    {BARRA_TABLERO.map((a) => a.href ? (
+  {incluirBuscar && <PanelBuscar ubicacion="topbar" />}
+  <div class="nav-enlaces">
+    {BARRA_TABLERO.map((a) => (
       <a
         href={a.href}
         class:list={["nav-link", { "sg-flame-cta": a.destacado, "is-active": a.activo === activo }]}
         aria-current={a.activo === activo ? "page" : undefined}
-      >{a.label}</a>
-    ) : (
-      <button type="button" data-nav-mas aria-expanded="false" aria-controls="nav-mas">{a.label}</button>
+      >
+        <Icono
+          nombre={a.icono}
+          peso={a.activo === activo ? "fill" : "regular"}
+          tamano={20}
+          clase="nav-link-icono"
+        />
+        <span class="nav-link-texto">{a.label}</span>
+      </a>
     ))}
-  </nav>
-</div>
+  </div>
+  {incluirPerfil && (
+    <div class="nav-pie">
+      <button
+        type="button"
+        class="nav-perfil-btn"
+        data-panel-avatar
+        aria-haspopup="dialog"
+        aria-controls="panel-cuenta-menu"
+        aria-expanded="false"
+        aria-label={`Perfil y tema: ${nombreUsuario}, ${rolEtiqueta}`}
+      >
+        <span class="nav-perfil-avatar" aria-hidden="true">{inicialAvatar}</span>
+        <span class="nav-perfil-copy">
+          <b>Perfil y tema</b>
+          <small>{nombreUsuario} · {rolEtiqueta}</small>
+        </span>
+      </button>
+    </div>
+  )}
+</nav>
 
 <style is:global>
-  /* TB-TEMA-CLARO: chrome del tablero sigue los tokens de tema (TB-163 solo en oscuro). */
-  .nav-tablero { min-width: 0; color: var(--tema-texto); }
-  .nav-primarios { display: none; }
-  .nav-link, .nav-grupo summary, .nav-bar button {
-    min-height: 44px;
-    min-width: 44px;
-    box-sizing: border-box;
-  }
-  button.nav-link {
-    width: 100%;
-    text-align: left;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    padding: 8px 12px;
-  }
-  .nav-bar {
+  .nav-tablero {
     position: fixed;
     z-index: 40;
     left: 0;
     right: 0;
     bottom: 0;
     display: flex;
+    align-items: center;
     background: var(--tema-superficie);
+    color: var(--tema-texto);
     border-top: 1px solid var(--tema-linea);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    box-sizing: content-box;
-    min-height: 44px;
+    box-sizing: border-box;
+    min-height: 56px;
+    min-width: 0;
+    view-transition-name: panel-nav;
   }
-  .nav-bar a, .nav-bar button {
-    flex: 1 1 0;
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @media (max-width: 899px) {
+      .nav-tablero {
+        background: var(--tema-barra);
+        -webkit-backdrop-filter: blur(10px) saturate(1.2);
+        backdrop-filter: blur(10px) saturate(1.2);
+      }
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .nav-tablero {
+      background: var(--tema-superficie);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  .nav-cabecera,
+  .nav-pie {
+    display: none;
+  }
+
+  .nav-enlaces {
     display: flex;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .nav-link {
+    flex: 1 1 0;
+    min-height: 44px;
+    min-width: 44px;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 2px;
     text-align: center;
     text-decoration: none;
     color: var(--tema-texto-suave);
     background: transparent;
     border: 0;
     font: inherit;
-    font-size: 12px;
+    font-size: 11px;
     line-height: 1.2;
-    padding: 4px;
+    padding: 6px 4px;
+    box-sizing: border-box;
     cursor: pointer;
   }
-  .nav-bar a.is-active { color: var(--tema-texto); font-weight: 700; }
-  .nav-bar a.sg-flame-cta {
+
+  .nav-link.is-active {
+    color: var(--tema-acento);
+    font-weight: 700;
+  }
+
+  .nav-link.sg-flame-cta {
     margin: 6px 4px;
     border-radius: 999px;
     background-color: var(--color-star-glow);
-    color: var(--tema-texto);
+    color: var(--color-star-white);
+    font-weight: 700;
   }
-  .nav-buscar-side {
-    display: none;
-    margin: 8px;
-    width: calc(100% - 16px);
-    min-height: 44px;
-    border-radius: 12px;
-    border: 1px solid var(--tema-linea);
-    background: var(--tema-superficie);
-    color: var(--tema-texto);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    text-align: left;
-    padding: 8px 12px;
+
+  .nav-link.sg-flame-cta.is-active {
+    color: var(--color-star-white);
   }
-  .nav-primarios, .nav-mas { padding: 8px; }
-  .nav-primarios { flex-direction: column; gap: 4px; }
-  .nav-primarios a, .nav-grupo a, .nav-grupo summary {
-    display: flex;
-    align-items: center;
-    padding: 8px 12px;
-    text-decoration: none;
-    color: var(--tema-texto);
-    border-radius: 12px;
-  }
-  .nav-primarios a.is-active, .nav-grupo a.is-active { background: var(--tema-linea); color: var(--tema-texto); font-weight: 700; }
-  .nav-primarios a.sg-flame-cta {
-    background-color: var(--color-star-glow);
-    color: var(--tema-texto);
-    justify-content: center;
-  }
-  .nav-grupo { border-top: 1px solid var(--tema-linea); }
-  .nav-grupo summary { cursor: pointer; font-weight: 700; }
-  .nav-grupo ul { list-style: none; margin: 0; padding: 0 0 8px; }
-  .nav-tablero a:focus-visible, .nav-tablero button:focus-visible, .nav-tablero summary:focus-visible {
-    outline: 2px solid var(--tema-texto);
+
+  .nav-tablero a:focus-visible,
+  .nav-tablero button:focus-visible {
+    outline: 2px solid var(--tema-acento);
     outline-offset: 2px;
   }
-  .nav-tablero [data-modulo-indice][hidden] { display: none !important; }
+
   .tablero-contenido {
     min-width: 0;
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
-  @media (max-width: 899px) {
-    .nav-mas.nav-mas-cerrado { display: none; }
-    .nav-mas:not(.nav-mas-cerrado) {
-      position: fixed;
-      z-index: 39;
-      left: 0;
-      right: 0;
-      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-      max-height: min(70vh, 480px);
-      overflow: auto;
-      background: var(--tema-superficie);
+
+  @media (min-width: 900px) {
+    .nav-tablero {
+      top: 0;
+      right: auto;
+      bottom: 0;
+      width: 240px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+      padding: 16px 12px;
+      background: var(--tema-fondo);
+      border-top: 0;
+      border-right: 1px solid var(--tema-linea);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      overflow-y: auto;
+    }
+
+    .nav-cabecera {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      padding: 4px 8px;
+    }
+
+    .nav-comercio {
+      display: block;
+      width: 100%;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--tema-texto);
+      text-decoration: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .nav-tablero .panel-buscar-inline {
+      width: 100%;
+      max-width: none;
+      margin-left: 0;
+      border-radius: 12px;
+      box-sizing: border-box;
+    }
+
+    .nav-enlaces {
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-link {
+      flex: 0 0 auto;
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 10px;
+      font-size: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      text-align: left;
+      color: var(--tema-texto);
+    }
+
+    .nav-link.is-active {
+      background: var(--tema-linea);
+      color: var(--tema-texto);
+      font-weight: 700;
+    }
+
+    .nav-link.sg-flame-cta {
+      margin: 4px 0 0;
+      justify-content: center;
+      color: var(--color-star-white);
+    }
+
+    .nav-pie {
+      display: block;
+      margin-top: auto;
+      padding-top: 12px;
       border-top: 1px solid var(--tema-linea);
     }
-  }
-  @media (min-width: 900px) {
-    .tablero {
+
+    .nav-perfil-btn {
+      width: 100%;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--tema-texto);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+
+    .nav-perfil-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: var(--tema-linea);
+      color: var(--tema-texto);
+      font-weight: 700;
+      font-size: 14px;
       display: grid;
-      grid-template-columns: 240px minmax(0, 1fr);
-      align-items: start;
+      place-items: center;
+      flex: 0 0 auto;
     }
-    .nav-tablero {
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow: auto;
-      background: var(--tema-fondo);
-      border-right: 1px solid var(--tema-linea);
+
+    .nav-perfil-copy {
+      min-width: 0;
+      display: grid;
     }
-    .nav-buscar-side { display: block; }
-    .nav-primarios { display: flex; }
-    .nav-mas.nav-mas-cerrado { display: block; }
-    .nav-bar { display: none; }
-    .tablero-contenido { padding-bottom: 16px; }
+
+    .nav-perfil-copy b {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .nav-perfil-copy small {
+      font-size: 11px;
+      color: var(--tema-texto-suave);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tablero-contenido {
+      margin-left: 240px;
+      padding-bottom: 16px;
+    }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .nav-tablero, .nav-tablero * {
-      animation: none !important;
-      transition: none !important;
-      scroll-behavior: auto !important;
+
+  @media (hover: hover) and (pointer: fine) {
+    .nav-link:not(.sg-flame-cta):not(.is-active):hover {
+      background: var(--tema-fila-hover);
+      color: var(--tema-texto);
+    }
+
+    .nav-perfil-btn:hover {
+      background: var(--tema-fila-hover);
     }
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-link,
+    .nav-perfil-btn {
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+  }
+
   @media print {
     .nav-tablero { display: none !important; }
   }
 </style>
-
-<script>
-  import { aplicarFiltroIndice } from "../../lib/panel-indice-cliente.js";
-
-  const boton = document.querySelector<HTMLButtonElement>("[data-nav-mas]");
-  const panel = document.getElementById("nav-mas");
-  if (boton && panel) {
-    const columna = window.matchMedia("(min-width: 900px)");
-    const pintar = (abierto: boolean) => {
-      panel.classList.toggle("nav-mas-cerrado", !abierto);
-      boton.setAttribute("aria-expanded", abierto ? "true" : "false");
-    };
-    boton.addEventListener("click", () => {
-      if (columna.matches) return;
-      pintar(panel.classList.contains("nav-mas-cerrado"));
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || columna.matches || panel.classList.contains("nav-mas-cerrado")) return;
-      pintar(false);
-      boton.focus();
-    });
-    const aplicarColumna = () => {
-      if (columna.matches) pintar(true);
-    };
-    columna.addEventListener("change", aplicarColumna);
-    aplicarColumna();
-  }
-
-  document.querySelectorAll<HTMLButtonElement>("[data-abrir-reportes-comercio]").forEach((b) => {
-    b.addEventListener("click", () => {
-      document.dispatchEvent(new CustomEvent("reportes-comercio:abrir"));
-    });
-  });
-
-  fetch("/api/panel/indice")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((crudo) => {
-      aplicarFiltroIndice(crudo, document);
-    })
-    .catch((error) => {
-      console.warn("[panel] no pudimos leer el índice de módulos", error);
-    });
-</script>

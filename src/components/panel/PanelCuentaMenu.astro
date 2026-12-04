@@ -1,7 +1,7 @@
 ---
-// TB-BARRA-SUPERIOR: hoja de cuenta (tema, Modo discreto, cerrar sesión).
 import { SCRIPT_TEMA_TOGGLE } from "../../lib/tema.js";
 import CerrarSesion from "../ui/CerrarSesion.astro";
+import HojaModal from "../ui/HojaModal.astro";
 
 interface Props {
   nombre: string;
@@ -17,22 +17,17 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     ? rol
     : comercio.trim() || "Panel";
 ---
-<div class="panel-cuenta-scrim" data-cuenta-scrim hidden></div>
-<section
-  class="panel-cuenta-menu"
+
+<HojaModal
   id="panel-cuenta-menu"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="panel-cuenta-titulo"
-  hidden
+  detent="medium"
+  titulo={nombre}
+  tituloId="panel-cuenta-titulo"
+  clase="panel-cuenta-hoja"
 >
-  <div class="panel-cuenta-handle" aria-hidden="true"></div>
   <div class="panel-cuenta-head">
     <div class="panel-cuenta-avatar" aria-hidden="true">{inicial}</div>
-    <div>
-      <h2 id="panel-cuenta-titulo">{nombre}</h2>
-      <p>{subtituloCuenta}</p>
-    </div>
+    <p class="panel-cuenta-sub">{subtituloCuenta}</p>
   </div>
   <div class="panel-cuenta-lista">
     <div class="panel-cuenta-fila" role="group" aria-labelledby="panel-cuenta-tema-lbl">
@@ -44,6 +39,7 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
         type="button"
         class="panel-cuenta-switch"
         data-tema-toggle
+        data-hoja-foco
         role="switch"
         aria-checked="true"
         aria-labelledby="panel-cuenta-tema-lbl"
@@ -65,30 +61,20 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     </div>
     <CerrarSesion variante="menu" />
   </div>
-</section>
+</HojaModal>
 <script is:inline set:html={SCRIPT_TEMA_TOGGLE} />
 <script>
   import { esEstadoModo } from "../../lib/modo.js";
-  import {
-    cuentaMenuAbierto,
-    debeCerrarMenuTecla,
-    discretoSwitchMarcado,
-    elementosEnfocables,
-    indiceTabAtrapado,
-    temaSwitchMarcado,
-  } from "../../lib/panel-cuenta-menu.js";
+  import { conectarHojaModal } from "../../lib/hoja-modal.js";
+  import { discretoSwitchMarcado, temaSwitchMarcado } from "../../lib/panel-cuenta-menu.js";
 
-  const scrim = document.querySelector<HTMLElement>("[data-cuenta-scrim]");
-  const menu = document.getElementById("panel-cuenta-menu");
+  const dialogo = document.getElementById("panel-cuenta-menu");
   const avatar = document.querySelector<HTMLButtonElement>("[data-panel-avatar]");
   const temaDesc = document.querySelector<HTMLElement>("[data-cuenta-tema-desc]");
   const swTema = document.querySelector<HTMLButtonElement>("[data-tema-toggle][role='switch']");
   const swDisc = document.querySelector<HTMLButtonElement>("[data-modo-discreto-switch]");
-  const reducido = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  if (scrim && menu && avatar && swTema && swDisc) {
-    let ultimoFoco: HTMLElement | null = null;
-
+  if (dialogo instanceof HTMLDialogElement && avatar && swTema && swDisc) {
     const pintarTemaDesc = () => {
       const oscuro = temaSwitchMarcado(document.documentElement.dataset.tema);
       if (temaDesc) temaDesc.textContent = oscuro ? "Oscuro, como el tablero B" : "Claro";
@@ -105,57 +91,23 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
       swDisc.setAttribute("aria-checked", on ? "true" : "false");
     };
 
-    const menuAbierto = () =>
-      cuentaMenuAbierto(avatar.getAttribute("aria-expanded") === "true", menu.hidden);
-
-    const cerrar = () => {
-      menu.classList.remove("panel-cuenta-menu--abierto");
-      scrim.classList.remove("panel-cuenta-scrim--visible");
-      const fin = () => {
-        if (menu.classList.contains("panel-cuenta-menu--abierto")) return;
-        menu.hidden = true;
-        scrim.hidden = true;
-      };
-      if (reducido.matches) fin();
-      else window.setTimeout(fin, reducido.matches ? 0 : 280);
-      avatar.setAttribute("aria-expanded", "false");
-      ultimoFoco?.focus();
-      ultimoFoco = null;
-    };
-
-    const abrir = () => {
-      ultimoFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      menu.hidden = false;
-      scrim.hidden = false;
-      pintarTemaDesc();
-      pintarDiscreto();
-      avatar.setAttribute("aria-expanded", "true");
-      requestAnimationFrame(() => {
-        menu.classList.add("panel-cuenta-menu--abierto");
-        scrim.classList.add("panel-cuenta-scrim--visible");
-        swTema.focus();
-      });
-    };
+    const hoja = conectarHojaModal(dialogo, {
+      trigger: avatar,
+      focoInicial: swTema,
+      alCerrar: () => {
+        avatar.setAttribute("aria-expanded", "false");
+      },
+    });
 
     avatar.addEventListener("click", () => {
-      if (menuAbierto()) cerrar();
-      else abrir();
-    });
-    scrim.addEventListener("click", cerrar);
-
-    document.addEventListener("keydown", (ev) => {
-      if (debeCerrarMenuTecla(ev.key, menuAbierto())) {
-        ev.preventDefault();
-        cerrar();
-        return;
+      if (dialogo.open) {
+        hoja.cerrar("boton");
+      } else {
+        pintarTemaDesc();
+        pintarDiscreto();
+        avatar.setAttribute("aria-expanded", "true");
+        hoja.abrir(avatar);
       }
-      if (ev.key !== "Tab" || !menuAbierto()) return;
-      const focos = elementosEnfocables(menu);
-      const actual = focos.indexOf(document.activeElement as HTMLElement);
-      const siguiente = indiceTabAtrapado(focos.length, actual, ev.shiftKey);
-      if (siguiente < 0) return;
-      ev.preventDefault();
-      focos[siguiente]?.focus();
     });
 
     swDisc.addEventListener("click", () => {
@@ -173,61 +125,17 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
 </script>
 
 <style is:global>
-  .panel-cuenta-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 45;
-    background: color-mix(in srgb, var(--tema-fondo) 55%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s;
-  }
-  .panel-cuenta-scrim--visible {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .panel-cuenta-menu {
-    position: fixed;
-    z-index: 46;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100%;
-    max-height: min(88dvh, calc(100dvh - 12px));
-    border-radius: 24px 24px 0 0;
-    padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-    transform: translateY(105%);
-    pointer-events: none;
-    overflow: auto;
-    background: var(--tema-superficie);
-    color: var(--tema-texto);
-    border: 1px solid var(--tema-linea);
-    box-shadow: 0 -10px 40px color-mix(in srgb, var(--tema-texto) 28%, transparent);
-    transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-    box-sizing: border-box;
-  }
-  .panel-cuenta-menu--abierto {
-    transform: none;
-    pointer-events: auto;
-  }
-  .panel-cuenta-handle {
-    width: 44px;
-    height: 5px;
-    border-radius: 9px;
-    background: var(--tema-linea);
-    margin: 6px auto 10px;
-  }
   .panel-cuenta-head {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 8px 4px 14px;
+    padding: 4px 0 12px;
     border-bottom: 1px solid var(--tema-linea);
-    margin: 0;
   }
+
   .panel-cuenta-avatar {
-    width: 48px;
-    height: 48px;
+    width: 40px;
+    height: 40px;
     border-radius: 999px;
     background: var(--tema-linea);
     border: 1px solid var(--tema-linea);
@@ -236,23 +144,21 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     font-weight: 700;
     flex: none;
   }
-  .panel-cuenta-head h2 {
+
+  .panel-cuenta-sub {
     margin: 0;
-    font-size: 1.1rem;
-    line-height: 1.25;
-  }
-  .panel-cuenta-head p {
-    margin: 2px 0 0;
     font-size: 13px;
     color: var(--tema-texto-suave);
   }
+
   .panel-cuenta-lista {
     display: grid;
     gap: 4px;
     padding: 10px 0 0;
   }
+
   .panel-cuenta-fila,
-  .panel-cuenta-menu .cerrar-sesion--menu {
+  .panel-cuenta-hoja .cerrar-sesion--menu {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -267,25 +173,32 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     cursor: pointer;
     color: inherit;
     font: inherit;
+    box-sizing: border-box;
   }
-  .panel-cuenta-menu .cerrar-sesion--menu {
-    color: var(--color-vivo-oscuro);
+
+  .panel-cuenta-hoja .cerrar-sesion--menu {
+    color: var(--estado-peligro);
+    font-weight: 600;
   }
+
   .panel-cuenta-etiq {
     display: flex;
     flex-direction: column;
     gap: 1px;
     min-width: 0;
   }
+
   .panel-cuenta-etiq b {
     font-size: 0.95rem;
     font-weight: 650;
   }
+
   .panel-cuenta-etiq small {
     font-size: 12px;
     color: var(--tema-texto-suave);
     font-weight: 500;
   }
+
   .panel-cuenta-switch {
     position: relative;
     width: 48px;
@@ -297,6 +210,7 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     cursor: pointer;
     padding: 0;
   }
+
   .panel-cuenta-switch::after {
     content: "";
     position: absolute;
@@ -306,43 +220,46 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     height: 22px;
     border-radius: 50%;
     background: var(--color-star-white);
-    transition: transform 0.2s;
   }
+
   .panel-cuenta-switch[aria-checked="true"] {
     background: var(--color-star-glow);
   }
+
   .panel-cuenta-switch[aria-checked="true"]::after {
     transform: translateX(20px);
   }
+
   @media (min-width: 900px) {
-    .panel-cuenta-handle {
+    .panel-cuenta-hoja {
+      inset: auto auto 72px 16px;
+      width: 280px;
+      max-width: calc(100vw - 32px);
+      max-height: min(75dvh, calc(100dvh - 88px));
+      margin: 0;
+      border-radius: 16px;
+      border: 1px solid var(--tema-linea);
+      box-shadow: 0 12px 32px color-mix(in srgb, var(--color-void) 18%, transparent);
+    }
+
+    .panel-cuenta-hoja .hoja-asidero {
       display: none;
     }
-    .panel-cuenta-menu {
-      left: auto;
-      right: 16px;
-      top: 64px;
-      bottom: auto;
-      width: min(360px, calc(100% - 32px));
-      max-height: min(80dvh, calc(100dvh - 80px));
-      border-radius: 1.25rem;
-      padding: 16px 16px 12px;
-      transform: translateY(-8px) scale(0.98);
-      opacity: 0;
-      box-shadow: 0 16px 50px color-mix(in srgb, var(--tema-texto) 35%, transparent);
-      transition: opacity 0.2s, transform 0.2s;
-    }
-    .panel-cuenta-menu--abierto {
-      transform: none;
-      opacity: 1;
+
+    .panel-cuenta-hoja::backdrop {
+      background: transparent;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .panel-cuenta-scrim,
-    .panel-cuenta-menu,
+
+  @media (hover: hover) and (pointer: fine) {
+    .panel-cuenta-hoja .cerrar-sesion--menu:hover {
+      background: var(--tema-fila-hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
     .panel-cuenta-switch::after {
-      animation: none !important;
-      transition: none !important;
+      transition: transform 150ms ease;
     }
   }
 </style>

@@ -79,11 +79,13 @@ describe("panel-modulos: navegación de pills", () => {
   });
 });
 
-describe("TB-158 barra y Más", () => {
-  it("la barra tiene cinco accesos y Vender queda al centro, destacado", () => {
-    expect(BARRA_TABLERO.map((a) => a.label)).toEqual(["Inicio", "Productos", "Vender", "Fiado", "Más"]);
-    expect(BARRA_TABLERO.map((a) => a.href)).toEqual(["/panel", "/panel/stock", "/venta", "/panel/fiado", null]);
-    expect(BARRA_TABLERO[2]?.destacado).toBe(true);
+describe("PANEL-589 barra de 4 accesos", () => {
+  it("la barra tiene cuatro accesos (Inicio, Productos, Caja, Vender) con Vender destacado e íconos", () => {
+    expect(BARRA_TABLERO.map((a) => a.label)).toEqual(["Inicio", "Productos", "Caja", "Vender"]);
+    expect(BARRA_TABLERO.map((a) => a.href)).toEqual(["/panel", "/panel/stock", "/panel/caja", "/venta"]);
+    expect(BARRA_TABLERO.map((a) => a.icono)).toEqual(["house", "package", "cash-register", "storefront"]);
+    expect(BARRA_TABLERO[3]?.destacado).toBe(true);
+    expect(BARRA_TABLERO.some((a) => a.href === null)).toBe(false);
     expect(BARRA_TABLERO.some((a) => a.href === "/panel/clientes")).toBe(false);
   });
 

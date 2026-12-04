@@ -4,7 +4,6 @@ import BienvenidaDialog from "../components/panel/BienvenidaDialog.astro";
 import GuiaEmpleado from "../components/panel/GuiaEmpleado.astro";
 import KpiStrip from "../components/panel/KpiStrip.astro";
 import UpsellCard from "../components/panel/UpsellCard.astro";
-import AsistenteDrawer from "../components/panel/AsistenteDrawer.astro";
 import { esDueno, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
 import { control } from "../lib/store.js";
 import { tenantDeRequest } from "../lib/tenant-context.js";
@@ -72,7 +71,6 @@ const verSaldo = puedeVerSaldoCaja(nav.rol, nav.permisos);
   </nav>
 
   <UpsellCard />
-  <AsistenteDrawer />
 
   <style is:global>
     .atajos { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }

@@ -161,7 +161,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
   </head>
   <body data-ver-saldo={verSaldo ? "si" : "no"} data-crear-productos={puedeCrear ? "si" : "no"}>
     <div class="tablero">
-      <NavTablero activo="ventas" />
+      <NavTablero activo="ventas" incluirBuscar={false} incluirPerfil={false} />
       <div class="tablero-contenido">
     <header class="barra vidrio-barra">
       <h1>Venta mostrador</h1>

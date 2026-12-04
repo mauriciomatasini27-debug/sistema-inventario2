@@ -1,4 +1,12 @@
-<div class="asistente-trigger">
+---
+interface Props {
+  ocultarTrigger?: boolean;
+}
+
+const { ocultarTrigger = false } = Astro.props;
+---
+
+<div class="asistente-trigger" hidden={ocultarTrigger}>
   <button type="button" id="asistente-abrir" class="asistente-abrir" hidden>
     Preguntale al negocio
   </button>

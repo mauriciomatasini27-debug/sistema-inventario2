@@ -37,7 +37,7 @@ const TEXTO_CARGA = [
 describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
   it("Inicio compone el resumen conciso y no el listado de módulos", () => {
     const panel = leer("src/pages/panel.astro");
-    for (const nombre of ["PanelShell", "KpiStrip", "UpsellCard", "AsistenteDrawer", "BienvenidaDialog"]) {
+    for (const nombre of ["PanelShell", "KpiStrip", "UpsellCard", "BienvenidaDialog"]) {
       expect(panel, nombre).toContain(nombre);
     }
     for (const nombre of ["ShiftTimeline", "MovementsTable", "HeatCard", "SalesChart", "MixDonut", "StockCard", "BotCard"]) {
@@ -61,18 +61,18 @@ describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
     expect(src).toContain("↗");
   });
 
-  it("la barra enlaza Inicio, Productos, Vender y Fiado, con destino táctil", () => {
+  it("la barra enlaza Inicio, Productos, Caja y Vender, con destino táctil", () => {
     const nav = leer("src/components/panel/NavTablero.astro");
     expect(nav).toContain("href={a.href}");
     expect(nav).toContain("min-height: 44px");
     expect(nav).toContain("min-width: 44px");
     expect(nav).toContain("safe-area-inset-bottom");
-    expect(nav).toMatch(/prefers-reduced-motion:\s*reduce/);
+    expect(nav).toMatch(/prefers-reduced-motion:\s*no-preference/);
     const hrefs = pillsPanel("dashboard").map((p) => p.href);
     expect(hrefs).toContain("/panel");
     expect(hrefs).toContain("/venta");
     expect(hrefs).toContain("/panel/stock");
-    expect(hrefs).toContain("/panel/fiado");
+    expect(hrefs).toContain("/panel/caja");
   });
 
   it("conserva los textos de carga de cada widget", () => {
@@ -91,12 +91,9 @@ describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
     expect([...fuentePanel().matchAll(re)].length).toBe(2);
   });
 
-  it("el panel aplica la regla global de prefers-reduced-motion", () => {
+  it("el panel aplica movimiento opt-in con prefers-reduced-motion: no-preference", () => {
     const nav = leer("src/components/panel/NavTablero.astro");
-    expect(nav).toMatch(/prefers-reduced-motion:\s*reduce/);
-    expect(nav).toContain("animation: none !important");
-    expect(nav).toContain("transition: none !important");
-    expect(nav).toContain("scroll-behavior: auto !important");
+    expect(nav).toMatch(/prefers-reduced-motion:\s*no-preference/);
     const global = leer("src/styles/global.css");
     expect(global).toMatch(/prefers-reduced-motion:\s*reduce/);
     expect(global).toContain("animation: none !important");
