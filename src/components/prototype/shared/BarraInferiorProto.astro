@@ -1,0 +1,151 @@
+---
+// PROTOTIPO (desechable) — Barra inferior ganadora de #576 (Variante A: Tab bar clásica iOS
+// edge-to-edge con 4 accesos: Inicio · Productos · Caja · Vender + adaptación sidebar iPad).
+// Se comparte en todas las variantes de /panel/productos (#577).
+interface Props {
+  activo: "inicio" | "productos" | "caja";
+}
+
+const { activo } = Astro.props;
+
+const tabs = [
+  { id: "inicio", label: "Inicio", href: "/panel" },
+  { id: "productos", label: "Productos", href: "/panel/productos" },
+  { id: "caja", label: "Caja", href: "/panel/caja" },
+  { id: "vender", label: "Vender", href: "/venta", vender: true },
+] as const;
+---
+
+<nav class="proto-tabbar" aria-label="Navegación principal" data-proto-nav>
+  {tabs.map((tab) => {
+    const esActivo = tab.id === activo;
+    return (
+      <a
+        href={tab.href}
+        class:list={[
+          "proto-tabbar-item",
+          {
+            "is-active": esActivo,
+            "proto-tabbar-item--vender": "vender" in tab && tab.vender,
+          },
+        ]}
+        aria-current={esActivo ? "page" : undefined}
+        data-proto-tab={tab.id}
+      >
+        <span class="proto-tabbar-ico" aria-hidden="true">
+          {tab.id === "inicio" && (
+            <svg viewBox="0 0 256 256" width="22" height="22" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+              {esActivo ? (
+                <path fill="currentColor" stroke="none" d="M219.3 108.7l-80-75.5a16 16 0 0 0-22.6 0l-80 75.5A16 16 0 0 0 32 120v96a16 16 0 0 0 16 16h48a8 8 0 0 0 8-8v-56h48v56a8 8 0 0 0 8 8h48a16 16 0 0 0 16-16v-96a16 16 0 0 0-4.7-11.3z" />
+              ) : (
+                <path d="M40 116l88-80 88 80v96a8 8 0 0 1-8 8h-52v-56a8 8 0 0 0-8-8h-40a8 8 0 0 0-8 8v56H48a8 8 0 0 1-8-8z" />
+              )}
+            </svg>
+          )}
+          {tab.id === "productos" && (
+            <svg viewBox="0 0 256 256" width="22" height="22" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+              {esActivo ? (
+                <path fill="currentColor" stroke="none" d="M223.7 66.9l-88-48.1a16 16 0 0 0-15.4 0l-88 48.1A16 16 0 0 0 24 80.9v94.2a16 16 0 0 0 8.3 14l88 48.1a16 16 0 0 0 15.4 0l88-48.1a16 16 0 0 0 8.3-14V80.9a16 16 0 0 0-8.3-14zM128 34.4l74.9 41-29.8 16.3-74.9-41zM120 218.2l-76-41.6V95.1l76 41.5zm8-95.5L53.1 81.8l27.7-15.2 74.9 41z" />
+              ) : (
+                <g>
+                  <path d="M128 28l88 48v104l-88 48-88-48V76z" />
+                  <path d="M40 76l88 48 88-48" />
+                  <path d="M128 124v104" />
+                  <path d="M84 52l88 48" />
+                </g>
+              )}
+            </svg>
+          )}
+          {tab.id === "caja" && (
+            <svg viewBox="0 0 256 256" width="22" height="22" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+              {esActivo ? (
+                <path fill="currentColor" stroke="none" d="M216 72H56a8 8 0 0 1 0-16h136a8 8 0 0 0 0-16H56a24 24 0 0 0-24 24v128a24 24 0 0 0 24 24h160a16 16 0 0 0 16-16V88a16 16 0 0 0-16-16zm-36 84a12 12 0 1 1 12-12 12 12 0 0 1-12 12z" />
+              ) : (
+                <g>
+                  <path d="M40 72a20 20 0 0 1 20-20h132" />
+                  <rect x="40" y="72" width="176" height="128" rx="16" />
+                  <circle cx="176" cy="136" r="10" fill="currentColor" stroke="none" />
+                </g>
+              )}
+            </svg>
+          )}
+          {tab.id === "vender" && (
+            <svg viewBox="0 0 256 256" width="22" height="22" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="32" y="72" width="192" height="136" rx="16" />
+              <path d="M72 72V44a12 12 0 0 1 12-12h88a12 12 0 0 1 12 12v28" />
+              <path d="M68 116h24M68 156h24M116 116h24M116 156h24M164 116h24v40h-24z" />
+            </svg>
+          )}
+        </span>
+        <span class="proto-tabbar-txt">{tab.label}</span>
+      </a>
+    );
+  })}
+</nav>
+
+<button
+  type="button"
+  class="proto-modo-fab modo-control"
+  data-proto-modo-abrir
+  aria-haspopup="dialog"
+  aria-controls="proto-modo-sheet"
+  aria-label="Abrir Modo: Asistente IA y Problemas y sugerencias"
+>
+  <svg viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
+    <defs>
+      <linearGradient id="llama-proto-prod-fab" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="var(--color-llama)"></stop>
+        <stop offset="45%" stop-color="var(--color-naranja)"></stop>
+        <stop offset="100%" stop-color="var(--color-star-warm)"></stop>
+      </linearGradient>
+    </defs>
+    <line x1="18" y1="8" x2="18" y2="4.2" stroke="var(--color-void)" stroke-width="1.4"></line>
+    <circle cx="18" cy="3" r="2.1" fill="var(--color-llama)"></circle>
+    <rect x="6" y="8" width="24" height="22" rx="8" fill="url(#llama-proto-prod-fab)"></rect>
+    <rect x="9" y="13" width="18" height="8" rx="3" fill="var(--color-void)"></rect>
+    <circle cx="14" cy="17" r="2.15" fill="var(--color-llama)"></circle>
+    <circle cx="22" cy="17" r="2.15" fill="var(--color-llama)"></circle>
+  </svg>
+</button>
+
+<dialog id="proto-modo-sheet" class="proto-sheet" aria-labelledby="proto-modo-titulo">
+  <div class="proto-sheet-manija" aria-hidden="true"></div>
+  <div class="proto-sheet-cabeza">
+    <h2 id="proto-modo-titulo">Modo · Asistente</h2>
+    <button type="button" class="proto-sheet-cerrar modo-control" data-proto-modo-cerrar aria-label="Cerrar">✕</button>
+  </div>
+  <p class="proto-sheet-desc">
+    Hoja inferior unificada (decisión #574): desde este botón chico se abre el Asistente IA y Problemas y sugerencias.
+  </p>
+  <div class="proto-sheet-acciones">
+    <button type="button" class="proto-sheet-item modo-control" data-proto-modo-opcion="Asistente IA">
+      <span>Preguntar al Asistente IA</span>
+      <span aria-hidden="true">›</span>
+    </button>
+    <button type="button" class="proto-sheet-item modo-control" data-proto-modo-opcion="Problemas y sugerencias">
+      <span>Problemas y sugerencias</span>
+      <span aria-hidden="true">›</span>
+    </button>
+  </div>
+</dialog>
+
+<script>
+  const btnAbrir = document.querySelector<HTMLButtonElement>("[data-proto-modo-abrir]");
+  const dlg = document.getElementById("proto-modo-sheet") as HTMLDialogElement | null;
+  if (btnAbrir && dlg) {
+    btnAbrir.addEventListener("click", () => {
+      if (!dlg.open) dlg.showModal();
+    });
+    dlg.querySelector("[data-proto-modo-cerrar]")?.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    dlg.querySelectorAll<HTMLButtonElement>("[data-proto-modo-opcion]").forEach((op) => {
+      op.addEventListener("click", () => {
+        const texto = op.dataset.protoModoOpcion ?? "";
+        document.dispatchEvent(new CustomEvent("proto:accion", { detail: { texto: `Modo → ${texto}` } }));
+        dlg.close();
+      });
+    });
+  }
+</script>

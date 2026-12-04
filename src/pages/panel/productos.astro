@@ -1,0 +1,85 @@
+---
+// PROTOTIPO (desechable) — resuelve issue #577 (parte de mapa #569).
+// Tres variantes estructurales para pantallas con muchos datos en /panel/productos
+// (Catálogo, Alertas, Precios [solo Dueño] + Importar stock como acción secundaria),
+// alternables con ?variant=A|B|C (y ?rol=dueno|empleado, ?seccion=catalogo|alertas|precios, ?accion=importar).
+import PanelShell from "../../components/panel/PanelShell.astro";
+import PrototypeSwitcher from "../../components/prototype/PrototypeSwitcher.astro";
+import BarraInferiorProto from "../../components/prototype/shared/BarraInferiorProto.astro";
+import { ProductosProtoApp } from "../../components/prototype/productos/ProductosProtoApp.tsx";
+import type { SeccionProductos } from "../../components/prototype/productos/VariantA.tsx";
+import type { SubAlertas, SubPrecios } from "../../components/prototype/productos/SeccionesSecundarias.tsx";
+import "../../components/prototype/productos/productos-proto.css";
+import { resolverRolEfectivo } from "../../lib/control.js";
+import { rolParaNav } from "../../lib/panel-modulos.js";
+import { tenantDeRequest } from "../../lib/tenant-context.js";
+import { control } from "../../lib/store.js";
+
+const tenantRes = tenantDeRequest(Astro.request);
+const nav = rolParaNav(resolverRolEfectivo(Astro.request));
+const nombreComercio = tenantRes.ok
+  ? (control.tenants.get(tenantRes.tenantId)?.nombreComercio?.trim() || "Almacén Don Julio")
+  : "Almacén Don Julio";
+
+const variantes = [
+  { key: "A", nombre: "Inset-Grouped + Segmento" },
+  { key: "B", nombre: "Lista densa + Hoja filtros" },
+  { key: "C", nombre: "Resumen + Maestro-Detalle" },
+];
+
+const rawVariant = (Astro.url.searchParams.get("variant") ?? "A").toUpperCase();
+const actual: "A" | "B" | "C" =
+  rawVariant === "B" ? "B" : rawVariant === "C" ? "C" : "A";
+
+const rawRol = Astro.url.searchParams.get("rol")?.toLowerCase();
+const rolProto: "dueno" | "empleado" =
+  rawRol === "empleado"
+    ? "empleado"
+    : rawRol === "dueno"
+      ? "dueno"
+      : nav.rol === "empleado"
+        ? "empleado"
+        : "dueno";
+
+const rawSeccion = Astro.url.searchParams.get("seccion")?.toLowerCase();
+let seccionInicial: SeccionProductos =
+  rawSeccion === "alertas" ? "alertas" : rawSeccion === "precios" ? "precios" : "catalogo";
+// Regla de rol (#575): Empleado que entra a ?seccion=precios cae limpio a Catálogo.
+if (rolProto === "empleado" && seccionInicial === "precios") {
+  seccionInicial = "catalogo";
+}
+
+const rawSub = Astro.url.searchParams.get("sub")?.toLowerCase();
+const subAlertasInicial: SubAlertas =
+  rawSub === "destinatarios" ? "destinatarios" : rawSub === "historial" ? "historial" : "umbrales";
+const subPreciosInicial: SubPrecios = rawSub === "reglas" ? "reglas" : "lista";
+const abrirImportarInicial = Astro.url.searchParams.get("accion")?.toLowerCase() === "importar";
+
+const contextoInicial =
+  seccionInicial === "alertas"
+    ? `Productos · Alertas (${subAlertasInicial})`
+    : seccionInicial === "precios"
+      ? `Productos · Precios (${subPreciosInicial})`
+      : "Productos · Catálogo";
+---
+
+<PanelShell titulo={`Productos · ${nombreComercio}`} comercio={nombreComercio} activo="stock" ocultarTitulo>
+  <div id="proto-raiz" data-proto-productos>
+    <ProductosProtoApp
+      client:load
+      variante={actual}
+      rol={rolProto}
+      seccionInicial={seccionInicial}
+      subAlertasInicial={subAlertasInicial}
+      subPreciosInicial={subPreciosInicial}
+      abrirImportarInicial={abrirImportarInicial}
+    />
+    <BarraInferiorProto activo="productos" />
+    <PrototypeSwitcher
+      variantes={variantes}
+      actual={actual}
+      rol={rolProto}
+      contextoInicial={contextoInicial}
+    />
+  </div>
+</PanelShell>
