@@ -189,3 +189,11 @@ section.card.card-ember--vino { border-top-color: var(--color-ember-vino); }
   outline: 2px solid var(--tema-acento);
   outline-offset: 2px;
 }
+
+/* Suprime transiciones CSS durante el cambio de tema para evitar arrastre de colores y bordes. */
+:root[data-tema-cambiando],
+:root[data-tema-cambiando] *,
+:root[data-tema-cambiando] *::before,
+:root[data-tema-cambiando] *::after {
+  transition: none !important;
+}
