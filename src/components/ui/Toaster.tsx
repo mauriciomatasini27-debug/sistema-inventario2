@@ -7,7 +7,7 @@ export function Toaster() {
   const [position, setPosition] = useState<ToastPosition>("bottom-center");
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia("(min-width: 900px)");
     const sync = () => setPosition(mq.matches ? "top-right" : "bottom-center");
     sync();
     mq.addEventListener("change", sync);
@@ -31,7 +31,7 @@ export function Toaster() {
         }}
       />
       <style>{`[data-sonner-toaster]{z-index:60 !important}
-@media (max-width:767px){[data-sonner-toaster]{left:16px !important;right:16px !important;bottom:calc(16px + env(safe-area-inset-bottom,0px)) !important;width:auto !important}}
+@media (max-width:899px){[data-sonner-toaster]{left:16px !important;right:16px !important;bottom:calc(72px + env(safe-area-inset-bottom,0px)) !important;width:auto !important}}
 @media (prefers-reduced-motion:reduce){[data-sonner-toaster] *{animation:none !important;transition:none !important}}`}</style>
     </>
   );
