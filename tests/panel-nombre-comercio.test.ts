@@ -30,11 +30,12 @@ beforeEach(() => {
 });
 
 describe("P1-35 nombre del comercio en panel y sesión", () => {
-  it("panel.astro usa nombreComercio en saludo y título", () => {
+  it("panel.astro usa nombreComercio en título y resolverSaludoPanel en saludo", () => {
     const panel = leer("src/pages/panel.astro");
     expect(panel).toContain("nombreComercio");
     expect(panel).toContain("tituloPanel");
-    expect(panel).toMatch(/Hola\{nombreComercio/);
+    expect(panel).toContain("resolverSaludoPanel");
+    expect(panel).toContain('<h1 class="hello">{saludo}</h1>');
   });
 
   it("sesion-actual incluye tenant_id y nombre_comercio", async () => {

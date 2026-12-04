@@ -9,6 +9,7 @@ import { esDueno, resolverRolEfectivo, resolverSesion } from "../lib/control.js"
 import { control } from "../lib/store.js";
 import { tenantDeRequest } from "../lib/tenant-context.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../lib/panel-modulos.js";
+import { resolverSaludoPanel } from "../lib/panel-saludo.js";
 import { orientacionParaPanel, urlCuestionario } from "../modules/onboarding/orientacion-panel.js";
 
 // BIEN-S2 (ADR-0115): tenant y sub en servidor; el diálogo solo para Dueño.
@@ -39,12 +40,16 @@ const nombreComercio = tenantRes.ok
   ? (control.tenants.get(tenantRes.tenantId)?.nombreComercio?.trim() || null)
   : null;
 const tituloPanel = nombreComercio ? `Inicio · ${nombreComercio}` : "Inicio";
+const saludo = resolverSaludoPanel({
+  googleSub: sesion?.googleSub ?? null,
+  tenantId: tenantRes.ok ? tenantRes.tenantId : null,
+});
 const nav = rolParaNav(efectivo);
 const verSaldo = puedeVerSaldoCaja(nav.rol, nav.permisos);
 ---
 
 <PanelShell titulo={tituloPanel} comercio={nombreComercio ?? ""} activo="dashboard" ocultarTitulo>
-  <h1 class="hello">Hola{nombreComercio ? ` · ${nombreComercio}` : ""}</h1>
+  <h1 class="hello">{saludo}</h1>
   <p class="sub">Números de hoy, avisos y los tres accesos del día.</p>
 
   <KpiStrip verSaldo={verSaldo} />
