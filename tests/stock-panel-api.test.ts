@@ -30,7 +30,7 @@ describe("STOCK-R8: /api/products?panel=1 sirve Stock disponible derivado", () =
       delta: -1,
       tipo: "VENTA",
       motivo: "sobreventa",
-      bajarCantidades: false,
+      proyeccion: { bajarCantidades: false },
     });
 
     const r = (await GET(ctx("http://x/api/products?panel=1"))) as Response;

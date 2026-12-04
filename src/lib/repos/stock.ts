@@ -16,8 +16,9 @@ import {
   type ListaAlmacen,
   type StoredStockMovement,
 } from "./_almacen.js";
+import type { MovimientoStock } from "../../modules/inventario/inventario.js";
 import { conteo_por_sector, normalizarSector, type LineaFisica } from "../../modules/inventario/sectores.js";
-import { asegurarLoteGenerico } from "./lote-generico.js";
+import { asegurarLoteGenerico, lotesParaAjuste } from "./lote-generico.js";
 
 // PERS2-S23 (ADR-0062): stock, movimientos y conteos. Los movimientos de
 // stock se escriben solo por este modulo. DB primero via dbVivaTenant();
@@ -80,6 +81,15 @@ export type TipoMovimientoNoVenta = Exclude<TipoMovimientoStock, "VENTA">;
 
 export const MOTIVO_SOBREVENTA = "sobreventa" as const;
 
+export interface ProyeccionMovimiento {
+  readonly bajarCantidades: boolean;
+  readonly restoMinimo?: number | undefined;
+}
+
+export interface ProyeccionMemoria extends ProyeccionMovimiento {
+  readonly exigirResto?: boolean | undefined;
+}
+
 export interface MovimientoStockNuevo {
   readonly idemKey: string;
   readonly sku: string;
@@ -87,9 +97,8 @@ export interface MovimientoStockNuevo {
   readonly delta: number;
   readonly tipo: TipoMovimientoStock;
   readonly motivo?: string | undefined;
-  readonly condicionResto?: number | undefined;
+  readonly proyeccion?: ProyeccionMovimiento | undefined;
   readonly createdAt?: Date | undefined;
-  readonly bajarCantidades?: boolean | undefined;
   readonly tx?: TxVentaAbierta | undefined;
 }
 
@@ -120,6 +129,10 @@ export async function movimientoDuplicado(idemKey: string, tipo: TipoMovimientoS
 
 type TxEscritura = Pick<TenantDb, "insert" | "update" | "select">;
 
+function afectaLote(loteId: string | null, p: ProyeccionMovimiento): loteId is string {
+  return loteId !== null && p.restoMinimo !== undefined;
+}
+
 export async function aplicarMovimiento(m: MovimientoStockNuevo): Promise<{ fuente: "db" | "memoria" }> {
   const registro: StoredStockMovement = {
     idemKey: m.idemKey,
@@ -132,7 +145,9 @@ export async function aplicarMovimiento(m: MovimientoStockNuevo): Promise<{ fuen
   const existencias = crearAlmacenStock();
   const movimientos = crearListaMovimientosStock();
   const lotes = crearAlmacenLotes();
-  const bajar = m.bajarCantidades !== false;
+  const p = m.proyeccion ?? { bajarCantidades: true };
+  const bajar = p.bajarCantidades;
+  const tocaLote = afectaLote(m.loteId, p);
 
   const escribir = async (db: TxEscritura): Promise<void> => {
     await db.insert(stockMovements).values(
@@ -151,33 +166,24 @@ export async function aplicarMovimiento(m: MovimientoStockNuevo): Promise<{ fuen
     // la venta de A también baja el stock_actual de B.
     const wProd = dondeTenant(products.tenantId, eq(products.sku, m.sku)) ?? eq(products.sku, m.sku);
     await db.update(products).set({ stockActual: sql`${products.stockActual} + ${m.delta}` }).where(wProd);
-    if (m.loteId !== null && m.condicionResto !== undefined) {
+    if (afectaLote(m.loteId, p)) {
+      const wLote = dondeTenant(stockLots.tenantId, eq(stockLots.id, m.loteId)) ?? eq(stockLots.id, m.loteId);
       await db
         .select({ id: stockLots.id })
         .from(stockLots)
-        .where(eq(stockLots.id, m.loteId))
+        .where(wLote)
         .for("update");
       const actualizado = await db
         .update(stockLots)
         .set({ cantidadRestante: sql`${stockLots.cantidadRestante} + ${m.delta}` })
-        .where(and(eq(stockLots.id, m.loteId), sql`${stockLots.cantidadRestante} >= ${m.condicionResto}`))
+        .where(and(wLote, sql`${stockLots.cantidadRestante} >= ${p.restoMinimo ?? 0}`))
         .returning({ id: stockLots.id });
       if (!actualizado[0]) throw new Error("el lote no alcanzó");
     }
   };
 
   const reflejar = (exigirResto: boolean): void =>
-    aplicarEnMemoria(
-      registro,
-      existencias,
-      movimientos,
-      lotes,
-      {
-        ...(m.condicionResto !== undefined ? { condicionResto: m.condicionResto } : {}),
-        bajarCantidades: bajar,
-        exigirResto,
-      },
-    );
+    aplicarEnMemoria(registro, existencias, movimientos, lotes, { ...p, exigirResto });
 
   const db = m.tx ?? dbVivaTenant();
   if (!db) {
@@ -193,7 +199,7 @@ export async function aplicarMovimiento(m: MovimientoStockNuevo): Promise<{ fuen
     reflejar(false);
     return { fuente: "db" };
   } catch (e) {
-    if (m.condicionResto !== undefined) throw e;
+    if (tocaLote) throw e;
     movimientos.anteFalloPersistencia(e);
     throw e;
   }
@@ -204,15 +210,18 @@ export function aplicarEnMemoria(
   existencias: AlmacenVivo<number>,
   movimientos: ListaAlmacen<StoredStockMovement>,
   lotes?: ReturnType<typeof crearAlmacenLotes>,
-  opts?: { condicionResto?: number | undefined; bajarCantidades?: boolean | undefined; exigirResto?: boolean | undefined },
+  proyeccion?: ProyeccionMemoria,
 ): void {
-  const bajar = opts?.bajarCantidades !== false;
+  const p = proyeccion ?? { bajarCantidades: true };
+  const bajar = p.bajarCantidades;
   let resto: ReturnType<ReturnType<typeof crearAlmacenLotes>["obtener"]> | undefined;
-  if (bajar && lotes && m.loteId !== null && opts?.condicionResto !== undefined) {
+  if (bajar && lotes && afectaLote(m.loteId, p)) {
     const lote = lotes.obtener(m.loteId);
-    if (!lote && opts.exigirResto) throw new Error("el lote no alcanzó");
+    if (!lote && p.exigirResto) throw new Error("el lote no alcanzó");
     if (lote) {
-      if (opts.exigirResto && lote.cantidadRestante < opts.condicionResto) throw new Error("el lote no alcanzó");
+      if (p.exigirResto && lote.cantidadRestante < (p.restoMinimo ?? 0)) {
+        throw new Error("el lote no alcanzó");
+      }
       resto = { ...lote, cantidadRestante: lote.cantidadRestante + m.delta };
     }
   }
@@ -334,13 +343,56 @@ export async function aplicarVentaLotes<T>(
         delta: -t.cantidad,
         tipo: "VENTA",
         createdAt: pedido.ahora,
-        bajarCantidades: consumo.bajarCantidades,
-        ...(consumo.bajarCantidades ? { condicionResto: t.cantidad } : { motivo: MOTIVO_SOBREVENTA }),
+        ...(consumo.bajarCantidades
+          ? { proyeccion: { bajarCantidades: true, restoMinimo: t.cantidad } satisfies ProyeccionMovimiento }
+          : { motivo: MOTIVO_SOBREVENTA, proyeccion: { bajarCantidades: false } satisfies ProyeccionMovimiento }),
         tx,
       });
     }
   }
   return valor;
+}
+
+interface AjusteConLote {
+  readonly idemKey: string;
+  readonly sku: string;
+  readonly delta: number;
+  readonly tipo: TipoMovimientoStock;
+  readonly teorico?: number | undefined;
+  readonly motivo?: string | undefined;
+  readonly tx?: TxVentaAbierta | undefined;
+}
+
+async function aplicarAjusteConLote(a: AjusteConLote): Promise<void> {
+  const partes = await lotesParaAjuste(a.sku, a.delta, a.teorico, a.tx);
+  for (const parte of partes) {
+    await aplicarMovimiento({
+      idemKey: a.idemKey,
+      sku: a.sku,
+      loteId: parte.loteId,
+      delta: parte.delta,
+      tipo: a.tipo,
+      ...(a.motivo !== undefined ? { motivo: a.motivo } : {}),
+      ...(a.tx !== undefined ? { tx: a.tx } : {}),
+      proyeccion: { bajarCantidades: true, restoMinimo: parte.restoMinimo },
+    });
+  }
+}
+
+async function aplicarAjustesSector(
+  movimientos: ReadonlyArray<MovimientoStock>,
+  teoricoDe: ReadonlyMap<string, number>,
+): Promise<void> {
+  for (const m of movimientos) {
+    await aplicarAjusteConLote({
+      idemKey: m.idemKey,
+      sku: m.sku,
+      delta: m.delta,
+      tipo: m.tipo,
+      teorico: teoricoDe.get(m.sku),
+      ...(m.motivo ? { motivo: m.motivo } : {}),
+    });
+  }
 }
 
 export function nivelStock(sku: string): number {
@@ -453,8 +505,14 @@ export async function confirmarConteo(input: ConfirmarConteoInput): Promise<Conf
         for (const l of lineas) {
           const dif = l.fisico - l.teorico;
           if (dif !== 0) {
-            const loteId = await asegurarLoteGenerico(l.sku, undefined, l.teorico);
-            await aplicarMovimiento({ idemKey: `conteo:${input.id}:${l.sku}`, sku: l.sku, loteId, delta: dif, tipo: "AJUSTE_CONTEO", motivo: input.motivo, condicionResto: 0 });
+            await aplicarAjusteConLote({
+              idemKey: `conteo:${input.id}:${l.sku}`,
+              sku: l.sku,
+              delta: dif,
+              tipo: "AJUSTE_CONTEO",
+              teorico: l.teorico,
+              motivo: input.motivo,
+            });
           }
         }
         if (enMemoria) enMemoria.estado = "confirmado";
@@ -477,8 +535,14 @@ export async function confirmarConteo(input: ConfirmarConteoInput): Promise<Conf
   enMemoria.estado = "confirmado";
   for (const d of enMemoria.diferencias) {
     if (d.diferencia !== 0) {
-      const loteId = await asegurarLoteGenerico(d.sku, undefined, d.teorico);
-      await aplicarMovimiento({ idemKey: `conteo:${input.id}:${d.sku}`, sku: d.sku, loteId, delta: d.diferencia, tipo: "AJUSTE_CONTEO", motivo: input.motivo, condicionResto: 0 });
+      await aplicarAjusteConLote({
+        idemKey: `conteo:${input.id}:${d.sku}`,
+        sku: d.sku,
+        delta: d.diferencia,
+        tipo: "AJUSTE_CONTEO",
+        teorico: d.teorico,
+        motivo: input.motivo,
+      });
     }
   }
   auditoria.agregar({ accion: "conteo_confirmado", countId: input.id, contadoPor, confirmadoPor: input.confirmadoPor, motivo: input.motivo });
@@ -536,10 +600,7 @@ export async function conteoPorSector(input: ConteoSectorInput): Promise<ConteoS
       for (const d of diferencias) {
         await db.insert(stockCountLines).values(filaConTenant({ countId: id, sku: d.sku, teorico: d.teorico, fisico: d.fisico }));
       }
-      for (const m of r.valor.movimientos) {
-        const loteId = await asegurarLoteGenerico(m.sku as string, undefined, teoricoDe.get(m.sku as string));
-        await aplicarMovimiento({ idemKey: m.idemKey, sku: m.sku as string, loteId, delta: m.delta, tipo: m.tipo as TipoMovimientoNoVenta, condicionResto: 0, ...(m.motivo ? { motivo: m.motivo } : {}) });
-      }
+      await aplicarAjustesSector(r.valor.movimientos, teoricoDe);
       espejarConteoSector(id, input.key, r.valor.sector, diferencias, conteos, vistos);
       return { ok: true, conteoId: id, sector: r.valor.sector, diferencias: r.valor.diferencias, movimientos: r.valor.movimientos.length, unidadesAjuste: r.valor.unidadesAjuste };
     } catch (e) {
@@ -555,10 +616,7 @@ export async function conteoPorSector(input: ConteoSectorInput): Promise<ConteoS
       }
     }
   }
-  for (const m of r.valor.movimientos) {
-    const loteId = await asegurarLoteGenerico(m.sku as string, undefined, teoricoDe.get(m.sku as string));
-    await aplicarMovimiento({ idemKey: m.idemKey, sku: m.sku as string, loteId, delta: m.delta, tipo: m.tipo as TipoMovimientoNoVenta, condicionResto: 0, ...(m.motivo ? { motivo: m.motivo } : {}) });
-  }
+  await aplicarAjustesSector(r.valor.movimientos, teoricoDe);
   const id = crypto.randomUUID();
   espejarConteoSector(id, input.key, r.valor.sector, diferencias, conteos, vistos);
   return { ok: true, conteoId: id, sector: r.valor.sector, diferencias: r.valor.diferencias, movimientos: r.valor.movimientos.length, unidadesAjuste: r.valor.unidadesAjuste };

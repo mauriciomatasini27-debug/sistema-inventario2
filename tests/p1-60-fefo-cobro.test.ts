@@ -28,8 +28,10 @@ import { filaPg } from "./helpers/pg-tenant-fixture.js";
 type Tipo = MovimientoStockNuevo["tipo"];
 type VentaDentro = [Extract<Tipo, "VENTA">] extends [never] ? never : true;
 const ventaDentro: VentaDentro = true;
-type CondicionDisponible = "condicionResto" extends keyof MovimientoStockNuevo ? true : never;
-const condicionDisponible: CondicionDisponible = true;
+type ProyeccionDisponible = "proyeccion" extends keyof MovimientoStockNuevo ? true : never;
+const proyeccionDisponible: ProyeccionDisponible = true;
+type RestoMinimoDisponible = "restoMinimo" extends keyof NonNullable<MovimientoStockNuevo["proyeccion"]> ? true : never;
+const restoMinimoDisponible: RestoMinimoDisponible = true;
 type TxDisponible = "tx" extends keyof MovimientoStockNuevo ? true : never;
 const txDisponible: TxDisponible = true;
 
@@ -43,7 +45,8 @@ const MARCA_SOBREVENTA = "sobreventa";
 describe("AUD-VTA-05 T01 el escritor único acepta VENTA con condición de resto", () => {
   it("compila solo si VENTA, la condición de resto y la tx del caller están en el contrato", () => {
     expect(ventaDentro).toBe(true);
-    expect(condicionDisponible).toBe(true);
+    expect(proyeccionDisponible).toBe(true);
+    expect(restoMinimoDisponible).toBe(true);
     expect(txDisponible).toBe(true);
   });
 });

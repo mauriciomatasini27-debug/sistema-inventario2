@@ -111,7 +111,7 @@ async function cargarStockInicialMemoria(
     delta: cantidad,
     tipo: "ALTA",
     motivo: "stock inicial",
-    condicionResto: 0,
+    proyeccion: { bajarCantidades: true, restoMinimo: 0 },
   });
   return { ok: true };
 }
@@ -161,7 +161,7 @@ export async function cargarStockInicial(
   };
   try {
     await db.transaction(async (tx) => {
-      await aplicarMovimiento({ ...registro, condicionResto: 0, tx });
+      await aplicarMovimiento({ ...registro, proyeccion: { bajarCantidades: true, restoMinimo: 0 }, tx });
     });
   } catch (e) {
     if (esChoqueStockInicial(e)) return { ok: false, codigo: "NO_PENDIENTE" };
@@ -169,7 +169,8 @@ export async function cargarStockInicial(
     throw e;
   }
   aplicarEnMemoria(registro, crearAlmacenStock(), crearListaMovimientosStock(), crearAlmacenLotes(), {
-    condicionResto: 0,
+    bajarCantidades: true,
+    restoMinimo: 0,
     exigirResto: false,
   });
   return { ok: true };

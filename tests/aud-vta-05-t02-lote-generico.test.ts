@@ -124,6 +124,7 @@ describe("AUD-VTA-05 T02 lote genérico en memoria", () => {
     const sku = `T02CON${sufijo}`.toUpperCase();
     const semilla = await crearLote({ sku, cantidad: 10, venceEl: null, costoCentavos: 100, controlaVencimiento: false, idemKey: `t02-con-seed-${sufijo}` });
     expect(semilla.ok).toBe(true);
+    if (!semilla.ok) throw new Error("semilla falló");
     const creado = (await POSTCounts(
       ctx("http://x/api/counts", {
         body: { contado_por: "emp1", lineas: [{ sku, fisico: 8 }] },
@@ -145,7 +146,8 @@ describe("AUD-VTA-05 T02 lote genérico en memoria", () => {
     expect(nivelStock(sku)).toBe(8);
     const movs = (await listarMovimientos()).filter((m) => m.sku === sku && m.tipo === "AJUSTE_CONTEO");
     expect(movs).toHaveLength(1);
-    expect(movs[0]).toMatchObject({ delta: -2, loteId: idLoteGenerico(sku) });
+    expect(movs[0]).toMatchObject({ delta: -2, loteId: semilla.lote.id });
+    expect(lotes.find((l) => l.id === idLoteGenerico(sku))?.cantidadRestante).toBe(0);
     await invariante(sku);
   });
 
