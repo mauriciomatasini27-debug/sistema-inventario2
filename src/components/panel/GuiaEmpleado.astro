@@ -1,5 +1,6 @@
 ---
 // TB-165 [rol]: orientación del Empleado; el Dueño no usa este componente.
+import HojaModal from "../ui/HojaModal.astro";
 import type { PasoTour } from "../../modules/onboarding/tour.js";
 
 interface Props {
@@ -8,28 +9,74 @@ interface Props {
 
 const { pasos } = Astro.props;
 ---
-<section class="card guia-empleado" aria-label="Tus primeros pasos" data-guia-empleado>
-  <h2>Tus primeros pasos</h2>
-  <p class="guia-empleado__bajada">Una guía corta para arrancar a vender.</p>
-  <ol class="guia-empleado__pasos">
-    {
-      pasos.map((paso) => (
-        <li data-tour={paso.ancla}>
-          <strong>{paso.titulo}</strong>
-          <span>{paso.texto}</span>
-        </li>
-      ))
-    }
-  </ol>
-</section>
 
-<style>
-  .guia-empleado h2 {
-    margin: 0;
-    font-size: 18px;
+<HojaModal
+  id="guia-empleado-dialogo"
+  detent="medium"
+  titulo="Tus primeros pasos"
+  clase="guia-empleado-hoja"
+>
+  <div class="guia-empleado" data-guia-empleado>
+    <p class="guia-empleado__bajada">Una guía corta para arrancar a vender.</p>
+    <ol class="guia-empleado__pasos">
+      {
+        pasos.map((paso) => (
+          <li data-tour={paso.ancla}>
+            <strong>{paso.titulo}</strong>
+            <span>{paso.texto}</span>
+          </li>
+        ))
+      }
+    </ol>
+    <div class="guia-empleado__acciones">
+      <button type="button" class="sg-flame-cta" data-guia-entendido data-hoja-foco>
+        Entendido
+      </button>
+    </div>
+  </div>
+</HojaModal>
+
+<script>
+  import { conectarHojaModal } from "../../lib/hoja-modal.js";
+
+  const CLAVE_GUIA_EMPLEADO = "guia_empleado_vista_v1";
+  const dialogo = document.getElementById("guia-empleado-dialogo");
+
+  if (dialogo instanceof HTMLDialogElement) {
+    const marcarVista = (): void => {
+      try {
+        localStorage.setItem(CLAVE_GUIA_EMPLEADO, "1");
+      } catch {
+      }
+    };
+
+    const yaVista = (): boolean => {
+      try {
+        return localStorage.getItem(CLAVE_GUIA_EMPLEADO) === "1";
+      } catch {
+        return false;
+      }
+    };
+
+    const botonEntendido = dialogo.querySelector<HTMLButtonElement>("[data-guia-entendido]");
+    const hoja = conectarHojaModal(dialogo, {
+      focoInicial: botonEntendido,
+      alCerrar: marcarVista,
+    });
+
+    botonEntendido?.addEventListener("click", () => {
+      hoja.cerrar("entendido");
+    });
+
+    if (!yaVista()) {
+      hoja.abrir();
+    }
   }
+</script>
+
+<style is:global>
   .guia-empleado__bajada {
-    margin: 4px 0 12px;
+    margin: 0 0 12px;
     font-size: 14px;
     color: var(--tema-texto-suave, var(--color-ash));
   }
@@ -47,5 +94,18 @@ const { pasos } = Astro.props;
   .guia-empleado__pasos span {
     font-size: 12px;
     color: var(--tema-texto-suave, var(--color-ash));
+  }
+  .guia-empleado__acciones {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+  .guia-empleado__acciones .sg-flame-cta {
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 0;
+    border-radius: 999px;
+    font-weight: 700;
+    cursor: pointer;
   }
 </style>

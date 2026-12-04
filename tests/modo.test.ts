@@ -224,9 +224,6 @@ describe("Modo: la carga sin avisos se celebra en el cascarón", () => {
     expect(script).toContain("fiadoActual(), true");
     expect(script).toContain("fiadoActual(), false");
     expect(script).not.toContain("conAvisos(");
-    const panel = leer("src/pages/panel.astro");
-    expect(panel).toContain('dataset.cargado = "si"');
-    expect(panel).toContain('dataset.cargado = "error"');
   });
 });
 

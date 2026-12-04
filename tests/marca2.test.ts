@@ -61,9 +61,8 @@ describe("marca 2: arreglos del segbar y de los atajos en /panel", () => {
     expect(panel).toMatch(/\.bignums\s*\{[^}]*flex-wrap:\s*wrap/);
   });
 
-  it("el atajo no envuelve la etiqueta", () => {
-    expect(inicio).toMatch(/\.atajos a\s*\{[^}]*white-space:\s*nowrap/);
-    expect(inicio).toMatch(/\.atajos a\s*\{[^}]*flex-shrink:\s*0/);
+  it("la pill de las tarjetas de acceso no envuelve la etiqueta", () => {
+    expect(inicio).toMatch(/\.tarjeta-acceso__pill\s*\{[^}]*white-space:\s*nowrap/);
   });
 });
 

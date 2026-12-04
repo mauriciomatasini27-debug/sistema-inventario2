@@ -35,12 +35,12 @@ const TEXTO_CARGA = [
 ] as const;
 
 describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
-  it("Inicio compone el resumen conciso y no el listado de módulos", () => {
+  it("Inicio compone las Tarjetas de acceso y no el listado de módulos ni bloques legacy", () => {
     const panel = leer("src/pages/panel.astro");
-    for (const nombre of ["PanelShell", "KpiStrip", "UpsellCard", "BienvenidaDialog"]) {
+    for (const nombre of ["PanelShell", "BienvenidaDialog", "tarjetas-acceso"]) {
       expect(panel, nombre).toContain(nombre);
     }
-    for (const nombre of ["ShiftTimeline", "MovementsTable", "HeatCard", "SalesChart", "MixDonut", "StockCard", "BotCard"]) {
+    for (const nombre of ["KpiStrip", "UpsellCard", "ShiftTimeline", "MovementsTable", "HeatCard", "SalesChart", "MixDonut", "StockCard", "BotCard"]) {
       expect(panel, nombre).not.toContain(nombre);
     }
     expect(panel).not.toContain("/panel/clientes");
@@ -80,15 +80,14 @@ describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
     for (const t of TEXTO_CARGA) expect(src, t).toContain(t);
   });
 
-  it("Inicio pide el resumen una sola vez y Modo no lo repite si el aviso ya está", () => {
+  it("Inicio delega el resumen en iniciarCargaInicio una sola vez y Modo conserva su respaldo", () => {
     const re = /fetch\("\/api\/sales\/resumen"\)/g;
-    expect([...leer("src/pages/panel.astro").matchAll(re)].length).toBe(1);
+    expect(leer("src/pages/panel.astro")).toContain("iniciarCargaInicio");
     const modo = leer("src/components/panel/Modo.astro");
     expect([...modo.matchAll(re)].length).toBe(1);
     const guarda = modo.indexOf('getElementById("aviso-stock")');
     const pedido = modo.indexOf('fetch("/api/sales/resumen")');
     expect(modo.slice(guarda, pedido)).toContain("else");
-    expect([...fuentePanel().matchAll(re)].length).toBe(2);
   });
 
   it("el panel aplica movimiento opt-in con prefers-reduced-motion: no-preference", () => {

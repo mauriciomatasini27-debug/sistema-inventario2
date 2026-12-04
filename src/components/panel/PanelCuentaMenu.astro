@@ -69,12 +69,12 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
   import { discretoSwitchMarcado, temaSwitchMarcado } from "../../lib/panel-cuenta-menu.js";
 
   const dialogo = document.getElementById("panel-cuenta-menu");
-  const avatar = document.querySelector<HTMLButtonElement>("[data-panel-avatar]");
+  const avatares = [...document.querySelectorAll<HTMLButtonElement>("[data-panel-avatar]")];
   const temaDesc = document.querySelector<HTMLElement>("[data-cuenta-tema-desc]");
   const swTema = document.querySelector<HTMLButtonElement>("[data-tema-toggle][role='switch']");
   const swDisc = document.querySelector<HTMLButtonElement>("[data-modo-discreto-switch]");
 
-  if (dialogo instanceof HTMLDialogElement && avatar && swTema && swDisc) {
+  if (dialogo instanceof HTMLDialogElement && avatares.length > 0 && swTema && swDisc) {
     const pintarTemaDesc = () => {
       const oscuro = temaSwitchMarcado(document.documentElement.dataset.tema);
       if (temaDesc) temaDesc.textContent = oscuro ? "Oscuro, como el tablero B" : "Claro";
@@ -92,23 +92,25 @@ const subtituloCuenta = rol !== "—" && comercio.trim()
     };
 
     const hoja = conectarHojaModal(dialogo, {
-      trigger: avatar,
+      trigger: avatares[0],
       focoInicial: swTema,
       alCerrar: () => {
-        avatar.setAttribute("aria-expanded", "false");
+        for (const btn of avatares) btn.setAttribute("aria-expanded", "false");
       },
     });
 
-    avatar.addEventListener("click", () => {
-      if (dialogo.open) {
-        hoja.cerrar("boton");
-      } else {
-        pintarTemaDesc();
-        pintarDiscreto();
-        avatar.setAttribute("aria-expanded", "true");
-        hoja.abrir(avatar);
-      }
-    });
+    for (const avatar of avatares) {
+      avatar.addEventListener("click", () => {
+        if (dialogo.open) {
+          hoja.cerrar("boton");
+        } else {
+          pintarTemaDesc();
+          pintarDiscreto();
+          for (const btn of avatares) btn.setAttribute("aria-expanded", btn === avatar ? "true" : "false");
+          hoja.abrir(avatar);
+        }
+      });
+    }
 
     swDisc.addEventListener("click", () => {
       document.querySelector<HTMLButtonElement>(".modo-minimizar")?.click();
