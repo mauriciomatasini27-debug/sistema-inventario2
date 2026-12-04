@@ -1,4 +1,5 @@
 import { puedeConfirmar, textosConfirmar, type OpcionesTextoConfirmar } from "./confirmar.js";
+import { conectarHojaModal } from "./hoja-modal.js";
 
 const ID_DIALOGO = "confirmar-dialogo";
 
@@ -60,28 +61,10 @@ export function confirmar(opciones: OpcionesConfirmar): Promise<boolean> {
   const valido = (): boolean => requerido === null || puedeConfirmar(inputNombre.value, requerido);
   accion.disabled = !valido();
 
-  const previo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
   return new Promise<boolean>((resolve) => {
     let aceptado = false;
     let resuelto = false;
 
-    function limpiar(): void {
-      dialogo.removeEventListener("keydown", alTecla);
-      dialogo.removeEventListener("cancel", alCancelar);
-      dialogo.removeEventListener("close", alCerrar);
-      inputNombre.removeEventListener("input", alEscribir);
-      accion.removeEventListener("click", alAceptar);
-      cancelar.removeEventListener("click", alClickCancelar);
-    }
-    function terminar(valor: boolean): void {
-      if (resuelto) return;
-      resuelto = true;
-      limpiar();
-      if (dialogo.open) dialogo.close();
-      previo?.focus();
-      resolve(valor);
-    }
     function alEscribir(): void {
       accion.disabled = !valido();
     }
@@ -93,14 +76,7 @@ export function confirmar(opciones: OpcionesConfirmar): Promise<boolean> {
       aceptado = true;
     }
     function alClickCancelar(): void {
-      terminar(false);
-    }
-    function alCancelar(evento: Event): void {
-      evento.preventDefault();
-      terminar(false);
-    }
-    function alCerrar(): void {
-      terminar(aceptado);
+      hoja.cerrar("boton");
     }
     function alTecla(evento: KeyboardEvent): void {
       if (evento.key !== "Tab") return;
@@ -118,14 +94,29 @@ export function confirmar(opciones: OpcionesConfirmar): Promise<boolean> {
       }
     }
 
+    function limpiar(): void {
+      dialogo.removeEventListener("keydown", alTecla);
+      inputNombre.removeEventListener("input", alEscribir);
+      accion.removeEventListener("click", alAceptar);
+      cancelar.removeEventListener("click", alClickCancelar);
+    }
+
+    const hoja = conectarHojaModal(dialogo, {
+      focoInicial: requerido === null ? cancelar : inputNombre,
+      alCerrar: () => {
+        if (resuelto) return;
+        resuelto = true;
+        limpiar();
+        hoja.destruir();
+        resolve(aceptado);
+      },
+    });
+
     dialogo.addEventListener("keydown", alTecla);
-    dialogo.addEventListener("cancel", alCancelar);
-    dialogo.addEventListener("close", alCerrar);
     inputNombre.addEventListener("input", alEscribir);
     accion.addEventListener("click", alAceptar);
     cancelar.addEventListener("click", alClickCancelar);
 
-    dialogo.showModal();
-    (requerido === null ? cancelar : inputNombre).focus();
+    hoja.abrir();
   });
 }

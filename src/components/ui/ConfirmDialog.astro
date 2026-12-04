@@ -1,10 +1,12 @@
 ---
+import HojaModal from "./HojaModal.astro";
 ---
-<dialog
+<HojaModal
   id="confirmar-dialogo"
-  class="confirmar-dialogo"
-  aria-labelledby="confirmar-titulo"
-  aria-describedby="confirmar-mensaje"
+  detent="medium"
+  clase="confirmar-dialogo"
+  ariaLabelledBy="confirmar-titulo"
+  descripcionId="confirmar-mensaje"
 >
   <form method="dialog" class="confirmar-caja">
     <h2 id="confirmar-titulo" class="confirmar-titulo"></h2>
@@ -14,31 +16,21 @@
       <input id="confirmar-nombre" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
     </label>
     <div class="confirmar-acciones">
-      <button id="confirmar-cancelar" type="button" class="confirmar-boton confirmar-cancelar">Cancelar</button>
+      <button id="confirmar-cancelar" type="button" class="confirmar-boton confirmar-cancelar" data-hoja-cerrar>
+        Cancelar
+      </button>
       <button id="confirmar-aceptar" type="submit" class="confirmar-boton confirmar-aceptar" value="aceptar">
         Confirmar
       </button>
     </div>
   </form>
-</dialog>
+</HojaModal>
 
-<style>
-  .confirmar-dialogo {
-    width: min(440px, calc(100vw - 32px));
-    padding: 0;
-    border: 1px solid var(--tema-linea, var(--color-linen));
-    border-radius: 16px;
-    background: var(--tema-superficie, var(--color-star-white));
-    color: var(--tema-texto, var(--color-void));
-    transition: opacity 0.15s ease;
-  }
-  .confirmar-dialogo::backdrop {
-    background: color-mix(in srgb, var(--color-void) 45%, transparent);
-  }
+<style is:global>
   .confirmar-caja {
     display: grid;
     gap: 12px;
-    padding: 20px;
+    padding: 0;
     margin: 0;
   }
   .confirmar-titulo {
@@ -110,10 +102,5 @@
   .confirmar-nombre input:focus-visible {
     outline: 2px solid var(--tema-acento, var(--color-trust));
     outline-offset: 2px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .confirmar-dialogo {
-      transition: none;
-    }
   }
 </style>

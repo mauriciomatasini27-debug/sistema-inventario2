@@ -1,0 +1,247 @@
+---
+import Icono from "./Icono.astro";
+
+interface Props {
+  id: string;
+  detent?: "medium" | "large";
+  titulo?: string;
+  tituloId?: string;
+  ariaLabelledBy?: string;
+  descripcionId?: string;
+  clase?: string;
+  mostrarAsidero?: boolean;
+  etiquetaCerrar?: string;
+}
+
+const {
+  id,
+  detent = "medium",
+  titulo,
+  tituloId = `${id}-titulo`,
+  ariaLabelledBy,
+  descripcionId,
+  clase,
+  mostrarAsidero = true,
+  etiquetaCerrar = "Cerrar",
+} = Astro.props;
+---
+
+<dialog
+  id={id}
+  class:list={["hoja-modal", clase]}
+  data-detent={detent}
+  aria-labelledby={ariaLabelledBy ?? (titulo ? tituloId : undefined)}
+  aria-describedby={descripcionId}
+>
+  <div class="hoja-cuerpo">
+    {mostrarAsidero && <div class="hoja-asidero" aria-hidden="true"></div>}
+    {
+      titulo && (
+        <header class="hoja-cabeza">
+          <h2 id={tituloId} class="hoja-titulo">{titulo}</h2>
+          <button
+            type="button"
+            class="hoja-cerrar"
+            data-hoja-cerrar
+            aria-label={etiquetaCerrar}
+          >
+            <Icono nombre="x" tamano={20} />
+          </button>
+        </header>
+      )
+    }
+    <slot />
+  </div>
+</dialog>
+
+<style is:global>
+  .hoja-modal {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--tema-linea, var(--color-linen));
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--tema-superficie, var(--color-star-white));
+    color: var(--tema-texto, var(--color-void));
+    overscroll-behavior: contain;
+    overflow: hidden;
+    display: none;
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 160ms ease,
+      transform 160ms ease,
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+
+  .hoja-modal[data-detent="medium"] {
+    max-height: 50dvh;
+  }
+
+  .hoja-modal[data-detent="large"] {
+    max-height: 92dvh;
+  }
+
+  .hoja-modal[open] {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+
+  @starting-style {
+    .hoja-modal[open] {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+
+  .hoja-modal::backdrop {
+    background: color-mix(in srgb, var(--color-void) 48%, transparent);
+    opacity: 0;
+    transition:
+      opacity 160ms ease,
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+
+  .hoja-modal[open]::backdrop {
+    opacity: 1;
+    transition:
+      opacity 240ms ease,
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+
+  @starting-style {
+    .hoja-modal[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  .hoja-cuerpo {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: inherit;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+  }
+
+  .hoja-asidero {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--tema-linea, var(--color-linen));
+    margin: 0 auto 12px;
+    flex-shrink: 0;
+  }
+
+  .hoja-cabeza {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .hoja-titulo {
+    margin: 0;
+    font-size: 18px;
+    flex: 1;
+  }
+
+  .hoja-cerrar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--tema-linea, var(--color-linen));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--tema-texto, var(--color-void));
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .hoja-cerrar:focus-visible {
+    outline: 2px solid var(--tema-acento, var(--color-trust));
+    outline-offset: 2px;
+  }
+
+  @media (min-width: 900px) {
+    .hoja-modal,
+    .hoja-modal[data-detent="medium"],
+    .hoja-modal[data-detent="large"] {
+      inset: 0;
+      margin: auto;
+      width: min(560px, calc(100vw - 32px));
+      max-width: 560px;
+      max-height: min(88dvh, 760px);
+      border: 1px solid var(--tema-linea, var(--color-linen));
+      border-radius: 20px;
+      transform: translateY(8px) scale(0.98);
+    }
+
+    .hoja-modal[open] {
+      transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+      .hoja-modal[open] {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+      }
+    }
+
+    .hoja-asidero {
+      display: none;
+    }
+
+    .hoja-cuerpo {
+      padding: 20px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hoja-modal,
+    .hoja-modal[open] {
+      transform: none !important;
+      transition:
+        opacity 120ms ease,
+        overlay 120ms allow-discrete,
+        display 120ms allow-discrete;
+    }
+
+    .hoja-modal::backdrop,
+    .hoja-modal[open]::backdrop {
+      transition:
+        opacity 120ms ease,
+        overlay 120ms allow-discrete,
+        display 120ms allow-discrete;
+    }
+
+    @starting-style {
+      .hoja-modal[open] {
+        opacity: 0;
+        transform: none;
+      }
+      .hoja-modal[open]::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+</style>
