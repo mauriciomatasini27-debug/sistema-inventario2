@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { control, resetStore, store } from "./store.js";
 import { cookieSesion, crearSesion } from "../modules/auth/sesiones.js";
 import { crearProveedorCobro } from "./repos/planes.js";
+import type { PlanId } from "../modules/planes/catalogo.js";
 import { altaProducto } from "./repos/catalogo.js";
 import { asegurarLoteGenerico } from "./repos/lote-generico.js";
 import { aplicarMovimiento } from "./repos/stock.js";
@@ -33,15 +34,18 @@ function ahora(): string {
   return new Date().toISOString();
 }
 
-function sembrar(vencidoHaceDias?: number, flota = false): Response {
+export type PlanControlApp = Extract<PlanId, "basico" | "plus">;
+
+function sembrar(vencidoHaceDias?: number, flota = false, plan: PlanControlApp = "plus"): Response {
   resetStore();
   const creadoEn = ahora();
+  const planTenant = plan === "basico" ? "base" : "plus";
   control.tenants.set(TENANT_CONTROL_APP, {
     id: TENANT_CONTROL_APP,
     nombreComercio: "Almacén Control App",
     slug: "almacen-control-app",
     estado: "activo",
-    plan: "plus",
+    plan: planTenant,
     moneda: "ARS",
     ownerGoogleSub: SUBS.duenio,
     esDemo: true,
@@ -158,8 +162,12 @@ function sembrar(vencidoHaceDias?: number, flota = false): Response {
   });
 }
 
-export async function sembrarControlApp(vencidoHaceDias?: number, flota = false): Promise<Response> {
-  const r = sembrar(vencidoHaceDias, flota);
+export async function sembrarControlApp(
+  vencidoHaceDias?: number,
+  flota = false,
+  plan: PlanControlApp = "plus",
+): Promise<Response> {
+  const r = sembrar(vencidoHaceDias, flota, plan);
   if (!r.ok) return r;
   for (const p of PRODUCTOS) {
     const alta = await altaProducto({
@@ -183,9 +191,13 @@ export async function sembrarControlApp(vencidoHaceDias?: number, flota = false)
       condicionResto: 0,
     });
   }
-  await crearProveedorCobro().crearSuscripcion({ tenantId: TENANT_CONTROL_APP, planId: "plus" });
-  const cuerpo = (await r.json()) as Record<string, unknown>;
-  return Response.json({ ...cuerpo, plan: "plus" });
+  await crearProveedorCobro().crearSuscripcion({ tenantId: TENANT_CONTROL_APP, planId: plan });
+  const cuerpo = (await r.json()) as { tenant?: Record<string, unknown>; [k: string]: unknown };
+  return Response.json({
+    ...cuerpo,
+    tenant: { ...(cuerpo.tenant ?? {}), plan },
+    plan,
+  });
 }
 
 export function iniciarSesionControlApp(rol: "duenio" | "empleado"): Response {

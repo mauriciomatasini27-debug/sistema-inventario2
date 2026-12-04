@@ -17,10 +17,10 @@ export const COMANDOS = {
   },
   seed: {
     resumen: "Recrea el tenant local con productos, stock, plan y usuarios Dueño y empleado.",
-    uso: "control-app seed [--dry-run]",
+    uso: "control-app seed [--plan basico|plus] [--dry-run]",
     posicionales: 0,
-    flags: ["--dry-run"],
-    ejemplos: ["control-app seed", "control-app seed --dry-run"],
+    flags: ["--plan", "--dry-run"],
+    ejemplos: ["control-app seed", "control-app seed --plan basico", "control-app seed --dry-run"],
     destructivo: true,
   },
   login: {
@@ -33,10 +33,14 @@ export const COMANDOS = {
   },
   ir: {
     resumen: "Abre una ruta de la app con la sesión activa y la deja como página actual.",
-    uso: "control-app ir <ruta>",
+    uso: "control-app ir <ruta> [--viewport mobile|desktop|WxH] [--tema claro|oscuro]",
     posicionales: 1,
-    flags: [],
-    ejemplos: ["control-app ir /panel", "control-app ir /venta"],
+    flags: ["--viewport", "--tema"],
+    ejemplos: [
+      "control-app ir /panel",
+      "control-app ir /panel --viewport desktop --tema oscuro",
+      "control-app ir /venta",
+    ],
     destructivo: false,
   },
   clic: {
@@ -92,8 +96,42 @@ export const COMANDOS = {
   },
 };
 
-const FLAGS_CON_VALOR = new Set(["--puerto", "--rol", "--nombre", "--dir", "--salida", "--base-url", "--home", "--ruta"]);
+const FLAGS_CON_VALOR = new Set([
+  "--puerto",
+  "--rol",
+  "--plan",
+  "--viewport",
+  "--tema",
+  "--nombre",
+  "--dir",
+  "--salida",
+  "--base-url",
+  "--home",
+  "--ruta",
+]);
 const FLAGS_BOOLEANAS = new Set(["--help", "-h", "--dry-run", "--limpiar"]);
+
+const VIEWPORTS_PREDEFINIDOS = {
+  mobile: { width: 360, height: 800 },
+  desktop: { width: 1280, height: 800 },
+};
+
+export function resolverViewport(valor) {
+  if (typeof valor !== "string") {
+    throw new ErrorControlApp("Viewport inválido.", "Usá mobile, desktop o ANCHOxALTO (ej. 360x800).");
+  }
+  const clave = valor.trim().toLowerCase();
+  if (clave in VIEWPORTS_PREDEFINIDOS) return VIEWPORTS_PREDEFINIDOS[clave];
+  const m = /^(\d+)x(\d+)$/.exec(clave);
+  if (m) {
+    const width = Number(m[1]);
+    const height = Number(m[2]);
+    if (width >= 240 && width <= 3840 && height >= 320 && height <= 3840) {
+      return { width, height };
+    }
+  }
+  throw new ErrorControlApp(`Viewport inválido: ${valor}.`, "Usá mobile, desktop o ANCHOxALTO (ej. 360x800).");
+}
 
 const ALIAS = {
   l: "levantar",
@@ -179,8 +217,17 @@ export function validar(parsed) {
   if (parsed.comando === "login" && !parsed.flags["--rol"]) {
     throw new ErrorControlApp("Falta --rol.", "Usá `control-app login --rol duenio` o `control-app login --rol empleado`.");
   }
-  if (parsed.flags["--rol"] && !["duenio", "empleado"].includes(parsed.flags["--rol"])) {
+  if (parsed.flags["--rol"] !== undefined && !["duenio", "empleado"].includes(parsed.flags["--rol"])) {
     throw new ErrorControlApp(`Rol inválido: ${parsed.flags["--rol"]}.`, "Los roles válidos son duenio y empleado.");
+  }
+  if (parsed.flags["--plan"] !== undefined && !["basico", "plus"].includes(parsed.flags["--plan"])) {
+    throw new ErrorControlApp(`Plan inválido: ${parsed.flags["--plan"]}.`, "Los planes válidos son basico y plus.");
+  }
+  if (parsed.flags["--viewport"] !== undefined) {
+    resolverViewport(parsed.flags["--viewport"]);
+  }
+  if (parsed.flags["--tema"] !== undefined && !["claro", "oscuro"].includes(parsed.flags["--tema"])) {
+    throw new ErrorControlApp(`Tema inválido: ${parsed.flags["--tema"]}.`, "Los temas válidos son claro y oscuro.");
   }
   const puerto = parsed.flags["--puerto"];
   if (puerto !== undefined && (!/^\d+$/.test(puerto) || Number(puerto) < 1 || Number(puerto) > 65535)) {

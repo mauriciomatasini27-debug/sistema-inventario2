@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { COMANDOS, ErrorControlApp, ayudaDe, ayudaGeneral, parsear, sobre, validar } from "../scripts/control-app/lib/cli.mjs";
+import { COMANDOS, ErrorControlApp, ayudaDe, ayudaGeneral, parsear, resolverViewport, sobre, validar } from "../scripts/control-app/lib/cli.mjs";
 import { ESTADO_INICIAL, guardarEstado, hoyAR, leerEstado, rutaEstado } from "../scripts/control-app/lib/estado.mjs";
 
 describe("control-app: parser y ayuda", () => {
@@ -38,6 +38,24 @@ describe("control-app: parser y ayuda", () => {
     expect(() => validar(parsear(["login", "--rol", "jefe"]))).toThrowError(/Rol inválido/);
     expect(() => validar(parsear(["ir", "/panel", "extra"]))).toThrowError(/Sobran argumentos/);
     expect(validar(parsear(["login", "--rol", "duenio"]))).toEqual({ ayuda: false, comando: "login" });
+  });
+
+  it("valida --plan en seed y --viewport / --tema en navegación", () => {
+    expect(validar(parsear(["seed", "--plan", "basico"]))).toEqual({ ayuda: false, comando: "seed" });
+    expect(validar(parsear(["seed", "--plan", "plus"]))).toEqual({ ayuda: false, comando: "seed" });
+    expect(() => validar(parsear(["seed", "--plan", "invalido"]))).toThrowError(/Plan inválido/);
+    expect(() => validar(parsear(["seed", "--plan="]))).toThrowError(/Plan inválido/);
+
+    expect(validar(parsear(["ir", "/panel", "--viewport", "mobile", "--tema", "oscuro"]))).toEqual({ ayuda: false, comando: "ir" });
+    expect(validar(parsear(["ir", "/panel", "--viewport", "desktop", "--tema", "claro"]))).toEqual({ ayuda: false, comando: "ir" });
+    expect(validar(parsear(["ir", "/panel", "--viewport", "412x915"]))).toEqual({ ayuda: false, comando: "ir" });
+    expect(() => validar(parsear(["ir", "/panel", "--viewport", "chico"]))).toThrowError(/Viewport inválido/);
+    expect(() => validar(parsear(["ir", "/panel", "--tema", "azul"]))).toThrowError(/Tema inválido/);
+    expect(() => validar(parsear(["ir", "/panel", "--tema="]))).toThrowError(/Tema inválido/);
+
+    expect(resolverViewport("mobile")).toEqual({ width: 360, height: 800 });
+    expect(resolverViewport("desktop")).toEqual({ width: 1280, height: 800 });
+    expect(resolverViewport("412x915")).toEqual({ width: 412, height: 915 });
   });
 
   it("api acepta método, ruta y un JSON opcional", () => {

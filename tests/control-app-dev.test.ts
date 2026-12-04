@@ -61,6 +61,19 @@ describe("control-app: endpoint dev", () => {
     expect(cuerpo.productos).toHaveLength(3);
   });
 
+  it("siembra con plan basico o plus (default plus) y rechaza plan inválido", async () => {
+    const porDefecto = await pedir({ accion: "seed" });
+    expect(porDefecto.status).toBe(200);
+    expect(await porDefecto.json()).toMatchObject({ tenant: { plan: "plus" } });
+
+    const basico = await pedir({ accion: "seed", plan: "basico" });
+    expect(basico.status).toBe(200);
+    expect(await basico.json()).toMatchObject({ tenant: { plan: "basico" } });
+
+    const invalido = await pedir({ accion: "seed", plan: "pro" });
+    expect(invalido.status).toBe(422);
+  });
+
   it("el login de Dueño devuelve cookie de sesión y la API la reconoce", async () => {
     await pedir({ accion: "seed" });
     const loginR = await login("duenio");
