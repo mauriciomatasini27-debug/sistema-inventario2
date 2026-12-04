@@ -1,0 +1,83 @@
+---
+import "../../styles/panel-primitivas.css";
+
+interface Props {
+  titulo: string;
+  detalle?: string;
+  href?: string;
+  interactivo?: boolean;
+  id?: string;
+  clase?: string;
+}
+
+const { titulo, detalle, href, interactivo = false, id, clase } = Astro.props;
+const tieneInicio = Astro.slots.has("inicio");
+const tieneExtra = Astro.slots.has("extra");
+---
+
+{
+  href ? (
+    <a id={id} href={href} class:list={["fila-inset", clase]}>
+      {
+        tieneInicio && (
+          <span class="fila-inset-inicio">
+            <slot name="inicio" />
+          </span>
+        )
+      }
+      <span class="fila-inset-cuerpo">
+        <span class="fila-inset-titulo">{titulo}</span>
+        {detalle && <span class="fila-inset-detalle">{detalle}</span>}
+      </span>
+      {
+        tieneExtra && (
+          <span class="fila-inset-extra">
+            <slot name="extra" />
+          </span>
+        )
+      }
+    </a>
+  ) : interactivo ? (
+    <button id={id} type="button" class:list={["fila-inset", clase]}>
+      {
+        tieneInicio && (
+          <span class="fila-inset-inicio">
+            <slot name="inicio" />
+          </span>
+        )
+      }
+      <span class="fila-inset-cuerpo">
+        <span class="fila-inset-titulo">{titulo}</span>
+        {detalle && <span class="fila-inset-detalle">{detalle}</span>}
+      </span>
+      {
+        tieneExtra && (
+          <span class="fila-inset-extra">
+            <slot name="extra" />
+          </span>
+        )
+      }
+    </button>
+  ) : (
+    <div id={id} class:list={["fila-inset", clase]}>
+      {
+        tieneInicio && (
+          <span class="fila-inset-inicio">
+            <slot name="inicio" />
+          </span>
+        )
+      }
+      <div class="fila-inset-cuerpo">
+        <span class="fila-inset-titulo">{titulo}</span>
+        {detalle && <span class="fila-inset-detalle">{detalle}</span>}
+      </div>
+      {
+        tieneExtra && (
+          <div class="fila-inset-extra">
+            <slot name="extra" />
+          </div>
+        )
+      }
+    </div>
+  )
+}

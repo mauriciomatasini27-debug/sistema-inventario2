@@ -1,0 +1,81 @@
+---
+import "../../styles/panel-primitivas.css";
+import { formatearContadorPill } from "../../lib/tira-pills.js";
+
+export interface PillFiltroItem {
+  valor: string;
+  etiqueta: string;
+  cantidad?: number | null;
+  href?: string;
+  activa?: boolean;
+}
+
+interface Props {
+  id?: string;
+  etiquetaAria: string;
+  items: PillFiltroItem[];
+  valorActivo?: string;
+  clase?: string;
+}
+
+const { id, etiquetaAria, items, valorActivo, clase } = Astro.props;
+const activoResuelto = valorActivo ?? items.find((i) => i.activa)?.valor ?? items[0]?.valor;
+---
+
+<div
+  id={id}
+  class:list={["tira-pills", clase]}
+  role="group"
+  aria-label={etiquetaAria}
+  data-tira-pills
+>
+  {
+    items.map((item) => {
+      const activa = item.activa ?? item.valor === activoResuelto;
+      const contador = formatearContadorPill(item.cantidad);
+      if (item.href) {
+        return (
+          <a
+            href={item.href}
+            class="pill-filtro"
+            data-pill-valor={item.valor}
+            aria-current={activa ? "true" : undefined}
+          >
+            <span>{item.etiqueta}</span>
+            {contador !== null && <span class="pill-contador">{contador}</span>}
+          </a>
+        );
+      }
+      return (
+        <button
+          type="button"
+          class="pill-filtro"
+          data-pill-valor={item.valor}
+          aria-pressed={activa ? "true" : "false"}
+        >
+          <span>{item.etiqueta}</span>
+          {contador !== null && <span class="pill-contador">{contador}</span>}
+        </button>
+      );
+    })
+  }
+</div>
+
+<script>
+  import { conectarTiraPills } from "../lib/tira-pills.js";
+
+  const tiras = document.querySelectorAll<HTMLElement>("[data-tira-pills]");
+  for (const tira of tiras) {
+    if (tira.dataset.pillsConectado === "1") continue;
+    tira.dataset.pillsConectado = "1";
+    const ctrl = conectarTiraPills(tira, (valor) => {
+      tira.dispatchEvent(
+        new CustomEvent("pills:seleccion", {
+          bubbles: true,
+          detail: { valor },
+        }),
+      );
+    });
+    window.addEventListener("pagehide", () => ctrl.destruir(), { once: true });
+  }
+</script>
