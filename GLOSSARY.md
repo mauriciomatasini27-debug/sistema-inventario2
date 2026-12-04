@@ -64,6 +64,10 @@ _Avoid_: gramaje, kilos, kg, weight
 Venta en la que el precio de cada línea se calcula a partir del peso en gramos y de un precio por kilogramo, y no de una cantidad de unidades.
 _Avoid_: venta a granel, venta por kg
 
+**Tarjeta de acceso**:
+Tarjeta presionable con ícono que lleva a una función del panel; puede mostrar un dato vivo (como el saldo de caja o avisos de stock bajo) o no. Reemplaza el menú "Más".
+_Avoid_: kpicard, botón, widget, tile
+
 ### Precios
 
 **Costo**:

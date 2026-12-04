@@ -12,6 +12,7 @@
 // el mismo Chromium. La pantalla se fuerza a tema claro porque es donde el
 // blur de las tarjetas está activo.
 import { chromium } from "@playwright/test";
+import { resolverViewport } from "./control-app/lib/cli.mjs";
 
 const AYUDA = `medir:pintado: INP/CLS y costo de pintado por pantalla (NAV-S5)
 
@@ -22,6 +23,7 @@ Opciones:
   --base-url <url>   URL de la app (default: CONTROL_APP_BASE_URL o http://localhost:4321)
   --rutas <lista>    rutas separadas por coma
                      (default: /panel/caja,/panel/stock,/panel/precios,/panel/reportes,/panel,/venta)
+  --viewport <v>     mobile (360x800, default), desktop (1280x800) o WxH
   --corridas <n>     corridas por ruta (default 3)
   --escala <n>       deviceScaleFactor para amplificar el costo de raster (default 1)
   --cpu <n>          throttling de CPU del CDP, 4 = 4x más lento (default 1)
@@ -62,6 +64,8 @@ const CORRIDAS = Math.max(1, Number(args.corridas) || 3);
 const ESCALA = Math.max(1, Number(args.escala) || 1);
 const CPU = Math.max(1, Number(args.cpu) || 1);
 
+const VIEWPORT = resolverViewport(args.viewport ?? "mobile");
+
 const mediana = (xs) => {
   const validos = xs.filter((x) => typeof x === "number");
   if (validos.length === 0) return null;
@@ -73,7 +77,7 @@ const mediana = (xs) => {
 const redondear = (n) => (n === null ? null : Math.round(n * 100) / 100);
 
 async function medirRuta(browser, ruta) {
-  const contexto = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: ESCALA });
+  const contexto = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: ESCALA });
   await contexto.addInitScript(() => {
     try {
       localStorage.setItem("tema", "claro");
@@ -228,7 +232,7 @@ for (const ruta of RUTAS) {
 await browser.close();
 
 if (args.json) {
-  process.stdout.write(`${JSON.stringify({ fecha: new Date().toISOString(), base: BASE, corridas: CORRIDAS, escala: ESCALA, cpu: CPU, resultados }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ fecha: new Date().toISOString(), base: BASE, viewport: VIEWPORT, corridas: CORRIDAS, escala: ESCALA, cpu: CPU, resultados }, null, 2)}\n`);
 } else {
   const filas = resultados.map((r) => ({
     ruta: r.ruta,

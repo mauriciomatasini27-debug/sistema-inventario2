@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { COMANDOS, ErrorControlApp, ayudaDe, ayudaGeneral, parsear, sobre, validar } from "./lib/cli.mjs";
+import { COMANDOS, ErrorControlApp, ayudaDe, ayudaGeneral, parsear, resolverViewport, sobre, validar } from "./lib/cli.mjs";
 import { agregarErrores, carpetaEvidencia, guardarEstado, leerEstado, rutaEstado } from "./lib/estado.mjs";
 import { baseUrlPorDefecto, consultarSalud, doctor, levantarAstro, pararAstro } from "./lib/astro.mjs";
 import { estadoBase, levantarBase, pararBase } from "./lib/base.mjs";
@@ -128,19 +128,20 @@ async function comandoApagar(parsed, estado) {
 }
 
 async function comandoSeed(parsed, estado) {
+  const plan = parsed.flags["--plan"] ?? "plus";
   if (parsed.flags["--dry-run"]) {
     return {
       ok: true,
       dry_run: true,
       haria: {
         resetea: "el estado en memoria del Astro dev local",
-        crea: ["tenant control-app", "usuarios Dueño y empleado", "3 productos con stock", "plan Plus", "device para wipe remoto"],
+        crea: ["tenant control-app", "usuarios Dueño y empleado", "3 productos con stock", `plan ${plan}`, "device para wipe remoto"],
       },
       hint: "Volvé a correr sin --dry-run para sembrar.",
     };
   }
   await saludObligatoria(estado.baseUrl);
-  const json = await pedirJson(estado.baseUrl, { accion: "seed" });
+  const json = await pedirJson(estado.baseUrl, { accion: "seed", plan });
   guardarEstado({ ...estado, rol: null, sesion: null, url: null, titulo: null, errores: [], capturas: [] });
   return { ...json, accion: "seed" };
 }
@@ -175,9 +176,11 @@ async function comandoNavegar(parsed, estado, accion) {
       "Corré `control-app ir <ruta>` antes de este comando.",
     );
   }
+  const viewport = parsed.flags["--viewport"] !== undefined ? resolverViewport(parsed.flags["--viewport"]) : undefined;
+  const tema = parsed.flags["--tema"];
   const datos = await pedirAccion(
     accion === "ir"
-      ? { accion: "ir", ruta }
+      ? { accion: "ir", ruta, ...(viewport ? { viewport } : {}), ...(tema ? { tema } : {}) }
       : accion === "clic"
         ? { accion: "clic", selector: parsed.posicionales[0] }
         : { accion: "escribir", selector: parsed.posicionales[0], texto: parsed.posicionales[1] },

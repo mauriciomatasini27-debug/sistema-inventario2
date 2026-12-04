@@ -33,7 +33,18 @@ export const POST: APIRoute = async ({ request }) => {
   if (accion === "seed") {
     const dias = (cuerpo as { vencido_hace_dias?: unknown }).vencido_hace_dias;
     const flota = (cuerpo as { flota?: unknown }).flota === true;
-    return sembrarControlApp(typeof dias === "number" && Number.isInteger(dias) && dias >= 0 ? dias : undefined, flota);
+    const planCrudo = (cuerpo as { plan?: unknown }).plan;
+    if (planCrudo !== undefined && planCrudo !== "basico" && planCrudo !== "plus") {
+      return Response.json(
+        { error: "Plan inválido.", hint: "Usá `basico` o `plus`." },
+        { status: 422 },
+      );
+    }
+    return sembrarControlApp(
+      typeof dias === "number" && Number.isInteger(dias) && dias >= 0 ? dias : undefined,
+      flota,
+      planCrudo ?? "plus",
+    );
   }
   if (accion === "login") {
     const rol = (cuerpo as { rol?: unknown }).rol;

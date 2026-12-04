@@ -50,6 +50,20 @@ async function accion(cuerpo) {
   const nombre = cuerpo.accion;
   if (nombre === "ir") {
     if (!cuerpo.ruta) throw new Error("falta ruta");
+    if (cuerpo.viewport?.width && cuerpo.viewport?.height) {
+      await page.setViewportSize({ width: cuerpo.viewport.width, height: cuerpo.viewport.height });
+    }
+    if (cuerpo.tema === "claro" || cuerpo.tema === "oscuro") {
+      await page.emulateMedia({ colorScheme: cuerpo.tema === "oscuro" ? "dark" : "light" });
+      if (!page.url() || page.url() === "about:blank") {
+        await page.goto("/api/health", { waitUntil: "commit" }).catch(() => {});
+      }
+      await page.evaluate((t) => {
+        try {
+          localStorage.setItem("tema", t);
+        } catch {}
+      }, cuerpo.tema);
+    }
     const status = await irA(page, cuerpo.ruta);
     ultima = await infoPagina(page, status);
     return { accion: "ir", ...ultima, ...info() };
