@@ -296,7 +296,11 @@ const destinosJson = JSON.stringify(destinos);
     text-decoration: none;
     color: var(--tema-texto);
   }
-  .panel-buscar-lista a:hover,
+  @media (hover: hover) and (pointer: fine) {
+    .panel-buscar-lista a:hover {
+      background: var(--tema-fila-hover);
+    }
+  }
   .panel-buscar-lista a[aria-selected="true"] {
     background: var(--tema-fila-hover);
   }
@@ -321,11 +325,5 @@ const destinosJson = JSON.stringify(destinos);
     white-space: nowrap;
     border: 0;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .panel-buscar,
-    .panel-buscar * {
-      animation: none !important;
-      transition: none !important;
-    }
-  }
+
 </style>

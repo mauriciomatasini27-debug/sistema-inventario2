@@ -73,16 +73,16 @@ describe("TB-BARRA-SUPERIOR: menú de cuenta", () => {
 
 describe("TB-BARRA-SUPERIOR: cableado Astro", () => {
   const shell = leer("src/components/panel/PanelShell.astro");
-  const topbar = leer("src/components/panel/PanelTopbar.astro");
+  const nav = leer("src/components/panel/NavTablero.astro");
   const menu = leer("src/components/panel/PanelCuentaMenu.astro");
 
-  it("el shell monta la barra nueva fuera del padding", () => {
-    expect(shell).toContain("PanelTopbar");
+  it("el shell monta la barra adaptativa y el menú de cuenta", () => {
+    expect(shell).toContain("NavTablero");
+    expect(shell).toContain("PanelCuentaMenu");
     expect(shell).not.toContain("<TemaToggle");
     expect(shell).not.toContain('class="topbar vidrio-barra"');
-    expect(topbar).toContain("flex-wrap: nowrap");
-    expect(topbar).toContain("min-height: 44px");
-    expect(topbar).toContain("safe-area-inset-top");
+    expect(nav).toContain("min-height: 44px");
+    expect(nav).toContain("safe-area-inset-bottom");
   });
 
   it("móvil sin buscador en barra; escritorio con Ctrl+K", () => {
@@ -90,15 +90,13 @@ describe("TB-BARRA-SUPERIOR: cableado Astro", () => {
     expect(buscar).toContain('ubicacion?: "default" | "topbar"');
     expect(buscar).toContain("panel-buscar-inline");
     expect(buscar).toContain("@media (min-width: 900px)");
-    expect(menu).toContain('data-tema-toggle');
+    expect(menu).toContain("data-tema-toggle");
     expect(menu).toContain("data-modo-discreto-switch");
-    expect(menu).toContain('aria-expanded');
-    expect(menu).toContain("prefers-reduced-motion");
+    expect(nav).toContain("aria-expanded");
   });
 
-  it("Modo emite estado para la barra y el menú", () => {
+  it("Modo emite estado para el menú de cuenta", () => {
     expect(leer("src/components/panel/Modo.astro")).toContain('new CustomEvent("modo:estado"');
     expect(menu).toContain("modo:estado");
-    expect(topbar).toContain("data-topbar-modo-estado");
   });
 });

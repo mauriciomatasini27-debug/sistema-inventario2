@@ -49,11 +49,10 @@ function urlsFetch(src: string): string[] {
 }
 
 describe("panel: cada pill resuelve a una página real", () => {
-  it("NavTablero arma la barra de cinco desde el módulo compartido, sin anclas #", () => {
+  it("NavTablero arma la barra de cuatro desde el módulo compartido, sin anclas #", () => {
     const nav = leer("src/components/panel/NavTablero.astro");
     expect(nav).toContain("BARRA_TABLERO");
-    expect(nav).toContain("gruposMasVisibles");
-    for (const label of ["Inicio", "Productos", "Vender", "Fiado", "Más"]) {
+    for (const label of ["Inicio", "Productos", "Caja", "Vender"]) {
       expect(BARRA_TABLERO.map((a) => a.label)).toContain(label);
     }
     expect(fuentePanel()).not.toMatch(/href:\s*"#/);
