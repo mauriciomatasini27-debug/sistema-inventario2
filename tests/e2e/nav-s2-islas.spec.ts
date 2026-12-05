@@ -14,9 +14,9 @@ async function retenerIslas(page: Page): Promise<Liberar> {
   return liberar;
 }
 
-test("NAV-S2: /panel/integraciones muestra el shell antes de la salud de Gmail", async ({ page }) => {
+test("NAV-S2: /panel/servicios?seccion=conexiones muestra el shell antes de la salud de Gmail", async ({ page }) => {
   const liberar = await retenerIslas(page);
-  await page.goto("/panel/integraciones", { waitUntil: "commit" });
+  await page.goto("/panel/servicios?seccion=conexiones", { waitUntil: "commit" });
 
   await expect(page.locator("#gmail-skeleton")).toBeVisible();
   liberar();
@@ -30,9 +30,9 @@ test("NAV-S2: /panel/integraciones muestra el shell antes de la salud de Gmail",
   await expect(page.locator("#acepto-gmail")).toBeDisabled();
 });
 
-test("NAV-S2: /panel/integraciones-remitentes muestra el shell antes de la lista", async ({ page }) => {
+test("NAV-S2: /panel/servicios?seccion=conexiones&sub=remitentes muestra el shell antes de la lista", async ({ page }) => {
   const liberar = await retenerIslas(page);
-  await page.goto("/panel/integraciones-remitentes", { waitUntil: "commit" });
+  await page.goto("/panel/servicios?seccion=conexiones&sub=remitentes", { waitUntil: "commit" });
 
   await expect(page.locator("#remitentes-skeleton")).toBeVisible();
   liberar();

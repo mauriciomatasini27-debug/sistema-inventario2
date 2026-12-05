@@ -1,4 +1,5 @@
 ---
+import Icono from "../ui/Icono.astro";
 import { destinosBuscar } from "../../lib/panel-buscar.js";
 import { rolParaNav } from "../../lib/panel-modulos.js";
 import { resolverRolEfectivo } from "../../lib/control.js";
@@ -16,7 +17,7 @@ const destinosJson = JSON.stringify(destinos);
 
 {ubicacion === "default" ? (
   <button type="button" class="panel-buscar-abrir" data-panel-buscar-abrir aria-haspopup="dialog" aria-controls="panel-buscar" aria-label="Buscar función">
-    <span aria-hidden="true">⌕</span>
+    <Icono nombre="magnifying-glass" tamano={18} />
   </button>
 ) : (
   <button
@@ -25,9 +26,8 @@ const destinosJson = JSON.stringify(destinos);
     data-panel-buscar-abrir
     aria-haspopup="dialog"
     aria-controls="panel-buscar"
-    aria-label="Buscar función, Ctrl o Cmd K"
   >
-    <span aria-hidden="true">⌕</span>
+    <Icono nombre="magnifying-glass" tamano={18} />
     <span class="panel-buscar-inline-texto">Buscar función</span>
     <span class="panel-buscar-inline-hint">Ctrl+K</span>
   </button>
@@ -296,7 +296,11 @@ const destinosJson = JSON.stringify(destinos);
     text-decoration: none;
     color: var(--tema-texto);
   }
-  .panel-buscar-lista a:hover,
+  @media (hover: hover) and (pointer: fine) {
+    .panel-buscar-lista a:hover {
+      background: var(--tema-fila-hover);
+    }
+  }
   .panel-buscar-lista a[aria-selected="true"] {
     background: var(--tema-fila-hover);
   }
@@ -321,11 +325,5 @@ const destinosJson = JSON.stringify(destinos);
     white-space: nowrap;
     border: 0;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .panel-buscar,
-    .panel-buscar * {
-      animation: none !important;
-      transition: none !important;
-    }
-  }
+
 </style>

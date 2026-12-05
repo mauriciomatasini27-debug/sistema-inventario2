@@ -16,13 +16,14 @@ function paginas(dir: string): string[] {
 }
 
 const PAGINAS_CON_FORM = [
-  "src/pages/panel/stock.astro",
+  "src/pages/panel/_secciones/ProductosCatalogo.astro",
   "src/pages/panel/caja.astro",
-  "src/pages/panel/precios.astro",
-  "src/pages/panel/proveedores.astro",
+  "src/pages/panel/_secciones/ProductosPrecios.astro",
+  "src/pages/panel/_secciones/ProveedoresListado.astro",
+  "src/pages/panel/_secciones/ProveedoresPagos.astro",
   "src/pages/panel/fiado.astro",
-  "src/pages/panel/consumos.astro",
-  "src/pages/panel/bot/config.astro",
+  "src/pages/panel/_secciones/ServiciosFacturas.astro",
+  "src/pages/panel/_secciones/BotConfig.astro",
   "src/pages/alta.astro",
 ] as const;
 
@@ -45,7 +46,7 @@ describe("T-UI-04: cada formulario del panel y alta usa errores-campo", () => {
   });
 
   it("proveedores marca los campos del pago a proveedor", () => {
-    const src = leer("src/pages/panel/proveedores.astro");
+    const src = leer("src/pages/panel/_secciones/ProveedoresListado.astro");
     for (const campo of ["supplier_cuit", "monto_centavos", "metodo", "fecha_iso", "creado_por", "factura_id"]) {
       expect(src, campo).toContain(`data-campo="${campo}"`);
     }
@@ -55,8 +56,9 @@ describe("T-UI-04: cada formulario del panel y alta usa errores-campo", () => {
     // Formularios sin campos de dominio: botón de pausar/activar y alta de
     // invitación con códigos de resultado del servidor, no errores de Zod.
     const SIN_CAMPOS = new Set([
-      "src/pages/panel/integraciones-remitentes.astro",
-      "src/pages/panel/usuarios.astro",
+      "src/components/panel/RemitentesGmail.astro",
+      "src/pages/panel/_secciones/AjustesUsuarios.astro",
+      "src/pages/panel/_secciones/AjustesArca.astro",
     ]);
     const faltantes = paginas("src/pages/panel").filter((p) => {
       if (SIN_CAMPOS.has(p)) return false;

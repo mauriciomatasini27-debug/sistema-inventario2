@@ -251,13 +251,13 @@ describe("T6 #543 · plantilla por rubro sin default", () => {
   });
 });
 
-describe("T6 #543 · /panel/precios solo Dueño", () => {
+describe("T6 #543 · /panel/productos?seccion=precios solo Dueño", () => {
   it("el Empleado no ve Precios en el índice ni en Más; el Dueño sí", () => {
     expect(indicePanel({}, "empleado").map((m) => m.id)).not.toContain("precios");
     expect(indicePanel({}, "dueno").map((m) => m.id)).toContain("precios");
 
     const entrada = ENTRADAS_MAS.find((e) => e.id === "precios");
-    expect(entrada).toMatchObject({ href: "/panel/precios", soloDueno: true });
+    expect(entrada).toMatchObject({ href: "/panel/productos?seccion=precios", soloDueno: true });
     const idsEmpleado = gruposMasVisibles("empleado").flatMap((g) => g.entradas.map((e) => e.id));
     const idsDueno = gruposMasVisibles("dueno").flatMap((g) => g.entradas.map((e) => e.id));
     expect(idsEmpleado).not.toContain("precios");
@@ -267,10 +267,10 @@ describe("T6 #543 · /panel/precios solo Dueño", () => {
   it("precios.astro corta con 403 al Empleado y pasa el rol a la tabla", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
-    const pagina = readFileSync(join(process.cwd(), "src/pages/panel/precios.astro"), "utf8");
+    const pagina = readFileSync(join(process.cwd(), "src/pages/panel/_secciones/ProductosPrecios.astro"), "utf8");
     expect(pagina).toContain("resolverRolEfectivo");
     expect(pagina).toContain("rolParaNav");
-    expect(pagina).toContain("status: 403");
+    expect(readFileSync(join(process.cwd(), "src/pages/panel/productos.astro"), "utf8")).toContain('esDueno && pedida === "precios"');
     expect(pagina).toContain("rol={");
   });
 });

@@ -7,16 +7,21 @@ const leer = (rel: string) => readFileSync(join(RAIZ, rel), "utf8");
 
 describe("ConfirmDialog: diálogo accesible con <dialog> nativo", () => {
   const astro = leer("src/components/ui/ConfirmDialog.astro");
+  const hojaAstro = leer("src/components/ui/HojaModal.astro");
   const dom = leer("src/lib/confirmar-dom.ts");
+  const hojaDom = leer("src/lib/hoja-modal.ts");
 
   it("usa showModal y cierra con Esc como cancelación", () => {
-    expect(dom).toContain(".showModal()");
-    expect(dom).toContain('addEventListener("cancel"');
+    expect(dom).toContain("conectarHojaModal");
+    expect(hojaDom).toContain(".showModal()");
+    expect(hojaDom).toContain('addEventListener("cancel"');
   });
 
   it("relaciona título y mensaje con aria-labelledby y aria-describedby", () => {
-    expect(astro).toContain('aria-labelledby="confirmar-titulo"');
-    expect(astro).toContain('aria-describedby="confirmar-mensaje"');
+    expect(astro).toContain('ariaLabelledBy="confirmar-titulo"');
+    expect(astro).toContain('descripcionId="confirmar-mensaje"');
+    expect(hojaAstro).toContain("aria-labelledby=");
+    expect(hojaAstro).toContain("aria-describedby=");
   });
 
   it("el diálogo y su id coinciden entre markup y controlador", () => {
@@ -28,6 +33,7 @@ describe("ConfirmDialog: diálogo accesible con <dialog> nativo", () => {
     expect(dom).toContain('"Tab"');
     expect(dom).toContain("focusablesDe");
     expect(dom).toContain("focus()");
+    expect(hojaDom).toContain("focus()");
   });
 
   it("deshabilita Confirmar hasta que puedaConfirmar sea true", () => {
@@ -36,7 +42,7 @@ describe("ConfirmDialog: diálogo accesible con <dialog> nativo", () => {
   });
 
   it("respeta prefers-reduced-motion y botones de 44px", () => {
-    expect(astro).toContain("prefers-reduced-motion");
+    expect(hojaAstro).toContain("prefers-reduced-motion");
     expect(astro).toContain("min-height: 44px");
   });
 
@@ -49,10 +55,10 @@ describe("ConfirmDialog: diálogo accesible con <dialog> nativo", () => {
 
 describe("T-UI-02: las 5 acciones destructivas pasan por confirmar", () => {
   const acciones = [
-    { nombre: "edición masiva por sector", archivo: "src/pages/panel/alertas/umbrales.astro", critico: true },
+    { nombre: "edición masiva por sector", archivo: "src/pages/panel/_secciones/AlertasUmbrales.astro", critico: true },
     { nombre: "apagar módulo del bot", archivo: "src/components/panel/BotModulosCard.astro", critico: true },
     { nombre: "egreso de caja", archivo: "src/pages/panel/caja.astro", critico: false },
-    { nombre: "pagar factura", archivo: "src/pages/panel/consumos.astro", critico: false },
+    { nombre: "pagar factura", archivo: "src/pages/panel/_secciones/ServiciosFacturas.astro", critico: false },
     { nombre: "registrar cobro", archivo: "src/pages/panel/fiado.astro", critico: false },
   ];
 
@@ -74,7 +80,7 @@ describe("T-UI-02: las 5 acciones destructivas pasan por confirmar", () => {
 
   it("cerrar jornada confirma antes del POST /api/cash/close", () => {
     const caja = leer("src/pages/panel/caja.astro");
-    const marca = caja.indexOf('$("cierre-enviar").addEventListener');
+    const marca = caja.indexOf('$("cierre-enviar")?.addEventListener');
     const bloque = caja.slice(marca);
     const confirmarEn = bloque.indexOf("confirmar(");
     const postEn = bloque.indexOf('fetch("/api/cash/close"');
@@ -87,8 +93,8 @@ describe("T-UI-02: las 5 acciones destructivas pasan por confirmar", () => {
   it("conciliar y resolver confirman antes del POST", () => {
     const caja = leer("src/pages/panel/caja.astro");
     for (const accion of [
-      { marca: '$("conciliar-form").addEventListener', post: 'fetch("/api/cash/shifts/conciliate"' },
-      { marca: '$("resolver-form").addEventListener', post: 'fetch("/api/cash/shifts/resolve"' },
+      { marca: '$("conciliar-form")?.addEventListener', post: 'fetch("/api/cash/shifts/conciliate"' },
+      { marca: '$("resolver-form")?.addEventListener', post: 'fetch("/api/cash/shifts/resolve"' },
     ]) {
       const bloque = caja.slice(caja.indexOf(accion.marca));
       expect(bloque.indexOf("confirmar("), accion.marca).toBeGreaterThan(-1);

@@ -13,10 +13,10 @@ describe("TB-AUDIT-MOBILE: hallazgos tablero B", () => {
     expect(tsx).toContain("white-space: nowrap");
   });
 
-  it("Más abre Ajustes con Problemas y sugerencias visible (sin segundo toque)", () => {
+  it("el shell nuevo no tiene menú Más y Problemas y sugerencias vive en Modo FAB", () => {
     const nav = leer("src/components/panel/NavTablero.astro");
-    expect(nav).toContain('open={grupo.id === "ajustes"}');
-    expect(nav).toContain("data-abrir-reportes-comercio");
+    expect(nav).not.toContain("data-nav-mas");
+    expect(leer("src/components/panel/Modo.astro")).toContain("Problemas y sugerencias");
   });
 
   it("/venta alinea vidrio-card a tokens de tema", () => {

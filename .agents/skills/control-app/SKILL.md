@@ -77,10 +77,18 @@ Leé solo el archivo que necesitás en `references/features/`.
 |---|---|---|---|
 | Venta y cola offline | `/venta` | empleado | `venta.md` |
 | Panel e índice | `/panel` | duenio o empleado | `panel.md` |
-| Stock, lotes e importación | `/panel/stock`, `/panel/stock/importar` | duenio | `stock.md` |
-| Umbrales y alertas | `/panel/alertas/umbrales` | duenio | `alertas.md` |
-| Plan y cambio de plan | `/panel/plan` | duenio | `plan.md` |
-| Reportes y exportación | `/panel/reportes` | duenio | `reportes.md` |
+| Productos: catálogo, lotes e importación | `/panel/productos` (`?accion=importar`) | duenio y empleado | `stock.md` |
+| Alertas: umbrales, destinatarios e historial | `/panel/productos?seccion=alertas` | duenio | `alertas.md` |
+| Precios: lista y reglas de recálculo | `/panel/productos?seccion=precios` | duenio | `stock.md` |
+| Plan y cambio de plan | `/panel/ajustes?seccion=plan` | duenio | `plan.md` |
+| Reportes y ventas pendientes | `/panel/reportes` (`?seccion=pendientes`) | duenio | `reportes.md` |
+| Caja, turnos y cierre | `/panel/caja` | duenio y empleado | `panel.md` |
+| Fiado y cobros | `/panel/fiado` | duenio y empleado | `panel.md` |
+| Devoluciones | `/panel/devoluciones` | duenio y empleado | `panel.md` |
+| Proveedores y pagos | `/panel/proveedores` (`?seccion=pagos`) | duenio | `panel.md` |
+| Servicios: facturas y conexiones | `/panel/servicios` (`?seccion=conexiones`) | duenio | `panel.md` |
+| Bot de WhatsApp | `/panel/bot` (`?seccion=historial`) | duenio | `panel.md` |
+| Ajustes: plan, usuarios y ARCA | `/panel/ajustes` | duenio | `plan.md` |
 | Asistente del negocio | drawer en `/panel` | duenio | `asistente-ia.md` |
 | PWA y wipe remoto | `/venta`, APIs de sync | duenio y empleado | `pwa.md` |
 

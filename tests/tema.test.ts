@@ -133,6 +133,50 @@ describe("tema: script inicial sin flash", () => {
     correrInicial(f);
     expect(f.listeners.length).toBe(0);
   });
+
+  it("al cambiar el sistema sin tema guardado suprime transiciones y limpia tras doble rAF", () => {
+    const dataset: Record<string, string> = {};
+    let reflowConAtributo = false;
+    let reflowConNuevoTema = false;
+    const raiz = {
+      dataset,
+      get offsetHeight() {
+        reflowConAtributo = "temaCambiando" in dataset;
+        reflowConNuevoTema = dataset.tema === "oscuro";
+        return 0;
+      },
+    };
+    const listeners: Array<(ev: { matches: boolean }) => void> = [];
+    const mq = {
+      matches: false,
+      addEventListener: (_t: string, cb: (ev: { matches: boolean }) => void) => listeners.push(cb),
+    };
+    const colaRaf: Array<() => void> = [];
+    const raf = (cb: () => void) => {
+      colaRaf.push(cb);
+      return colaRaf.length;
+    };
+    const fn = new Function("document", "localStorage", "matchMedia", "requestAnimationFrame", SCRIPT_TEMA_INICIAL);
+    fn({ documentElement: raiz }, { getItem: () => null }, () => mq, raf);
+
+    expect(dataset.tema).toBe("claro");
+    expect("temaCambiando" in dataset).toBe(false);
+
+    listeners[0]?.({ matches: true });
+
+    expect(dataset.tema).toBe("oscuro");
+    expect("temaCambiando" in dataset).toBe(true);
+    expect(reflowConAtributo).toBe(true);
+    expect(reflowConNuevoTema).toBe(true);
+    expect(colaRaf.length).toBe(1);
+
+    colaRaf.shift()?.();
+    expect("temaCambiando" in dataset).toBe(true);
+    expect(colaRaf.length).toBe(1);
+
+    colaRaf.shift()?.();
+    expect("temaCambiando" in dataset).toBe(false);
+  });
 });
 
 interface FalsoTexto {
@@ -241,6 +285,50 @@ describe("tema: script del toggle", () => {
     expect(boton.etiqueta.textContent).toBe("Oscuro");
     expect(boton.icono.textContent).toBe("☾");
   });
+
+  it("al alternar manualmente suprime transiciones con data-tema-cambiando, reflow síncrono y doble rAF", () => {
+    const boton = fakeBotonConSpans();
+    const dataset: Record<string, string> = { tema: "claro" };
+    let reflowConAtributo = false;
+    let reflowConNuevoTema = false;
+    const doc = {
+      documentElement: {
+        dataset,
+        get offsetHeight() {
+          reflowConAtributo = "temaCambiando" in dataset;
+          reflowConNuevoTema = dataset.tema === "oscuro";
+          return 0;
+        },
+      },
+      readyState: "complete",
+      querySelectorAll: () => [boton],
+      addEventListener: () => {},
+    };
+    const colaRaf: Array<() => void> = [];
+    const raf = (cb: () => void) => {
+      colaRaf.push(cb);
+      return colaRaf.length;
+    };
+    const fn = new Function("document", "localStorage", "requestAnimationFrame", SCRIPT_TEMA_TOGGLE);
+    fn(doc, { setItem: () => {} }, raf);
+
+    boton.listeners.click?.[0]?.();
+
+    expect(dataset.tema).toBe("oscuro");
+    expect("temaCambiando" in dataset).toBe(true);
+    expect(reflowConAtributo).toBe(true);
+    expect(reflowConNuevoTema).toBe(true);
+    expect(colaRaf.length).toBe(1);
+
+    // Primer rAF: aún mantiene el atributo y encola el segundo rAF
+    colaRaf.shift()?.();
+    expect("temaCambiando" in dataset).toBe(true);
+    expect(colaRaf.length).toBe(1);
+
+    // Segundo rAF: limpia data-tema-cambiando
+    colaRaf.shift()?.();
+    expect("temaCambiando" in dataset).toBe(false);
+  });
 });
 
 describe("tema: cableado en las páginas con tema", () => {
@@ -288,7 +376,7 @@ describe("tema: hoja de tema.css (DS-S4/S5)", () => {
 
   it("el opaco por reduced-transparency va después del @supports en las superficies que siguen vítreas", () => {
     expect(tema.indexOf("prefers-reduced-transparency")).toBeGreaterThan(tema.indexOf("@supports"));
-    for (const f of ["src/components/panel/PanelTopbar.astro", "src/pages/venta.astro"]) {
+    for (const f of ["src/components/panel/NavTablero.astro", "src/pages/venta.astro"]) {
       const s = leer(f);
       expect(s, f).toContain("@supports");
       expect(s.indexOf("prefers-reduced-transparency"), f).toBeGreaterThan(s.indexOf("@supports"));
@@ -310,6 +398,15 @@ describe("tema: hoja de tema.css (DS-S4/S5)", () => {
       expect(oscuro).toContain(`--estado-${e}: var(--color-${e}-oscuro)`);
       expect(oscuro).toContain(`--estado-${e}-tint: var(--color-${e}-tint-oscuro)`);
     }
+  });
+
+  it("suprime transiciones CSS vía :root[data-tema-cambiando] sin inyectar estilos inline desde tema.ts", () => {
+    expect(tema).toContain(":root[data-tema-cambiando]");
+    expect(tema).toMatch(/:root\[data-tema-cambiando\][^}]*transition:\s*none\s*!important/);
+    const temaTs = leer("src/lib/tema.ts");
+    expect(temaTs).not.toContain("<style");
+    expect(temaTs).not.toContain("createElement(\"style\")");
+    expect(temaTs).not.toContain("createElement('style')");
   });
 });
 

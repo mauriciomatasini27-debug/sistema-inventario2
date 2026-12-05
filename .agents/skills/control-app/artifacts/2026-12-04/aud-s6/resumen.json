@@ -1,0 +1,99 @@
+{
+  "accion": "check-navegacion",
+  "historia": "AUD-S6",
+  "base": "http://localhost:4321",
+  "tomada_en": "2026-12-05T00:51:18.509Z",
+  "tenant": "control-app",
+  "pantallas": 8,
+  "pasos": 32,
+  "pasosOk": 31,
+  "pasosFallidos": 1,
+  "hallazgos": [
+    {
+      "pantalla": "venta",
+      "paso": "por-peso",
+      "detalle": "2,5 kg con el payload de /venta → 422 lineas: Poné un entero entre 1 y 999. · con el contrato del handler → 201 ",
+      "codigo": "venta-1",
+      "issue": "#474"
+    }
+  ],
+  "fallas": [],
+  "pantallasDetalle": [
+    {
+      "id": "panel",
+      "ruta": "/panel",
+      "rol": "duenio",
+      "pasos": 2,
+      "ok": 2,
+      "observaciones": [
+        "Pantalla de solo lectura: el panel no persiste nada propio; relee KPIs y módulos."
+      ]
+    },
+    {
+      "id": "venta",
+      "ruta": "/venta",
+      "rol": "empleado",
+      "pasos": 5,
+      "ok": 4,
+      "observaciones": []
+    },
+    {
+      "id": "caja",
+      "ruta": "/panel/caja",
+      "rol": "duenio",
+      "pasos": 4,
+      "ok": 4,
+      "observaciones": [
+        "caja-1 no reproducible: la relectura devolvió `nota`."
+      ]
+    },
+    {
+      "id": "productos",
+      "ruta": "/panel/productos",
+      "rol": "duenio",
+      "pasos": 6,
+      "ok": 6,
+      "observaciones": [
+        "stock-1 (#477) no se prueba acá: el flag `controla_vencimiento` del alta vive en el espejo de memoria y la lectura es la misma memoria; el round-trip a base lo cubre AUD-S4."
+      ]
+    },
+    {
+      "id": "proveedores",
+      "ruta": "/panel/proveedores",
+      "rol": "duenio",
+      "pasos": 4,
+      "ok": 4,
+      "observaciones": []
+    },
+    {
+      "id": "servicios",
+      "ruta": "/panel/servicios",
+      "rol": "duenio",
+      "pasos": 4,
+      "ok": 4,
+      "observaciones": [
+        "servicios-1 (#479) reproducido: el alta de la pantalla manda servicio/proveedor/titular y quedan sin poblar alias, email_origen, vencimiento_tipico_dia."
+      ]
+    },
+    {
+      "id": "fiscal",
+      "ruta": "/panel/ajustes?seccion=arca",
+      "rol": "duenio",
+      "pasos": 5,
+      "ok": 5,
+      "observaciones": [
+        "fiscal-1 (#480) y fiscal-2 no se prueban acá: el modo de primera factura y `cola_pausada`/`aviso_revocacion` viven en memoria y el checklist corre en un solo proceso; reinstalar el server es el único experimento que los distingue."
+      ]
+    },
+    {
+      "id": "pagos",
+      "ruta": "/panel/proveedores?seccion=pagos",
+      "rol": "duenio",
+      "pasos": 2,
+      "ok": 2,
+      "observaciones": [
+        "pagos-1 (#481): /panel/proveedores?seccion=pagos lista y opera payment_orders. Las facturas de proveedor viven en la sección Proveedores y los servicios en /panel/servicios; esta sección no crea un segundo egreso por la misma factura."
+      ]
+    }
+  ]
+}

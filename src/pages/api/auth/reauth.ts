@@ -8,6 +8,7 @@ import {
 } from "../../../modules/auth/oidc.js";
 import { control } from "../../../lib/store.js";
 import { jsonError, resolverSesion } from "../../../lib/control.js";
+import { continuarReauthSeguro } from "../../../lib/reauth-destino.js";
 
 export const prerender = false;
 
@@ -22,7 +23,7 @@ export const GET: APIRoute = async ({ request, redirect }) => {
     return jsonError("Falta configurar GOOGLE_LOGIN_CLIENT_ID/SECRET/REDIRECT", 500);
   }
   const url = new URL(request.url);
-  const continuar = url.searchParams.get("continuar") ?? undefined;
+  const continuar = continuarReauthSeguro(url.searchParams.get("continuar"));
   const user = control.users.get(ctx.googleSub);
   const { verifier, challenge } = generarPKCE();
   const state = nuevoState();
@@ -32,7 +33,7 @@ export const GET: APIRoute = async ({ request, redirect }) => {
     nonce,
     verifier,
     expiraEnMs: Date.now() + 10 * 60_000,
-    continuar: continuar?.startsWith("/") ? continuar : undefined,
+    continuar,
   });
   // Por qué login_hint + select_account: evita confirmar con otra cuenta por
   // error; si elige otra, la acción se cancela (AU10, criterio 3).

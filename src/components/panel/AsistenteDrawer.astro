@@ -1,4 +1,12 @@
-<div class="asistente-trigger">
+---
+interface Props {
+  ocultarTrigger?: boolean;
+}
+
+const { ocultarTrigger = false } = Astro.props;
+---
+
+<div class="asistente-trigger" hidden={ocultarTrigger}>
   <button type="button" id="asistente-abrir" class="asistente-abrir" hidden>
     Preguntale al negocio
   </button>
@@ -59,7 +67,7 @@
       <p data-asistente-upsell-hace></p>
       <p data-asistente-upsell-actual></p>
       <p data-asistente-upsell-modulo hidden></p>
-      <a class="asistente-upsell-ver" data-asistente-upsell-ver href="/panel/plan" hidden>Ver planes</a>
+      <a class="asistente-upsell-ver" data-asistente-upsell-ver href="/panel/ajustes?seccion=plan" hidden>Ver planes</a>
       <p class="asistente-upsell-empleado" data-asistente-upsell-empleado hidden>Pedile al Dueño que lo active</p>
     </div>
   </div>

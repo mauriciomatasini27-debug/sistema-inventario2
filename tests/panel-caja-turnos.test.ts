@@ -14,7 +14,7 @@ function bloque(desde: string, hasta?: string): string {
 
 describe("P1-43: el dueño abre, concilia y resuelve desde /panel/caja", () => {
   it("abrir manda la jornada y una Idempotency-Key, y borra el esperado de la pantalla", () => {
-    const abrir = bloque('$("turno-form").addEventListener', '$("conciliar-form").addEventListener');
+    const abrir = bloque('$("turno-form")?.addEventListener', '$("conciliar-form")?.addEventListener');
     expect(abrir).toContain('fetch("/api/cash/shifts"');
     expect(abrir).toContain("Idempotency-Key");
     expect(abrir).toContain("fecha_jornada: fechaJornada");
@@ -24,7 +24,7 @@ describe("P1-43: el dueño abre, concilia y resuelve desde /panel/caja", () => {
   });
 
   it("conciliar confirma, manda el desglose y no reenvía el esperado", () => {
-    const conciliar = bloque('$("conciliar-form").addEventListener', '$("resolver-form").addEventListener');
+    const conciliar = bloque('$("conciliar-form")?.addEventListener', '$("resolver-form")?.addEventListener');
     const post = conciliar.indexOf('fetch("/api/cash/shifts/conciliate"');
     expect(conciliar.indexOf("confirmar(")).toBeGreaterThan(-1);
     expect(post).toBeGreaterThan(conciliar.indexOf("confirmar("));
@@ -35,7 +35,7 @@ describe("P1-43: el dueño abre, concilia y resuelve desde /panel/caja", () => {
   });
 
   it("resolver confirma y el body no trae rol", () => {
-    const resolver = bloque('$("resolver-form").addEventListener', '$("rev-form").addEventListener');
+    const resolver = bloque('$("resolver-form")?.addEventListener', '$("rev-form")?.addEventListener');
     const post = resolver.indexOf('fetch("/api/cash/shifts/resolve"');
     expect(resolver.indexOf("confirmar(")).toBeGreaterThan(-1);
     expect(post).toBeGreaterThan(resolver.indexOf("confirmar("));
@@ -46,7 +46,7 @@ describe("P1-43: el dueño abre, concilia y resuelve desde /panel/caja", () => {
   });
 
   it("el cierre de jornada sigue en la página y no llama a qr", () => {
-    const cierre = bloque('$("cierre-enviar").addEventListener', "const esUuid");
+    const cierre = bloque('$("cierre-enviar")?.addEventListener', "const esUuid");
     expect(cierre).toContain('fetch("/api/cash/close"');
     expect(cierre).toContain('close_type: "manual"');
     expect(cierre).not.toContain("/api/cash/qr");

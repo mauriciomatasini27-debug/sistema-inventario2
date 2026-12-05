@@ -356,7 +356,7 @@ describe("STOCK-E5 edición y baja inline en panel", () => {
 
   it("TablaCatalogo y /panel/stock cablean edición/baja inline sin romper el contrato sin fetch", () => {
     const tabla = readFileSync("src/components/panel/TablaCatalogo.tsx", "utf8");
-    const stock = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const stock = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     expect(tabla).not.toMatch(/\bfetch\s*\(/);
     expect(tabla).not.toContain("/api/products");
     expect(tabla).toContain("Sin código");

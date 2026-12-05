@@ -83,7 +83,7 @@ describe("STOCK-R6: descarte persistido por versión de plantilla", () => {
   });
 
   it("la pantalla ya no usa localStorage ni el viejo texto de descarte", () => {
-    const stock = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const stock = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     expect(stock).toContain("Omitir sugerencias");
     expect(stock).not.toContain("No, gracias");
     expect(stock).not.toContain("catalogo-aviso.js");

@@ -1,0 +1,538 @@
+---
+import { resolverRolEfectivo } from "../../../lib/control.js";
+import { rolParaNav } from "../../../lib/panel-modulos.js";
+import { tenantDeRequest } from "../../../lib/tenant-context.js";
+import { conTenant } from "../../../lib/tenant-mode.js";
+import { leerPriceSettings } from "../../../lib/repos/precios.js";
+import { SETTINGS_DEFECTO } from "../../../modules/pricing/precios.js";
+import { PASOS_PERMITIDOS } from "../../../modules/pricing/redondeo.js";
+import HojaModal from "../../../components/ui/HojaModal.astro";
+
+// PRECIOS-01-T2 [rol]: esconder la entrada de Más no alcanza; el Empleado que escribe la URL recibe 403 y no ve el formulario.
+
+const tenant = tenantDeRequest(Astro.request);
+const tenantId = tenant.ok ? tenant.tenantId : "";
+let settings = SETTINGS_DEFECTO;
+let existeFila = false;
+if (tenantId) {
+  const r = await conTenant(tenantId, () => leerPriceSettings());
+  settings = r.settings;
+  existeFila = r.existeFila;
+}
+
+const ETIQUETA_PASO: Record<number, string> = { 100: "$1", 1000: "$10", 5000: "$50", 10000: "$100" };
+const pasos = PASOS_PERMITIDOS.map((centavos) => ({
+  centavos: Number(centavos),
+  etiqueta: ETIQUETA_PASO[Number(centavos)] ?? `$${Number(centavos) / 100}`,
+}));
+const markupPct = settings.markupDefectoBp / 100;
+const pasoActual = Number(settings.pasoCentavos);
+const topeSubaPct = settings.topeSubaBp / 100;
+const topeBajaPct = settings.topeBajaBp / 100;
+---
+  <p class="aviso-offline" id="aviso-offline" role="status" hidden>
+    Necesitás conexión para cambiar la configuración
+  </p>
+
+  <div class="grid dos">
+    <section class="card">
+      <h2>Configuración de precios</h2>
+      <form id="form-config">
+        <label>
+          Porcentaje de recargo por defecto (%)
+          <input
+            id="config-markup"
+            data-campo="markup_defecto_bp"
+            type="number"
+            min="0.01"
+            max="1000"
+            step="0.01"
+            inputmode="decimal"
+            value={markupPct}
+          />
+        </label>
+
+        <fieldset class="paso">
+          <legend>Paso de redondeo</legend>
+          <div class="opciones">
+            {pasos.map((p) => (
+              <label class="opcion">
+                <input
+                  type="radio"
+                  name="config-paso"
+                  data-campo="paso_centavos"
+                  value={p.centavos}
+                  checked={p.centavos === pasoActual}
+                />
+                <span>{p.etiqueta}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div class="fila">
+          <label>
+            Tope de suba (%)
+            <input id="config-tope-suba" data-campo="tope_suba_bp" type="number" min="0.01" max="300" step="0.01" inputmode="decimal" value={topeSubaPct} />
+          </label>
+          <label>
+            Tope de baja (%)
+            <input id="config-tope-baja" data-campo="tope_baja_bp" type="number" min="0.01" max="90" step="0.01" inputmode="decimal" value={topeBajaPct} />
+          </label>
+        </div>
+
+        <label>
+          Motivo del cambio (opcional)
+          <input id="config-motivo" data-campo="motivo" type="text" maxlength="200" placeholder="Ej.: actualizar margen del comercio" />
+        </label>
+
+        <button type="submit" id="config-guardar">Guardar configuración</button>
+        <p class="estado" id="estado-config" role="status">
+          {existeFila ? "Configuración guardada para este comercio." : "Valores de fábrica: 30% y $10. Nada se guardó todavía."}
+        </p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Probalo en vivo</h2>
+      <label>
+        Costo de un producto
+        <input id="ejemplo-costo" type="text" inputmode="decimal" value="1.000,00" autocomplete="off" />
+      </label>
+      <div class="resultado" aria-live="polite">
+        <span>Precio de venta sugerido</span>
+        <b id="ejemplo-precio"></b>
+        <small id="ejemplo-detalle"></small>
+      </div>
+      <p class="ayuda">El ejemplo usa el porcentaje y el paso que ves en el formulario, sin guardar.</p>
+    </section>
+  </div>
+
+  <section class="card" id="recalculo">
+    <h2>Recalcular precios con porcentaje fijo</h2>
+    <p class="ayuda">
+      Solo se recalculan los productos en modo recargo, con el porcentaje guardado y el costo de
+      referencia. Los precios fijados a mano se listan como omitidos y no se tocan.
+    </p>
+    <button type="button" id="recalcular-previa">Ver impacto</button>
+    <button type="button" id="recalcular-guardar-previa">Guardar y ver impacto</button>
+    <p class="estado" id="estado-recalculo" role="status"></p>
+    <HojaModal id="hoja-recalculo" detent="large" titulo="Vista previa del recálculo">
+    <div id="recalcular-resultado">
+      <div class="tabla-scroll">
+        <table>
+          <thead>
+            <tr><th>Producto</th><th>Actual</th><th>Sugerido</th><th>Modo</th></tr>
+          </thead>
+          <tbody id="recalcular-filas"></tbody>
+        </table>
+      </div>
+      <p class="estado" id="recalcular-resumen" role="status"></p>
+      <button type="button" id="recalcular-aplicar">Aplicar recálculo</button>
+    </div>
+    </HojaModal>
+  </section>
+
+<style>
+  .aviso-offline {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--estado-aviso-tint);
+    color: var(--estado-aviso);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .grid.dos { display: grid; gap: 16px; }
+  @media (min-width: 900px) {
+    .grid.dos { grid-template-columns: 1fr 1fr; }
+  }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 13px; }
+  input[type="number"],
+  input[type="text"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 8px;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    font-size: 15px;
+  }
+  .paso { border: 0; margin: 0; padding: 0; }
+  .paso legend { margin-bottom: 6px; color: var(--tema-texto-suave); font-size: 13px; }
+  .opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opcion { position: relative; flex: 1 1 64px; }
+  .opcion input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .opcion span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 8px;
+    font-weight: 600;
+  }
+  .opcion input:checked + span {
+    background: var(--tema-texto);
+    color: var(--tema-fondo);
+  }
+  .fila { display: grid; gap: 12px; }
+  @media (min-width: 520px) {
+    .fila { grid-template-columns: 1fr 1fr; }
+  }
+  button { min-height: 44px; }
+  .resultado {
+    display: grid;
+    gap: 2px;
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--tema-texto);
+    color: var(--tema-fondo);
+  }
+  .resultado span,
+  .resultado small { opacity: 0.8; font-size: 12px; }
+  .resultado b { font-size: 26px; font-variant-numeric: tabular-nums; }
+  .ayuda { color: var(--tema-texto-suave); font-size: 13px; }
+  .tabla-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th,
+  td { padding: 8px; border-bottom: 1px solid var(--tema-linea); text-align: left; }
+  td.tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--estado-pendiente-tint);
+    color: var(--estado-pendiente);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .chip.manual { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
+  .sku { display: block; color: var(--tema-texto-suave); font-size: 11px; }
+  .estado { margin: 0; color: var(--tema-texto-suave); font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+
+<script>
+  import { confirmar } from "../../../lib/confirmar-dom.js";
+  import { conectarHojaModal } from "../../../lib/hoja-modal.js";
+  import { erroresDesdeZod } from "../../../lib/errores-campo.js";
+  import { limpiarErrores, mostrarErrores } from "../../../lib/errores-campo-dom.js";
+  import { textoError } from "../../../lib/panel-modulos.js";
+  import { formatearPesos, parsearPesos } from "../../../lib/pesos.js";
+  import { precioDesdeMarkup } from "../../../modules/pricing/precios.js";
+
+  interface LineaRecalculo {
+    sku: string;
+    nombre: string;
+    modo: "markup_fijo" | "manual";
+    incluido: boolean;
+    motivo: string | null;
+    costo_centavos: number;
+    precio_actual_centavos: number;
+    nuevo_centavos: number | null;
+  }
+
+  const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
+  const formConfig = document.getElementById("form-config") as HTMLFormElement | null;
+  const markup = $("config-markup");
+  const topeSuba = $("config-tope-suba");
+  const topeBaja = $("config-tope-baja");
+  const motivo = $("config-motivo");
+  const guardar = $("config-guardar");
+  const avisoOffline = document.getElementById("aviso-offline");
+  const estadoConfig = document.getElementById("estado-config");
+  const ejemploCosto = $("ejemplo-costo");
+  const ejemploPrecio = document.getElementById("ejemplo-precio");
+  const ejemploDetalle = document.getElementById("ejemplo-detalle");
+  const previaBtn = $("recalcular-previa");
+  const aplicarBtn = $("recalcular-aplicar");
+  const estadoRecalculo = document.getElementById("estado-recalculo");
+  const resultado = document.getElementById("recalcular-resultado");
+  const filas = document.getElementById("recalcular-filas");
+  const resumen = document.getElementById("recalcular-resumen");
+  let previa: LineaRecalculo[] = [];
+  let hayCambios = false;
+  let previaPendiente = false;
+  const hojaRecalculo = conectarHojaModal(document.getElementById("hoja-recalculo") as HTMLDialogElement);
+
+  const radiosPaso = () =>
+    Array.from(document.querySelectorAll<HTMLInputElement>('input[name="config-paso"]'));
+
+  const pasoActual = (): number => {
+    const elegido = radiosPaso().find((r) => r.checked);
+    return Number(elegido?.value) || 1000;
+  };
+
+  const estado = (el: HTMLElement | null, texto: string) => {
+    if (el) el.textContent = texto;
+  };
+
+  const numero = (input: HTMLInputElement | null): number => {
+    const valor = Number(input?.value);
+    return Number.isFinite(valor) ? valor : 0;
+  };
+
+  const calcularEjemplo = () => {
+    const costo = parsearPesos(ejemploCosto?.value ?? "");
+    const centavos = costo.ok ? costo.centavos : 0;
+    const porcentaje = numero(markup);
+    let nuevo = 0;
+    try {
+      nuevo = Number(
+        precioDesdeMarkup({
+          costoCentavos: BigInt(centavos),
+          markupPct: porcentaje,
+          pasoCentavos: BigInt(pasoActual()),
+          confirmado: true,
+        }).nuevoCentavos,
+      );
+    } catch {
+      nuevo = 0;
+    }
+    if (ejemploPrecio) ejemploPrecio.textContent = formatearPesos(nuevo);
+    if (ejemploDetalle) {
+      ejemploDetalle.textContent =
+        "recargo " + porcentaje + "% · redondeo " + formatearPesos(pasoActual());
+    }
+  };
+
+  const aplicarModoOffline = () => {
+    const offline = navigator.onLine === false;
+    if (avisoOffline) avisoOffline.hidden = !offline;
+    if (markup) markup.disabled = offline;
+    if (topeSuba) topeSuba.disabled = offline;
+    if (topeBaja) topeBaja.disabled = offline;
+    if (motivo) motivo.disabled = offline;
+    radiosPaso().forEach((r) => {
+      r.disabled = offline;
+    });
+    if (guardar) guardar.disabled = offline;
+    if (previaBtn) previaBtn.disabled = offline;
+    if (aplicarBtn) aplicarBtn.disabled = offline;
+  };
+
+  const leerJsonSeguro = async (r: Response): Promise<Record<string, unknown>> =>
+    r.json().catch((error) => {
+      console.warn("[panel/configuracion] respuesta sin JSON", r.status, error);
+      return {};
+    });
+
+  const pintarPrevia = (lineas: LineaRecalculo[], incluidos: number, omitidos: number) => {
+    previa = lineas;
+    if (!filas) return;
+    filas.replaceChildren();
+    for (const linea of lineas) {
+      const tr = document.createElement("tr");
+      const producto = document.createElement("td");
+      producto.textContent = linea.nombre;
+      const sku = document.createElement("span");
+      sku.className = "sku";
+      sku.textContent = linea.sku;
+      producto.append(sku);
+
+      const actual = document.createElement("td");
+      actual.className = "tnum";
+      actual.textContent = formatearPesos(linea.precio_actual_centavos);
+
+      const sugerido = document.createElement("td");
+      sugerido.className = "tnum";
+      sugerido.textContent =
+        linea.nuevo_centavos === null ? "—" : formatearPesos(linea.nuevo_centavos);
+
+      const modo = document.createElement("td");
+      const chip = document.createElement("span");
+      chip.className = "chip" + (linea.modo === "manual" ? " manual" : "");
+      chip.textContent = linea.modo === "manual" ? "manual" : "recargo";
+      modo.append(chip);
+      if (linea.motivo) {
+        const nota = document.createElement("span");
+        nota.className = "sku";
+        nota.textContent = "omitido: " + linea.motivo;
+        modo.append(nota);
+      }
+
+      tr.append(producto, actual, sugerido, modo);
+      filas.append(tr);
+    }
+    if (resultado) resultado.hidden = false;
+    hojaRecalculo.abrir();
+    estado(
+      resumen,
+      incluidos +
+        " producto(s) se recalculan y " +
+        omitidos +
+        " manual(es) quedan omitidos. Nada cambió todavía.",
+    );
+    if (aplicarBtn) aplicarBtn.hidden = incluidos === 0;
+  };
+
+  const verImpacto = async () => {
+    estado(estadoRecalculo, "Calculando impacto…");
+    try {
+      const r = await fetch("/api/prices/recalculate", { credentials: "same-origin" });
+      const j = (await leerJsonSeguro(r)) as {
+        error?: unknown;
+        lineas?: LineaRecalculo[];
+        incluidos?: number;
+        omitidos?: number;
+      };
+      if (!r.ok) {
+        estado(estadoRecalculo, "No se pudo previsualizar: " + textoError(j.error, r.status) + ".");
+        return;
+      }
+      pintarPrevia(j.lineas ?? [], Number(j.incluidos) || 0, Number(j.omitidos) || 0);
+      estado(estadoRecalculo, "");
+    } catch {
+      estado(estadoRecalculo, "Sin conexión con el servidor.");
+    }
+  };
+
+  formConfig?.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (formConfig) limpiarErrores(formConfig);
+    if (navigator.onLine === false) {
+      aplicarModoOffline();
+      estado(estadoConfig, "Necesitás conexión para cambiar la configuración");
+      return;
+    }
+    const markupPct = numero(markup);
+    const subaPct = numero(topeSuba);
+    const bajaPct = numero(topeBaja);
+    if (markupPct < 0.01 || markupPct > 1000) {
+      estado(estadoConfig, "El porcentaje de recargo debe estar entre 0,01% y 1000%.");
+      return;
+    }
+    if (subaPct < 0.01 || subaPct > 300 || bajaPct < 0.01 || bajaPct > 90) {
+      estado(estadoConfig, "Revisá los topes: suba hasta 300% y baja hasta 90%.");
+      return;
+    }
+    estado(estadoConfig, "Guardando…");
+    try {
+      const motivoTexto = motivo?.value.trim() ?? "";
+      const r = await fetch("/api/prices/settings", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          markup_defecto_bp: Math.round(markupPct * 100),
+          paso_centavos: pasoActual(),
+          tope_suba_bp: Math.round(subaPct * 100),
+          tope_baja_bp: Math.round(bajaPct * 100),
+          ...(motivoTexto ? { motivo: motivoTexto } : {}),
+        }),
+      });
+      const j = (await leerJsonSeguro(r)) as {
+        error?: unknown;
+        recalculados?: number;
+        omitidos?: number;
+      };
+      if (!r.ok) {
+        if (formConfig && mostrarErrores(formConfig, erroresDesdeZod(j.error))) {
+          estado(estadoConfig, "Revisá los campos marcados.");
+          return;
+        }
+        estado(estadoConfig, "No se guardó: " + textoError(j.error, r.status) + ".");
+        return;
+      }
+      estado(estadoConfig, "Configuración guardada.");
+      hayCambios = false;
+      if (motivo) motivo.value = "";
+      if (previaPendiente) {
+        previaPendiente = false;
+        await verImpacto();
+      }
+    } catch {
+      estado(estadoConfig, "Sin conexión con el servidor.");
+    }
+  });
+
+  markup?.addEventListener("input", calcularEjemplo);
+  ejemploCosto?.addEventListener("input", calcularEjemplo);
+  radiosPaso().forEach((radio) => radio.addEventListener("change", calcularEjemplo));
+
+  formConfig?.addEventListener("input", () => {
+    hayCambios = true;
+  });
+  window.addEventListener("beforeunload", (evento) => {
+    if (!hayCambios) return;
+    evento.preventDefault();
+    evento.returnValue = "";
+  });
+
+  previaBtn?.addEventListener("click", () => {
+    if (hayCambios) {
+      estado(estadoRecalculo, "Tenés cambios sin guardar. Usá «Guardar y ver impacto» o guardá la configuración primero.");
+      return;
+    }
+    void verImpacto();
+  });
+
+  document.getElementById("recalcular-guardar-previa")?.addEventListener("click", () => {
+    previaPendiente = true;
+    formConfig?.requestSubmit();
+  });
+
+  aplicarBtn?.addEventListener("click", async () => {
+    if (previa.length === 0) {
+      estado(estadoRecalculo, "Previsualizá el impacto antes de aplicar.");
+      return;
+    }
+    if (navigator.onLine === false) {
+      aplicarModoOffline();
+      estado(estadoRecalculo, "Necesitás conexión para cambiar la configuración");
+      return;
+    }
+    const ok = await confirmar({
+      titulo: "Recalcular precios",
+      mensaje:
+        "Vas a recalcular los productos en modo recargo con el porcentaje y el redondeo guardados. Los precios manuales no se tocan.",
+      accion: "Recalcular",
+      nombreRequerido: "RECALCULAR",
+    });
+    if (!ok) return;
+    estado(estadoRecalculo, "Aplicando recálculo…");
+    try {
+      const r = await fetch("/api/prices/recalculate", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({ confirmado: true, motivo: "Recálculo desde configuración" }),
+      });
+      const j = (await leerJsonSeguro(r)) as {
+        error?: unknown;
+        recalculados?: number;
+        omitidos?: number;
+      };
+      if (!r.ok) {
+        estado(estadoRecalculo, "No se aplicó: " + textoError(j.error, r.status) + ".");
+        return;
+      }
+      estado(
+        estadoRecalculo,
+        "Recalculados " +
+          j.recalculados +
+          " producto(s); " +
+          j.omitidos +
+          " manual(es) quedaron intactos.",
+      );
+      if (resultado) resultado.hidden = true;
+      if (aplicarBtn) aplicarBtn.hidden = true;
+      previa = [];
+    } catch {
+      estado(estadoRecalculo, "Sin conexión con el servidor.");
+    }
+  });
+
+  window.addEventListener("online", aplicarModoOffline);
+  window.addEventListener("offline", aplicarModoOffline);
+  aplicarModoOffline();
+  calcularEjemplo();
+</script>

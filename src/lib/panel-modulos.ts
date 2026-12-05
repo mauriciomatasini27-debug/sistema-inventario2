@@ -74,10 +74,10 @@ const CON_PANTALLA: ReadonlySet<ModuloPanel> = new Set([
 
 const ETIQUETAS: Record<ModuloPanel, string> = {
   caja: "Caja",
-  stock: "Stock",
+  stock: "Productos",
   precios: "Precios",
   proveedores: "Proveedores",
-  consumos: "Consumos",
+  consumos: "Servicios",
   fiado: "Fiado",
   devoluciones: "Devolución",
   reportes: "Reportes",
@@ -89,8 +89,19 @@ export function tienePantalla(id: ModuloPanel): boolean {
   return CON_PANTALLA.has(id);
 }
 
+const HREF_MODULO: Readonly<Record<ModuloPanel, string>> = {
+  caja: "/panel/caja",
+  stock: "/panel/productos",
+  precios: "/panel/productos?seccion=precios",
+  proveedores: "/panel/proveedores",
+  consumos: "/panel/servicios?seccion=facturas",
+  fiado: "/panel/fiado",
+  devoluciones: "/panel/devoluciones",
+  reportes: "/panel/reportes",
+};
+
 export function hrefModulo(id: ModuloPanel): string {
-  return tienePantalla(id) ? `/panel/${id}` : `/panel/pronto?m=${id}`;
+  return tienePantalla(id) ? HREF_MODULO[id] : `/panel?m=${id}`;
 }
 
 export function esModuloPanel(valor: unknown): valor is ModuloPanel {
@@ -110,17 +121,17 @@ export const MODULOS_INDICE: ReadonlyArray<EntradaIndice> = Object.freeze([
   { id: "ventas", label: "Ventas", href: "/venta", ember: null, enPills: true, requisito: { tipo: "siempre" } },
   { id: "devoluciones", label: "Devolución", href: hrefModulo("devoluciones"), ember: emberModulo("devoluciones"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "caja", label: "Caja", href: hrefModulo("caja"), ember: emberModulo("caja"), enPills: true, requisito: { tipo: "siempre" } },
-  { id: "stock", label: "Stock", href: hrefModulo("stock"), ember: emberModulo("stock"), enPills: true, requisito: { tipo: "siempre" } },
+  { id: "stock", label: "Productos", href: hrefModulo("stock"), ember: emberModulo("stock"), enPills: true, requisito: { tipo: "siempre" } },
   // PRECIOS-01-T6 [rol]: Precios es solo Dueño; el Empleado no lo ve ni por URL (403).
   { id: "precios", label: "Precios", href: hrefModulo("precios"), ember: emberModulo("precios"), enPills: true, requisito: { tipo: "siempre" }, soloDueno: true },
   { id: "proveedores", label: "Proveedores", href: hrefModulo("proveedores"), ember: emberModulo("proveedores"), enPills: true, requisito: { tipo: "siempre" } },
-  { id: "consumos", label: "Consumos", href: hrefModulo("consumos"), ember: emberModulo("consumos"), enPills: true, requisito: { tipo: "siempre" } },
+  { id: "consumos", label: "Servicios", href: hrefModulo("consumos"), ember: emberModulo("consumos"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "fiado", label: "Fiado", href: hrefModulo("fiado"), ember: emberModulo("fiado"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "reportes", label: "Reportes", href: hrefModulo("reportes"), ember: emberModulo("reportes"), enPills: true, requisito: { tipo: "siempre" } },
   {
     id: "ventas-pendientes",
     label: "Ventas pendientes",
-    href: "/panel/ventas-pendientes",
+    href: "/panel/reportes?seccion=pendientes",
     ember: "rojo",
     enPills: false,
     requisito: { tipo: "siempre" },
@@ -129,7 +140,7 @@ export const MODULOS_INDICE: ReadonlyArray<EntradaIndice> = Object.freeze([
   {
     id: "bot",
     label: "Bot",
-    href: "/panel/bot/config",
+    href: "/panel/bot",
     ember: "ambar",
     enPills: true,
     requisito: { tipo: "feature", feature: "bot_consulta" },
@@ -137,7 +148,7 @@ export const MODULOS_INDICE: ReadonlyArray<EntradaIndice> = Object.freeze([
   {
     id: "alertas",
     label: "Alertas",
-    href: "/panel/alertas/umbrales",
+    href: "/panel/productos?seccion=alertas&sub=umbrales",
     ember: "rojo",
     enPills: true,
     requisito: { tipo: "alguna", features: ["alertas_email", "alertas_whatsapp"] },
@@ -194,27 +205,23 @@ export function pillsPanel(activo?: DestinoPanel): PillPanel[] {
   });
 }
 
-// TB-158: la barra muestra cinco accesos. El resto vive en grupos de Más.
-// El índice de plan (MODULOS_INDICE / indicePanel) no cambia: DASH-S12 sigue
-// siendo la lista que el cliente filtra. Un id de Más solo lleva `indice`
-// cuando ese id ya está en MODULOS_INDICE, para no ocultar de más si el
-// índice falla (P1-46).
-export type IdBarra = "inicio" | "productos" | "vender" | "fiado" | "mas";
+// PANEL-589: la barra muestra cuatro accesos fijos (Inicio, Productos, Caja, Vender).
+export type IdBarra = "inicio" | "productos" | "caja" | "vender";
 
 export interface AccesoBarra {
   readonly id: IdBarra;
   readonly label: string;
-  readonly href: string | null;
+  readonly href: string;
+  readonly icono: string;
   readonly activo?: DestinoPanel;
   readonly destacado?: boolean;
 }
 
 export const BARRA_TABLERO: readonly AccesoBarra[] = Object.freeze([
-  { id: "inicio", label: "Inicio", href: "/panel", activo: "dashboard" },
-  { id: "productos", label: "Productos", href: "/panel/stock", activo: "stock" },
-  { id: "vender", label: "Vender", href: "/venta", activo: "ventas", destacado: true },
-  { id: "fiado", label: "Fiado", href: "/panel/fiado", activo: "fiado" },
-  { id: "mas", label: "Más", href: null },
+  { id: "inicio", label: "Inicio", href: "/panel", icono: "house", activo: "dashboard" },
+  { id: "productos", label: "Productos", href: "/panel/productos", icono: "package", activo: "stock" },
+  { id: "caja", label: "Caja", href: "/panel/caja", icono: "cash-register", activo: "caja" },
+  { id: "vender", label: "Vender", href: "/venta", icono: "storefront", activo: "ventas", destacado: true },
 ]);
 
 export type IdGrupoMas = "vender" | "productos" | "caja" | "compras" | "servicios" | "reportes" | "ajustes";
@@ -260,7 +267,7 @@ export const ENTRADAS_MAS: readonly EntradaMas[] = Object.freeze([
   {
     id: "ventas-pendientes",
     label: "Ventas pendientes",
-    href: "/panel/ventas-pendientes",
+    href: "/panel/reportes?seccion=pendientes",
     grupo: "vender",
     indice: "ventas-pendientes",
     soloDueno: true,
@@ -272,39 +279,38 @@ export const ENTRADAS_MAS: readonly EntradaMas[] = Object.freeze([
     grupo: "vender",
     indice: "devoluciones",
   },
-  { id: "importar", label: "Importar stock", href: "/panel/stock/importar", grupo: "productos", indice: "stock" },
+  { id: "importar", label: "Importar stock", href: "/panel/productos?accion=importar", grupo: "productos", indice: "stock" },
   // PRECIOS-01-T6 [rol]: la entrada de Más también se oculta al Empleado.
-  { id: "precios", label: "Precios", href: "/panel/precios", grupo: "productos", indice: "precios", soloDueno: true },
-  { id: "alertas-umbrales", label: "Umbrales", href: "/panel/alertas/umbrales", grupo: "productos", indice: "alertas" },
+  { id: "precios", label: "Precios", href: "/panel/productos?seccion=precios", grupo: "productos", indice: "precios", soloDueno: true },
+  { id: "alertas-umbrales", label: "Umbrales", href: "/panel/productos?seccion=alertas&sub=umbrales", grupo: "productos", indice: "alertas" },
   {
     id: "alertas-destinatarios",
     label: "Destinatarios",
-    href: "/panel/alertas/destinatarios",
+    href: "/panel/productos?seccion=alertas&sub=destinatarios",
     grupo: "productos",
     indice: "alertas",
   },
-  { id: "alertas-historial", label: "Historial de alertas", href: "/panel/alertas/historial", grupo: "productos" },
+  { id: "alertas-historial", label: "Historial de alertas", href: "/panel/productos?seccion=alertas&sub=historial", grupo: "productos" },
   { id: "caja", label: "Caja", href: "/panel/caja", grupo: "caja", indice: "caja" },
   { id: "proveedores", label: "Proveedores", href: "/panel/proveedores", grupo: "compras", indice: "proveedores" },
-  { id: "consumos", label: "Consumos", href: "/panel/consumos", grupo: "servicios", indice: "consumos" },
-  { id: "integraciones", label: "Gmail", href: "/panel/integraciones", grupo: "servicios", soloDueno: true },
+  { id: "consumos", label: "Servicios", href: "/panel/servicios?seccion=facturas", grupo: "servicios", indice: "consumos" },
+  { id: "integraciones", label: "Gmail", href: "/panel/servicios?seccion=conexiones", grupo: "servicios", soloDueno: true },
   {
     id: "integraciones-remitentes",
     label: "Remitentes",
-    href: "/panel/integraciones-remitentes",
+    href: "/panel/servicios?seccion=conexiones&sub=remitentes",
     grupo: "servicios",
     soloDueno: true,
   },
   { id: "reportes", label: "Reportes", href: "/panel/reportes", grupo: "reportes", indice: "reportes" },
-  { id: "bot", label: "Bot", href: "/panel/bot/config", grupo: "ajustes", indice: "bot" },
-  { id: "bot-historial", label: "Historial del bot", href: "/panel/bot/historial", grupo: "ajustes", indice: "bot" },
-  { id: "plan", label: "Plan", href: "/panel/plan", grupo: "ajustes" },
+  { id: "bot", label: "Bot", href: "/panel/bot", grupo: "ajustes", indice: "bot" },
+  { id: "bot-historial", label: "Historial del bot", href: "/panel/bot?seccion=historial", grupo: "ajustes", indice: "bot" },
+  { id: "plan", label: "Plan", href: "/panel/ajustes?seccion=plan", grupo: "ajustes" },
   // PRECIOS-01-T2 [rol]: el Empleado no ve la entrada; la URL igual corta 403.
-  { id: "configuracion", label: "Configuración", href: "/panel/configuracion", grupo: "ajustes", soloDueno: true },
+  { id: "configuracion", label: "Configuración", href: "/panel/productos?seccion=precios&sub=reglas", grupo: "ajustes", soloDueno: true },
   // P1-88: Más → Ajustes → Usuarios. Sin indice: no se esconde si el plan no carga.
-  { id: "usuarios", label: "Usuarios", href: "/panel/usuarios", grupo: "ajustes", soloDueno: true },
-  { id: "fiscal", label: "Facturación ARCA", href: "/panel/fiscal/delegacion", grupo: "ajustes" },
-  { id: "pronto", label: "Pronto", href: "/panel/pronto", grupo: "ajustes" },
+  { id: "usuarios", label: "Usuarios", href: "/panel/ajustes?seccion=usuarios", grupo: "ajustes", soloDueno: true },
+  { id: "fiscal", label: "Facturación ARCA", href: "/panel/ajustes?seccion=arca", grupo: "ajustes" },
   {
     id: "problemas-sugerencias",
     label: "Problemas y sugerencias",
@@ -369,6 +375,17 @@ export function derivarEstado({ cargando, error, items }: { cargando: boolean; e
   if (cargando) return "cargando";
   if (error) return "error";
   return items > 0 ? "listo" : "vacio";
+}
+
+const MENSAJE_ESTADO: Readonly<Record<EstadoWidget, (vacio: string) => string>> = {
+  cargando: () => "Cargando…",
+  error: () => "Sin conexión con el servidor.",
+  vacio: (vacio) => vacio,
+  listo: () => "",
+};
+
+export function mensajeEstado(estado: EstadoWidget, vacio: string): string {
+  return MENSAJE_ESTADO[estado](vacio);
 }
 
 // Las APIs devuelven `error` como texto o como zod flatten(); nunca mostrar "[object Object]".

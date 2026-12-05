@@ -24,7 +24,7 @@ const banner = activa ? banner_supresion({ motivo: activa.motivo, email }) : nul
   <div class="banner-supresion" data-banner-supresion data-clave={banner.clave} role="status">
     <p>{banner.detalle}</p>
     <div class="banner-supresion-acciones">
-      <a href="/panel/configuracion">Revisar</a>
+      <a href="/panel/productos?seccion=alertas&sub=destinatarios">Revisar</a>
       <button type="button" data-banner-descartar>Entendido</button>
     </div>
   </div>

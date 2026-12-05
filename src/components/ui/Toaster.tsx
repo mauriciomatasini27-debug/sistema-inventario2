@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { Toaster as SonnerToaster } from "sonner";
-
-type ToastPosition = "bottom-center" | "top-right";
+import {
+  CSS_TOASTER,
+  MEDIA_DESKTOP_TOASTER,
+  posicionToaster,
+  type ToastPosition,
+} from "../../lib/toaster-config.js";
 
 export function Toaster() {
   const [position, setPosition] = useState<ToastPosition>("bottom-center");
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    const sync = () => setPosition(mq.matches ? "top-right" : "bottom-center");
+    const mq = window.matchMedia(MEDIA_DESKTOP_TOASTER);
+    const sync = () => setPosition(posicionToaster(mq.matches));
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
@@ -30,9 +34,7 @@ export function Toaster() {
           } as React.CSSProperties,
         }}
       />
-      <style>{`[data-sonner-toaster]{z-index:60 !important}
-@media (max-width:767px){[data-sonner-toaster]{left:16px !important;right:16px !important;bottom:calc(16px + env(safe-area-inset-bottom,0px)) !important;width:auto !important}}
-@media (prefers-reduced-motion:reduce){[data-sonner-toaster] *{animation:none !important;transition:none !important}}`}</style>
+      <style>{CSS_TOASTER}</style>
     </>
   );
 }

@@ -5,16 +5,16 @@ const CORE = [
   { id: "ventas", label: "Ventas", href: "/venta" },
   { id: "devoluciones", label: "Devolución", href: "/panel/devoluciones" },
   { id: "caja", label: "Caja", href: "/panel/caja" },
-  { id: "stock", label: "Stock", href: "/panel/stock" },
-  { id: "precios", label: "Precios", href: "/panel/precios" },
+  { id: "stock", label: "Stock", href: "/panel/productos" },
+  { id: "precios", label: "Precios", href: "/panel/productos?seccion=precios" },
   { id: "proveedores", label: "Proveedores", href: "/panel/proveedores" },
-  { id: "consumos", label: "Consumos", href: "/panel/consumos" },
+  { id: "consumos", label: "Consumos", href: "/panel/servicios" },
   { id: "fiado", label: "Fiado", href: "/panel/fiado" },
   { id: "reportes", label: "Reportes", href: "/panel/reportes" },
 ];
 
-const BOT = { id: "bot", label: "Bot", href: "/panel/bot/config" };
-const ALERTAS = { id: "alertas", label: "Alertas", href: "/panel/alertas/umbrales" };
+const BOT = { id: "bot", label: "Bot", href: "/panel/bot?seccion=configuracion" };
+const ALERTAS = { id: "alertas", label: "Alertas", href: "/panel/productos?seccion=alertas&sub=umbrales" };
 const ASISTENTE = { id: "asistente", label: "Asistente", href: "#asistente" };
 
 const SIN_BOT_NI_ASISTENTE = [...CORE, ALERTAS];
@@ -35,9 +35,9 @@ test("sin bot ni asistente en el índice oculta Bot y deja el botón del asisten
   await asistenteIncluido(page);
   await page.goto("/panel");
 
-  await expect(page.locator('a[href="/panel/bot/config"]')).toBeHidden();
+  await expect(page.locator('a[href="/panel/bot?seccion=configuracion"]')).toBeHidden();
   await expect(page.locator("#asistente-abrir")).toBeVisible();
-  await expect(page.locator('a[href="/panel/alertas/umbrales"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/productos?seccion=alertas&sub=umbrales"]')).toBeVisible();
 });
 
 test("con todo encendido aparecen Bot, Alertas y Asistente", async ({ page }) => {
@@ -45,8 +45,8 @@ test("con todo encendido aparecen Bot, Alertas y Asistente", async ({ page }) =>
   await asistenteIncluido(page);
   await page.goto("/panel");
 
-  await expect(page.locator('a[href="/panel/bot/config"]')).toBeVisible();
-  await expect(page.locator('a[href="/panel/alertas/umbrales"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/bot?seccion=configuracion"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/productos?seccion=alertas&sub=umbrales"]')).toBeVisible();
   await expect(page.locator("#asistente-abrir")).toBeVisible();
 });
 
@@ -54,8 +54,8 @@ test("en /panel/caja el índice oculta la pill Bot y deja Alertas", async ({ pag
   await indice(page, SIN_BOT_NI_ASISTENTE);
   await page.goto("/panel/caja");
 
-  await expect(page.locator('a[href="/panel/bot/config"]')).toBeHidden();
-  await expect(page.locator('a[href="/panel/alertas/umbrales"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/bot?seccion=configuracion"]')).toBeHidden();
+  await expect(page.locator('a[href="/panel/productos?seccion=alertas&sub=umbrales"]')).toBeVisible();
   await expect(page.locator('a[href="/panel/caja"]')).toBeVisible();
 });
 
@@ -63,8 +63,8 @@ test("si el índice falla en /panel/caja las pills siguen visibles", async ({ pa
   await page.route("**/api/panel/indice", (r) => r.fulfill({ status: 500, json: { error: "falló" } }));
   await page.goto("/panel/caja");
 
-  await expect(page.locator('a[href="/panel/bot/config"]')).toBeVisible();
-  await expect(page.locator('a[href="/panel/alertas/umbrales"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/bot?seccion=configuracion"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/productos?seccion=alertas&sub=umbrales"]')).toBeVisible();
 });
 
 test("si el índice falla el panel muestra todos los módulos", async ({ page }) => {
@@ -72,8 +72,8 @@ test("si el índice falla el panel muestra todos los módulos", async ({ page })
   await asistenteIncluido(page);
   await page.goto("/panel");
 
-  await expect(page.locator('a[href="/panel/bot/config"]')).toBeVisible();
-  await expect(page.locator('a[href="/panel/alertas/umbrales"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/bot?seccion=configuracion"]')).toBeVisible();
+  await expect(page.locator('a[href="/panel/productos?seccion=alertas&sub=umbrales"]')).toBeVisible();
   await expect(page.locator("#asistente-abrir")).toBeVisible();
 });
 
@@ -86,7 +86,7 @@ for (const ancho of [360, 1280] as const) {
       await asistenteIncluido(page);
       await page.goto("/panel");
       if (ancho < 900) await page.getByRole("button", { name: "Más" }).click();
-      await expect(page.locator('a[href="/panel/bot/config"]')).toBeVisible();
+      await expect(page.locator('a[href="/panel/bot?seccion=configuracion"]')).toBeVisible();
       await expect(page.locator(".nav-bar a, .nav-bar button")).toHaveCount(5);
 
       const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

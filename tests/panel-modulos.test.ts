@@ -8,6 +8,7 @@ import {
   formatearCentavos,
   gruposMasVisibles,
   hrefModulo,
+  mensajeEstado,
   montoParaInput,
   pillsPanel,
   puedeVerSaldoCaja,
@@ -20,10 +21,10 @@ import { puedeCrearProductos } from "../src/modules/inventario/escaneo.js";
 describe("panel-modulos: navegación de pills", () => {
   it("los módulos resuelven a una pantalla real, sin anclas muertas", () => {
     expect(hrefModulo("caja")).toBe("/panel/caja");
-    expect(hrefModulo("stock")).toBe("/panel/stock");
-    expect(hrefModulo("precios")).toBe("/panel/precios");
+    expect(hrefModulo("stock")).toBe("/panel/productos");
+    expect(hrefModulo("precios")).toBe("/panel/productos?seccion=precios");
     expect(hrefModulo("proveedores")).toBe("/panel/proveedores");
-    expect(hrefModulo("consumos")).toBe("/panel/consumos");
+    expect(hrefModulo("consumos")).toBe("/panel/servicios?seccion=facturas");
     expect(hrefModulo("fiado")).toBe("/panel/fiado");
     expect(hrefModulo("devoluciones")).toBe("/panel/devoluciones");
     expect(hrefModulo("reportes")).toBe("/panel/reportes");
@@ -36,7 +37,7 @@ describe("panel-modulos: navegación de pills", () => {
   it("todos los módulos conocidos tienen pantalla", () => {
     for (const m of ["caja", "stock", "precios", "proveedores", "consumos", "fiado", "devoluciones", "reportes"] as const) {
       expect(tienePantalla(m), m).toBe(true);
-      expect(hrefModulo(m), m).toBe(`/panel/${m}`);
+      expect(hrefModulo(m), m).toMatch(/^\/panel\//);
     }
   });
 
@@ -47,16 +48,16 @@ describe("panel-modulos: navegación de pills", () => {
       "Ventas",
       "Devolución",
       "Caja",
-      "Stock",
+      "Productos",
       "Precios",
       "Proveedores",
-      "Consumos",
+      "Servicios",
       "Fiado",
       "Reportes",
       "Bot",
       "Alertas",
     ]);
-    expect(pills.filter((p) => p.activo).map((p) => p.label)).toEqual(["Stock"]);
+    expect(pills.filter((p) => p.activo).map((p) => p.label)).toEqual(["Productos"]);
     expect(pills.some((p) => p.href.startsWith("#"))).toBe(false);
   });
 
@@ -73,24 +74,26 @@ describe("panel-modulos: navegación de pills", () => {
     expect(esModuloPanel(null)).toBe(false);
     expect(esModuloPanel("")).toBe(false);
     expect(etiquetaModulo("proveedores")).toBe("Proveedores");
-    expect(etiquetaModulo("stock")).toBe("Stock");
+    expect(etiquetaModulo("stock")).toBe("Productos");
     expect(etiquetaModulo("devoluciones")).toBe("Devolución");
     expect(esModuloPanel("devoluciones")).toBe(true);
   });
 });
 
-describe("TB-158 barra y Más", () => {
-  it("la barra tiene cinco accesos y Vender queda al centro, destacado", () => {
-    expect(BARRA_TABLERO.map((a) => a.label)).toEqual(["Inicio", "Productos", "Vender", "Fiado", "Más"]);
-    expect(BARRA_TABLERO.map((a) => a.href)).toEqual(["/panel", "/panel/stock", "/venta", "/panel/fiado", null]);
-    expect(BARRA_TABLERO[2]?.destacado).toBe(true);
+describe("PANEL-589 barra de 4 accesos", () => {
+  it("la barra tiene cuatro accesos (Inicio, Productos, Caja, Vender) con Vender destacado e íconos", () => {
+    expect(BARRA_TABLERO.map((a) => a.label)).toEqual(["Inicio", "Productos", "Caja", "Vender"]);
+    expect(BARRA_TABLERO.map((a) => a.href)).toEqual(["/panel", "/panel/productos", "/panel/caja", "/venta"]);
+    expect(BARRA_TABLERO.map((a) => a.icono)).toEqual(["house", "package", "cash-register", "storefront"]);
+    expect(BARRA_TABLERO[3]?.destacado).toBe(true);
+    expect(BARRA_TABLERO.some((a) => a.href === null)).toBe(false);
     expect(BARRA_TABLERO.some((a) => a.href === "/panel/clientes")).toBe(false);
   });
 
   it("Más agrupa Devolución bajo Vender y no inventa /panel/clientes", () => {
     const dueno = gruposMasVisibles("dueno");
     const vender = dueno.find((g) => g.id === "vender");
-    expect(vender?.entradas.map((e) => e.href)).toEqual(["/panel/ventas-pendientes", "/panel/devoluciones"]);
+    expect(vender?.entradas.map((e) => e.href)).toEqual(["/panel/reportes?seccion=pendientes", "/panel/devoluciones"]);
     expect(dueno.flatMap((g) => g.entradas.map((e) => e.href))).not.toContain("/panel/clientes");
     expect(ENTRADAS_MAS.map((e) => e.href)).not.toContain("/panel/clientes");
   });
@@ -99,13 +102,13 @@ describe("TB-158 barra y Más", () => {
     const hrefs = (rol: "dueno" | "empleado") =>
       gruposMasVisibles(rol).flatMap((g) => g.entradas.map((e) => e.href));
     expect(hrefs("dueno")).toEqual(expect.arrayContaining([
-      "/panel/ventas-pendientes",
-      "/panel/integraciones",
-      "/panel/integraciones-remitentes",
+      "/panel/reportes?seccion=pendientes",
+      "/panel/servicios?seccion=conexiones",
+      "/panel/servicios?seccion=conexiones&sub=remitentes",
     ]));
-    expect(hrefs("empleado")).not.toEqual(expect.arrayContaining(["/panel/ventas-pendientes"]));
-    expect(hrefs("empleado")).not.toContain("/panel/integraciones");
-    expect(hrefs("empleado")).not.toContain("/panel/integraciones-remitentes");
+    expect(hrefs("empleado")).not.toEqual(expect.arrayContaining(["/panel/reportes?seccion=pendientes"]));
+    expect(hrefs("empleado")).not.toContain("/panel/servicios?seccion=conexiones");
+    expect(hrefs("empleado")).not.toContain("/panel/servicios?seccion=conexiones&sub=remitentes");
     expect(hrefs("empleado")).toContain("/panel/devoluciones");
     expect(hrefs("empleado")).toContain("/panel/caja");
   });
@@ -154,6 +157,13 @@ describe("panel-modulos: formato y estado de widgets", () => {
     expect(derivarEstado({ cargando: false, error: true, items: 0 })).toBe("error");
     expect(derivarEstado({ cargando: false, error: false, items: 0 })).toBe("vacio");
     expect(derivarEstado({ cargando: false, error: false, items: 3 })).toBe("listo");
+  });
+
+  it("mensajeEstado usa el texto del estado sin cascadas", () => {
+    expect(mensajeEstado("cargando", "Vacío")).toBe("Cargando…");
+    expect(mensajeEstado("error", "Vacío")).toBe("Sin conexión con el servidor.");
+    expect(mensajeEstado("vacio", "Nada por acá")).toBe("Nada por acá");
+    expect(mensajeEstado("listo", "Vacío")).toBe("");
   });
 });
 

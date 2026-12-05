@@ -7,11 +7,11 @@ declare global {
 }
 
 // DS-S4/S6: tema claro/oscuro por dispositivo con toggle y sin flash.
-const RUTAS = ["/venta", "/panel", "/panel/stock", "/admin"];
+const RUTAS = ["/venta", "/panel", "/panel/productos", "/admin"];
 
 async function toggleTema(page: import("@playwright/test").Page, ruta: string) {
   if (ruta.startsWith("/panel")) {
-    await page.locator("[data-panel-avatar]").click();
+    await page.locator("[data-panel-avatar]").first().click();
     return page.locator("button[data-tema-toggle][role='switch']");
   }
   return page.locator("button[data-tema-toggle]").first();
@@ -71,7 +71,7 @@ for (const ruta of RUTAS) {
         ? page.locator("button[data-tema-toggle][role='switch']")
         : page.locator("button[data-tema-toggle]").first();
       if (ruta.startsWith("/panel")) {
-        await page.locator("[data-panel-avatar]").click();
+        await page.locator("[data-panel-avatar]").first().click();
       }
       await expect(toggleTrasReload).toHaveAttribute("aria-pressed", "false");
     });

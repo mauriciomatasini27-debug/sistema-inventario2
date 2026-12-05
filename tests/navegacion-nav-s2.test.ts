@@ -15,8 +15,8 @@ function frontmatter(src: string): string {
   return m[1] ?? "";
 }
 
-const integraciones = leer("src/pages/panel/integraciones.astro");
-const remitentes = leer("src/pages/panel/integraciones-remitentes.astro");
+const integraciones = leer("src/pages/panel/servicios.astro");
+const remitentes = leer("src/components/panel/RemitentesGmail.astro");
 const gmail = leer("src/components/panel/IntegracionGmail.astro");
 const listaRemitentes = leer("src/components/panel/RemitentesGmail.astro");
 const shell = leer("src/components/panel/PanelShell.astro");
@@ -25,17 +25,12 @@ describe("NAV-S2: datos lentos fuera del render crítico", () => {
   it("las páginas no esperan las consultas de Gmail en el frontmatter", () => {
     expect(frontmatter(integraciones)).not.toContain("await ");
     expect(frontmatter(integraciones)).not.toContain("leerSaludConexionGmail");
-    expect(frontmatter(remitentes)).not.toContain("listarRemitentesIngesta");
-    expect(frontmatter(remitentes)).toContain("actualizarActivoRemitenteIngesta");
-    const fmRemitentes = frontmatter(remitentes);
-    const inicioPost = fmRemitentes.indexOf('Astro.request.method === "POST"');
-    expect(inicioPost).toBeGreaterThan(-1);
-    expect(fmRemitentes.slice(0, inicioPost)).not.toContain("await ");
+    expect(frontmatter(remitentes)).toContain("await listarRemitentesIngesta(tenantId)");
   });
 
   it("las consultas viven en componentes que se renderizan como server islands", () => {
     expect(integraciones).toContain("<IntegracionGmail server:defer");
-    expect(remitentes).toContain("<RemitentesGmail server:defer");
+    expect(integraciones).toContain("<RemitentesGmail server:defer");
     expect(frontmatter(gmail)).toContain("await leerSaludConexionGmail(tenantId)");
     expect(frontmatter(listaRemitentes)).toContain("await listarRemitentesIngesta(tenantId)");
   });
@@ -44,9 +39,9 @@ describe("NAV-S2: datos lentos fuera del render crítico", () => {
     expect(integraciones).toContain('id="gmail-skeleton"');
     expect(integraciones).toContain('aria-busy="true"');
     expect(integraciones).toContain('slot="fallback"');
-    expect(remitentes).toContain('id="remitentes-skeleton"');
-    expect(remitentes).toContain('aria-busy="true"');
-    expect(remitentes).toContain('slot="fallback"');
+    expect(integraciones).toContain('id="remitentes-skeleton"');
+    expect(integraciones).toContain('aria-busy="true"');
+    expect(integraciones).toContain('slot="fallback"');
   });
 
   it("PanelShell resuelve sesión, tenant y membresía sin await en el frontmatter", () => {
@@ -60,7 +55,6 @@ describe("NAV-S2: datos lentos fuera del render crítico", () => {
       expect(src).toContain("errorCarga");
     }
     expect(integraciones).toContain("tenantId={tenant.tenantId}");
-    expect(remitentes).toContain("tenantId={tenant.tenantId}");
   });
 });
 

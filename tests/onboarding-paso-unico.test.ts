@@ -23,7 +23,7 @@ function paso(con: Partial<PasoWizard>): PasoWizard {
 describe("TB-165: la semántica del paso vive en PasoWizard", () => {
   it("la salida de la rama «sí» la define el paso, no la vista", () => {
     const productos = PASOS_WIZARD.find((p) => p.key === "productos");
-    expect(destinoSi(productos, "Sí, cargar productos")).toBe("/panel/stock/importar");
+    expect(destinoSi(productos, "Sí, cargar productos")).toBe("/panel/productos?accion=importar");
     expect(destinoSi(productos, "Más tarde")).toBeNull();
 
     const caja = PASOS_WIZARD.find((p) => p.key === "caja");
@@ -63,7 +63,7 @@ describe("TB-165: la semántica del paso vive en PasoWizard", () => {
     s = avanzar(s, "No, trabajo solo"); // ahora el paso es productos
 
     const conSalida = transicionConSalida(s, "Sí, cargar productos");
-    expect(conSalida.salida).toBe("/panel/stock/importar");
+    expect(conSalida.salida).toBe("/panel/productos?accion=importar");
     expect(conSalida.state.respuestas.productos).toBe("Sí, cargar productos");
     expect(conSalida.state.paso).toBe(s.paso + 1);
 

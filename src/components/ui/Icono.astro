@@ -1,0 +1,40 @@
+---
+import { Icon } from "astro-icon/components";
+import { nombreIconoPh, type PesoIcono } from "../../lib/icono.js";
+
+interface Props {
+  nombre: string;
+  peso?: PesoIcono;
+  tamano?: number;
+  etiqueta?: string;
+  clase?: string;
+}
+
+const {
+  nombre,
+  peso = "regular",
+  tamano = 20,
+  etiqueta,
+  clase,
+} = Astro.props;
+
+const nombreIconify = nombreIconoPh(nombre, peso);
+---
+
+<Icon
+  name={nombreIconify}
+  width={tamano}
+  height={tamano}
+  class:list={["icono-ph", clase]}
+  aria-hidden={etiqueta ? undefined : "true"}
+  aria-label={etiqueta}
+  role={etiqueta ? "img" : undefined}
+/>
+
+<style is:global>
+  .icono-ph {
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: middle;
+  }
+</style>

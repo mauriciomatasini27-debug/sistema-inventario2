@@ -2,24 +2,30 @@
 import PanelShell from "../components/panel/PanelShell.astro";
 import BienvenidaDialog from "../components/panel/BienvenidaDialog.astro";
 import GuiaEmpleado from "../components/panel/GuiaEmpleado.astro";
-import KpiStrip from "../components/panel/KpiStrip.astro";
-import UpsellCard from "../components/panel/UpsellCard.astro";
-import AsistenteDrawer from "../components/panel/AsistenteDrawer.astro";
-import { esDueno, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
+import Icono from "../components/ui/Icono.astro";
+import { esDueno, membershipActiva, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
 import { control } from "../lib/store.js";
 import { tenantDeRequest } from "../lib/tenant-context.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../lib/panel-modulos.js";
-import { orientacionParaPanel, urlCuestionario } from "../modules/onboarding/orientacion-panel.js";
+import { resolverSaludoPanel } from "../lib/panel-saludo.js";
+import { datosCuentaBarra } from "../lib/panel-topbar.js";
+import { enmascararEmail } from "../modules/auth/auditoria.js";
+import { orientacionParaPanel } from "../modules/onboarding/orientacion-panel.js";
+import { leerCatalogo, planIncluye } from "../lib/repos/planes.js";
+import {
+  construirTarjetasInicio,
+  HASHES_LEGACY,
+  resolverInclusionBotInicio,
+} from "../lib/panel-inicio.js";
 
-// BIEN-S2 (ADR-0115): tenant y sub en servidor; el diálogo solo para Dueño.
-// P1-35: el nombre del comercio activo va en el saludo (antes era genérico).
 const tenantRes = tenantDeRequest(Astro.request);
 const sesion = resolverSesion(Astro.request);
+const tenantId = tenantRes.ok ? tenantRes.tenantId : null;
 const esDuenoDelComercio =
   tenantRes.ok &&
   sesion !== null &&
   esDueno(tenantRes.tenantId, sesion.googleSub);
-// TB-165 [rol]: rol efectivo desde sesión y membership activa (nunca del body).
+
 const efectivo = resolverRolEfectivo(Astro.request);
 const orientacion = orientacionParaPanel(
   efectivo.estado === "sesion" ? efectivo.rol : null,
@@ -29,193 +35,404 @@ const orientacion = orientacionParaPanel(
 const mostrarBienvenida = orientacion.mostrarBienvenida;
 const guiaEmpleado = orientacion.pasosEmpleado;
 const bienvenidaTenantId = mostrarBienvenida ? tenantRes.tenantId : "";
-const bienvenidaGoogleSub = mostrarBienvenida ? sesion.googleSub : "";
-// TB-165 [rol]: el cuestionario es opcional del Dueño, no la entrada post-login.
-const cuestionarioHref = urlCuestionario(
-  mostrarBienvenida,
-  tenantRes.ok ? tenantRes.tenantId : "",
-);
+const bienvenidaGoogleSub = mostrarBienvenida && sesion ? sesion.googleSub : "";
+
 const nombreComercio = tenantRes.ok
   ? (control.tenants.get(tenantRes.tenantId)?.nombreComercio?.trim() || null)
   : null;
 const tituloPanel = nombreComercio ? `Inicio · ${nombreComercio}` : "Inicio";
+
+const esWorstDev =
+  import.meta.env.DEV && Astro.url.searchParams.get("data") === "worst";
+
+const saludoBase = resolverSaludoPanel({
+  googleSub: sesion?.googleSub ?? null,
+  tenantId,
+});
+const saludo = esWorstDev
+  ? "Hola, Maximiliano Alejandro Villalba-Cornejo"
+  : saludoBase;
+
 const nav = rolParaNav(efectivo);
 const verSaldo = puedeVerSaldoCaja(nav.rol, nav.permisos);
+
+let nombreCrudo: string | null = null;
+let rolMembresia: "dueno" | "empleado" | null = nav.rol;
+if (sesion) {
+  const u = control.users.get(sesion.googleSub);
+  nombreCrudo = u?.nombre?.trim() || (u?.email ? enmascararEmail(u.email) : null);
+  if (tenantId) {
+    const m = membershipActiva(tenantId, sesion.googleSub);
+    if (m) rolMembresia = m.rol;
+  }
+}
+const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
+
+const botInclusion = await resolverInclusionBotInicio(tenantId, {
+  planIncluyeFn: (id, feature) => planIncluye(id, feature),
+});
+
+let enMora = false;
+let nombrePlanRequerido: string | null = null;
+if (!botInclusion.incluida) {
+  try {
+    const catalogo = await leerCatalogo();
+    const planActual = botInclusion.planId
+      ? catalogo.find((p) => p.id === botInclusion.planId)
+      : null;
+    if (planActual?.features.bot_consulta) {
+      enMora = true;
+    } else {
+      nombrePlanRequerido =
+        catalogo.find((p) => p.features.bot_consulta)?.nombre ?? null;
+    }
+  } catch (error) {
+    console.warn("[panel] fallo al leer catalogo de planes:", error);
+  }
+}
+
+const tarjetas = construirTarjetasInicio({
+  rol: nav.rol,
+  permisos: nav.permisos,
+  botInclusion,
+  enMora,
+  nombrePlanRequerido,
+});
+
+const worstPills: Record<string, { texto: string; tono: string; estado: string }> = {
+  caja: { texto: "-$999,9 M", tono: "peligro", estado: "listo" },
+  productos: { texto: "999 bajos", tono: "alerta", estado: "listo" },
+  reportes: { texto: "9999 hoy", tono: "neutro", estado: "listo" },
+};
 ---
 
 <PanelShell titulo={tituloPanel} comercio={nombreComercio ?? ""} activo="dashboard" ocultarTitulo>
-  <h1 class="hello">Hola{nombreComercio ? ` · ${nombreComercio}` : ""}</h1>
-  <p class="sub">Números de hoy, avisos y los tres accesos del día.</p>
+  <script is:inline define:vars={{ hashesLegacy: HASHES_LEGACY }}>
+    (() => {
+      const destino = hashesLegacy[window.location.hash.trim().toLowerCase()];
+      if (destino) window.location.replace(destino);
+    })();
+  </script>
 
-  <KpiStrip verSaldo={verSaldo} />
+  <header class="inicio-cabecera">
+    <div class="inicio-saludo">
+      <h1 class="hello">{saludo}</h1>
+      {nombreComercio && <p class="inicio-comercio">{nombreComercio}</p>}
+    </div>
+    <button
+      type="button"
+      class="inicio-avatar-movil"
+      data-panel-avatar
+      aria-haspopup="dialog"
+      aria-controls="panel-cuenta-menu"
+      aria-expanded="false"
+      aria-label={`Perfil y tema: ${cuentaBarra.nombre}, ${cuentaBarra.rol}`}
+    >
+      <span aria-hidden="true">{cuentaBarra.inicial}</span>
+    </button>
+  </header>
 
-  {guiaEmpleado.length > 0 && <GuiaEmpleado pasos={guiaEmpleado} />}
+  <div
+    id="inicio-error-banner"
+    class="inicio-error-banner"
+    role="status"
+    aria-live="polite"
+    hidden={!esWorstDev}
+  >
+    <span>No pudimos cargar algunos datos.</span>
+    <button type="button" id="inicio-reintentar" class="inicio-reintentar">
+      Reintentar
+    </button>
+  </div>
 
-  <section class="card" aria-label="Avisos">
-    <h2>Avisos</h2>
-    <p id="aviso-stock" hidden></p>
-    <p id="aviso-stock-vacio" class="estado">Sin avisos de stock por ahora.</p>
+  <section
+    id="inicio-grilla"
+    class="tarjetas-acceso"
+    aria-label="Tarjetas de acceso"
+    data-ver-saldo={verSaldo ? "si" : "no"}
+    data-worst={esWorstDev ? "si" : "no"}
+  >
+    {
+      tarjetas.map((tarjeta) => {
+        const worst = esWorstDev ? worstPills[tarjeta.id] : undefined;
+        const estado = worst ? worst.estado : tarjeta.estadoInicial;
+        const pillTexto = worst ? worst.texto : tarjeta.pillTexto;
+        const pillTono = worst ? worst.tono : tarjeta.pillTono;
+        const mostrarPill =
+          estado === "cargando" ||
+          estado === "fuera_de_plan" ||
+          (pillTexto !== null && estado !== "sin_permiso");
+
+        return (
+          <a
+            href={tarjeta.href}
+            class:list={[
+              "tarjeta-acceso",
+              { "tarjeta-acceso--dashed": estado === "fuera_de_plan" },
+            ]}
+            data-tarjeta-id={tarjeta.id}
+            data-estado={estado}
+          >
+            <span class="tarjeta-acceso__icono" aria-hidden="true">
+              <Icono nombre={tarjeta.icono} tamano={24} />
+            </span>
+            <span class="tarjeta-acceso__titulo">{tarjeta.label}</span>
+            {mostrarPill && (
+              <span
+                class="tarjeta-acceso__pill"
+                data-tarjeta-pill
+                data-tono={pillTono}
+              >
+                {tarjeta.pillConCandado && (
+                  <Icono nombre="lock-simple" tamano={12} clase="tarjeta-acceso__candado" />
+                )}
+                {estado === "cargando" ? (
+                  <i class="skel tarjeta-acceso__skel" aria-hidden="true" />
+                ) : (
+                  <span data-tarjeta-pill-texto>{pillTexto ?? ""}</span>
+                )}
+              </span>
+            )}
+          </a>
+        );
+      })
+    }
   </section>
 
-  <nav class="atajos" aria-label="Atajos">
-    <a class="sg-flame-cta atajo" href="/venta">Vender</a>
-    <a class="atajo" href="/panel/stock">Productos</a>
-    <a class="atajo" href="/panel/fiado">Fiado</a>
-    {cuestionarioHref && (
-      <a class="atajo" data-cuestionario-link href={cuestionarioHref}>Configurar comercio</a>
-    )}
-  </nav>
-
-  <UpsellCard />
-  <AsistenteDrawer />
-
-  <style is:global>
-    .atajos { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-    .atajos a {
-      min-height: 44px;
-      min-width: 44px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      padding: 8px 16px;
-      border-radius: 999px;
-      text-decoration: none;
-      white-space: nowrap;
-      flex-shrink: 0;
-      font-weight: 700;
-    }
-    .panel-shell .atajos a.sg-flame-cta { color: var(--color-star-white); }
-    .panel-shell .atajos a:not(.sg-flame-cta) {
-      background: var(--color-charcoal);
-      color: var(--color-star-white);
-      border: 1px solid var(--color-mid);
-    }
-  </style>
-
-  <script>
-    import { renderResumen, renderResumenError } from "../lib/panel-dashboard.js";
-    import {
-      CLAVE_DESCARTES_UPSELL,
-      elegirOferta,
-      esOfertaUpsell,
-      type OfertaUpsell,
-    } from "../lib/panel-upsell.js";
-
-    const CLAVE_DESCARTES = CLAVE_DESCARTES_UPSELL;
-
-    function leerDescartes(): Record<string, number> | null {
-      try {
-        const crudo = localStorage.getItem(CLAVE_DESCARTES);
-        if (crudo === null) return {};
-        const datos: unknown = JSON.parse(crudo);
-        if (typeof datos !== "object" || datos === null || Array.isArray(datos)) return null;
-        const salida: Record<string, number> = {};
-        for (const [modulo, marca] of Object.entries(datos)) {
-          if (typeof marca === "number" && Number.isFinite(marca)) salida[modulo] = marca;
-        }
-        return salida;
-      } catch (error) {
-        console.warn("[panel] no pudimos leer los descartes de upsell", error);
-        return null;
-      }
-    }
-
-    function pintarAvisoStock(crudo: { stock_bajo?: unknown }): void {
-      const aviso = document.getElementById("aviso-stock");
-      const vacio = document.getElementById("aviso-stock-vacio");
-      if (!aviso || !vacio) return;
-      // TB-159: con cero avisos el nodo sigue hidden y vacío. Sin esta marca Modo no ve que la carga terminó.
-      aviso.dataset.cargado = "si";
-      const n = Number(crudo.stock_bajo ?? 0);
-      aviso.replaceChildren();
-      if (!Number.isFinite(n) || n <= 0) {
-        aviso.hidden = true;
-        vacio.hidden = false;
-        return;
-      }
-      const texto = document.createTextNode(
-        n === 1 ? "1 producto con stock bajo. " : `${n} productos con stock bajo. `,
-      );
-      const link = document.createElement("a");
-      link.href = "/panel/stock";
-      link.textContent = "Ver productos";
-      aviso.append(texto, link);
-      aviso.hidden = false;
-      vacio.hidden = true;
-    }
-
-    function aplicarUpsell(crudo: unknown): void {
-      if (typeof crudo !== "object" || crudo === null) return;
-      const card = document.querySelector<HTMLElement>("[data-upsell]");
-      if (!card) return;
-      const datos = crudo as { upsell?: unknown; rol?: unknown };
-      if (!Array.isArray(datos.upsell)) return;
-      const ofertas: OfertaUpsell[] = [];
-      for (const item of datos.upsell) {
-        if (esOfertaUpsell(item)) ofertas.push(item);
-      }
-      const descartes = leerDescartes();
-      if (descartes === null) return;
-      const oferta = elegirOferta({ ofertas, descartes, ahora: Date.now() });
-      if (oferta === null) return;
-
-      const titulo = card.querySelector<HTMLElement>("[data-upsell-titulo]");
-      const texto = card.querySelector<HTMLElement>("[data-upsell-texto]");
-      const link = card.querySelector<HTMLElement>("[data-upsell-link]");
-      const empleado = card.querySelector<HTMLElement>("[data-upsell-empleado]");
-      if (!titulo || !texto || !link || !empleado) return;
-
-      titulo.textContent = oferta.titulo;
-      texto.textContent = oferta.texto;
-      const dueno = datos.rol === "dueno";
-      link.hidden = !dueno;
-      empleado.hidden = dueno;
-      card.dataset.upsellModulo = oferta.modulo;
-      card.hidden = false;
-    }
-
-    function descartarUpsell(): void {
-      const card = document.querySelector<HTMLElement>("[data-upsell]");
-      if (!card) return;
-      const modulo = card.dataset.upsellModulo;
-      if (modulo) {
-        const descartes = leerDescartes() ?? {};
-        descartes[modulo] = Date.now();
-        try {
-          localStorage.setItem(CLAVE_DESCARTES, JSON.stringify(descartes));
-        } catch (error) {
-          console.warn("[panel] no pudimos guardar el descarte de upsell", error);
-        }
-      }
-      card.hidden = true;
-    }
-
-    document
-      .querySelector<HTMLButtonElement>("[data-upsell-descartar]")
-      ?.addEventListener("click", descartarUpsell);
-
-    fetch("/api/panel/indice")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((crudo) => {
-        aplicarUpsell(crudo);
-      })
-      .catch((error) => {
-        console.warn("[panel] no pudimos leer el índice de módulos", error);
-      });
-
-    fetch("/api/sales/resumen").then(async (r) => {
-      if (!r.ok) throw new Error("http " + r.status);
-      const resumen = await r.json();
-      renderResumen(resumen);
-      pintarAvisoStock(resumen);
-    }).catch(() => {
-      renderResumenError();
-      const aviso = document.getElementById("aviso-stock");
-      if (aviso) aviso.dataset.cargado = "error";
-    });
-  </script>
-  {mostrarBienvenida ? (
+  {guiaEmpleado.length > 0 && <GuiaEmpleado pasos={guiaEmpleado} />}
+  {mostrarBienvenida && (
     <BienvenidaDialog tenantId={bienvenidaTenantId} googleSub={bienvenidaGoogleSub} />
-  ) : null}
+  )}
 </PanelShell>
+
+<script>
+  import { iniciarCargaInicio } from "../lib/panel-inicio-carga.js";
+
+  const grilla = document.getElementById("inicio-grilla");
+  const banner = document.getElementById("inicio-error-banner");
+  const btnReintentar = document.getElementById("inicio-reintentar");
+
+  if (grilla && grilla.dataset.worst !== "si") {
+    const verSaldo = grilla.dataset.verSaldo === "si";
+    const ctrl = iniciarCargaInicio({
+      verSaldo,
+      alActualizarTarjeta: (id, estado, pillTexto, pillTono) => {
+        const tarjeta = grilla.querySelector<HTMLElement>(`[data-tarjeta-id="${id}"]`);
+        if (!tarjeta) return;
+        tarjeta.dataset.estado = estado;
+        const pill = tarjeta.querySelector<HTMLElement>("[data-tarjeta-pill]");
+        if (!pill) return;
+        pill.dataset.tono = pillTono;
+        const skel = pill.querySelector(".tarjeta-acceso__skel");
+        if (skel) skel.remove();
+        let textoEl = pill.querySelector<HTMLElement>("[data-tarjeta-pill-texto]");
+        if (!textoEl) {
+          textoEl = document.createElement("span");
+          textoEl.dataset.tarjetaPillTexto = "";
+          pill.appendChild(textoEl);
+        }
+        textoEl.textContent = pillTexto ?? "";
+      },
+      alCambiarError: (hayError) => {
+        if (banner) banner.hidden = !hayError;
+      },
+    });
+
+    btnReintentar?.addEventListener("click", () => {
+      void ctrl.reintentar();
+    });
+  }
+</script>
+
+<style is:global>
+  .inicio-cabecera {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0 16px;
+  }
+
+  .inicio-saludo {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .inicio-saludo .hello {
+    margin: 0;
+    font-size: clamp(24px, 4vw, 34px);
+    font-weight: 600;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .inicio-comercio {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--tema-texto-suave);
+    overflow-wrap: anywhere;
+  }
+
+  .inicio-avatar-movil {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    font-weight: 700;
+    font-size: 16px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  @media (min-width: 900px) {
+    .inicio-avatar-movil {
+      display: none;
+    }
+  }
+
+  .inicio-error-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    margin: 0 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    font-size: 14px;
+  }
+
+  .inicio-error-banner[hidden] {
+    display: none;
+  }
+
+  .inicio-reintentar {
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    background: transparent;
+    color: var(--tema-acento);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .tarjetas-acceso {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  @media (min-width: 560px) {
+    .tarjetas-acceso {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .panel-shell a.tarjeta-acceso {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    min-height: 112px;
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    text-decoration: none;
+    box-sizing: border-box;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .panel-shell a.tarjeta-acceso.tarjeta-acceso--dashed {
+    border-style: dashed;
+    color: var(--tema-texto-suave);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .panel-shell a.tarjeta-acceso:hover {
+      border-color: var(--tema-texto);
+    }
+  }
+
+  .panel-shell a.tarjeta-acceso:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+  }
+
+  .tarjeta-acceso__icono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    flex-shrink: 0;
+  }
+
+  .tarjeta-acceso__titulo {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .tarjeta-acceso__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    background: var(--tema-fondo);
+    color: var(--tema-texto-suave);
+    border: 1px solid var(--tema-linea);
+    white-space: nowrap;
+  }
+
+  .tarjeta-acceso__pill[data-tono="exito"] {
+    color: var(--tema-texto);
+  }
+
+  .tarjeta-acceso__pill[data-tono="alerta"] {
+    color: var(--estado-aviso);
+  }
+
+  .tarjeta-acceso__pill[data-tono="peligro"] {
+    color: var(--estado-peligro);
+  }
+
+  .tarjeta-acceso__skel {
+    display: inline-block;
+    width: 44px;
+    height: 12px;
+    border-radius: 999px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tarjeta-acceso__skel {
+      animation: none !important;
+    }
+  }
+</style>

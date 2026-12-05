@@ -14,7 +14,7 @@ function bloque(desde: string, hasta?: string): string {
 
 describe("P1-52: el dueño lista, carga y deshace un comprobante QR desde /panel/caja", () => {
   it("la tarjeta pide número y monto, y dice que el origen es manual", () => {
-    const tarjeta = bloque("<h2>Comprobantes QR</h2>", "<h2>Retiro a caja fuerte</h2>");
+    const tarjeta = bloque('<section class="card" id="card-qr"', '<GrupoInset id="caja-acciones"');
     expect(tarjeta).toContain('id="qr-form"');
     expect(tarjeta).toContain('id="qr-numero"');
     expect(tarjeta).toContain('data-campo="numero_operacion"');

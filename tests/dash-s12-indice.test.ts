@@ -134,11 +134,11 @@ describe("DASH-S12 modelo del índice", () => {
   });
 
   it("devuelve etiqueta y destino reales de bot y alertas", () => {
-    expect(indicePanel(TODO)).toContainEqual({ id: "bot", label: "Bot", href: "/panel/bot/config" });
+    expect(indicePanel(TODO)).toContainEqual({ id: "bot", label: "Bot", href: "/panel/bot" });
     expect(indicePanel(TODO)).toContainEqual({
       id: "alertas",
       label: "Alertas",
-      href: "/panel/alertas/umbrales",
+      href: "/panel/productos?seccion=alertas&sub=umbrales",
     });
   });
 
@@ -159,10 +159,8 @@ describe("DASH-S12 modelo del índice", () => {
       .map((m) => m[1])
       .filter((id): id is string => id !== undefined);
     for (const id of literales) expect(conocidos.has(id), id).toBe(true);
-    for (const id of ["bot", "alertas"] as const) {
-      expect(fuentes).toContain(`data-modulo-indice={${id}.id}`);
-      expect(fuentes).toContain(`moduloIndice("${id}")`);
-    }
+    expect(fuentes).toContain("data-modulo-indice={bot.id}");
+    expect(fuentes).toContain('moduloIndice("bot")');
     // PLAN-S9: el drawer no se esconde con el índice. Fuera de plan se abre y muestra upsell.
     expect(fuentes).not.toContain("data-modulo-indice={asistente.id}");
   });
@@ -198,15 +196,15 @@ describe("DASH-S12 GET /api/panel/indice", () => {
       { id: "ventas", label: "Ventas", href: "/venta" },
       { id: "devoluciones", label: "Devolución", href: "/panel/devoluciones" },
       { id: "caja", label: "Caja", href: "/panel/caja" },
-      { id: "stock", label: "Stock", href: "/panel/stock" },
-      { id: "precios", label: "Precios", href: "/panel/precios" },
+      { id: "stock", label: "Productos", href: "/panel/productos" },
+      { id: "precios", label: "Precios", href: "/panel/productos?seccion=precios" },
       { id: "proveedores", label: "Proveedores", href: "/panel/proveedores" },
-      { id: "consumos", label: "Consumos", href: "/panel/consumos" },
+      { id: "consumos", label: "Servicios", href: "/panel/servicios?seccion=facturas" },
       { id: "fiado", label: "Fiado", href: "/panel/fiado" },
       { id: "reportes", label: "Reportes", href: "/panel/reportes" },
-      { id: "ventas-pendientes", label: "Ventas pendientes", href: "/panel/ventas-pendientes" },
-      { id: "bot", label: "Bot", href: "/panel/bot/config" },
-      { id: "alertas", label: "Alertas", href: "/panel/alertas/umbrales" },
+      { id: "ventas-pendientes", label: "Ventas pendientes", href: "/panel/reportes?seccion=pendientes" },
+      { id: "bot", label: "Bot", href: "/panel/bot" },
+      { id: "alertas", label: "Alertas", href: "/panel/productos?seccion=alertas&sub=umbrales" },
       { id: "asistente", label: "Asistente", href: "#asistente" },
     ]);
   });

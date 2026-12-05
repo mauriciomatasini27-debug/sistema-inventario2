@@ -1,0 +1,39 @@
+---
+import PanelShell from "../../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../../components/ui/TituloColapsable.astro";
+import SegmentedControl from "../../../components/ui/SegmentedControl.astro";
+import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
+import BotConfig from "../_secciones/BotConfig.astro";
+import BotHistorial from "../_secciones/BotHistorial.astro";
+
+export const prerender = false;
+
+const seccion = Astro.url.searchParams.get("seccion") === "historial" ? "historial" : "configuracion";
+const segmentos = [
+  {
+    valor: "configuracion",
+    etiqueta: "Configuración",
+    href: "/panel/bot?seccion=configuracion",
+    activo: seccion === "configuracion",
+  },
+  {
+    valor: "historial",
+    etiqueta: "Historial",
+    href: "/panel/bot?seccion=historial",
+    activo: seccion === "historial",
+  },
+];
+
+const subtitulo =
+  seccion === "historial"
+    ? "Consultas de stock y precio respondidas por WhatsApp."
+    : "Vinculá el WhatsApp del comercio y elegí qué puede hacer el bot.";
+---
+
+<PanelShell ocultarTitulo>
+  <TituloColapsable titulo="Bot de WhatsApp" subtitulo={subtitulo} tituloCompacto="Bot" />
+  <UpsellPantalla superficie="bot">
+    <SegmentedControl etiquetaAria="Secciones del bot" items={segmentos} valorActivo={seccion} />
+    {seccion === "historial" ? <BotHistorial /> : <BotConfig />}
+  </UpsellPantalla>
+</PanelShell>

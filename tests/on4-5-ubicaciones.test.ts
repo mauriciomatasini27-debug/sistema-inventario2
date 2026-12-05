@@ -66,7 +66,7 @@ describe("ON4.5 GET /api/locations agrega sembradas_por_rubro sin romper la list
 });
 
 describe("ON4.5 /panel/stock muestra la sección Ubicaciones y el aviso", () => {
-  const stock = leer("src/pages/panel/stock.astro");
+  const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
 
   it("lista y crea ubicaciones contra /api/locations", () => {
     expect(stock).toContain('id="ubicaciones"');

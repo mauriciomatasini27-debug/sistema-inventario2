@@ -5,12 +5,16 @@ const MAX_PANTALLA = 80;
 
 const PANTALLA_POR_RUTA: Readonly<Record<string, string>> = {
   "/panel": "Inicio",
-  "/panel/stock": "Productos",
-  "/venta": "Venta mostrador",
-  "/panel/fiado": "Fiado",
+  "/panel/productos": "Productos",
   "/panel/caja": "Caja",
+  "/panel/fiado": "Fiado",
   "/panel/reportes": "Reportes",
-  "/panel/plan": "Plan",
+  "/panel/ajustes": "Ajustes",
+  "/panel/servicios": "Servicios",
+  "/panel/proveedores": "Proveedores",
+  "/panel/devoluciones": "Devoluciones",
+  "/panel/bot": "Bot",
+  "/venta": "Venta mostrador",
 };
 
 export function limpiarRuta(rutaCruda: string | null | undefined): string {

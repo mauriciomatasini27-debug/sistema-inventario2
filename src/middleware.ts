@@ -3,6 +3,7 @@ import { control } from "./lib/store.js";
 import { membershipActiva, resolverSesion } from "./lib/control.js";
 import { rehidratarMembresias } from "./lib/rehidratar-membresia.js";
 import { rehidratarSesion } from "./lib/rehidratar-sesion.js";
+import { rehidratarUsuario } from "./lib/rehidratar-usuario.js";
 import { gateJob, gateTenantDatos } from "./lib/tenant-context.js";
 import { conTenant } from "./lib/tenant-mode.js";
 import { BaseNoDisponible } from "./lib/server-db.js";
@@ -37,13 +38,17 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
   // Sesión creada en este proceso con el comercio todavía vacío (el login
   // anterior no lo cargó). Hay que traerlo antes de que la ruta decida el 403.
   const sesion = resolverSesion(request);
-  if (
-    sesion &&
-    (!sesion.tenantId ||
+  if (sesion) {
+    if (
+      !sesion.tenantId ||
       !control.tenants.has(sesion.tenantId) ||
-      !membershipActiva(sesion.tenantId, sesion.googleSub))
-  ) {
-    await rehidratarMembresias(sesion.googleSub);
+      !membershipActiva(sesion.tenantId, sesion.googleSub)
+    ) {
+      await rehidratarMembresias(sesion.googleSub);
+    }
+    if (!control.users.has(sesion.googleSub)) {
+      await rehidratarUsuario(sesion.googleSub);
+    }
   }
 
   // Por qué el gate corre por request: fija el tenant una vez para todo el

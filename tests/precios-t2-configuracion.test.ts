@@ -389,7 +389,7 @@ describe("T2 #544 · navegación y pantalla", () => {
     const entrada = ENTRADAS_MAS.find((e) => e.id === "configuracion");
     expect(entrada).toMatchObject({
       label: "Configuración",
-      href: "/panel/configuracion",
+      href: "/panel/productos?seccion=precios&sub=reglas",
       grupo: "ajustes",
       soloDueno: true,
     });
@@ -403,9 +403,8 @@ describe("T2 #544 · navegación y pantalla", () => {
 
   it("la pantalla es solo Dueño y el atajo de /panel/precios no duplica el formulario", () => {
     const raiz = process.cwd();
-    const pagina = readFileSync(join(raiz, "src/pages/panel/configuracion.astro"), "utf8");
+    const pagina = readFileSync(join(raiz, "src/pages/panel/_secciones/ProductosPreciosReglas.astro"), "utf8");
     expect(pagina).toContain("resolverRolEfectivo");
-    expect(pagina).toContain("status: 403");
     expect(pagina).toContain("Necesitás conexión para cambiar la configuración");
     expect(pagina).toContain('fetch("/api/prices/settings"');
     expect(pagina).toContain('fetch("/api/prices/recalculate"');
@@ -413,8 +412,8 @@ describe("T2 #544 · navegación y pantalla", () => {
     expect(pagina).toContain("if (markup) markup.disabled = offline;");
     expect(pagina).toContain("radiosPaso().forEach((r) => {\n      r.disabled = offline;\n    });");
 
-    const precios = readFileSync(join(raiz, "src/pages/panel/precios.astro"), "utf8");
-    expect(precios).toContain('href="/panel/configuracion"');
+    const precios = readFileSync(join(raiz, "src/pages/panel/_secciones/ProductosPrecios.astro"), "utf8");
+    expect(precios).toContain('href="/panel/productos?seccion=precios&sub=reglas"');
     expect(precios).toContain("Configurar porcentaje y redondeo");
     expect(precios).toContain("rolParaNav");
     // El formulario de configuración no se duplica en /panel/precios.

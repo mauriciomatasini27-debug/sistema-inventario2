@@ -21,7 +21,7 @@ describe("P1-51: el dueño descarga el historial CSV desde /panel/caja", () => {
   });
 
   it("pide GET /api/cash/export sin query y baja caja-historial.csv", () => {
-    const exportar = bloque('$("export-enviar").addEventListener', '$("drop-form").addEventListener');
+    const exportar = bloque('$("export-enviar").addEventListener', '$("drop-form")?.addEventListener');
     expect(exportar).toContain('fetch("/api/cash/export")');
     expect(exportar).not.toContain("/api/cash/export?");
     expect(exportar).not.toContain('method: "POST"');
@@ -32,7 +32,7 @@ describe("P1-51: el dueño descarga el historial CSV desde /panel/caja", () => {
   });
 
   it("un 403, un 422 o un 503 usan textoError y un fallo de red avisa sin conexión", () => {
-    const exportar = bloque('$("export-enviar").addEventListener', '$("drop-form").addEventListener');
+    const exportar = bloque('$("export-enviar").addEventListener', '$("drop-form")?.addEventListener');
     const error = exportar.indexOf("textoError(j.error, r.status)");
     expect(exportar.indexOf("if (!r.ok)")).toBeGreaterThan(-1);
     expect(error).toBeGreaterThan(exportar.indexOf("if (!r.ok)"));

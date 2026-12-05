@@ -107,7 +107,7 @@ describe("ON4-5 renombrar ubicaciones: PATCH /api/locations", () => {
 });
 
 describe("ON4-5 renombrar ubicaciones: UI de /panel/stock", () => {
-  const stock = leer("src/pages/panel/stock.astro");
+  const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
 
   it("cada fila ofrece Renombrar contra PATCH /api/locations", () => {
     expect(stock).toContain('"Renombrar"');

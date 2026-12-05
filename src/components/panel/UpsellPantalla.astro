@@ -29,7 +29,7 @@ const verPlanes = pantalla?.cta === "ver_planes";
   <p data-upsell-pantalla-actual>{pantalla?.planActualTexto ?? ""}</p>
   <p data-upsell-pantalla-modulo hidden={!pantalla?.planModuloTexto}>{pantalla?.planModuloTexto ?? ""}</p>
   <p class="upsell-pantalla-acciones">
-    <a data-upsell-pantalla-ver href="/panel/plan" hidden={!verPlanes}>Ver planes</a>
+    <a data-upsell-pantalla-ver href="/panel/ajustes?seccion=plan" hidden={!verPlanes}>Ver planes</a>
     <span data-upsell-pantalla-empleado hidden={pantalla === null || verPlanes}>Pedile al Dueño que lo active</span>
   </p>
 </section>

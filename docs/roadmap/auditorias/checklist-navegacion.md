@@ -4,6 +4,28 @@ Fecha: 2026-11-23. Historia: AUD-S6 de PRD-AUD-03, restringida por ADR-0127.
 Evidencia: `evidencia-aud-s6/2026-11-23/` (un JSON por pantalla más `resumen.json`).
 Registro que este checklist consume: `trazabilidad-README.md` y los `trazabilidad-<módulo>.md`.
 
+
+## Actualización PANEL-583 (2026-12-05): 10 rutas canónicas
+
+El rediseño mobile-first consolidó el panel en 10 rutas canónicas. El checklist histórico de
+abajo se conserva como evidencia; para correrlo hoy, usá estas rutas:
+
+| Pantalla | Ruta canónica | Redirecciones legacy |
+|---|---|---|
+| Inicio | `/panel` | `/panel/pronto` |
+| Caja | `/panel/caja` | — |
+| Productos | `/panel/productos` | `/panel/stock`, `/panel/stock/importar`, `/panel/precios`, `/panel/configuracion`, `/panel/alertas/umbrales`, `/panel/alertas/destinatarios`, `/panel/alertas/historial` |
+| Fiado | `/panel/fiado` | — |
+| Reportes | `/panel/reportes` | `/panel/ventas-pendientes` |
+| Devoluciones | `/panel/devoluciones` | — |
+| Proveedores | `/panel/proveedores` | `/panel/pagos` |
+| Servicios | `/panel/servicios` | `/panel/consumos`, `/panel/integraciones`, `/panel/integraciones-remitentes` |
+| Bot | `/panel/bot` | `/panel/bot/config`, `/panel/bot/historial` |
+| Ajustes | `/panel/ajustes` | `/panel/plan`, `/panel/usuarios`, `/panel/fiscal/delegacion` |
+
+Las alertas viven en `/panel/productos?seccion=alertas`; las 18 rutas viejas responden `302` con
+`Cache-Control: no-store` preservando query params (`src/lib/panel-rutas.ts`).
+
 ## Qué verifica
 
 Para cada una de las 8 pantallas de ADR-0127 el checklist prueba la misma cadena, con el

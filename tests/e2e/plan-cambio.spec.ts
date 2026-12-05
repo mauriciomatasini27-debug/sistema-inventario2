@@ -3,7 +3,7 @@ import { vistaPlan } from "../../src/lib/plan-panel.js";
 import { PLANES_EJEMPLO } from "../../src/modules/planes/catalogo.js";
 import { parseFechaAR } from "../../src/lib/fecha-ar.js";
 
-// PLAN-S4: con una baja programada, /panel/plan dice a qué plan pasa y cuándo,
+// PLAN-S4: con una baja programada, /panel/ajustes?seccion=plan dice a qué plan pasa y cuándo,
 // en texto legible (AA) en claro y oscuro, sin desbordar a 360px.
 const hoy = parseFechaAR("2026-10-18")!;
 const conCambio = vistaPlan({
@@ -33,7 +33,7 @@ for (const tema of ["light", "dark"] as const) {
   test(`cambio programado visible y AA (${tema})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: tema });
     await page.route("**/api/plan/resumen", (r) => r.fulfill({ json: conCambio }));
-    await page.goto("/panel/plan");
+    await page.goto("/panel/ajustes?seccion=plan");
     const aviso = page.locator("#plan-cambio");
     await expect(aviso).toBeVisible();
     await expect(aviso).toHaveText("Tu plan pasa a Básico el 18/11/2026.");
@@ -67,7 +67,7 @@ for (const tema of ["light", "dark"] as const) {
 
 test("sin cambio programado no hay aviso", async ({ page }) => {
   await page.route("**/api/plan/resumen", (r) => r.fulfill({ json: sinCambio }));
-  await page.goto("/panel/plan");
+  await page.goto("/panel/ajustes?seccion=plan");
   await expect(page.locator("#plan-nombre")).toHaveText("Plus");
   await expect(page.locator("#plan-cambio")).toBeHidden();
 });

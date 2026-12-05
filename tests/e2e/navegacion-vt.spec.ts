@@ -2,13 +2,13 @@ import { expect, test } from "@playwright/test";
 
 test("NAV-S1: al pasar el puntero o enfocar un enlace del panel Astro prefetchea la página", async ({ page }) => {
   await page.goto("/panel");
-  await page.locator('a[href="/panel/stock"]:visible').first().hover();
+  await page.locator('a[href="/panel/productos"]:visible').first().hover();
   await expect
     .poll(
       () =>
         page.evaluate(() =>
           Array.from(document.querySelectorAll('link[rel="prefetch"]')).some((l) =>
-            l.getAttribute("href")?.includes("/panel/stock"),
+            l.getAttribute("href")?.includes("/panel/productos"),
           ),
         ),
       { timeout: 5_000 },
@@ -25,8 +25,8 @@ test("NAV-S1: la navegación cross-document dispara una View Transition", async 
   });
   await page.goto("/panel");
   await Promise.all([
-    page.waitForURL("**/panel/stock"),
-    page.locator('a[href="/panel/stock"]:visible').first().click(),
+    page.waitForURL("**/panel/productos"),
+    page.locator('a[href="/panel/productos"]:visible').first().click(),
   ]);
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("__vt-nav"))).toBe("1");
 });
@@ -37,8 +37,8 @@ test.describe("NAV-S1 sin JavaScript", () => {
   test("la navegación del panel sigue funcionando como MPA", async ({ page }) => {
     await page.goto("/panel");
     await Promise.all([
-      page.waitForURL("**/panel/stock"),
-      page.locator('a[href="/panel/stock"]:visible').first().click(),
+      page.waitForURL("**/panel/productos"),
+      page.locator('a[href="/panel/productos"]:visible').first().click(),
     ]);
     await expect(page.locator("h1").first()).toContainText("Stock");
   });

@@ -221,7 +221,7 @@ export function avisosModo(entrada: {
     avisos.push({
       id: "stock",
       texto: stock === 1 ? "1 producto con stock bajo." : `${stock} productos con stock bajo.`,
-      href: "/panel/stock",
+      href: "/panel/productos",
     });
   }
   const fiado = entrada.fiadoAtrasado;

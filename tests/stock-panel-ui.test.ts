@@ -14,7 +14,7 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
   });
 
   it("/panel/stock pide el catálogo derivado y muestra el KPI correcto", () => {
-    const stock = leer("src/pages/panel/stock.astro");
+    const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).toContain('url: "/api/products?panel=1"');
     expect(stock).toContain("<small>Bajo mínimo</small>");
     expect(stock).toContain("sin verificar");
@@ -22,7 +22,7 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
   });
 
   it("el campo de código es único y el conteo usa el rol efectivo", () => {
-    const stock = leer("src/pages/panel/stock.astro");
+    const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).toContain('id="codigo-producto"');
     expect(stock).toContain("Registrar ingreso");
     expect(stock).toContain("Contar stock");
@@ -33,7 +33,7 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
   });
 
   it("el catálogo y la acción se acomodan por ancho de pantalla", () => {
-    const stock = leer("src/pages/panel/stock.astro");
+    const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).toContain("panel-stock-layout");
     expect(stock).toContain(".panel-stock-catalogo { order: 2; min-width: 0; }");
     expect(stock).toContain(".panel-stock-accion { order: 1; min-width: 0; }");
@@ -41,7 +41,7 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
   });
 
   it("solo el bloque de acción ganadora queda visible", () => {
-    const stock = leer("src/pages/panel/stock.astro");
+    const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).toContain('id="cola-cabecera"');
     expect(stock).toContain("derivarProximaAccion");
     expect(stock).toContain('$("precio-pendiente").hidden = accion.tipo !== "precio"');
@@ -53,7 +53,7 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
   });
 
   it("muestra aviso de costo en 0 y oculta motivo de conteo al Empleado", () => {
-    const stock = leer("src/pages/panel/stock.astro");
+    const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).toContain("avisoCostoCero");
     expect(stock).toContain('id="conteo-motivo-wrap"');
     expect(stock).toContain('rolActual() === "empleado"');

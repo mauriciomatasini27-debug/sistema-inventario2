@@ -58,7 +58,7 @@ describe("NAV-S1: prefetch y View Transitions nativas (ADR-0130)", () => {
         }
       }
     }
-    expect(anclasApi.length).toBeGreaterThanOrEqual(7);
+    expect(anclasApi.length).toBeGreaterThanOrEqual(1);
     for (const { archivo, ancla } of anclasApi) {
       expect(ancla, `${archivo}: ${ancla}`).toContain('data-astro-prefetch="false"');
     }

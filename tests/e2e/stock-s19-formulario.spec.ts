@@ -7,7 +7,7 @@ const ARTIFACTS = join(process.cwd(), ".agents/skills/control-app/artifacts");
 test("formulario Agregar producto en stock a 390px", async ({ page }) => {
   mkdirSync(ARTIFACTS, { recursive: true });
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/panel/stock");
+  await page.goto("/panel/productos");
   const form = page.locator("#alta-producto-form");
   if (await form.count()) {
     await expect(page.locator("#alta-producto-card")).toBeVisible();

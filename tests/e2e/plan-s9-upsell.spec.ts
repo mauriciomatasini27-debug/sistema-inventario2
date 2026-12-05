@@ -20,8 +20,8 @@ function indiceBasico(page: Page) {
       json: {
         modulos: [
           { id: "dashboard", label: "Dashboard", href: "/panel" },
-          { id: "bot", label: "Bot", href: "/panel/bot/config" },
-          { id: "alertas", label: "Alertas", href: "/panel/alertas/umbrales" },
+          { id: "bot", label: "Bot", href: "/panel/bot?seccion=configuracion" },
+          { id: "alertas", label: "Alertas", href: "/panel/productos?seccion=alertas&sub=umbrales" },
         ],
         upsell: [],
         rol: "dueno",
@@ -49,7 +49,7 @@ test("Básico abre el drawer y ve qué hace, el plan actual y Ver planes", async
   await expect(upsell).toContainText(PANTALLA_ASISTENTE.queHace);
   await expect(upsell).toContainText("Tu plan actual es Básico.");
   await expect(upsell).toContainText("Está en el plan Plus.");
-  await expect(upsell.getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", "/panel/plan");
+  await expect(upsell.getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", "/panel/ajustes?seccion=plan");
   await expect(page.locator("#asistente-chat")).toBeHidden();
 });
 
@@ -92,7 +92,7 @@ test("bot fuera de plan muestra upsell y no el formulario", async ({ page }) => 
       },
     }),
   );
-  await page.goto("/panel/bot/config");
+  await page.goto("/panel/bot?seccion=configuracion");
   await expect(page.locator("[data-upsell-pantalla]")).toContainText("Tu plan actual es Básico.");
   await expect(page.locator("[data-upsell-pantalla]")).toContainText(
     "Consultá stock y movimientos por WhatsApp, sin abrir el panel.",
@@ -122,7 +122,7 @@ test("alertas de WhatsApp fuera de plan dejan los umbrales de mail", async ({ pa
       },
     }),
   );
-  await page.goto("/panel/alertas/umbrales");
+  await page.goto("/panel/productos?seccion=alertas&sub=umbrales");
   await expect(page.locator("[data-upsell-pantalla]")).toContainText("Alertas por WhatsApp en Plus");
   await expect(page.locator("[data-modulo-cuerpo]")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Umbrales de alerta" })).toBeVisible();

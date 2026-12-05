@@ -1,0 +1,53 @@
+---
+import "../../styles/panel-primitivas.css";
+
+interface Props {
+  id?: string;
+  titulo: string;
+  subtitulo?: string;
+  tituloCompacto?: string;
+  clase?: string;
+}
+
+const { id = "titulo-colapsable", titulo, subtitulo, tituloCompacto, clase } = Astro.props;
+const textoCompacto = tituloCompacto ?? titulo;
+---
+
+<div class:list={["titulo-colapsable", clase]} data-titulo-colapsable={id}>
+  <div
+    class="titulo-colapsable-barra"
+    data-titulo-barra
+    data-colapsado="false"
+    aria-hidden="true"
+  >
+    <span class="titulo-colapsable-barra-texto">{textoCompacto}</span>
+    <div class="titulo-colapsable-acciones">
+      <slot name="acciones-compactas" />
+    </div>
+  </div>
+  <header class="titulo-colapsable-cabecera">
+    <div class="titulo-colapsable-titulos">
+      <slot name="antes" />
+      <h1 class="titulo-colapsable-h1" data-titulo-sentinela>{titulo}</h1>
+      {subtitulo && <p class="titulo-colapsable-sub">{subtitulo}</p>}
+    </div>
+    <div class="titulo-colapsable-acciones">
+      <slot name="acciones" />
+    </div>
+  </header>
+</div>
+
+<script>
+  import { conectarTituloColapsable } from "../../lib/titulo-colapsable.js";
+
+  const contenedores = document.querySelectorAll<HTMLElement>("[data-titulo-colapsable]");
+  for (const raiz of contenedores) {
+    if (raiz.dataset.tituloConectado === "1") continue;
+    const sentinela = raiz.querySelector<HTMLElement>("[data-titulo-sentinela]");
+    const barra = raiz.querySelector<HTMLElement>("[data-titulo-barra]");
+    if (!sentinela || !barra) continue;
+    raiz.dataset.tituloConectado = "1";
+    const ctrl = conectarTituloColapsable({ sentinela, barra });
+    window.addEventListener("pagehide", () => ctrl.destruir(), { once: true });
+  }
+</script>

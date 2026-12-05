@@ -92,8 +92,7 @@ describe("#481 /panel/pagos: APIs de soporte", () => {
 
   it("la pantalla existe, llama a las rutas de pago y explica la convivencia", async () => {
     const { readFileSync } = await import("node:fs");
-    const src = readFileSync("src/pages/panel/pagos.astro", "utf8");
-    expect(src).toContain("PanelShell");
+    const src = readFileSync("src/pages/panel/_secciones/ProveedoresPagos.astro", "utf8");
     expect(src).toContain('fetch("/api/payees")');
     expect(src).toContain('fetch("/api/payment-orders")');
     expect(src).toContain('fetch("/api/payment-orders/prepare"');

@@ -281,7 +281,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
   return (
     <>
       {/* TB-AUDIT-MOBILE: en 360px cinco columnas fijas rompían “A reponer”; scroll horizontal conserva lectura. */}
-      <div className="tabla-catalogo-scroll" aria-label={`${etiqueta}: deslizá si no entra la tabla`}>
+      <div className="tabla-catalogo-scroll" tabIndex={0} aria-label={`${etiqueta}: deslizá si no entra la tabla`}>
       <TableVirtuoso
         data={items}
         useWindowScroll

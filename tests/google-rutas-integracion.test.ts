@@ -263,7 +263,7 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       ),
     );
     expect(r.status).toBe(303);
-    expect(r.headers.get("location")).toBe("/panel?google=conectado");
+    expect(r.headers.get("location")).toBe("/panel/servicios?seccion=conexiones&google=conectado");
     expect(await descifrarRefreshTokenGmail(tenantId)).toBe("refresh-1");
 
     const cliente = sql;
@@ -459,7 +459,7 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
         ),
       );
       expect(r.status).toBe(303);
-      expect(r.headers.get("location")).toBe("/panel/integraciones?photos=conectado");
+      expect(r.headers.get("location")).toBe("/panel/servicios?seccion=conexiones&photos=conectado");
       expect(await descifrarRefreshTokenPhotos(tenantId)).toBe("refresh-photos-1");
 
       const salud = await leerSaludConexionPhotos(tenantId);

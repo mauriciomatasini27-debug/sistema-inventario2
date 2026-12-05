@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PAREJAS, evaluar, tokensDeCss } from "../scripts/check-contrast-lib.mjs";
-import { EMBER_MODULO, emberModulo, pillsPanel, type ModuloPanel } from "../src/lib/panel-modulos.js";
+import { EMBER_MODULO, emberModulo, hrefModulo, pillsPanel, type ModuloPanel } from "../src/lib/panel-modulos.js";
 
 // Marca 2 (DS-S2/DS-S4): toggle de tema en /admin, arreglos del segbar y del
 // banner, acentos ember en secundarias y la serie ember de los gráficos.
@@ -29,10 +29,6 @@ describe("marca 2: toggle de tema en /admin", () => {
     expect(admin).not.toContain('id="seg-mora"');
   });
 
-  it("el porcentaje de la dona del panel sigue el color del texto", () => {
-    expect(leer("src/components/panel/MixDonut.astro")).toMatch(/id="dona-pct"[^>]*fill="currentColor"/);
-  });
-
   it("no quedan hex sueltos de bordes y textos", () => {
     for (const hex of ["#ddd6c4", "#e3ddcd", "#55524a"]) {
       expect(admin, hex).not.toContain(hex);
@@ -41,7 +37,7 @@ describe("marca 2: toggle de tema en /admin", () => {
 });
 
 describe("marca 2: arreglos del segbar y de los atajos en /panel", () => {
-  const panel = leer("src/components/panel/KpiStrip.astro");
+  const panel = leer("src/styles/panel-primitivas.css");
   const inicio = leer("src/pages/panel.astro");
 
   it("los segmentos con color excluyen .vacio", () => {
@@ -56,14 +52,8 @@ describe("marca 2: arreglos del segbar y de los atajos en /panel", () => {
     expect(panel).toMatch(/\.segbar span\.vacio\s*\{[^}]*box-shadow:\s*none/);
   });
 
-  it("la etiqueta de los KPI no se corta en dos renglones (el punto ember la alarga)", () => {
-    expect(panel).toMatch(/\.bignum small\s*\{[^}]*white-space:\s*nowrap/);
-    expect(panel).toMatch(/\.bignums\s*\{[^}]*flex-wrap:\s*wrap/);
-  });
-
-  it("el atajo no envuelve la etiqueta", () => {
-    expect(inicio).toMatch(/\.atajos a\s*\{[^}]*white-space:\s*nowrap/);
-    expect(inicio).toMatch(/\.atajos a\s*\{[^}]*flex-shrink:\s*0/);
+  it("la pill de las tarjetas de acceso no envuelve la etiqueta", () => {
+    expect(inicio).toMatch(/\.tarjeta-acceso__pill\s*\{[^}]*white-space:\s*nowrap/);
   });
 });
 
@@ -83,16 +73,11 @@ describe("marca 2: ember por módulo", () => {
     expect(EMBER_MODULO).toEqual(esperado);
 
     const porHref = new Map(pillsPanel("dashboard").map((p) => [p.href, p]));
-    for (const m of MODULOS) expect(porHref.get(`/panel/${m}`)?.ember, m).toBe(esperado[m]);
+    for (const m of MODULOS) expect(porHref.get(hrefModulo(m))?.ember, m).toBe(esperado[m]);
     expect(porHref.get("/panel")?.ember).toBeUndefined();
     expect(porHref.get("/venta")?.ember).toBeUndefined();
   });
 
-  it("KpiStrip pinta el punto decorativo de los números", () => {
-    const kpi = leer("src/components/panel/KpiStrip.astro");
-    expect(kpi).toContain("kpi-ember");
-    expect(kpi).toContain('aria-hidden="true"');
-  });
 });
 
 describe("marca 2: serie ember en los gráficos", () => {
@@ -106,11 +91,6 @@ describe("marca 2: serie ember en los gráficos", () => {
     expect(oscuro).toContain("--serie-ember: var(--color-ember-ambar)");
   });
 
-  it("SalesChart y MixDonut usan la serie ember", () => {
-    for (const f of ["src/components/panel/SalesChart.astro", "src/components/panel/MixDonut.astro"]) {
-      expect(leer(f), f).toContain("var(--serie-ember)");
-    }
-  });
 });
 
 describe("marca 2: pares de contraste", () => {

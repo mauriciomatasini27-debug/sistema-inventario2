@@ -235,7 +235,7 @@ describe("NAV-S4: carga del catálogo cancelable", () => {
 
 describe("NAV-S4: una sola fuente para el store del catálogo", () => {
   it("stock y precios cargan con el helper cancelable y publican en el store", () => {
-    for (const pagina of ["src/pages/panel/stock.astro", "src/pages/panel/precios.astro"]) {
+    for (const pagina of ["src/pages/panel/_secciones/ProductosCatalogo.astro", "src/pages/panel/_secciones/ProductosPrecios.astro"]) {
       const fuente = leer(pagina);
       expect(fuente, pagina).toContain("cargarCatalogoPanel");
       expect(fuente, pagina).toContain("cargaCatalogo?.cancelar()");

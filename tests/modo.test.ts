@@ -123,7 +123,7 @@ describe("Modo: panel, avisos y reposo", () => {
     expect(leerCuentaOpcional("no")).toBeNull();
     expect(avisosModo({ stockBajo: 0, fiadoAtrasado: null })).toEqual([]);
     expect(avisosModo({ stockBajo: 1, fiadoAtrasado: null })).toEqual([
-      { id: "stock", texto: "1 producto con stock bajo.", href: "/panel/stock" },
+      { id: "stock", texto: "1 producto con stock bajo.", href: "/panel/productos" },
     ]);
     expect(avisosModo({ stockBajo: null, fiadoAtrasado: 2 })).toEqual([
       { id: "fiado", texto: "2 fiados atrasados.", href: "/panel/fiado" },
@@ -224,9 +224,6 @@ describe("Modo: la carga sin avisos se celebra en el cascarón", () => {
     expect(script).toContain("fiadoActual(), true");
     expect(script).toContain("fiadoActual(), false");
     expect(script).not.toContain("conAvisos(");
-    const panel = leer("src/pages/panel.astro");
-    expect(panel).toContain('dataset.cargado = "si"');
-    expect(panel).toContain('dataset.cargado = "error"');
   });
 });
 
@@ -244,7 +241,7 @@ describe("Modo: en el cascarón, sin tapar la venta", () => {
     expect(modo).toContain('[data-modo-cobrando="si"] .modo-figura');
     expect(modo).toContain("width: 28px");
     expect(modo).toContain("position: relative");
-    expect(modo).not.toMatch(/position:\s*fixed/);
+    expect(modo).toContain(".modo--fab");
     expect(modo).toContain('aria-label="Modo, calmado"');
     expect(modo).toContain("setAttribute(\"aria-label\", nodo.ariaLabel)");
   });
@@ -279,24 +276,23 @@ describe("Modo: en el cascarón, sin tapar la venta", () => {
   });
 
   it("la barra principal sigue en el cascarón y el bot de WhatsApp no se toca", () => {
-    expect(shell).toContain("PanelTopbar");
-    expect(leer("src/components/panel/PanelTopbar.astro")).toContain("<Modo />");
+    expect(shell).toContain("<Modo");
     expect(shell).toContain("<NavTablero");
     expect(venta).toContain("<Modo />");
     expect(venta).toContain('id="cobrar"');
     expect(venta).toContain(":not(.modo-control)");
-    for (const href of ['href: "/panel"', 'href: "/panel/stock"', 'href: "/venta"', 'href: "/panel/fiado"']) {
+    for (const href of ['href: "/panel"', 'href: "/panel/productos"', 'href: "/panel/caja"', 'href: "/venta"']) {
       expect(nav).not.toContain(href);
     }
     const barra = leer("src/lib/panel-modulos.ts");
-    for (const href of ["/panel", "/panel/stock", "/venta", "/panel/fiado"]) {
+    for (const href of ["/panel", "/panel/productos", "/panel/caja", "/venta"]) {
       expect(barra).toContain(href);
     }
     expect(nav).toContain("BARRA_TABLERO");
-    const bot = leer("src/pages/panel/bot/config.astro");
+    const bot = leer("src/pages/panel/_secciones/BotConfig.astro");
     expect(bot).not.toContain("<Modo");
     expect(bot).not.toContain("data-modo");
-    expect(modo).not.toContain("AsistenteDrawer");
+    expect(modo).toContain("Asistente IA");
     expect(leer("src/components/panel/AsistenteDrawer.astro")).not.toContain("data-modo");
     expect(modo.toLowerCase()).not.toContain("misión");
     expect(modo.toLowerCase()).not.toContain("racha");

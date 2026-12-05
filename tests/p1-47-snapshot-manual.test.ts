@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cuerpoSnapshotManual, leerEfectoSnapshot } from "../src/lib/reportes-snapshot.js";
 
-const PAGINA = "src/pages/panel/reportes.astro";
+const PAGINA = "src/pages/panel/_secciones/ReportesResumen.astro";
 
 describe("P1-47 snapshot manual", () => {
   it("el POST usa el mismo desde y hasta, con origen manual", () => {

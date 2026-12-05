@@ -1,15 +1,17 @@
 ---
 import PanelShell from "../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import GrupoInset from "../../components/ui/GrupoInset.astro";
 import { medioSchema } from "../../lib/validation.js";
 
 const medios = medioSchema.options;
 ---
-<PanelShell titulo="Devolución" subtitulo="Devolución de una venta. No es un egreso manual de caja." activo="devoluciones">
-  <section class="card">
-    <h2>Ticket de la venta</h2>
+<PanelShell ocultarTitulo activo="devoluciones">
+  <TituloColapsable titulo="Devolución" subtitulo="Devolución de una venta. No es un egreso manual de caja." tituloCompacto="Devolución" />
+  <GrupoInset titulo="Devolución de venta">
     <div class="fila">
       <label>Número
-        <input id="dev-numero" type="search" autocomplete="off" />
+        <input id="dev-numero" type="search" autocomplete="off" aria-invalid="false" />
       </label>
       <button id="dev-buscar" type="button">Buscar</button>
     </div>
@@ -37,7 +39,7 @@ const medios = medioSchema.options;
       <button id="dev-otra" type="button" hidden>Otra devolución</button>
       <button id="dev-enviar" type="button" hidden>Registrar devolución</button>
     </div>
-  </section>
+  </GrupoInset>
 </PanelShell>
 
 <style is:global>
@@ -168,6 +170,7 @@ const medios = medioSchema.options;
       enviar.hidden = false;
       enviar.textContent = vista.boton.etiqueta;
       enviar.disabled = vista.boton.disabled;
+      enviar.setAttribute("aria-disabled", String(vista.boton.disabled));
     } else {
       enviar.hidden = true;
     }
@@ -193,8 +196,10 @@ const medios = medioSchema.options;
         return null;
       });
       estado = reducir(estado, { tipo: "respuestaTicket", status: respuesta.status, json, busqueda }).estado;
+      campo("dev-numero").setAttribute("aria-invalid", respuesta.ok ? "false" : "true");
     } catch (error) {
       console.warn("[panel/devoluciones] busqueda", error);
+      campo("dev-numero").setAttribute("aria-invalid", "true");
       estado = reducir(estado, { tipo: "red", busqueda }).estado;
     }
     pintar();

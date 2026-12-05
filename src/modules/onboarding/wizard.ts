@@ -28,7 +28,7 @@ export const PASOS_WIZARD: readonly PasoWizard[] = [
     titulo: "¿Querés cargar tus productos ahora?",
     tipo: "choice",
     opciones: ["Sí, cargar productos", "Más tarde"],
-    salidaSi: "/panel/stock/importar",
+    salidaSi: "/panel/productos?accion=importar",
   },
   {
     key: "caja",

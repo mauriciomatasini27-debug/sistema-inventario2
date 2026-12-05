@@ -31,11 +31,6 @@ describe("panel: colores siempre por token de Tema Papel", () => {
     }
   });
 
-  it("StockCard usa controles táctiles de 44px", () => {
-    const stock = readFileSync(join(RAIZ, "src/components/panel/StockCard.astro"), "utf8");
-    expect(stock).not.toContain("min-height:36px");
-    expect(stock).toContain("min-height:44px");
-  });
 });
 
 describe("panel: los tokens --color-* existen donde se usan", () => {

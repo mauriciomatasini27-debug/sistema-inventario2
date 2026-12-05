@@ -48,8 +48,8 @@ async function abrir(page: Page, url: string, tema: "claro" | "oscuro") {
 
 for (const tema of ["claro", "oscuro"] as const) {
   test.describe(`DS-S15 lista de catálogo (${tema})`, () => {
-    test("header, celdas, hover, seleccionada y contraste en /panel/precios", async ({ page }, testInfo) => {
-      await abrir(page, "/panel/precios?data=mil", tema);
+    test("header, celdas, hover, seleccionada y contraste en /panel/productos?seccion=precios", async ({ page }, testInfo) => {
+      await abrir(page, "/panel/productos?seccion=precios&data=mil", tema);
       const th = page.locator("table.tabla-catalogo thead th").first();
       expect(await th.evaluate((el) => getComputedStyle(el).fontWeight)).toBe("600");
       expect(await th.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe("2px");
@@ -82,8 +82,8 @@ for (const tema of ["claro", "oscuro"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`ds15-precios-${tema}.png`) });
     });
 
-    test("/panel/stock marca la fila del SKU tipeado y las cantidades tienen énfasis AA", async ({ page }) => {
-      await abrir(page, "/panel/stock?data=mil", tema);
+    test("/panel/productos marca la fila del SKU tipeado y las cantidades tienen énfasis AA", async ({ page }) => {
+      await abrir(page, "/panel/productos?data=mil", tema);
       await page.locator("#codigo-producto").fill(" mil-0002 ");
       const seleccionadas = page.locator('table.tabla-catalogo tr[data-seleccionada="true"]');
       await expect(seleccionadas).toHaveCount(1);
@@ -102,7 +102,7 @@ test.describe("DS-S15 con movimiento reducido", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("las filas no animan", async ({ page }) => {
-    await abrir(page, "/panel/precios?data=mil", "claro");
+    await abrir(page, "/panel/productos?seccion=precios&data=mil", "claro");
     const duracion = await page
       .locator("table.tabla-catalogo tbody tr")
       .first()

@@ -7,7 +7,7 @@ const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
 
 const admin = leer("src/pages/admin.astro");
 const caja = leer("src/pages/panel/caja.astro");
-const stock = leer("src/pages/panel/stock.astro");
+const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
 const venta = leer("src/pages/venta.astro");
 const adminDb = leer("src/lib/admin-db.ts");
 

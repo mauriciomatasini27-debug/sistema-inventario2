@@ -165,7 +165,7 @@ describe("GGL-S10b factura en el cuerpo", () => {
   });
 
   it("el panel pide revisión y muestra el comprobante del cuerpo", () => {
-    const pagina = readFileSync("src/pages/panel/consumos.astro", "utf8");
+    const pagina = readFileSync("src/pages/panel/_secciones/ServiciosFacturas.astro", "utf8");
     const api = readFileSync("src/pages/api/email-drafts/index.ts", "utf8");
     expect(api).toContain("pide_revision");
     expect(api).toContain("comprobante_cuerpo_png");

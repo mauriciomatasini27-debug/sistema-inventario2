@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // Regresion US 4: el catálogo sugerido se carga aunque la sesión no tenga
 // crear_productos (igual que el alta por código desconocido en /venta).
 test("catálogo sugerido visible sin crear_productos en stock", async ({ page }) => {
-  await page.route("**/panel/stock", async (route) => {
+  await page.route("**/panel/productos", async (route) => {
     const respuesta = await route.fetch();
     // Si vuelve el gate de permiso, el HTML trae data-puede-crear="si" sin
     // sesión: lo forzamos a "no" para que la regresión se ponga roja.
@@ -22,7 +22,7 @@ test("catálogo sugerido visible sin crear_productos en stock", async ({ page })
     await route.continue();
   });
 
-  await page.goto("/panel/stock");
+  await page.goto("/panel/productos");
   await expect(page.locator("#catalogo-sugerido")).toBeVisible({ timeout: 10_000 });
   await expect(page.locator("#catalogo-sugerido-lista")).toContainText("Café sugerido");
 

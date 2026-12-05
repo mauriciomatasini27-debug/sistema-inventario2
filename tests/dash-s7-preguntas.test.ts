@@ -85,7 +85,7 @@ describe("DASH-S7 reporte de origen", () => {
   it("cada herramienta apunta a una página .astro existente", () => {
     for (const herramienta of NOMBRES_HERRAMIENTAS) {
       const reporte = reporteDeHerramienta(herramienta);
-      const relativa = reporte.href.replace(/#.*$/, "").replace(/^\//, "");
+      const relativa = reporte.href.replace(/[?#].*$/, "").replace(/^\//, "");
       const archivo = join(process.cwd(), "src", "pages", `${relativa}.astro`);
       expect(reporte.etiqueta.length, herramienta).toBeGreaterThan(0);
       expect(existsSync(archivo), `${herramienta} -> ${reporte.href}`).toBe(true);

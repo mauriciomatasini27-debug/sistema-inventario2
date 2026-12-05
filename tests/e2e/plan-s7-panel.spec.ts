@@ -18,7 +18,7 @@ for (const tema of ["light", "dark"] as const) {
   test(`renovación, cupo de WhatsApp y botones (${tema})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: tema });
     await page.route("**/api/plan/resumen", (r) => r.fulfill({ json: basico }));
-    await page.goto("/panel/plan");
+    await page.goto("/panel/ajustes?seccion=plan");
     await expect(page.locator("#plan-renovacion")).toHaveText("Se renueva el 18/11/2026.");
     await expect(page.locator("#whatsapp-texto")).toHaveText(
       "Usaste 42 de 100 consultas por WhatsApp este mes · quedan 58",
@@ -34,7 +34,7 @@ for (const tema of ["light", "dark"] as const) {
 test("subir de plan explica que falta el cobro", async ({ page }) => {
   await page.route("**/api/plan/resumen", (r) => r.fulfill({ json: basico }));
   await page.route("**/api/plan/cambiar", (r) => r.fulfill({ status: 409, json: { error: "requiere_cobro" } }));
-  await page.goto("/panel/plan");
+  await page.goto("/panel/ajustes?seccion=plan");
   await page.locator("#plan-botones button", { hasText: "Cambiar a Plus" }).click();
   await expect(page.locator("#plan-accion-estado")).toHaveText(
     "Subir de plan necesita el cobro, que todavía no está disponible.",
