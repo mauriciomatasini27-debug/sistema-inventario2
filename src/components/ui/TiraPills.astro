@@ -62,7 +62,7 @@ const activoResuelto = valorActivo ?? items.find((i) => i.activa)?.valor ?? item
 </div>
 
 <script>
-  import { conectarTiraPills } from "../lib/tira-pills.js";
+  import { conectarTiraPills } from "../../lib/tira-pills.js";
 
   const tiras = document.querySelectorAll<HTMLElement>("[data-tira-pills]");
   for (const tira of tiras) {

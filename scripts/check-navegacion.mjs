@@ -137,7 +137,7 @@ async function pagina(ctx, ruta, cookie, { esperados = [200], h1Esperado = null 
 // ---------------------------------------------------------------- pantallas
 
 async function pantallaPanel(ctx) {
-  const page = await pagina(ctx, "/panel", ctx.duenio.cookie, { h1Esperado: "Hola · Almacén Control App" });
+  const page = await pagina(ctx, "/panel", ctx.duenio.cookie, { h1Esperado: "Hola" });
   const api = await pedir("GET", "/api/panel/indice", { cookie: ctx.duenio.cookie });
   const modulos = Array.isArray(api.json?.modulos) ? api.json.modulos.length : 0;
   return {
@@ -340,7 +340,7 @@ function conNotaLeida(movimiento) {
 
 async function pantallaStock(ctx) {
   const cookie = ctx.duenio.cookie;
-  const page = await pagina(ctx, "/panel/stock", cookie, { h1Esperado: "Stock" });
+  const page = await pagina(ctx, "/panel/productos", cookie, { h1Esperado: "Productos" });
   const listado = await pedir("GET", "/api/products?panel=1", { cookie });
   const pasos = [
     page.paso,
@@ -402,7 +402,7 @@ async function pantallaStock(ctx) {
   const observaciones = [
     "stock-1 (#477) no se prueba acá: el flag `controla_vencimiento` del alta vive en el espejo de memoria y la lectura es la misma memoria; el round-trip a base lo cubre AUD-S4.",
   ];
-  return { id: "stock", nombre: "Stock", ruta: "/panel/stock", rol: "duenio", pasos, observaciones };
+  return { id: "productos", nombre: "Productos", ruta: "/panel/productos", rol: "duenio", pasos, observaciones };
 }
 
 async function pantallaProveedores(ctx) {
@@ -439,7 +439,7 @@ async function pantallaProveedores(ctx) {
 
 async function pantallaServicios(ctx) {
   const cookie = ctx.duenio.cookie;
-  const page = await pagina(ctx, "/panel/consumos", cookie, { h1Esperado: "Consumos" });
+  const page = await pagina(ctx, "/panel/servicios", cookie, { h1Esperado: "Servicios" });
   const listado = await pedir("GET", "/api/service-accounts", { cookie });
   const pasos = [
     page.paso,
@@ -478,12 +478,12 @@ async function pantallaServicios(ctx) {
         : "servicios-1 no reproducible: la cuenta relecta trae alias, email y día de vencimiento.",
     );
   }
-  return { id: "servicios", nombre: "Servicios", ruta: "/panel/consumos", rol: "duenio", pasos, observaciones };
+  return { id: "servicios", nombre: "Servicios", ruta: "/panel/servicios", rol: "duenio", pasos, observaciones };
 }
 
 async function pantallaFiscal(ctx) {
   const cookie = ctx.duenio.cookie;
-  const page = await pagina(ctx, "/panel/fiscal/delegacion", cookie, { h1Esperado: "Facturación ARCA" });
+  const page = await pagina(ctx, "/panel/ajustes?seccion=arca", cookie, { h1Esperado: "Ajustes" });
   // La pantalla llama GET /api/fiscal/wizard sin tenant_id (delegacion.astro:39).
   const sinTenant = await pedir("GET", "/api/fiscal/wizard", { cookie });
   const pasos = [
@@ -520,7 +520,7 @@ async function pantallaFiscal(ctx) {
   return {
     id: "fiscal",
     nombre: "Fiscal",
-    ruta: "/panel/fiscal/delegacion",
+    ruta: "/panel/ajustes?seccion=arca",
     rol: "duenio",
     pasos,
     observaciones: [
@@ -531,14 +531,14 @@ async function pantallaFiscal(ctx) {
 
 async function pantallaPagos(ctx) {
   const cookie = ctx.duenio.cookie;
-  const r = await pedir("GET", "/panel/pagos", { cookie });
+  const r = await pedir("GET", "/panel/proveedores?seccion=pagos", { cookie });
   const listado = await pedir("GET", "/api/payment-orders", { cookie });
   const pasos = [
     paso(
       "carga",
       pasoOk([200], r.status),
-      `GET /panel/pagos → ${r.status} · ${r.status === 404 ? "la pantalla no existe en el panel" : "responde"}`,
-      { status: r.status, codigo: r.status === 404 ? "pagos-1" : null, issue: "#481" },
+      `GET /panel/proveedores?seccion=pagos → ${r.status} · ${r.status === 404 ? "la pantalla no existe en el panel" : "responde"}`,
+      { status: r.status },
     ),
     paso(
       "carga-listado",
@@ -550,11 +550,11 @@ async function pantallaPagos(ctx) {
   return {
     id: "pagos",
     nombre: "Pagos",
-    ruta: "/panel/pagos",
+    ruta: "/panel/proveedores?seccion=pagos",
     rol: "duenio",
     pasos,
     observaciones: [
-      "pagos-1 (#481): /panel/pagos lista y opera payment_orders. Convive con el pago de facturas de proveedor: las facturas siguen en /panel/proveedores y los servicios en /panel/consumos; esta pantalla no crea un segundo egreso por la misma factura.",
+      "pagos-1 (#481): /panel/proveedores?seccion=pagos lista y opera payment_orders. Las facturas de proveedor viven en la sección Proveedores y los servicios en /panel/servicios; esta sección no crea un segundo egreso por la misma factura.",
     ],
   };
 }

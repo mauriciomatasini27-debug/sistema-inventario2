@@ -47,6 +47,8 @@ const segmentos = [
           contador.hidden = false;
         }
       })
-      .catch(() => {});
+      .catch((error) => {
+        console.warn("[panel/reportes] contador de pendientes", error);
+      });
   }
 </script>

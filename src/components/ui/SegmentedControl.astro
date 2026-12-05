@@ -66,7 +66,7 @@ const activoResuelto = valorActivo ?? items.find((i) => i.activo)?.valor ?? item
 }
 
 <script>
-  import { conectarSegmentedControl } from "../lib/segmented-control.js";
+  import { conectarSegmentedControl } from "../../lib/segmented-control.js";
 
   const listas = document.querySelectorAll<HTMLElement>("[data-segmented-control]");
   for (const lista of listas) {
