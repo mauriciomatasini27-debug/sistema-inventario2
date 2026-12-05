@@ -26,7 +26,7 @@ describe("P1-49: el dueño registra un retiro desde /panel/caja", () => {
   });
 
   it("confirma y postea /api/cash/drops con JSON y una Idempotency-Key", () => {
-    const drop = bloque('$("drop-form").addEventListener', '$("turno-form").addEventListener');
+    const drop = bloque('$("drop-form")?.addEventListener', '$("turno-form")?.addEventListener');
     const post = drop.indexOf('fetch("/api/cash/drops"');
     expect(drop.indexOf("confirmar(")).toBeGreaterThan(-1);
     expect(post).toBeGreaterThan(drop.indexOf("confirmar("));
@@ -42,7 +42,7 @@ describe("P1-49: el dueño registra un retiro desde /panel/caja", () => {
   });
 
   it("un 201 muestra el drop_id y refresca saldo e historial; el error usa textoError", () => {
-    const drop = bloque('$("drop-form").addEventListener', '$("turno-form").addEventListener');
+    const drop = bloque('$("drop-form")?.addEventListener', '$("turno-form")?.addEventListener');
     const ok = drop.indexOf("r.status === 201");
     expect(ok).toBeGreaterThan(-1);
     const despues = drop.slice(ok, ok + 280);

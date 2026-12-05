@@ -271,6 +271,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   import { conectarHojaModal } from "../../lib/hoja-modal.js";
 
   const $ = (id) => document.getElementById(id);
+  const esDueno = $("caja-acciones") !== null;
   const limpiar = (id) => { $(id)?.replaceChildren(); };
   const celdas = (textos) => {
     const tr = document.createElement("tr");
@@ -528,7 +529,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   // P1-42: el corte de caja es el día civil de Buenos Aires, no el día UTC.
   const fechaJornada = fechaAR(Date.now());
   // P1-49: el retiro cae en la misma jornada que el cierre.
-  $("drop-fecha").value = fechaJornada;
+  if (esDueno) $("drop-fecha").value = fechaJornada;
 
   const pintarCierreAbierto = () => {
     const boton = $("cierre-enviar");
@@ -544,8 +545,9 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     marcarCargaLista("card-cierre");
   };
 
-  const cargarCierre = () =>
-    fetch("/api/cash/close?fecha=" + fechaJornada)
+  const cargarCierre = () => {
+    if (!esDueno) return Promise.resolve();
+    return fetch("/api/cash/close?fecha=" + fechaJornada)
       .then(async (r) => {
         if (r.status === 404) {
           pintarCierreAbierto();
@@ -561,8 +563,9 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         $("estado-cierre").textContent = mensaje("error", "");
         marcarCargaLista("card-cierre");
       });
+  };
 
-  $("cierre-enviar").addEventListener("click", async () => {
+  $("cierre-enviar")?.addEventListener("click", async () => {
     const estado = $("estado-cierre");
     const boton = $("cierre-enviar");
     const confirmado = await confirmar({
@@ -649,7 +652,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     }
   });
 
-  $("drop-form").addEventListener("submit", async (evento) => {
+  $("drop-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = $("drop-form");
     limpiarErrores(form);
@@ -709,7 +712,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   });
 
   // P1-43: el conteo es a ciegas. El esperado viaja solo en este POST y se borra de la pantalla.
-  $("turno-form").addEventListener("submit", async (evento) => {
+  $("turno-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = $("turno-form");
     limpiarErrores(form);
@@ -764,7 +767,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     }
   });
 
-  $("conciliar-form").addEventListener("submit", async (evento) => {
+  $("conciliar-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = $("conciliar-form");
     limpiarErrores(form);
@@ -834,7 +837,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   });
 
   // P1-43: el rol lo toma el servidor de la sesión. Este body no lo incluye.
-  $("resolver-form").addEventListener("submit", async (evento) => {
+  $("resolver-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = $("resolver-form");
     limpiarErrores(form);
@@ -888,7 +891,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   });
 
   // P1-50: el compensatorio es inmutable. El panel solo publica el POST.
-  $("rev-form").addEventListener("submit", async (evento) => {
+  $("rev-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = $("rev-form");
     limpiarErrores(form);

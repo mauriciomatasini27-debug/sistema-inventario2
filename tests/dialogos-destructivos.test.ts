@@ -80,7 +80,7 @@ describe("T-UI-02: las 5 acciones destructivas pasan por confirmar", () => {
 
   it("cerrar jornada confirma antes del POST /api/cash/close", () => {
     const caja = leer("src/pages/panel/caja.astro");
-    const marca = caja.indexOf('$("cierre-enviar").addEventListener');
+    const marca = caja.indexOf('$("cierre-enviar")?.addEventListener');
     const bloque = caja.slice(marca);
     const confirmarEn = bloque.indexOf("confirmar(");
     const postEn = bloque.indexOf('fetch("/api/cash/close"');
@@ -93,8 +93,8 @@ describe("T-UI-02: las 5 acciones destructivas pasan por confirmar", () => {
   it("conciliar y resolver confirman antes del POST", () => {
     const caja = leer("src/pages/panel/caja.astro");
     for (const accion of [
-      { marca: '$("conciliar-form").addEventListener', post: 'fetch("/api/cash/shifts/conciliate"' },
-      { marca: '$("resolver-form").addEventListener', post: 'fetch("/api/cash/shifts/resolve"' },
+      { marca: '$("conciliar-form")?.addEventListener', post: 'fetch("/api/cash/shifts/conciliate"' },
+      { marca: '$("resolver-form")?.addEventListener', post: 'fetch("/api/cash/shifts/resolve"' },
     ]) {
       const bloque = caja.slice(caja.indexOf(accion.marca));
       expect(bloque.indexOf("confirmar("), accion.marca).toBeGreaterThan(-1);
