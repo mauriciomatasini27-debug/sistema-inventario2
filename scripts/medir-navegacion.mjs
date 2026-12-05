@@ -13,7 +13,7 @@
 //
 // Opciones:
 //   --base-url <url>        default CONTROL_APP_BASE_URL o http://localhost:4321
-//   --ruta <ruta>           destino caliente (default /panel/stock)
+//   --ruta <ruta>           destino caliente (default /panel/productos)
 //   --frio <ruta>           destino frío, sin prefetch (default /panel/reportes)
 //   --latencia <ms>         latencia de red simulada (default 150, 0 = sin throttle)
 //   --corridas <n>          corridas por modo (default 3)
@@ -27,7 +27,7 @@ const AYUDA = `medir:navegacion — TTFB/LCP de la navegación del panel (NAV-S1
 
 Opciones:
   --base-url <url>   URL de la app (default: CONTROL_APP_BASE_URL o http://localhost:4321)
-  --ruta <ruta>      destino caliente con prefetch (default /panel/stock)
+  --ruta <ruta>      destino caliente con prefetch (default /panel/productos)
   --frio <ruta>      destino sin hover previo (default /panel/reportes)
   --latencia <ms>    latencia simulada por request (default 150; 0 la desactiva)
   --corridas <n>     corridas por modo (default 3)
@@ -38,7 +38,7 @@ Salida: TTFB y LCP (mediana) de la navegación caliente y fría, si hubo View
 Transition cross-document y si el panel navega sin JavaScript.`;
 
 function parsearArgs(argv) {
-  const args = { corridas: 3, latencia: 150, ruta: "/panel/stock", frio: "/panel/reportes" };
+  const args = { corridas: 3, latencia: 150, ruta: "/panel/productos", frio: "/panel/reportes" };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--json") args.json = true;

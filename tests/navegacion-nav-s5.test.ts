@@ -29,7 +29,7 @@ describe("NAV-S5: blur de tarjetas y medidor de pintado", () => {
     expect(medidor).toContain("layout-shift");
     expect(medidor).toContain('"event"');
     expect(medidor).toContain("backdropFilter");
-    for (const ruta of ["/panel/caja", "/panel/stock", "/panel/precios", "/panel/reportes"]) {
+    for (const ruta of ["/panel/caja", "/panel/productos", "/panel/productos?seccion=precios", "/panel/reportes"]) {
       expect(medidor).toContain(ruta);
     }
   });

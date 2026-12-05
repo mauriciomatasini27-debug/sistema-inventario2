@@ -71,7 +71,7 @@ describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
     const hrefs = pillsPanel("dashboard").map((p) => p.href);
     expect(hrefs).toContain("/panel");
     expect(hrefs).toContain("/venta");
-    expect(hrefs).toContain("/panel/stock");
+    expect(hrefs).toContain("/panel/productos");
     expect(hrefs).toContain("/panel/caja");
   });
 

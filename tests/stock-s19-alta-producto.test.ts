@@ -54,7 +54,7 @@ describe("STOCK-S19 alta producto panel", () => {
   });
 
   it("spec 433 T1: el panel ofrece Agregar producto sin exigir crear_productos", () => {
-    const src = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const src = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     const finFrontmatter = src.indexOf("---", 3) + 3;
     const plantilla = src.slice(finFrontmatter);
     const idxCard = plantilla.indexOf('id="alta-producto-card"');
@@ -68,7 +68,7 @@ describe("STOCK-S19 alta producto panel", () => {
   });
 
   it("spec 433 US 4: el catálogo sugerido se carga sin gate de crear_productos (rojo si vuelve el gate)", () => {
-    const src = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const src = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     expect(src).toContain('id="catalogo-sugerido"');
     expect(src).not.toContain("data-puede-crear");
     expect(src).not.toContain("dataset.puedeCrear");

@@ -281,11 +281,11 @@ describe("Modo: en el cascarón, sin tapar la venta", () => {
     expect(venta).toContain("<Modo />");
     expect(venta).toContain('id="cobrar"');
     expect(venta).toContain(":not(.modo-control)");
-    for (const href of ['href: "/panel"', 'href: "/panel/stock"', 'href: "/panel/caja"', 'href: "/venta"']) {
+    for (const href of ['href: "/panel"', 'href: "/panel/productos"', 'href: "/panel/caja"', 'href: "/venta"']) {
       expect(nav).not.toContain(href);
     }
     const barra = leer("src/lib/panel-modulos.ts");
-    for (const href of ["/panel", "/panel/stock", "/panel/caja", "/venta"]) {
+    for (const href of ["/panel", "/panel/productos", "/panel/caja", "/venta"]) {
       expect(barra).toContain(href);
     }
     expect(nav).toContain("BARRA_TABLERO");

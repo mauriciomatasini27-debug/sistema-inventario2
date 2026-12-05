@@ -20,10 +20,10 @@ import { puedeCrearProductos } from "../src/modules/inventario/escaneo.js";
 describe("panel-modulos: navegación de pills", () => {
   it("los módulos resuelven a una pantalla real, sin anclas muertas", () => {
     expect(hrefModulo("caja")).toBe("/panel/caja");
-    expect(hrefModulo("stock")).toBe("/panel/stock");
-    expect(hrefModulo("precios")).toBe("/panel/precios");
+    expect(hrefModulo("stock")).toBe("/panel/productos");
+    expect(hrefModulo("precios")).toBe("/panel/productos?seccion=precios");
     expect(hrefModulo("proveedores")).toBe("/panel/proveedores");
-    expect(hrefModulo("consumos")).toBe("/panel/consumos");
+    expect(hrefModulo("consumos")).toBe("/panel/servicios?seccion=facturas");
     expect(hrefModulo("fiado")).toBe("/panel/fiado");
     expect(hrefModulo("devoluciones")).toBe("/panel/devoluciones");
     expect(hrefModulo("reportes")).toBe("/panel/reportes");
@@ -36,7 +36,7 @@ describe("panel-modulos: navegación de pills", () => {
   it("todos los módulos conocidos tienen pantalla", () => {
     for (const m of ["caja", "stock", "precios", "proveedores", "consumos", "fiado", "devoluciones", "reportes"] as const) {
       expect(tienePantalla(m), m).toBe(true);
-      expect(hrefModulo(m), m).toBe(`/panel/${m}`);
+      expect(hrefModulo(m), m).toMatch(/^\/panel\//);
     }
   });
 
@@ -47,7 +47,7 @@ describe("panel-modulos: navegación de pills", () => {
       "Ventas",
       "Devolución",
       "Caja",
-      "Stock",
+      "Productos",
       "Precios",
       "Proveedores",
       "Consumos",
@@ -56,7 +56,7 @@ describe("panel-modulos: navegación de pills", () => {
       "Bot",
       "Alertas",
     ]);
-    expect(pills.filter((p) => p.activo).map((p) => p.label)).toEqual(["Stock"]);
+    expect(pills.filter((p) => p.activo).map((p) => p.label)).toEqual(["Productos"]);
     expect(pills.some((p) => p.href.startsWith("#"))).toBe(false);
   });
 
@@ -82,7 +82,7 @@ describe("panel-modulos: navegación de pills", () => {
 describe("PANEL-589 barra de 4 accesos", () => {
   it("la barra tiene cuatro accesos (Inicio, Productos, Caja, Vender) con Vender destacado e íconos", () => {
     expect(BARRA_TABLERO.map((a) => a.label)).toEqual(["Inicio", "Productos", "Caja", "Vender"]);
-    expect(BARRA_TABLERO.map((a) => a.href)).toEqual(["/panel", "/panel/stock", "/panel/caja", "/venta"]);
+    expect(BARRA_TABLERO.map((a) => a.href)).toEqual(["/panel", "/panel/productos", "/panel/caja", "/venta"]);
     expect(BARRA_TABLERO.map((a) => a.icono)).toEqual(["house", "package", "cash-register", "storefront"]);
     expect(BARRA_TABLERO[3]?.destacado).toBe(true);
     expect(BARRA_TABLERO.some((a) => a.href === null)).toBe(false);
@@ -92,7 +92,7 @@ describe("PANEL-589 barra de 4 accesos", () => {
   it("Más agrupa Devolución bajo Vender y no inventa /panel/clientes", () => {
     const dueno = gruposMasVisibles("dueno");
     const vender = dueno.find((g) => g.id === "vender");
-    expect(vender?.entradas.map((e) => e.href)).toEqual(["/panel/ventas-pendientes", "/panel/devoluciones"]);
+    expect(vender?.entradas.map((e) => e.href)).toEqual(["/panel/reportes?seccion=pendientes", "/panel/devoluciones"]);
     expect(dueno.flatMap((g) => g.entradas.map((e) => e.href))).not.toContain("/panel/clientes");
     expect(ENTRADAS_MAS.map((e) => e.href)).not.toContain("/panel/clientes");
   });
@@ -101,13 +101,13 @@ describe("PANEL-589 barra de 4 accesos", () => {
     const hrefs = (rol: "dueno" | "empleado") =>
       gruposMasVisibles(rol).flatMap((g) => g.entradas.map((e) => e.href));
     expect(hrefs("dueno")).toEqual(expect.arrayContaining([
-      "/panel/ventas-pendientes",
-      "/panel/integraciones",
-      "/panel/integraciones-remitentes",
+      "/panel/reportes?seccion=pendientes",
+      "/panel/servicios?seccion=conexiones",
+      "/panel/servicios?seccion=conexiones&sub=remitentes",
     ]));
-    expect(hrefs("empleado")).not.toEqual(expect.arrayContaining(["/panel/ventas-pendientes"]));
-    expect(hrefs("empleado")).not.toContain("/panel/integraciones");
-    expect(hrefs("empleado")).not.toContain("/panel/integraciones-remitentes");
+    expect(hrefs("empleado")).not.toEqual(expect.arrayContaining(["/panel/reportes?seccion=pendientes"]));
+    expect(hrefs("empleado")).not.toContain("/panel/servicios?seccion=conexiones");
+    expect(hrefs("empleado")).not.toContain("/panel/servicios?seccion=conexiones&sub=remitentes");
     expect(hrefs("empleado")).toContain("/panel/devoluciones");
     expect(hrefs("empleado")).toContain("/panel/caja");
   });

@@ -22,7 +22,7 @@ levantada con control-app (CONTROL_APP_DEV=1).
 Opciones:
   --base-url <url>   URL de la app (default: CONTROL_APP_BASE_URL o http://localhost:4321)
   --rutas <lista>    rutas separadas por coma
-                     (default: /panel/caja,/panel/stock,/panel/precios,/panel/reportes,/panel,/venta)
+                     (default: /panel/caja,/panel/productos,/panel/productos?seccion=precios,/panel/reportes,/panel,/venta)
   --viewport <v>     mobile (360x800, default), desktop (1280x800) o WxH
   --corridas <n>     corridas por ruta (default 3)
   --escala <n>       deviceScaleFactor para amplificar el costo de raster (default 1)
@@ -59,7 +59,7 @@ if (args.help) {
 
 const BASE = (args["base-url"] || process.env.CONTROL_APP_BASE_URL || "http://localhost:4321").replace(/\/$/, "");
 const RUTAS = (args.rutas
-  || "/panel/caja,/panel/stock,/panel/precios,/panel/reportes,/panel,/venta").split(",").map((r) => r.trim()).filter(Boolean);
+  || "/panel/caja,/panel/productos,/panel/productos?seccion=precios,/panel/reportes,/panel,/venta").split(",").map((r) => r.trim()).filter(Boolean);
 const CORRIDAS = Math.max(1, Number(args.corridas) || 3);
 const ESCALA = Math.max(1, Number(args.escala) || 1);
 const CPU = Math.max(1, Number(args.cpu) || 1);

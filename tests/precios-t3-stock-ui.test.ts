@@ -49,7 +49,7 @@ describe("PRECIOS-01-T3 /panel/stock UI y armadores", () => {
   });
 
   it("/panel/stock integra calculadora en Agregar producto, sugerencia en Registrar ingreso y calculadora opcional en Completá el precio", () => {
-    const stock = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const stock = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     expect(stock).toContain('id="alta-markup"');
     expect(stock).toContain('id="alta-chips-precio"');
     expect(stock).toContain("calcularDesdeCostoOMarkup");

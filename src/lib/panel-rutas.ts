@@ -32,7 +32,7 @@ export interface RedireccionLegacy {
 export const REDIRECCIONES_LEGACY: readonly RedireccionLegacy[] = Object.freeze([
   { desde: "/panel/stock", destino: "/panel/productos", params: { seccion: "catalogo" } },
   { desde: "/panel/stock/importar", destino: "/panel/productos", params: { accion: "importar" } },
-  { desde: "/panel/precios", destino: "/panel/productos", params: { seccion: "precios" } },
+  { desde: "/panel/precios", destino: "/panel/productos", params: { seccion: "precios", sub: "lista" } },
   { desde: "/panel/configuracion", destino: "/panel/productos", params: { seccion: "precios", sub: "reglas" } },
   { desde: "/panel/alertas/umbrales", destino: "/panel/productos", params: { seccion: "alertas", sub: "umbrales" } },
   { desde: "/panel/alertas/destinatarios", destino: "/panel/productos", params: { seccion: "alertas", sub: "destinatarios" } },

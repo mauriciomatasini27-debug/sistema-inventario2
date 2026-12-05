@@ -1,6 +1,104 @@
 ---
-import { redireccionTemporalPanel } from "../../lib/panel-inicio.js";
+import PanelShell from "../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import SegmentedControl from "../../components/ui/SegmentedControl.astro";
+import TiraPills from "../../components/ui/TiraPills.astro";
+import HojaModal from "../../components/ui/HojaModal.astro";
+import ProductosCatalogo from "./_secciones/ProductosCatalogo.astro";
+import ProductosImportar from "./_secciones/ProductosImportar.astro";
+import ProductosPrecios from "./_secciones/ProductosPrecios.astro";
+import ProductosPreciosReglas from "./_secciones/ProductosPreciosReglas.astro";
+import AlertasUmbrales from "./_secciones/AlertasUmbrales.astro";
+import AlertasDestinatarios from "./_secciones/AlertasDestinatarios.astro";
+import AlertasHistorial from "./_secciones/AlertasHistorial.astro";
+import { resolverRolEfectivo } from "../../lib/control.js";
+import { rolParaNav } from "../../lib/panel-modulos.js";
 
 export const prerender = false;
-return redireccionTemporalPanel(Astro.url, "/panel/stock");
+
+const nav = rolParaNav(resolverRolEfectivo(Astro.request));
+const esDueno = nav.rol === "dueno";
+const pedida = Astro.url.searchParams.get("seccion");
+const seccion = pedida === "alertas" ? "alertas" : esDueno && pedida === "precios" ? "precios" : "catalogo";
+const accion = Astro.url.searchParams.get("accion");
+const subAlertas = Astro.url.searchParams.get("sub");
+const subPrecios = Astro.url.searchParams.get("sub");
+
+const segmentos = [
+  { valor: "catalogo", etiqueta: "Catálogo", href: "/panel/productos?seccion=catalogo", activo: seccion === "catalogo" },
+  { valor: "alertas", etiqueta: "Alertas", href: "/panel/productos?seccion=alertas", activo: seccion === "alertas" },
+  ...(esDueno
+    ? [{ valor: "precios", etiqueta: "Precios", href: "/panel/productos?seccion=precios", activo: seccion === "precios" }]
+    : []),
+];
+
+const pillsAlertas = [
+  { valor: "umbrales", etiqueta: "Umbrales", href: "/panel/productos?seccion=alertas&sub=umbrales", activa: subAlertas !== "destinatarios" && subAlertas !== "historial" },
+  { valor: "destinatarios", etiqueta: "Destinatarios", href: "/panel/productos?seccion=alertas&sub=destinatarios", activa: subAlertas === "destinatarios" },
+  { valor: "historial", etiqueta: "Historial", href: "/panel/productos?seccion=alertas&sub=historial", activa: subAlertas === "historial" },
+];
+const pillsPrecios = [
+  { valor: "lista", etiqueta: "Lista y ajustes", href: "/panel/productos?seccion=precios&sub=lista", activa: subPrecios !== "reglas" },
+  { valor: "reglas", etiqueta: "Reglas y recálculo", href: "/panel/productos?seccion=precios&sub=reglas", activa: subPrecios === "reglas" },
+];
+
+const subtitulo =
+  seccion === "alertas"
+    ? "Umbrales, destinatarios e historial de alertas de stock."
+    : seccion === "precios"
+      ? "Precios vigentes, reglas de recargo y recálculo."
+      : accion === "importar"
+        ? "Subí un CSV o Excel, revisá la vista previa y confirmá la importación."
+        : "Catálogo, lotes FEFO e ingreso de mercadería.";
 ---
+
+<PanelShell ocultarTitulo activo="stock">
+  <TituloColapsable titulo="Productos" subtitulo={subtitulo} tituloCompacto="Productos">
+    <button slot="acciones" type="button" id="productos-abrir-acciones" aria-haspopup="dialog" aria-controls="hoja-productos-acciones">···</button>
+  </TituloColapsable>
+  <SegmentedControl etiquetaAria="Secciones de productos" items={segmentos} valorActivo={seccion} />
+
+  {seccion === "alertas" ? (
+    <>
+      <TiraPills etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" || subAlertas === "historial" ? subAlertas : "umbrales"} />
+      {subAlertas === "destinatarios" ? <AlertasDestinatarios /> : subAlertas === "historial" ? <AlertasHistorial /> : <AlertasUmbrales />}
+    </>
+  ) : seccion === "precios" ? (
+    <>
+      <TiraPills etiquetaAria="Sub-secciones de precios" items={pillsPrecios} valorActivo={subPrecios === "reglas" ? "reglas" : "lista"} />
+      {subPrecios === "reglas" ? <ProductosPreciosReglas /> : <ProductosPrecios />}
+    </>
+  ) : accion === "importar" ? (
+    <ProductosImportar />
+  ) : (
+    <ProductosCatalogo />
+  )}
+
+  <HojaModal id="hoja-productos-acciones" titulo="Más acciones">
+    <nav class="productos-acciones" aria-label="Acciones secundarias de productos">
+      <a href="/panel/productos?accion=importar">Importar stock</a>
+      <a href="/panel/productos?seccion=alertas&sub=umbrales">Umbrales de alerta</a>
+      <a href="/panel/productos?seccion=alertas&sub=destinatarios">Destinatarios de alertas</a>
+      <a href="/panel/productos?seccion=alertas&sub=historial">Historial de alertas</a>
+      {esDueno && <a href="/panel/productos?seccion=precios&sub=reglas">Reglas y recálculo</a>}
+    </nav>
+  </HojaModal>
+</PanelShell>
+
+<style>
+  .productos-acciones { display: grid; gap: 4px; }
+  .productos-acciones a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 12px; color: var(--tema-texto); text-decoration: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .productos-acciones a:hover { background: var(--tema-fila-hover); }
+  }
+</style>
+
+<script>
+  import { conectarHojaModal } from "../../lib/hoja-modal.js";
+
+  const dialogo = document.getElementById("hoja-productos-acciones") as HTMLDialogElement | null;
+  if (dialogo) {
+    const hoja = conectarHojaModal(dialogo);
+    document.getElementById("productos-abrir-acciones")?.addEventListener("click", () => hoja.abrir());
+  }
+</script>
