@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { redireccionLegacy } from "../src/lib/panel-rutas.js";
+import { accesoSuperficie } from "../src/lib/panel-upsell.js";
 
 const RAIZ = process.cwd();
 const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
@@ -23,6 +24,14 @@ describe("PANEL-603: /panel/bot canónico", () => {
     expect(pagina).toContain("</UpsellPantalla>");
     const config = leer("src/pages/panel/_secciones/BotConfig.astro");
     expect(config).toContain("BotModulosCard");
+
+    const emp = accesoSuperficie({ superficie: "bot", planId: null, rol: "empleado" });
+    expect(emp.tipo).toBe("upsell");
+    if (emp.tipo === "upsell") expect(emp.pantalla.cta).toBe("pedile_al_dueno");
+
+    const dueno = accesoSuperficie({ superficie: "bot", planId: null, rol: "dueno" });
+    expect(dueno.tipo).toBe("upsell");
+    if (dueno.tipo === "upsell") expect(dueno.pantalla.cta).toBe("ver_planes");
   });
 
   it("las rutas viejas de bot redirigen 302 no-store preservando query", () => {

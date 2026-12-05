@@ -27,12 +27,13 @@ const segmentos = [
   { valor: "arca", etiqueta: "ARCA", href: "/panel/ajustes?seccion=arca", activo: seccion === "arca" },
 ];
 
-const subtitulo =
-  seccion === "usuarios"
-    ? "Invitá a alguien del local. Entra con su cuenta de Google."
-    : seccion === "arca"
-      ? "Delegación con el proveedor fiscal."
-      : "Tu plan, cuándo se renueva y los cupos del mes.";
+const SUBTITULO_POR_SECCION: Record<"plan" | "usuarios" | "arca", string> = {
+  plan: "Tu plan, cuándo se renueva y los cupos del mes.",
+  usuarios: "Invitá a alguien del local. Entra con su cuenta de Google.",
+  arca: "Delegación con el proveedor fiscal.",
+};
+
+const subtitulo = SUBTITULO_POR_SECCION[seccion];
 ---
 
 <PanelShell ocultarTitulo>

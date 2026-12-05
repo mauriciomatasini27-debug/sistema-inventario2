@@ -42,14 +42,16 @@ const pillsPrecios = [
   { valor: "reglas", etiqueta: "Reglas y recálculo", href: "/panel/productos?seccion=precios&sub=reglas", activa: subPrecios === "reglas" },
 ];
 
+const SUBTITULO_POR_SECCION: Record<"catalogo" | "precios" | "alertas", string> = {
+  catalogo: "Catálogo, lotes FEFO e ingreso de mercadería.",
+  precios: "Precios vigentes, reglas de recargo y recálculo.",
+  alertas: "Umbrales, destinatarios e historial de alertas de stock.",
+};
+
 const subtitulo =
-  seccion === "alertas"
-    ? "Umbrales, destinatarios e historial de alertas de stock."
-    : seccion === "precios"
-      ? "Precios vigentes, reglas de recargo y recálculo."
-      : accion === "importar"
-        ? "Subí un CSV o Excel, revisá la vista previa y confirmá la importación."
-        : "Catálogo, lotes FEFO e ingreso de mercadería.";
+  seccion === "catalogo" && accion === "importar"
+    ? "Subí un CSV o Excel, revisá la vista previa y confirmá la importación."
+    : SUBTITULO_POR_SECCION[seccion];
 ---
 
 <PanelShell ocultarTitulo activo="stock">

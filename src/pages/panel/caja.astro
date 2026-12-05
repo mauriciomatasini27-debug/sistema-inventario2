@@ -122,6 +122,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     </form>
   </section>
 
+  {navRol.rol === "dueno" && (
+    <>
   <GrupoInset id="caja-acciones" titulo="Acciones de caja">
     <button class="fila-inset" type="button" id="abrir-retiro">Retiro a caja fuerte</button>
     <button class="fila-inset" type="button" id="abrir-revertir">Revertir movimiento</button>
@@ -247,6 +249,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       </form>
     </section>
   </HojaModal>
+    </>
+  )}
 </PanelShell>
 
 <style>
@@ -1065,11 +1069,12 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     ["abrir-turno", "hoja-turno"],
     ["abrir-conciliar", "hoja-conciliar"],
     ["abrir-resolver", "hoja-resolver"],
-  ].map(([botonId, dialogoId]) => {
-    const dialogo = $(dialogoId) as HTMLDialogElement;
-    const control = conectarHojaModal(dialogo);
+  ].flatMap(([botonId, dialogoId]) => {
+    const dialogo = $(dialogoId);
+    if (!dialogo) return [];
+    const control = conectarHojaModal(dialogo as HTMLDialogElement);
     $(botonId)?.addEventListener("click", () => control.abrir());
-    return control;
+    return [control];
   });
   window.addEventListener("pagehide", () => hojasCaja.forEach((h) => h.destruir()), { once: true });
 

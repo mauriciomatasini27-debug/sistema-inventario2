@@ -8,15 +8,15 @@ export interface DialogoHojaPort {
   open: boolean;
   showModal(): void;
   close(): void;
-  addEventListener(tipo: string, listener: (ev: any) => void): void;
-  removeEventListener(tipo: string, listener: (ev: any) => void): void;
+  addEventListener(tipo: string, listener: (ev: Event) => void): void;
+  removeEventListener(tipo: string, listener: (ev: Event) => void): void;
   querySelectorAll<T = HTMLElement>(selector: string): Iterable<T>;
   querySelector<T = HTMLElement>(selector: string): T | null;
 }
 
 interface BotonCerrarPort {
-  addEventListener(tipo: string, listener: (ev: any) => void): void;
-  removeEventListener(tipo: string, listener: (ev: any) => void): void;
+  addEventListener(tipo: string, listener: (ev: Event) => void): void;
+  removeEventListener(tipo: string, listener: (ev: Event) => void): void;
 }
 
 export interface OpcionesHojaModal {

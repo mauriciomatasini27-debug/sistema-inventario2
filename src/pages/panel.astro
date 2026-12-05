@@ -14,6 +14,7 @@ import { orientacionParaPanel } from "../modules/onboarding/orientacion-panel.js
 import { leerCatalogo, planIncluye } from "../lib/repos/planes.js";
 import {
   construirTarjetasInicio,
+  HASHES_LEGACY,
   resolverInclusionBotInicio,
 } from "../lib/panel-inicio.js";
 
@@ -85,8 +86,8 @@ if (!botInclusion.incluida) {
       nombrePlanRequerido =
         catalogo.find((p) => p.features.bot_consulta)?.nombre ?? null;
     }
-  } catch {
-    // Fail-open si el catálogo no responde.
+  } catch (error) {
+    console.warn("[panel] fallo al leer catalogo de planes:", error);
   }
 }
 
@@ -106,14 +107,9 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
 ---
 
 <PanelShell titulo={tituloPanel} comercio={nombreComercio ?? ""} activo="dashboard" ocultarTitulo>
-  <script is:inline>
+  <script is:inline define:vars={{ hashesLegacy: HASHES_LEGACY }}>
     (() => {
-      const destinos = {
-        "#caja": "/panel/caja",
-        "#fiado": "/panel/fiado",
-        "#reportes": "/panel/reportes",
-      };
-      const destino = destinos[window.location.hash.toLowerCase()];
+      const destino = hashesLegacy[window.location.hash.trim().toLowerCase()];
       if (destino) window.location.replace(destino);
     })();
   </script>
@@ -210,13 +206,7 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
 </PanelShell>
 
 <script>
-  import { destinoHashLegacyPanel } from "../lib/panel-inicio.js";
   import { iniciarCargaInicio } from "../lib/panel-inicio-carga.js";
-
-  const destinoHash = destinoHashLegacyPanel(window.location.hash);
-  if (destinoHash) {
-    window.location.replace(destinoHash);
-  }
 
   const grilla = document.getElementById("inicio-grilla");
   const banner = document.getElementById("inicio-error-banner");

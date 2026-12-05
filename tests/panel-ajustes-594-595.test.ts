@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ctx } from "./helpers/ctx.js";
+import { POST as postSuscribir } from "../src/pages/api/plan/suscribir.js";
 import { redireccionLegacy } from "../src/lib/panel-rutas.js";
 import { continuarReauthSeguro } from "../src/lib/reauth-destino.js";
 
@@ -34,9 +36,14 @@ describe("PANEL-594: /panel/ajustes base y Plan", () => {
     expect(plan).toContain("/panel/ajustes?seccion=plan");
   });
 
-  it("Mercado Pago vuelve a /panel/ajustes?seccion=plan", () => {
-    const suscribir = leer("src/pages/api/plan/suscribir.ts");
-    expect(suscribir).toContain('"/panel/ajustes?seccion=plan"');
+  it("el endpoint de suscripción exige sesión de Dueño", async () => {
+    const res = (await postSuscribir(
+      ctx("http://x/api/plan/suscribir", {
+        method: "POST",
+        body: { plan: "pro" },
+      }),
+    )) as Response;
+    expect(res.status).toBe(403);
   });
 
   it("/panel/plan redirige 302 no-store", () => {

@@ -4,7 +4,6 @@ import {
   destinoHashLegacyPanel,
   interpretarResumenInicio,
   interpretarSaldoCaja,
-  redireccionTemporalPanel,
   resolverInclusionBotInicio,
 } from "../src/lib/panel-inicio.js";
 import { BaseNoDisponible } from "../src/lib/server-db.js";
@@ -111,13 +110,13 @@ describe("PANEL-590: Tarjetas de acceso — orden fijo, roles y plan (SSR)", () 
     expect(sinNombre.find((t) => t.id === "bot")?.pillTexto).toBe("Plan");
   });
 
-  it("resolverInclusionBotInicio hace fail-open ante BaseNoDisponible", async () => {
-    const resFailOpen = await resolverInclusionBotInicio("tenant-1", {
+  it("resolverInclusionBotInicio cierra en falso ante BaseNoDisponible (no regala bot_consulta)", async () => {
+    const resFallo = await resolverInclusionBotInicio("tenant-1", {
       planIncluyeFn: async () => {
         throw new BaseNoDisponible("sin db");
       },
     });
-    expect(resFailOpen.incluida).toBe(true);
+    expect(resFallo).toEqual({ incluida: false, cupo: null, planId: null });
 
     const resReal = await resolverInclusionBotInicio("tenant-1", {
       planIncluyeFn: async () => ({ incluida: false, cupo: null, planId: "basico" }),
@@ -163,15 +162,5 @@ describe("PANEL-590: máquina de estados y formato de datos vivos", () => {
     const vacio = interpretarResumenInicio({ stock_bajo: 0, tickets_hoy: 0 });
     expect(vacio.productos).toEqual({ estado: "vacio", pillTexto: "Stock OK", pillTono: "neutro" });
     expect(vacio.reportes).toEqual({ estado: "vacio", pillTexto: "0 hoy", pillTono: "neutro" });
-  });
-
-  it("redireccionTemporalPanel devuelve 302 no-store preservando query params", () => {
-    const res = redireccionTemporalPanel(new URL("http://localhost/panel/productos?foo=1&bar=2"), "/panel/stock");
-    expect(res.status).toBe(302);
-    expect(res.headers.get("Location")).toBe("/panel/stock?foo=1&bar=2");
-    expect(res.headers.get("Cache-Control")).toBe("no-store");
-
-    const sinQuery = redireccionTemporalPanel(new URL("http://localhost/panel/bot"), "/panel/bot/config");
-    expect(sinQuery.headers.get("Location")).toBe("/panel/bot/config");
   });
 });

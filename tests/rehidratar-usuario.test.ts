@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { rehidratarUsuario } from "../src/lib/rehidratar-usuario.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { leerUsuarioDb, rehidratarUsuario } from "../src/lib/rehidratar-usuario.js";
 import { BaseNoDisponible } from "../src/lib/server-db.js";
 import { control, resetStore, type ControlUser } from "../src/lib/store.js";
 
@@ -85,5 +85,18 @@ describe("rehidratarUsuario en cold start", () => {
 
     expect(consultas).toBe(0);
     expect(control.users.size).toBe(0);
+  });
+
+  it("registra console.warn cuando leerUsuarioDb falla por base no disponible", async () => {
+    const prevUrl = process.env.CONTROL_DATABASE_URL;
+    delete process.env.CONTROL_DATABASE_URL;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(rehidratarUsuario(SUB, leerUsuarioDb)).resolves.toBeUndefined();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+      if (prevUrl !== undefined) process.env.CONTROL_DATABASE_URL = prevUrl;
+    }
   });
 });

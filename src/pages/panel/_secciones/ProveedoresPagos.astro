@@ -30,6 +30,7 @@ const dueno = esDueno ? "si" : "no";
     <div class="estado" id="estado-pagos" role="status">Cargando…</div>
   </section>
 
+  {esDueno && (
   <section class="card">
     <h2>Nueva orden</h2>
     <form id="pago-form">
@@ -75,6 +76,7 @@ const dueno = esDueno ? "si" : "no";
       <div class="estado" id="estado-form" role="status">Elegí un beneficiario, el concepto, el importe y el vencimiento.</div>
     </form>
   </section>
+  )}
 </div>
 
 <style>
@@ -106,6 +108,7 @@ const dueno = esDueno ? "si" : "no";
 
   function pintarPayees() {
     const select = $("pago-payee");
+    if (!select) return;
     select.textContent = "";
     const vacia = document.createElement("option");
     vacia.value = "";
@@ -224,7 +227,7 @@ const dueno = esDueno ? "si" : "no";
     await cargar();
   }
 
-  $("pago-form").addEventListener("submit", async (evento) => {
+  $("pago-form")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = evento.currentTarget;
     limpiarErrores(form);

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,6 +13,15 @@ import { REDIRECCIONES_LEGACY, RUTAS_CANONICAS } from "../src/lib/panel-rutas.js
 
 const RAIZ = process.cwd();
 const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
+
+const API_PERMITIDA =
+  /^\/api\/(cash\/|products|lots|locations(?:\/|$)|stock\/|prices\/|suppliers|purchase-orders|supplier-invoices\/|credit\/|service-accounts|utility-bills\/|payment-orders(?:\/|$)|payees|email-drafts(?:\/|$)|email\/|analytics\/|alertas\/(destinatarios|historial|armar-pedido)|bot-modulos|plan\/|sync\/|whatsapp\/(vinculos|vincular-code|desvincular|historial)|tickets|returns|counts(?:\/|$|\?)|sales\/resumen|fiscal\/(wizard|delegacion-confirmada)|invitations|integrations\/)/;
+
+function urlsFetch(src: string): string[] {
+  return [...src.matchAll(/fetch\(\s*"([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((u): u is string => u !== undefined);
+}
 
 function archivoDeRuta(ruta: string): string | null {
   const limpia = ruta.split(/[?#]/)[0] ?? "";
@@ -119,5 +128,20 @@ describe("PANEL-604: guardrails del shell", () => {
   it("el catálogo conserva el scroll horizontal y el harness de mil filas", () => {
     expect(leer("src/components/panel/TablaCatalogo.tsx")).toContain("tabla-catalogo-scroll");
     expect(leer("src/pages/panel/_secciones/ProductosCatalogo.astro")).toContain("modoHarnessCatalogo");
+  });
+
+  it("ninguna pantalla ni sección del panel llama a endpoints fuera de la allowlist", () => {
+    const seccionesDir = join(RAIZ, "src/pages/panel/_secciones");
+    const secciones = readdirSync(seccionesDir)
+      .filter((f) => f.endsWith(".astro"))
+      .map((f) => `src/pages/panel/_secciones/${f}`);
+    const paginas = RUTAS_CANONICAS.map((r) => archivoDeRuta(r)).filter((f): f is string => f !== null);
+    for (const archivo of [...paginas, ...secciones]) {
+      const urls = urlsFetch(leer(archivo)).filter((u) => u.startsWith("/api/"));
+      expect(
+        urls.filter((u) => !API_PERMITIDA.test(u)),
+        archivo,
+      ).toEqual([]);
+    }
   });
 });

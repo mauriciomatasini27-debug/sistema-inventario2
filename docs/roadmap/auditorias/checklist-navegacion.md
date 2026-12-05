@@ -14,7 +14,7 @@ abajo se conserva como evidencia; para correrlo hoy, usá estas rutas:
 |---|---|---|
 | Inicio | `/panel` | `/panel/pronto` |
 | Caja | `/panel/caja` | — |
-| Productos | `/panel/productos` | `/panel/stock`, `/panel/stock/importar`, `/panel/precios`, `/panel/configuracion` |
+| Productos | `/panel/productos` | `/panel/stock`, `/panel/stock/importar`, `/panel/precios`, `/panel/configuracion`, `/panel/alertas/umbrales`, `/panel/alertas/destinatarios`, `/panel/alertas/historial` |
 | Fiado | `/panel/fiado` | — |
 | Reportes | `/panel/reportes` | `/panel/ventas-pendientes` |
 | Devoluciones | `/panel/devoluciones` | — |

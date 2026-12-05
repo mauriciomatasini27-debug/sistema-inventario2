@@ -1,8 +1,8 @@
 export interface PillPort {
   setAttribute(nombre: string, valor: string): void;
   getAttribute(nombre: string): string | null;
-  addEventListener(tipo: string, listener: (ev: any) => void): void;
-  removeEventListener(tipo: string, listener: (ev: any) => void): void;
+  addEventListener(tipo: string, listener: (ev: Event) => void): void;
+  removeEventListener(tipo: string, listener: (ev: Event) => void): void;
 }
 
 export interface TiraPillsPort {

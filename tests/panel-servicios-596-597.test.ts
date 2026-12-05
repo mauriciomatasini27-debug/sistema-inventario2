@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ctx } from "./helpers/ctx.js";
+import { GET as getCallback } from "../src/pages/api/integrations/callback.js";
 import { PATCH as patchRemitente } from "../src/pages/api/integrations/remitentes.js";
+import { resolverSeccionServicios, segmentosServicios } from "../src/lib/panel-servicios.js";
 import { redireccionLegacy } from "../src/lib/panel-rutas.js";
 
 const RAIZ = process.cwd();
@@ -14,7 +16,15 @@ describe("PANEL-596: /panel/servicios base y Facturas", () => {
     expect(pagina).toContain("<SegmentedControl");
     expect(pagina).toContain("segmentosServicios");
     expect(pagina).toContain("<ServiciosFacturas");
-    expect(leer("src/lib/panel-servicios.ts")).toContain("/panel/servicios?seccion=facturas");
+    expect(resolverSeccionServicios("conexiones", false)).toBe("facturas");
+    expect(segmentosServicios(false, "facturas")).toEqual([
+      {
+        valor: "facturas",
+        etiqueta: "Facturas",
+        href: "/panel/servicios?seccion=facturas",
+        activo: true,
+      },
+    ]);
   });
 
   it("conserva la sección Facturas (ficha Original/Copia Photos, borradores, cuentas, pagos)", () => {
@@ -62,11 +72,12 @@ describe("PANEL-597: /panel/servicios Conexiones", () => {
     expect(res.status).toBe(403);
   });
 
-  it("los callbacks OAuth vuelven a Conexiones y las rutas viejas redirigen", () => {
-    const callback = leer("src/pages/api/integrations/callback.ts");
-    expect(callback).toContain("/panel/servicios?seccion=conexiones");
-    expect(callback).toContain("photos=conectado");
-    expect(callback).toContain("google=conectado");
+  it("los callbacks OAuth vuelven a Conexiones y las rutas viejas redirigen", async () => {
+    const callbackRes = (await getCallback(
+      ctx("http://x/api/integrations/callback?error=access_denied"),
+    )) as Response;
+    expect(callbackRes.status).toBe(303);
+    expect(callbackRes.headers.get("Location")).toContain("/panel/servicios?seccion=conexiones");
 
     for (const [ruta, sub] of [
       ["/panel/integraciones", null],

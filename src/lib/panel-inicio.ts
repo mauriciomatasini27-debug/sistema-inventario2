@@ -131,12 +131,13 @@ export async function resolverInclusionBotInicio(
     const fn = deps.planIncluyeFn;
     if (!fn) return { incluida: true, cupo: null, planId: null };
     return await fn(tenantId, "bot_consulta");
-  } catch {
-    return { incluida: true, cupo: null, planId: null };
+  } catch (error) {
+    console.warn("[panel-inicio] fallo al resolver inclusion de bot_consulta:", error);
+    return { incluida: false, cupo: null, planId: null };
   }
 }
 
-const HASHES_LEGACY: Readonly<Record<string, string>> = Object.freeze({
+export const HASHES_LEGACY: Readonly<Record<string, string>> = Object.freeze({
   "#caja": "/panel/caja",
   "#fiado": "/panel/fiado",
   "#reportes": "/panel/reportes",
@@ -215,15 +216,4 @@ export function interpretarResumenInicio(payload: PayloadResumenInicio): {
         ? { estado: "listo", pillTexto: `${tickets} hoy`, pillTono: "neutro" }
         : { estado: "vacio", pillTexto: "0 hoy", pillTono: "neutro" },
   };
-}
-
-export function redireccionTemporalPanel(url: URL, destinoBase: string): Response {
-  const destino = url.search ? `${destinoBase}${url.search}` : destinoBase;
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: destino,
-      "Cache-Control": "no-store",
-    },
-  });
 }

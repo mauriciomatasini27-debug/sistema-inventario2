@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ctx } from "./helpers/ctx.js";
+import { rolParaNav } from "../src/lib/panel-modulos.js";
+import { POST as postPrepararOrden } from "../src/pages/api/payment-orders/prepare.js";
 import { redireccionLegacy } from "../src/lib/panel-rutas.js";
 
 const RAIZ = process.cwd();
@@ -31,6 +34,35 @@ describe("PANEL-601: /panel/proveedores con Proveedores · Pagos", () => {
     const pagos = leer("src/pages/panel/_secciones/ProveedoresPagos.astro");
     expect(pagos).toContain('esDuenoActual && (o.estado === "preparada" || o.estado === "vencida")');
     expect(pagos).toContain("confirmar({");
+  });
+
+  it("Empleado no ve pago-form: preparar orden queda solo para Dueño", () => {
+    const pagos = leer("src/pages/panel/_secciones/ProveedoresPagos.astro");
+    const iGate = pagos.indexOf("esDueno && (");
+    expect(iGate).toBeGreaterThan(-1);
+    expect(pagos.indexOf('id="pago-form"'), "pago-form").toBeGreaterThan(iGate);
+  });
+
+  it("rolParaNav devuelve empleado para sesiones no Dueño y prepare exige Idempotency-Key", async () => {
+    expect(rolParaNav({ estado: "sesion", rol: "empleado", permisos: [] }).rol).toBe("empleado");
+    expect(rolParaNav({ estado: "sin_permiso" }).rol).toBe("empleado");
+    expect(rolParaNav({ estado: "sesion", rol: "dueno", permisos: [] }).rol).toBe("dueno");
+
+    const res = (await postPrepararOrden(
+      ctx("http://x/api/payment-orders/prepare", {
+        method: "POST",
+        body: { payee_id: "p-1", concepto: "Test", monto_centavos: 100 },
+      }),
+    )) as Response;
+    expect(res.status).toBe(422);
+  });
+
+  it("pagos y cierre de órdenes usan Idempotency-Key y confirmación explícita", () => {
+    const listado = leer("src/pages/panel/_secciones/ProveedoresListado.astro");
+    expect(listado).toContain("/api/supplier-invoices/payments");
+    expect(listado).toContain("/api/purchase-orders/close");
+    expect(listado).toContain('"Idempotency-Key"');
+    expect(listado).toContain("confirmar(");
   });
 
   it("/panel/pagos redirige 302 no-store a proveedores?seccion=pagos", () => {
