@@ -1,9 +1,13 @@
 ---
 import PanelShell from "../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import GrupoInset from "../../components/ui/GrupoInset.astro";
+import HojaModal from "../../components/ui/HojaModal.astro";
 const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 ---
-<PanelShell titulo="Fiado" subtitulo="Saldos y cobros por cliente. Buscá por nombre o ID; no hay /panel/clientes." activo="fiado">
-  <section class="card">
+<PanelShell ocultarTitulo activo="fiado">
+  <TituloColapsable titulo="Fiado" subtitulo="Saldos y cobros por cliente. Buscá por nombre o ID; no hay /panel/clientes." tituloCompacto="Fiado" />
+  <GrupoInset titulo="Cartera de clientes">
     <h2>Saldo del cliente</h2>
     <label>Buscar cliente
       <input id="fiado-q" type="search" placeholder="Nombre o ID" autocomplete="off" />
@@ -23,9 +27,11 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
     </details>
     <ul class="lista" id="fiado-lista"></ul>
     <div class="estado" id="estado-fiado" role="status">Elegí un cliente de la lista o buscalo arriba.</div>
-  </section>
+  <p class="fila"><button type="button" id="abrir-cobro">Registrar cobro</button></p>
+  </GrupoInset>
 
-  <section class="card" id="fiado-cobro">
+  <HojaModal id="hoja-cobro" titulo="Registrar cobro">
+    <div id="fiado-cobro">
     <h2>Registrar cobro</h2>
     <p class="resumen-pantalla" id="fiado-contexto-cobro">Elegí un cliente para ver el saldo y el monto sugerido.</p>
     <form id="pago-form">
@@ -43,7 +49,8 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
       <button id="pago-enviar" type="submit">Registrar cobro</button>
       <div class="estado" id="estado-pago" role="status">Cargá el monto y cobrá.</div>
     </form>
-  </section>
+    </div>
+  </HojaModal>
 </PanelShell>
 
 <style is:global>
@@ -107,6 +114,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
   import { MONTO, REQUERIDO, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
+  import { conectarHojaModal } from "../../lib/hoja-modal.js";
 
   const $ = (id) => document.getElementById(id);
   const mensaje = (estado, vacio) =>
@@ -370,6 +378,9 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
       estado.textContent = mensaje("error", "");
     }
   });
+
+  const hojaCobro = conectarHojaModal(document.getElementById("hoja-cobro") as HTMLDialogElement);
+  document.getElementById("abrir-cobro")?.addEventListener("click", () => hojaCobro.abrir());
 
   cargarCartera();
 </script>
