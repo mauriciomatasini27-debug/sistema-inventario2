@@ -1,7 +1,8 @@
 ---
+import { medioSchema } from "../../../lib/validation.js";
 interface Props { esDueno: boolean }
 const { esDueno } = Astro.props;
-const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
+const medios = medioSchema.options;
 const dueno = esDueno ? "si" : "no";
 ---
 <div id="pagos-root" data-dueno={dueno}>

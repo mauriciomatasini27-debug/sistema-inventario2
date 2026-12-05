@@ -1,6 +1,6 @@
 ---
-import { redireccionPanel } from "../../lib/panel-rutas.js";
+import { redireccionLegacy } from "../../lib/panel-rutas.js";
 
 export const prerender = false;
-return redireccionPanel(Astro.url, "/panel/productos", { seccion: "precios", sub: "reglas" });
+return redireccionLegacy(Astro.url) ?? new Response(null, { status: 404 });
 ---

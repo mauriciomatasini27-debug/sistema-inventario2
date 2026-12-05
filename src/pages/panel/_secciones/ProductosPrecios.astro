@@ -50,7 +50,7 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
 
 <script>
   import { formatearPesos } from "../../../lib/pesos.js";
-  import { derivarEstado, textoError } from "../../../lib/panel-modulos.js";
+  import { derivarEstado, textoError, mensajeEstado as mensaje } from "../../../lib/panel-modulos.js";
   import { catalogoMil, marcarSkuSeleccionado, publicarCatalogo } from "../../../lib/catalogo-panel.js";
   import { cargarCatalogoPanel, type CargaEnCurso } from "../../../lib/catalogo-carga.js";
   import { PORCENTAJE, REQUERIDO, erroresDesdeZod, mensajeCampo } from "../../../lib/errores-campo.js";
@@ -58,8 +58,6 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
   import { confirmar } from "../../../lib/confirmar-dom.js";
 
   const $ = (id) => document.getElementById(id);
-  const mensaje = (estado, vacio) =>
-    estado === "cargando" ? "Cargando…" : estado === "error" ? "Sin conexión con el servidor." : estado === "vacio" ? vacio : "";
   let vigentes = [];
   // P1-40 [plataforma]: guarda el último preview listo para POST /api/prices/adjustments.
   let pendienteAjuste = null;

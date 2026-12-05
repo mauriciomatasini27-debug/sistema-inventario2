@@ -377,6 +377,17 @@ export function derivarEstado({ cargando, error, items }: { cargando: boolean; e
   return items > 0 ? "listo" : "vacio";
 }
 
+const MENSAJE_ESTADO: Readonly<Record<EstadoWidget, (vacio: string) => string>> = {
+  cargando: () => "Cargando…",
+  error: () => "Sin conexión con el servidor.",
+  vacio: (vacio) => vacio,
+  listo: () => "",
+};
+
+export function mensajeEstado(estado: EstadoWidget, vacio: string): string {
+  return MENSAJE_ESTADO[estado](vacio);
+}
+
 // Las APIs devuelven `error` como texto o como zod flatten(); nunca mostrar "[object Object]".
 export function textoError(error: unknown, status: number): string {
   if (typeof error === "string" && error) return error;

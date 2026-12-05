@@ -302,7 +302,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
 
 <script>
   import { toast } from "sonner";
-  import { derivarEstado, textoError } from "../../../lib/panel-modulos.js";
+  import { derivarEstado, textoError, mensajeEstado as mensaje } from "../../../lib/panel-modulos.js";
   import { marcarCargaLista } from "../../../lib/panel-dashboard.js";
   import { derivarProximaAccion, resumenPasosRestantes, textoAvisoMinimo } from "../../../modules/stock/proxima-accion.js";
   import { armarConteo, armarIngreso, clavesIdempotencia, mensajeResultadoConteo, type AccionCodigo } from "../../../modules/stock/operaciones-panel.js";
@@ -398,8 +398,6 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     $("abrir-ubicaciones")?.focus();
   });
   mostrarAccion();
-  const mensaje = (estado, vacio) =>
-    estado === "cargando" ? "Cargando…" : estado === "error" ? "Sin conexión con el servidor." : estado === "vacio" ? vacio : "";
 
   const estadoCola = { precio: 0, stockInicial: 0, sugerido: false, avisoMinimo: false };
 

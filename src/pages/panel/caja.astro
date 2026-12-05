@@ -1,11 +1,12 @@
 ---
+import { medioSchema } from "../../lib/validation.js";
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
 import GrupoInset from "../../components/ui/GrupoInset.astro";
 import HojaModal from "../../components/ui/HojaModal.astro";
 import { resolverRolEfectivo } from "../../lib/control.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../../lib/panel-modulos.js";
-const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
+const medios = medioSchema.options;
 const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
 const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 ---
@@ -257,7 +258,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 </style>
 
 <script>
-  import { derivarEstado, formatearCentavos, textoError } from "../../lib/panel-modulos.js";
+  import { derivarEstado, formatearCentavos, textoError, mensajeEstado as mensaje } from "../../lib/panel-modulos.js";
   import { FECHA, MONTO, REQUERIDO, enteroMin, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
@@ -267,8 +268,6 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 
   const $ = (id) => document.getElementById(id);
   const limpiar = (id) => { $(id)?.replaceChildren(); };
-  const mensaje = (estado, vacio) =>
-    estado === "cargando" ? "Cargando…" : estado === "error" ? "Sin conexión con el servidor." : estado === "vacio" ? vacio : "";
   const celdas = (textos) => {
     const tr = document.createElement("tr");
     textos.forEach((t) => {

@@ -1,5 +1,6 @@
 ---
-const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
+import { medioSchema } from "../../../lib/validation.js";
+const medios = medioSchema.options;
 ---
   <div class="grid dos">
     <section class="card">
@@ -117,7 +118,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
   </section>
 
 <script>
-  import { derivarEstado, formatearCentavos, montoParaInput, textoError } from "../../../lib/panel-modulos.js";
+  import { derivarEstado, formatearCentavos, montoParaInput, textoError, mensajeEstado as mensaje } from "../../../lib/panel-modulos.js";
   import { crearCargadorCuentasConsumos } from "../../../lib/panel-consumos-carga.js";
   import {
     resolverCopiaPhotosFicha,
@@ -130,8 +131,6 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
   import { toast } from "sonner";
 
   const $ = (id) => document.getElementById(id);
-  const mensaje = (estado, vacio) =>
-    estado === "cargando" ? "Cargando…" : estado === "error" ? "Sin conexión con el servidor." : estado === "vacio" ? vacio : "";
 
   const cuentasPorId = new Map();
   const facturasPorId = new Map();

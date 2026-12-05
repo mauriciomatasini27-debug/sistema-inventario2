@@ -38,7 +38,7 @@ describe("PANEL-603: /panel/bot canónico", () => {
       expect(location.searchParams.get("seccion")).toBe(seccion);
       expect(location.searchParams.get("foo")).toBe("1");
     }
-    expect(leer("src/pages/panel/bot/config.astro")).toContain("redireccionPanel");
-    expect(leer("src/pages/panel/bot/historial.astro")).toContain("redireccionPanel");
+    expect(leer("src/pages/panel/bot/config.astro")).toContain("redireccionLegacy(Astro.url)");
+    expect(leer("src/pages/panel/bot/historial.astro")).toContain("redireccionLegacy(Astro.url)");
   });
 });

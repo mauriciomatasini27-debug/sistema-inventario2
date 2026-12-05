@@ -8,6 +8,7 @@ import {
   formatearCentavos,
   gruposMasVisibles,
   hrefModulo,
+  mensajeEstado,
   montoParaInput,
   pillsPanel,
   puedeVerSaldoCaja,
@@ -156,6 +157,13 @@ describe("panel-modulos: formato y estado de widgets", () => {
     expect(derivarEstado({ cargando: false, error: true, items: 0 })).toBe("error");
     expect(derivarEstado({ cargando: false, error: false, items: 0 })).toBe("vacio");
     expect(derivarEstado({ cargando: false, error: false, items: 3 })).toBe("listo");
+  });
+
+  it("mensajeEstado usa el texto del estado sin cascadas", () => {
+    expect(mensajeEstado("cargando", "Vacío")).toBe("Cargando…");
+    expect(mensajeEstado("error", "Vacío")).toBe("Sin conexión con el servidor.");
+    expect(mensajeEstado("vacio", "Nada por acá")).toBe("Nada por acá");
+    expect(mensajeEstado("listo", "Vacío")).toBe("");
   });
 });
 

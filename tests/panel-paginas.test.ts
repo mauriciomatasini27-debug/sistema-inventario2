@@ -40,18 +40,19 @@ describe("PANEL-604: las 10 rutas canónicas existen", () => {
   });
 });
 
-describe("PANEL-604: las 18 rutas viejas son redirecciones 302", () => {
+describe("PANEL-604: las 18 rutas viejas redirigen vía la tabla, sin hardcodear destino", () => {
   it.each(REDIRECCIONES_LEGACY)("$desde → $destino", (regla) => {
     const archivo = archivoDeRuta(regla.desde);
     expect(archivo, regla.desde).not.toBeNull();
     const src = leer(archivo!);
-    expect(src, archivo!).toMatch(/redireccionPanel|redireccionLegacy/);
+    expect(src, archivo!).toContain("redireccionLegacy(Astro.url)");
+    expect(src, archivo!).not.toContain("redireccionPanel");
     expect(src, archivo!).toContain("prerender = false");
   });
 
   it("/panel/pronto deja de ser placeholder y redirige a /panel", () => {
     const src = leer("src/pages/panel/pronto.astro");
-    expect(src).toContain("redireccionPanel(Astro.url, \"/panel\")");
+    expect(src).toContain("redireccionLegacy(Astro.url)");
     expect(src).not.toContain("Pantalla en construcción");
   });
 });

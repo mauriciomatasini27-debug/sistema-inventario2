@@ -1,9 +1,10 @@
 ---
+import { medioSchema } from "../../lib/validation.js";
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
 import GrupoInset from "../../components/ui/GrupoInset.astro";
 import HojaModal from "../../components/ui/HojaModal.astro";
-const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
+const medios = medioSchema.options;
 ---
 <PanelShell ocultarTitulo activo="fiado">
   <TituloColapsable titulo="Fiado" subtitulo="Saldos y cobros por cliente. Buscá por nombre o ID; no hay /panel/clientes." tituloCompacto="Fiado" />
@@ -110,15 +111,13 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 </style>
 
 <script>
-  import { derivarEstado, formatearCentavos, textoError } from "../../lib/panel-modulos.js";
+  import { derivarEstado, formatearCentavos, textoError, mensajeEstado as mensaje } from "../../lib/panel-modulos.js";
   import { MONTO, REQUERIDO, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
   import { conectarHojaModal } from "../../lib/hoja-modal.js";
 
   const $ = (id) => document.getElementById(id);
-  const mensaje = (estado, vacio) =>
-    estado === "cargando" ? "Cargando…" : estado === "error" ? "Sin conexión con el servidor." : estado === "vacio" ? vacio : "";
 
   let clienteActivo = { id: "", nombre: "" };
 
