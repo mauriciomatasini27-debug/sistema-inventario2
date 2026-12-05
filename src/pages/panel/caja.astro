@@ -1,12 +1,16 @@
 ---
 import PanelShell from "../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import GrupoInset from "../../components/ui/GrupoInset.astro";
+import HojaModal from "../../components/ui/HojaModal.astro";
 import { resolverRolEfectivo } from "../../lib/control.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../../lib/panel-modulos.js";
 const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
 const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
 const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 ---
-<PanelShell titulo="Caja" subtitulo="Saldos, movimientos y vencimientos del comercio." activo="caja">
+<PanelShell ocultarTitulo activo="caja">
+  <TituloColapsable titulo="Caja" subtitulo="Saldos, movimientos y vencimientos del comercio." tituloCompacto="Caja" />
   <div class="grid dos">
     <section class="card" id="saldo-caja" hidden={!verSaldo} aria-busy="true">
       <h2>Saldo de caja</h2>
@@ -117,61 +121,72 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     </form>
   </section>
 
-  <section class="card">
-    <h2>Retiro a caja fuerte</h2>
-    <form id="drop-form">
-      <div class="fila">
-        <label>Fecha de la jornada
-          <input id="drop-fecha" data-campo="fecha_jornada" type="date" required />
-        </label>
-        <label>Monto en centavos
-          <input id="drop-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" />
-        </label>
-      </div>
-      <div class="fila">
-        <label>Motivo
-          <input id="drop-motivo" data-campo="motivo" type="text" maxlength="280" />
-        </label>
-        <label>Registrado por
-          <input id="drop-creado" data-campo="creado_por" type="text" maxlength="128" value="panel-web" autocomplete="name" />
-        </label>
-      </div>
-      <label>Conteo sorpresa
-        <input id="drop-sorpresa" type="checkbox" />
-      </label>
-      <button id="drop-enviar" type="submit">Registrar retiro</button>
-      <div class="estado" id="estado-drop" role="status">Indicá la fecha y el monto del retiro.</div>
-    </form>
-  </section>
+  <GrupoInset id="caja-acciones" titulo="Acciones de caja">
+    <button class="fila-inset" type="button" id="abrir-retiro">Retiro a caja fuerte</button>
+    <button class="fila-inset" type="button" id="abrir-revertir">Revertir movimiento</button>
+    <button class="fila-inset" type="button" id="abrir-cierre">Cerrar jornada</button>
+    <button class="fila-inset" type="button" id="abrir-turno">Abrir turno</button>
+    <button class="fila-inset" type="button" id="abrir-conciliar">Conciliar turno</button>
+    <button class="fila-inset" type="button" id="abrir-resolver">Resolver disputa</button>
+  </GrupoInset>
 
-  <section class="card">
-    <h2>Revertir movimiento</h2>
-    <form id="rev-form">
-      <label>Id del movimiento
-        <input id="rev-id" data-campo="revierte_a" type="text" maxlength="128" autocomplete="off" spellcheck="false" />
-      </label>
-      <div class="fila">
-        <label>Motivo
-          <input id="rev-motivo" data-campo="motivo" type="text" maxlength="280" />
-        </label>
-        <label>Registrado por
-          <input id="rev-actor" data-campo="actor" type="text" maxlength="128" value="panel-web" autocomplete="name" />
-        </label>
-      </div>
-      <button id="rev-enviar" type="submit">Revertir movimiento</button>
-      <div class="estado" id="estado-rev" role="status">Pegá el id de la tabla. El motivo es opcional.</div>
-    </form>
-  </section>
-
-  <section class="card" id="card-cierre" aria-busy="true">
-    <h2>Cerrar jornada</h2>
-    <button id="cierre-enviar" type="button" hidden>Cerrar jornada</button>
-    <div class="estado" id="estado-cierre" role="status">Cargando…</div>
-  </section>
-
-  <div class="grid dos">
+  <HojaModal id="hoja-retiro" titulo="Retiro a caja fuerte">
     <section class="card">
-      <h2>Abrir turno</h2>
+      <form id="drop-form">
+        <div class="fila">
+          <label>Fecha de la jornada
+            <input id="drop-fecha" data-campo="fecha_jornada" type="date" required />
+          </label>
+          <label>Monto en centavos
+            <input id="drop-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" />
+          </label>
+        </div>
+        <div class="fila">
+          <label>Motivo
+            <input id="drop-motivo" data-campo="motivo" type="text" maxlength="280" />
+          </label>
+          <label>Registrado por
+            <input id="drop-creado" data-campo="creado_por" type="text" maxlength="128" value="panel-web" autocomplete="name" />
+          </label>
+        </div>
+        <label>Conteo sorpresa
+          <input id="drop-sorpresa" type="checkbox" />
+        </label>
+        <button id="drop-enviar" type="submit">Registrar retiro</button>
+        <div class="estado" id="estado-drop" role="status">Indicá la fecha y el monto del retiro.</div>
+      </form>
+    </section>
+  </HojaModal>
+
+  <HojaModal id="hoja-revertir" titulo="Revertir movimiento">
+    <section class="card">
+      <form id="rev-form">
+        <label>Id del movimiento
+          <input id="rev-id" data-campo="revierte_a" type="text" maxlength="128" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="fila">
+          <label>Motivo
+            <input id="rev-motivo" data-campo="motivo" type="text" maxlength="280" />
+          </label>
+          <label>Registrado por
+            <input id="rev-actor" data-campo="actor" type="text" maxlength="128" value="panel-web" autocomplete="name" />
+          </label>
+        </div>
+        <button id="rev-enviar" type="submit">Revertir movimiento</button>
+        <div class="estado" id="estado-rev" role="status">Pegá el id de la tabla. El motivo es opcional.</div>
+      </form>
+    </section>
+  </HojaModal>
+
+  <HojaModal id="hoja-cierre" titulo="Cerrar jornada">
+    <section class="card" id="card-cierre" aria-busy="true">
+      <button id="cierre-enviar" type="button" hidden>Cerrar jornada</button>
+      <div class="estado" id="estado-cierre" role="status">Cargando…</div>
+    </section>
+  </HojaModal>
+
+  <HojaModal id="hoja-turno" titulo="Abrir turno">
+    <section class="card">
       <form id="turno-form">
         <div class="fila">
           <label>Turno
@@ -188,9 +203,10 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         <div class="estado" id="estado-turno" role="status">Indicá el turno, quién entrega y el efectivo esperado.</div>
       </form>
     </section>
+  </HojaModal>
 
+  <HojaModal id="hoja-conciliar" titulo="Conciliar turno">
     <section class="card">
-      <h2>Conciliar turno</h2>
       <form id="conciliar-form">
         <label>Turno
           <input id="conciliar-turno" data-campo="turno_id" type="text" maxlength="36" autocomplete="off" spellcheck="false" />
@@ -209,26 +225,27 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         <div class="estado" id="estado-conciliar" role="status">Sumá cada medio. El esperado no se muestra acá.</div>
       </form>
     </section>
-  </div>
+  </HojaModal>
 
-  <section class="card">
-    <h2>Resolver disputa</h2>
-    <form id="resolver-form">
-      <div class="fila">
-        <label>Turno
-          <input id="resolver-turno" data-campo="turno_id" type="text" maxlength="36" autocomplete="off" spellcheck="false" />
+  <HojaModal id="hoja-resolver" titulo="Resolver disputa">
+    <section class="card">
+      <form id="resolver-form">
+        <div class="fila">
+          <label>Turno
+            <input id="resolver-turno" data-campo="turno_id" type="text" maxlength="36" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>Resuelto por
+            <input id="resolver-quien" data-campo="resuelto_por" type="text" maxlength="128" autocomplete="name" />
+          </label>
+        </div>
+        <label>Nota
+          <input id="resolver-nota" data-campo="nota" type="text" maxlength="280" />
         </label>
-        <label>Resuelto por
-          <input id="resolver-quien" data-campo="resuelto_por" type="text" maxlength="128" autocomplete="name" />
-        </label>
-      </div>
-      <label>Nota
-        <input id="resolver-nota" data-campo="nota" type="text" maxlength="280" />
-      </label>
-      <button id="resolver-enviar" type="submit">Resolver disputa</button>
-      <div class="estado" id="estado-resolver" role="status">Si el turno quedó en disputa, dejá la nota y cerrala.</div>
-    </form>
-  </section>
+        <button id="resolver-enviar" type="submit">Resolver disputa</button>
+        <div class="estado" id="estado-resolver" role="status">Si el turno quedó en disputa, dejá la nota y cerrala.</div>
+      </form>
+    </section>
+  </HojaModal>
 </PanelShell>
 
 <style>
@@ -246,6 +263,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   import { confirmar } from "../../lib/confirmar-dom.js";
   import { fechaAR } from "../../lib/fecha-ar.js";
   import { marcarCargaLista } from "../../lib/panel-dashboard.js";
+  import { conectarHojaModal } from "../../lib/hoja-modal.js";
 
   const $ = (id) => document.getElementById(id);
   const limpiar = (id) => { $(id)?.replaceChildren(); };
@@ -1040,6 +1058,21 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       boton.disabled = false;
     }
   });
+
+  const hojasCaja = [
+    ["abrir-retiro", "hoja-retiro"],
+    ["abrir-revertir", "hoja-revertir"],
+    ["abrir-cierre", "hoja-cierre"],
+    ["abrir-turno", "hoja-turno"],
+    ["abrir-conciliar", "hoja-conciliar"],
+    ["abrir-resolver", "hoja-resolver"],
+  ].map(([botonId, dialogoId]) => {
+    const dialogo = $(dialogoId) as HTMLDialogElement;
+    const control = conectarHojaModal(dialogo);
+    $(botonId)?.addEventListener("click", () => control.abrir());
+    return control;
+  });
+  window.addEventListener("pagehide", () => hojasCaja.forEach((h) => h.destruir()), { once: true });
 
   void Promise.all([
     cargarBalance(),

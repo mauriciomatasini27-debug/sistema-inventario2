@@ -20,7 +20,7 @@ describe("P1-50: el dueño revierte un movimiento desde /panel/caja", () => {
   });
 
   it("la tarjeta pide el id, el motivo y quién lo carga, con actor panel-web", () => {
-    const tarjeta = bloque("<h2>Revertir movimiento</h2>", "<h2>Cerrar jornada</h2>");
+    const tarjeta = bloque('<HojaModal id="hoja-revertir"', '<HojaModal id="hoja-cierre"');
     expect(tarjeta).toContain('id="rev-form"');
     expect(tarjeta).toContain('id="rev-id"');
     expect(tarjeta).toContain('data-campo="revierte_a"');
