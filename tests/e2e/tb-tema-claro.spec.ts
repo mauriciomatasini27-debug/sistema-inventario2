@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const RUTAS = [
   { path: "/panel", nombre: "inicio" },
-  { path: "/panel/stock", nombre: "stock" },
+  { path: "/panel/productos", nombre: "stock" },
   { path: "/panel/fiado", nombre: "fiado" },
   { path: "/panel/caja", nombre: "caja" },
   { path: "/venta", nombre: "venta" },

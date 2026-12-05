@@ -33,7 +33,7 @@ async function esperarPaginaConReveal(page: Page): Promise<void> {
 }
 
 async function esperarCatalogo(page: Page): Promise<void> {
-  await page.goto("/panel/precios?data=mil");
+  await page.goto("/panel/productos?seccion=precios&data=mil");
   await expect(page.locator("table[aria-rowcount]")).toHaveAttribute("aria-rowcount", "1000");
   await expect.poll(() => page.locator("number-flow-react").count()).toBeGreaterThan(0);
 }

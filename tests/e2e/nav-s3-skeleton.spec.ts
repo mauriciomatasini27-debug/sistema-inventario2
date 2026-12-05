@@ -70,7 +70,7 @@ test("NAV-S3: stock muestra skeleton hasta que llega el catálogo", async ({ pag
   await page.route("**/api/stock/inicial", (route) => json(route, { items: [], total: 0 }));
   await page.route("**/api/stock/precio", (route) => json(route, { items: [], total: 0 }));
 
-  await page.goto("/panel/stock");
+  await page.goto("/panel/productos");
   await expect(page.locator("#card-catalogo")).toHaveAttribute("aria-busy", "true");
   await expect(page.locator("#stock-productos .skel")).toBeVisible();
   await expect(page.locator("#catalogo-skel")).toBeVisible();

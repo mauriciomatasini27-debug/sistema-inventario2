@@ -4,16 +4,16 @@ const CORE = [
   { id: "dashboard", label: "Dashboard", href: "/panel" },
   { id: "ventas", label: "Ventas", href: "/venta" },
   { id: "caja", label: "Caja", href: "/panel/caja" },
-  { id: "stock", label: "Stock", href: "/panel/stock" },
-  { id: "precios", label: "Precios", href: "/panel/precios" },
+  { id: "stock", label: "Stock", href: "/panel/productos" },
+  { id: "precios", label: "Precios", href: "/panel/productos?seccion=precios" },
   { id: "proveedores", label: "Proveedores", href: "/panel/proveedores" },
-  { id: "consumos", label: "Consumos", href: "/panel/consumos" },
+  { id: "consumos", label: "Consumos", href: "/panel/servicios" },
   { id: "fiado", label: "Fiado", href: "/panel/fiado" },
   { id: "reportes", label: "Reportes", href: "/panel/reportes" },
 ];
 
-const BOT = { id: "bot", label: "Bot", href: "/panel/bot/config" };
-const ALERTAS = { id: "alertas", label: "Alertas", href: "/panel/alertas/umbrales" };
+const BOT = { id: "bot", label: "Bot", href: "/panel/bot?seccion=configuracion" };
+const ALERTAS = { id: "alertas", label: "Alertas", href: "/panel/productos?seccion=alertas&sub=umbrales" };
 const SIN_ASISTENTE = [...CORE, BOT, ALERTAS];
 
 const OFERTA = {
@@ -50,7 +50,7 @@ function esperarIndice(page: Page) {
   return page.waitForResponse((r) => r.url().includes("/api/panel/indice"));
 }
 
-test("Básico muestra la tarjeta del asistente con Ver planes hacia /panel/plan", async ({ page }) => {
+test("Básico muestra la tarjeta del asistente con Ver planes hacia /panel/ajustes?seccion=plan", async ({ page }) => {
   await indice(page, basico());
   await asistenteIncluido(page);
   await page.goto("/panel");
@@ -60,7 +60,7 @@ test("Básico muestra la tarjeta del asistente con Ver planes hacia /panel/plan"
   await expect(card.getByRole("heading", { name: "Asistente IA en Plus" })).toBeVisible();
   const link = card.locator("[data-upsell-link]");
   await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", "/panel/plan");
+  await expect(link).toHaveAttribute("href", "/panel/ajustes?seccion=plan");
   await expect(link).toHaveText("Ver planes");
   await expect(card.locator("[data-upsell-empleado]")).toBeHidden();
 });

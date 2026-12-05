@@ -42,12 +42,12 @@ test("NAV-S4: salir de stock aborta el catálogo en vuelo y no pinta sobre preci
     route.fulfill({ json: { productos: [PRODUCTO("PRE-1")] } }),
   );
 
-  await page.goto("/panel/stock");
+  await page.goto("/panel/productos");
   await expect(page.locator("#catalogo-skel")).toBeVisible();
   await expect.poll(() => pedidosStock).toBe(1);
   expect(aborts()).toHaveLength(0);
 
-  await page.goto("/panel/precios");
+  await page.goto("/panel/productos?seccion=precios");
 
   await expect(page.locator(".tabla-catalogo tbody")).toContainText("PRE-1");
   await expect(page.locator(".tabla-catalogo tbody")).not.toContainText("STOCK-1");

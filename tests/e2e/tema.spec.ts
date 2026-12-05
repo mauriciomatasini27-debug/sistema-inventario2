@@ -7,7 +7,7 @@ declare global {
 }
 
 // DS-S4/S6: tema claro/oscuro por dispositivo con toggle y sin flash.
-const RUTAS = ["/venta", "/panel", "/panel/stock", "/admin"];
+const RUTAS = ["/venta", "/panel", "/panel/productos", "/admin"];
 
 async function toggleTema(page: import("@playwright/test").Page, ruta: string) {
   if (ruta.startsWith("/panel")) {
