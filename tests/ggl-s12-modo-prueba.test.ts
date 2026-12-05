@@ -209,7 +209,7 @@ describe("GGL-S12 modo prueba", () => {
   });
 
   it("la pantalla ata el formulario al gate y no promete el vencimiento siempre", () => {
-    const pagina = readFileSync("src/pages/panel/integraciones.astro", "utf8");
+    const pagina = readFileSync("src/pages/panel/servicios.astro", "utf8");
     const componente = readFileSync("src/components/panel/IntegracionGmail.astro", "utf8");
     expect(pagina).toContain("<IntegracionGmail server:defer");
     expect(componente).toContain("vista.mostrarFormulario");

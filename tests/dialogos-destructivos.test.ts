@@ -55,7 +55,7 @@ describe("ConfirmDialog: diálogo accesible con <dialog> nativo", () => {
 
 describe("T-UI-02: las 5 acciones destructivas pasan por confirmar", () => {
   const acciones = [
-    { nombre: "edición masiva por sector", archivo: "src/pages/panel/alertas/umbrales.astro", critico: true },
+    { nombre: "edición masiva por sector", archivo: "src/pages/panel/_secciones/AlertasUmbrales.astro", critico: true },
     { nombre: "apagar módulo del bot", archivo: "src/components/panel/BotModulosCard.astro", critico: true },
     { nombre: "egreso de caja", archivo: "src/pages/panel/caja.astro", critico: false },
     { nombre: "pagar factura", archivo: "src/pages/panel/_secciones/ServiciosFacturas.astro", critico: false },

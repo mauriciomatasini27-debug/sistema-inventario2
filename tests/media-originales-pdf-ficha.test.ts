@@ -412,7 +412,7 @@ describe("Ticket 02 — Ficha de factura en /panel/consumos", () => {
 
   it("la vista /panel/consumos expone la ficha de factura y consume /api/utility-bills/{id}/original", () => {
     const consumos = readFileSync(
-      join(process.cwd(), "src", "pages", "panel", "consumos.astro"),
+      join(process.cwd(), "src", "pages", "panel", "_secciones", "ServiciosFacturas.astro"),
       "utf8",
     );
     expect(consumos).toContain('id="ficha-factura"');

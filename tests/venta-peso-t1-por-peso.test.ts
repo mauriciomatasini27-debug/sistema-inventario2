@@ -134,7 +134,7 @@ describe("T1 #385 panel: el catálogo muestra la unidad del precio", () => {
     const tabla = readFileSync("src/components/panel/TablaCatalogo.tsx", "utf8");
     expect(tabla).toContain("etiquetaPrecioCatalogo");
     expect(tabla).toContain("Por peso");
-    const alta = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const alta = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     expect(alta).toContain('id="alta-por-peso"');
     expect(alta).toContain('id="alta-aviso-por-peso"');
     expect(alta).toContain("avisoPorPeso");

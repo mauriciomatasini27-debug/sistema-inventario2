@@ -258,11 +258,9 @@ describe("PLAN-S9 GET /api/asistente suma la pantalla", () => {
 
 describe("PLAN-S9 las rutas montan la pantalla", () => {
   const rutas = [
-    "src/pages/panel/bot/config.astro",
-    "src/pages/panel/bot/historial.astro",
-    "src/pages/panel/alertas/umbrales.astro",
-    "src/pages/panel/alertas/destinatarios.astro",
-    "src/pages/panel/alertas/historial.astro",
+    "src/pages/panel/_secciones/AlertasUmbrales.astro",
+    "src/pages/panel/_secciones/AlertasDestinatarios.astro",
+    "src/pages/panel/_secciones/AlertasHistorial.astro",
   ];
 
   it("bot y alertas tienen pantalla de upsell y el cuerpo del módulo", () => {
@@ -271,6 +269,9 @@ describe("PLAN-S9 las rutas montan la pantalla", () => {
       expect(src, ruta).toContain("<UpsellPantalla");
       expect(src, ruta).toContain("</UpsellPantalla>");
     }
+    const bot = readFileSync("src/pages/panel/bot/index.astro", "utf8");
+    expect(bot).toContain("<UpsellPantalla superficie=\"bot\">");
+    expect(bot).toContain("</UpsellPantalla>");
     expect(readFileSync("src/components/panel/UpsellPantalla.astro", "utf8")).toContain("data-modulo-cuerpo");
     const drawer = readFileSync("src/components/panel/AsistenteDrawer.astro", "utf8");
     expect(drawer).toContain("upsellDeRespuestaAsistente");

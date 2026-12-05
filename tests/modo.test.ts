@@ -289,7 +289,7 @@ describe("Modo: en el cascarón, sin tapar la venta", () => {
       expect(barra).toContain(href);
     }
     expect(nav).toContain("BARRA_TABLERO");
-    const bot = leer("src/pages/panel/bot/config.astro");
+    const bot = leer("src/pages/panel/_secciones/BotConfig.astro");
     expect(bot).not.toContain("<Modo");
     expect(bot).not.toContain("data-modo");
     expect(modo).toContain("Asistente IA");

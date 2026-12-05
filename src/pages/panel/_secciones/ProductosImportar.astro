@@ -81,8 +81,7 @@
 
   let archivoActual: File | null = null;
   let shaActual: string | null = null;
-  // La key nace en la vista previa y sobrevive los reintentos, porque una
-  // confirmación que falló puede haberse aplicado en el servidor.
+  // P10-24 [plataforma]: la key nace en la vista previa y sobrevive reintentos porque una confirmación fallida pudo aplicarse.
   let keyPendiente: string | null = null;
 
   const mensaje = (status: number, cuerpo: ErrorResp): string => {

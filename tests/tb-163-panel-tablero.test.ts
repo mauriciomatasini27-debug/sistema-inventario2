@@ -21,13 +21,14 @@ describe("TB-163: piel B en todo el panel (solo oscuro tras TB-TEMA-CLARO)", () 
   });
 
   it("respeta prefers-reduced-motion en el shell", () => {
-    expect(leer("src/components/panel/PanelShell.astro")).toMatch(/prefers-reduced-motion:\s*reduce/);
+    expect(leer("src/components/panel/PanelShell.astro")).not.toContain("animation: none !important");
+    expect(leer("src/styles/panel-primitivas.css")).toMatch(/prefers-reduced-motion:\s*reduce/);
   });
 });
 
 describe("TB-163: Productos y Fiado mobile-first", () => {
   it("Stock usa un solo campo de código en lugar de la barra de acciones rápidas", () => {
-    const stock = leer("src/pages/panel/stock.astro");
+    const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).not.toContain("TableroAcciones");
     expect(stock).toContain('id="codigo-producto"');
     expect(stock).toContain('id="accion-codigo"');

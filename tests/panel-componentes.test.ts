@@ -1,64 +1,31 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pillsPanel } from "../src/lib/panel-modulos.js";
+import { BARRA_TABLERO, pillsPanel } from "../src/lib/panel-modulos.js";
 
 const RAIZ = process.cwd();
 const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
 
-const COMPONENTES = readdirSync(join(RAIZ, "src/components/panel"))
-  .filter((f) => f.endsWith(".astro"))
-  .map((f) => `src/components/panel/${f}`);
-const fuentePanel = (): string => [leer("src/pages/panel.astro"), ...COMPONENTES.map(leer)].join("\n");
-
-const IDS_WIDGET = [
-  "n-tickets", "n-stock", "n-caja", "kpi-estado",
-  "turnos-lista", "turnos-estado",
-  "mov-body", "movimientos-estado", "balance-estado",
-  "heat-ventas", "heat-dev", "heat", "heatmap-estado",
-  "ventas-periodo", "ventas-chart", "serie-efectivo", "serie-digital", "ventas-meses", "ventas-estado",
-  "dona-arco", "dona-pct", "medios-legend", "medios-estado",
-  "consumos-cuentas", "consumos-proximas", "consumos-vencidas", "consumos-estado",
-  "stock-estado", "umb-sku", "umb-min", "umb-re", "umb-cargar", "umb-guardar", "umb-estado",
-  "fiado-estado", "bot-lista", "bot-estado",
-] as const;
-
-const IDS_SECCION = [
-  "caja", "movimientos", "reportes", "ventas", "medios", "consumos",
-  "pagar-servicio", "stock", "precios", "proveedores", "fiado", "bot-modulos", "ajustes",
-] as const;
-
-const TEXTO_CARGA = [
-  "Resumen: cargando…", "Turnos: cargando…", "Movimientos: cargando…", "Balance: cargando…",
-  "Heatmap: cargando…", "Ventas por mes: cargando…", "Composición por medio: cargando…",
-  "Consumos: cargando…", "Stock: cargando…", "Módulos: cargando…",
-] as const;
-
-describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
-  it("Inicio compone las Tarjetas de acceso y no el listado de módulos ni bloques legacy", () => {
+describe("PANEL-604: shell e Inicio del rediseño", () => {
+  it("Inicio compone las Tarjetas de acceso y no bloques legacy", () => {
     const panel = leer("src/pages/panel.astro");
     for (const nombre of ["PanelShell", "BienvenidaDialog", "tarjetas-acceso"]) {
       expect(panel, nombre).toContain(nombre);
     }
-    for (const nombre of ["KpiStrip", "UpsellCard", "ShiftTimeline", "MovementsTable", "HeatCard", "SalesChart", "MixDonut", "StockCard", "BotCard"]) {
-      expect(panel, nombre).not.toContain(nombre);
+    for (const legacy of [
+      "KpiStrip",
+      "UpsellCard",
+      "ShiftTimeline",
+      "MovementsTable",
+      "HeatCard",
+      "SalesChart",
+      "MixDonut",
+      "StockCard",
+      "BotCard",
+    ]) {
+      expect(panel, legacy).not.toContain(legacy);
     }
     expect(panel).not.toContain("/panel/clientes");
-  });
-
-  it("conserva todos los ids de widgets y secciones", () => {
-    const src = fuentePanel();
-    for (const id of [...IDS_WIDGET, ...IDS_SECCION]) {
-      expect(src, id).toContain(`id="${id}"`);
-    }
-  });
-
-  it("los enlaces ↗ de los módulos usan hrefModulo", () => {
-    const src = fuentePanel();
-    for (const m of ["caja", "stock", "precios", "proveedores", "consumos", "fiado", "reportes"] as const) {
-      expect(src, m).toContain(`href={hrefModulo("${m}")}`);
-    }
-    expect(src).toContain("↗");
   });
 
   it("la barra enlaza Inicio, Productos, Caja y Vender, con destino táctil", () => {
@@ -73,14 +40,15 @@ describe("panel compuesto: componentes conservan ids, enlaces y textos", () => {
     expect(hrefs).toContain("/venta");
     expect(hrefs).toContain("/panel/productos");
     expect(hrefs).toContain("/panel/caja");
+    expect(BARRA_TABLERO.map((a) => a.href)).toEqual([
+      "/panel",
+      "/panel/productos",
+      "/panel/caja",
+      "/venta",
+    ]);
   });
 
-  it("conserva los textos de carga de cada widget", () => {
-    const src = fuentePanel();
-    for (const t of TEXTO_CARGA) expect(src, t).toContain(t);
-  });
-
-  it("Inicio delega el resumen en iniciarCargaInicio una sola vez y Modo conserva su respaldo", () => {
+  it("Inicio delega el resumen en iniciarCargaInicio y Modo conserva su respaldo", () => {
     const re = /fetch\("\/api\/sales\/resumen"\)/g;
     expect(leer("src/pages/panel.astro")).toContain("iniciarCargaInicio");
     const modo = leer("src/components/panel/Modo.astro");

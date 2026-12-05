@@ -377,7 +377,7 @@ describe("P1-91 POST /api/plan/suscribir", () => {
         transaction_amount: 35,
         currency_id: "ARS",
       },
-      back_url: "http://x/panel/plan",
+      back_url: "http://x/panel/ajustes?seccion=plan",
       status: "pending",
     });
     expect(await tenantIdDePreapproval("pre-9")).toBe("t-1");

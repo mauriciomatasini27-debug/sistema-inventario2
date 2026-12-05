@@ -50,7 +50,7 @@ describe("panel-modulos: navegación de pills", () => {
       "Productos",
       "Precios",
       "Proveedores",
-      "Consumos",
+      "Servicios",
       "Fiado",
       "Reportes",
       "Bot",
@@ -73,7 +73,7 @@ describe("panel-modulos: navegación de pills", () => {
     expect(esModuloPanel(null)).toBe(false);
     expect(esModuloPanel("")).toBe(false);
     expect(etiquetaModulo("proveedores")).toBe("Proveedores");
-    expect(etiquetaModulo("stock")).toBe("Stock");
+    expect(etiquetaModulo("stock")).toBe("Productos");
     expect(etiquetaModulo("devoluciones")).toBe("Devolución");
     expect(esModuloPanel("devoluciones")).toBe(true);
   });

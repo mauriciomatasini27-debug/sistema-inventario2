@@ -42,7 +42,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
       <ul class="lista" id="cta-lista"></ul>
       <div class="estado" id="estado-cta" role="status">Cargá un CUIT para ver el saldo.</div>
       <h3>Pagar al proveedor</h3>
-      <p class="estado">Las facturas de proveedor se pagan acá. Para un pago suelto a un beneficiario, usá <a href="/panel/pagos">Pagos</a>.</p>
+      <p class="estado">Las facturas de proveedor se pagan acá. Para un pago suelto a un beneficiario, usá <a href="/panel/proveedores?seccion=pagos">Pagos</a>.</p>
       <form id="pago-form">
         <div class="fila">
           <label>CUIT
@@ -443,8 +443,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
     }
   });
 
-  // P1-44: el dueño cierra acá la OC que acaba de crear. El cierre es terminal
-  // y la ruta no lee Idempotency-Key.
+  // P1-44 [rol]: el dueño cierra la OC que acaba de crear; el cierre es terminal y la ruta no lee Idempotency-Key.
   $("oc-cerrar-form").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     limpiarErrores(evento.currentTarget as HTMLElement);
@@ -491,8 +490,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
     }
   });
 
-  // P1-54: el dueño paga desde la misma tarjeta de la cuenta. Sin factura_id
-  // el pago queda a cuenta y el 422 de saldo solo sale si hay factura.
+  // P1-54 [rol]: el dueño paga desde la cuenta; sin factura_id el pago queda a cuenta y el 422 de saldo solo sale con factura.
   $("pago-fecha").value = fechaAR(Date.now());
   $("pago-form").addEventListener("submit", async (evento) => {
     evento.preventDefault();

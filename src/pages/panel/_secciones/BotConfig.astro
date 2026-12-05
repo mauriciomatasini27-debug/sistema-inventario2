@@ -61,7 +61,6 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
   import type { PersonaVinculos, TelefonoVinculo } from "../../../modules/whatsapp/vinculos-panel.js";
 
   const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
-  // Referencia fija: marcarVencido reemplaza el texto del párrafo que lo contiene.
   const cuentaEl = $("vinc-cuenta");
 
   let tenantIdActual = "";
@@ -93,8 +92,7 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
     const form = $("vinc-form");
     lista.textContent = "";
     const hay = hayVinculados(personas);
-    // Con el form abierto (o un código vivo) nunca se vuelve al vacío: el
-    // botón tiene que poder regenerar sin recargar cuando el código vence.
+    // P10-24 [plataforma]: con el form abierto no se vuelve al vacío para poder regenerar el código vencido.
     lista.hidden = !hay;
     vacio.hidden = hay || formAbierto;
     form.hidden = !(hay || formAbierto);
@@ -148,8 +146,7 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
     };
     actualizar();
     temporizador = window.setInterval(actualizar, 1000);
-    // Mientras el código vive, se relee el estado para mostrar el paso a
-    // vinculado sin recargar (el webhook marca el vínculo del lado servidor).
+    // P10-24 [plataforma]: mientras el código vive se relee el estado para mostrar el vínculo sin recargar.
     sondeo = window.setInterval(() => void cargar(), SONDEO_MS);
   }
 

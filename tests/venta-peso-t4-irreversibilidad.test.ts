@@ -90,7 +90,7 @@ describe("T4 #388 panel: el estado se ve y el rechazo se explica", () => {
     expect(tabla).toContain("Por peso");
     expect(etiquetaPrecioCatalogo({ precioCentavos: 500000, porPeso: true })).toBe("$ 5.000,00 / kg");
 
-    const alta = readFileSync("src/pages/panel/stock.astro", "utf8");
+    const alta = readFileSync("src/pages/panel/_secciones/ProductosCatalogo.astro", "utf8");
     expect(alta).toContain('id="alta-por-peso"');
     expect(alta).toContain('id="alta-aviso-por-peso"');
     expect(avisoPorPeso(true)).toContain("centavos por kilogramo");

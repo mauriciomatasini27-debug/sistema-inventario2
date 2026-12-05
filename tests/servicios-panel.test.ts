@@ -62,10 +62,9 @@ describe("CS7 panel de consumos (APIs)", () => {
 });
 
 describe("CS7 panel de consumos (vista)", () => {
-  const panel = readFileSync(join(process.cwd(), "src", "components", "panel", "ConsumosCard.astro"), "utf8");
+  const panel = readFileSync(join(process.cwd(), "src", "pages", "panel", "_secciones", "ServiciosFacturas.astro"), "utf8");
 
   it("tiene seccion consumos que consume ambas APIs", () => {
-    expect(panel).toContain('id="consumos"');
     expect(panel).toContain('id="consumos-cuentas"');
     expect(panel).toContain('id="consumos-proximas"');
     expect(panel).toContain('id="consumos-vencidas"');
@@ -79,7 +78,7 @@ describe("CS7 panel de consumos (vista)", () => {
   });
 
   it("el dueño crea una cuenta y el 201 recarga la lista y el selector", () => {
-    const consumos = readFileSync(join(process.cwd(), "src", "pages", "panel", "consumos.astro"), "utf8");
+    const consumos = readFileSync(join(process.cwd(), "src", "pages", "panel", "_secciones", "ServiciosFacturas.astro"), "utf8");
     expect(consumos).toContain('id="cuenta-form"');
     for (const campo of ["servicio", "proveedor", "titular"]) {
       expect(consumos).toContain(`data-campo="${campo}"`);
@@ -100,7 +99,7 @@ describe("CS7 panel de consumos (vista)", () => {
   });
 
   it("la página de consumos integra los borradores de email", () => {
-    const consumos = readFileSync(join(process.cwd(), "src", "pages", "panel", "consumos.astro"), "utf8");
+    const consumos = readFileSync(join(process.cwd(), "src", "pages", "panel", "_secciones", "ServiciosFacturas.astro"), "utf8");
     expect(consumos).toContain('id="consumos-borradores"');
     expect(consumos).toContain('fetch("/api/email-drafts")');
     expect(consumos).toContain('fetch("/api/email-drafts/confirm"');

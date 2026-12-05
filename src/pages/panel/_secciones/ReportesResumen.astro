@@ -44,7 +44,7 @@
     return tr;
   };
 
-  // Día de Buenos Aires (ARQ-S2), no el día UTC: rango de 28 días.
+  // P10-24 [plataforma]: el rango de 28 días usa el día de Buenos Aires, no el UTC.
   const ahora = Date.now();
   const hasta = fechaAR(ahora);
   const desde = fechaAR(ahora - 27 * 24 * 60 * 60 * 1000);

@@ -74,10 +74,10 @@ const CON_PANTALLA: ReadonlySet<ModuloPanel> = new Set([
 
 const ETIQUETAS: Record<ModuloPanel, string> = {
   caja: "Caja",
-  stock: "Stock",
+  stock: "Productos",
   precios: "Precios",
   proveedores: "Proveedores",
-  consumos: "Consumos",
+  consumos: "Servicios",
   fiado: "Fiado",
   devoluciones: "Devolución",
   reportes: "Reportes",
@@ -125,7 +125,7 @@ export const MODULOS_INDICE: ReadonlyArray<EntradaIndice> = Object.freeze([
   // PRECIOS-01-T6 [rol]: Precios es solo Dueño; el Empleado no lo ve ni por URL (403).
   { id: "precios", label: "Precios", href: hrefModulo("precios"), ember: emberModulo("precios"), enPills: true, requisito: { tipo: "siempre" }, soloDueno: true },
   { id: "proveedores", label: "Proveedores", href: hrefModulo("proveedores"), ember: emberModulo("proveedores"), enPills: true, requisito: { tipo: "siempre" } },
-  { id: "consumos", label: "Consumos", href: hrefModulo("consumos"), ember: emberModulo("consumos"), enPills: true, requisito: { tipo: "siempre" } },
+  { id: "consumos", label: "Servicios", href: hrefModulo("consumos"), ember: emberModulo("consumos"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "fiado", label: "Fiado", href: hrefModulo("fiado"), ember: emberModulo("fiado"), enPills: true, requisito: { tipo: "siempre" } },
   { id: "reportes", label: "Reportes", href: hrefModulo("reportes"), ember: emberModulo("reportes"), enPills: true, requisito: { tipo: "siempre" } },
   {

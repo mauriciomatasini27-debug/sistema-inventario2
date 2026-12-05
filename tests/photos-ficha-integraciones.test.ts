@@ -404,7 +404,7 @@ describe("Ticket 07 — Marca discreta y vista secundaria de Copia en Photos en 
 
   it("la vista /panel/consumos muestra marca discreta de Photos y acción secundaria sin desplazar el Original", () => {
     const consumos = readFileSync(
-      join(process.cwd(), "src", "pages", "panel", "consumos.astro"),
+      join(process.cwd(), "src", "pages", "panel", "_secciones", "ServiciosFacturas.astro"),
       "utf8",
     );
     expect(consumos).toContain('id="ficha-photos-estado"');

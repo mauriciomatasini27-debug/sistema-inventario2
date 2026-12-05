@@ -448,7 +448,7 @@ const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia"];
     $("borrador-form").hidden = false;
     const estado = $("estado-borrador");
     const boton = $("borrador-confirmar");
-    // GGL-S10b: la imagen es el comprobante; el texto pide revisión porque la confianza es baja.
+    // GGL-S10b [plataforma]: la imagen es el comprobante; el texto pide revisión porque la confianza es baja.
     const comprobante = $("borrador-comprobante");
     const png = typeof borrador.comprobante_cuerpo_png === "string" ? borrador.comprobante_cuerpo_png : "";
     if (png && /^[A-Za-z0-9+/=]+$/.test(png)) {

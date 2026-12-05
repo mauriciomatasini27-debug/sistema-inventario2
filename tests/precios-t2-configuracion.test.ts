@@ -389,7 +389,7 @@ describe("T2 #544 · navegación y pantalla", () => {
     const entrada = ENTRADAS_MAS.find((e) => e.id === "configuracion");
     expect(entrada).toMatchObject({
       label: "Configuración",
-      href: "/panel/configuracion",
+      href: "/panel/productos?seccion=precios&sub=reglas",
       grupo: "ajustes",
       soloDueno: true,
     });

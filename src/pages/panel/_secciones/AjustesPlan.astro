@@ -260,8 +260,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       derivarEstado({ cargando: false, error: true, items: 0 }) === "error" ? mensaje : "";
   }
 
-  // P10-91: cerrar la cuenta. Si la sesión no tiene reauth reciente, va a
-  // Google y vuelve a /panel/ajustes?seccion=plan; el dueño reintenta.
+  // P10-91 [rol]: si no hay reauth reciente va a Google y vuelve a /panel/ajustes?seccion=plan; el dueño reintenta.
   async function cerrarCuenta(evento) {
     evento.preventDefault();
     const form = $("cierre-form");

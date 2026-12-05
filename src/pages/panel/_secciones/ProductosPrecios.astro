@@ -61,7 +61,7 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
   const mensaje = (estado, vacio) =>
     estado === "cargando" ? "Cargando…" : estado === "error" ? "Sin conexión con el servidor." : estado === "vacio" ? vacio : "";
   let vigentes = [];
-  // P1-40: último preview listo para POST /api/prices/adjustments.
+  // P1-40 [plataforma]: guarda el último preview listo para POST /api/prices/adjustments.
   let pendienteAjuste = null;
   const tenantId = document.querySelector("[data-tenant]")?.dataset.tenant ?? "";
 
@@ -179,7 +179,7 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
     }
   });
 
-  // P1-40: aplica el preview con confirmación de dueño (GP1).
+  // P1-40 [rol]: aplica el preview con confirmación de dueño (GP1).
   $("ajuste-confirmar").addEventListener("click", async () => {
     const estado = $("estado-preview");
     if (!pendienteAjuste) {
