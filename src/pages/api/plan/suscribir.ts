@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const catalogo = await leerCatalogo();
     const plan = planDe(catalogo, parsed.data.plan);
-    const backUrl = new URL("/panel/plan", request.url).toString();
+    const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
     const r = await solicitarSuscripcionPlan({
       tenantId,
       planId: plan.id,

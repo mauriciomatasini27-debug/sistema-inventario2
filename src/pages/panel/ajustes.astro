@@ -1,11 +1,44 @@
 ---
-import { redireccionTemporalPanel } from "../../lib/panel-inicio.js";
+import PanelShell from "../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import SegmentedControl from "../../components/ui/SegmentedControl.astro";
 import { exigirDuenoDeRequest } from "../../lib/tenant-context.js";
+import AjustesPlan from "./_secciones/AjustesPlan.astro";
+import AjustesUsuarios from "./_secciones/AjustesUsuarios.astro";
+import AjustesArca from "./_secciones/AjustesArca.astro";
 
 export const prerender = false;
+
 const acceso = exigirDuenoDeRequest(Astro.request);
 if (!acceso.ok) {
-  return redireccionTemporalPanel(new URL("/panel", Astro.url), "/panel");
+  return new Response(null, {
+    status: 302,
+    headers: { Location: "/panel", "Cache-Control": "no-store" },
+  });
 }
-return redireccionTemporalPanel(Astro.url, "/panel/configuracion");
+
+const pedida = Astro.url.searchParams.get("seccion");
+const seccion = pedida === "usuarios" || pedida === "arca" ? pedida : "plan";
+const harness = import.meta.env.DEV && Astro.url.searchParams.get("data") === "worst" ? "worst" : null;
+
+const segmentos = [
+  { valor: "plan", etiqueta: "Plan", href: "/panel/ajustes?seccion=plan", activo: seccion === "plan" },
+  { valor: "usuarios", etiqueta: "Usuarios", href: "/panel/ajustes?seccion=usuarios", activo: seccion === "usuarios" },
+  { valor: "arca", etiqueta: "ARCA", href: "/panel/ajustes?seccion=arca", activo: seccion === "arca" },
+];
+
+const subtitulo =
+  seccion === "usuarios"
+    ? "Invitá a alguien del local. Entra con su cuenta de Google."
+    : seccion === "arca"
+      ? "Delegación con el proveedor fiscal."
+      : "Tu plan, cuándo se renueva y los cupos del mes.";
 ---
+
+<PanelShell ocultarTitulo>
+  <TituloColapsable titulo="Ajustes" subtitulo={subtitulo} tituloCompacto="Ajustes" />
+  <div data-harness={harness}>
+    <SegmentedControl etiquetaAria="Secciones de ajustes" items={segmentos} valorActivo={seccion} />
+    {seccion === "usuarios" ? <AjustesUsuarios /> : seccion === "arca" ? <AjustesArca /> : <AjustesPlan />}
+  </div>
+</PanelShell>
