@@ -1,0 +1,23 @@
+{
+  "id": "pagos",
+  "nombre": "Pagos",
+  "ruta": "/panel/proveedores?seccion=pagos",
+  "rol": "duenio",
+  "pasos": [
+    {
+      "nombre": "carga",
+      "ok": true,
+      "detalle": "GET /panel/proveedores?seccion=pagos → 200 · responde",
+      "status": 200
+    },
+    {
+      "nombre": "carga-listado",
+      "ok": true,
+      "detalle": "GET /api/payment-orders → 200 · 0 órdenes",
+      "status": 200
+    }
+  ],
+  "observaciones": [
+    "pagos-1 (#481): /panel/proveedores?seccion=pagos lista y opera payment_orders. Las facturas de proveedor viven en la sección Proveedores y los servicios en /panel/servicios; esta sección no crea un segundo egreso por la misma factura."
+  ]
+}
