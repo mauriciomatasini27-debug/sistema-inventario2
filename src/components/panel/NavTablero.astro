@@ -8,7 +8,6 @@ interface Props {
   comercio?: string;
   nombreUsuario?: string;
   rolEtiqueta?: string;
-  inicialAvatar?: string;
   incluirBuscar?: boolean;
   incluirPerfil?: boolean;
 }
@@ -18,7 +17,6 @@ const {
   comercio = "",
   nombreUsuario = "Miembro",
   rolEtiqueta = "—",
-  inicialAvatar = "M",
   incluirBuscar = true,
   incluirPerfil = true,
 } = Astro.props;
@@ -59,9 +57,10 @@ const logoTexto = comercio.trim() || "Comercio";
         aria-haspopup="dialog"
         aria-controls="panel-cuenta-menu"
         aria-expanded="false"
-        aria-label={`Perfil y tema: ${nombreUsuario}, ${rolEtiqueta}`}
       >
-        <span class="nav-perfil-avatar" aria-hidden="true">{inicialAvatar}</span>
+        <span class="nav-perfil-avatar" aria-hidden="true">
+          <Icono nombre="user-circle" tamano={22} />
+        </span>
         <span class="nav-perfil-copy">
           <b>Perfil y tema</b>
           <small>{nombreUsuario} · {rolEtiqueta}</small>
@@ -242,6 +241,7 @@ const logoTexto = comercio.trim() || "Comercio";
     .nav-link.sg-flame-cta {
       margin: 4px 0 0;
       justify-content: center;
+      background-color: var(--color-star-glow);
       color: var(--color-star-white);
     }
 

@@ -125,7 +125,8 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
       .panel-shell button:disabled { opacity: 0.6; cursor: progress; }
       .panel-shell .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
       .panel-shell .fila > label { flex: 1 1 120px; }
-      .panel-shell a:not(.nav-link):not(.atajo):not(.upsell-ver):not(.logo):not(.modo-aviso):not(.topbar-panel-marca) { color: var(--tema-acento); }
+      .panel-shell a:not(.nav-link):not(.atajo):not(.upsell-ver):not(.logo):not(.modo-aviso):not(.topbar-panel-marca):not(.segmented-item):not(.pill-filtro) { color: var(--tema-acento); }
+      .panel-shell .estado a { text-decoration: underline; text-underline-offset: 2px; }
       .panel-shell .error-campo { margin: 4px 0 0; color: var(--estado-peligro); font-size: 12px; font-weight: 600; }
       .panel-shell .error-campo::before { content: "⚠ "; }
       .panel-shell input[aria-invalid="true"], .panel-shell select[aria-invalid="true"], .panel-shell textarea[aria-invalid="true"] { border-color: var(--estado-peligro); }
@@ -240,7 +241,6 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
         comercio={comercio}
         nombreUsuario={cuentaBarra.nombre}
         rolEtiqueta={cuentaBarra.rol}
-        inicialAvatar={cuentaBarra.inicial}
       />
       <div class="tablero-contenido">
         <main>
