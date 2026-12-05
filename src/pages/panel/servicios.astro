@@ -1,6 +1,69 @@
 ---
-import { redireccionTemporalPanel } from "../../lib/panel-inicio.js";
+import PanelShell from "../../components/panel/PanelShell.astro";
+import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import SegmentedControl from "../../components/ui/SegmentedControl.astro";
+import IntegracionGmail from "../../components/panel/IntegracionGmail.astro";
+import RemitentesGmail from "../../components/panel/RemitentesGmail.astro";
+import ServiciosFacturas from "./_secciones/ServiciosFacturas.astro";
+import { esDueno, resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
+import { rolParaNav } from "../../lib/panel-modulos.js";
+import { control } from "../../lib/store.js";
+import { tenantDeRequest } from "../../lib/tenant-context.js";
+import { decidirInicioGmail } from "../../modules/integraciones/google-oauth.js";
+import { resolverSeccionServicios, segmentosServicios } from "../../lib/panel-servicios.js";
 
 export const prerender = false;
-return redireccionTemporalPanel(Astro.url, "/panel/consumos");
+
+const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
+const esDuenoRol = navRol.rol === "dueno";
+const seccion = resolverSeccionServicios(Astro.url.searchParams.get("seccion"), esDuenoRol);
+
+const tenant = tenantDeRequest(Astro.request);
+let dueno = false;
+let emailDueno = "";
+if (tenant.ok) {
+  const sesion = resolverSesion(Astro.request);
+  if (sesion) {
+    dueno = esDueno(tenant.tenantId, sesion.googleSub);
+    emailDueno = control.users.get(sesion.googleSub)?.email ?? "";
+  }
+}
+const decision = decidirInicioGmail({ email: emailDueno });
+
+const segmentos = segmentosServicios(esDuenoRol, seccion);
 ---
+
+<PanelShell ocultarTitulo>
+  <TituloColapsable
+    titulo="Servicios"
+    subtitulo={seccion === "conexiones" ? "Gmail, remitentes y copia en Photos." : "Cuentas de servicio, vencimientos y pagos."}
+    tituloCompacto="Servicios"
+  />
+  <SegmentedControl etiquetaAria="Secciones de servicios" items={segmentos} valorActivo={seccion} />
+
+  {seccion === "conexiones" ? (
+    !tenant.ok ? (
+      <section class="card" id="salud-gmail">
+        <h2>Estado de la conexión</h2>
+        <p>Iniciá sesión para ver la conexión de Gmail.</p>
+      </section>
+    ) : (
+      <>
+        <IntegracionGmail server:defer tenantId={tenant.tenantId} dueno={dueno} decision={decision}>
+          <section class="card" id="gmail-skeleton" data-cargando="gmail" aria-busy="true" slot="fallback">
+            <h2>Estado de la conexión</h2>
+            <p>Cargando el estado de Gmail…</p>
+          </section>
+        </IntegracionGmail>
+        <RemitentesGmail server:defer tenantId={tenant.tenantId} dueno={dueno}>
+          <section class="card" id="remitentes-skeleton" data-cargando="remitentes" aria-busy="true" slot="fallback">
+            <h2>Remitentes configurados</h2>
+            <p>Cargando remitentes…</p>
+          </section>
+        </RemitentesGmail>
+      </>
+    )
+  ) : (
+    <ServiciosFacturas />
+  )}
+</PanelShell>

@@ -35,7 +35,7 @@ function redirigir(destino: string): Response {
 }
 
 function redirigirError(codigo: string): Response {
-  return redirigir(`/panel?google=error&motivo=${encodeURIComponent(codigo)}`);
+  return redirigir(`/panel/servicios?seccion=conexiones&google=error&motivo=${encodeURIComponent(codigo)}`);
 }
 
 // GET /api/integrations/callback — Google vuelve acá. El tenant sale del state
@@ -104,7 +104,7 @@ export const GET: APIRoute = async ({ request }) => {
         consentimientoVersion: CONSENTIMIENTO_PHOTOS_VERSION,
         consentidoPor: dueno.ctx.googleSub,
       });
-      return redirigir("/panel/integraciones?photos=conectado");
+      return redirigir("/panel/servicios?seccion=conexiones&photos=conectado");
     }
 
     if (!tokens.idToken) return redirigirError("sin_id_token");
@@ -121,7 +121,7 @@ export const GET: APIRoute = async ({ request }) => {
       consentimientoVersion: CONSENTIMIENTO_GOOGLE_VERSION,
       consentidoPor: dueno.ctx.googleSub,
     });
-    return redirigir("/panel?google=conectado");
+    return redirigir("/panel/servicios?seccion=conexiones&google=conectado");
   } catch (e) {
     const codigo = e instanceof ErrorOAuthGoogle ? e.codigo : "error_guardado";
     console.warn(

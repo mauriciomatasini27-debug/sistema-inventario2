@@ -44,7 +44,7 @@ function responderBloqueo(request: Request, decision: Extract<DecisionInicioGmai
   const texto = vista.textoLimite ?? "No se pudo iniciar la conexión.";
   const error = decision.motivo === "fuera_de_lista" ? "fuera_de_lista_prueba" : "lista_prueba_invalida";
   if (!esFormulario(request)) return Response.json({ error }, { status: 403 });
-  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Gmail</title><p id="limite-lista-prueba">${texto}</p><p><a href="/panel/integraciones">Volver</a></p></html>`;
+  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Gmail</title><p id="limite-lista-prueba">${texto}</p><p><a href="/panel/servicios?seccion=conexiones">Volver</a></p></html>`;
   return new Response(html, {
     status: 403,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
@@ -60,7 +60,7 @@ function responderError(request: Request, payload: Record<string, unknown>, stat
       : codigo === "integracion_no_configurada"
         ? "Gmail no está configurado en este servidor."
         : "No se pudo iniciar la conexión.";
-  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Gmail</title><p>${texto}</p><p><a href="/panel/integraciones">Volver</a></p></html>`;
+  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Gmail</title><p>${texto}</p><p><a href="/panel/servicios?seccion=conexiones">Volver</a></p></html>`;
   return new Response(html, {
     status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },

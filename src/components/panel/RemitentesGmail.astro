@@ -59,12 +59,15 @@ if (autorizado) {
             </span>
           </div>
           {dueno ? (
-            <form method="post">
-              <input type="hidden" name="filtro_id" value={r.id} />
-              <button type="submit" name="accion" value={r.activo ? "pausar" : "activar"}>
-                {r.activo ? "Pausar" : "Activar"}
-              </button>
-            </form>
+            <button
+              type="button"
+              class="remitente-switch"
+              role="switch"
+              aria-checked={r.activo ? "true" : "false"}
+              data-filtro-id={r.id}
+            >
+              <span class="remitente-switch-texto">{r.activo ? "Activo" : "Pausado"}</span>
+            </button>
           ) : null}
         </li>
       ))}
@@ -80,6 +83,41 @@ if (autorizado) {
   .lista-remitentes li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
   .meta { color: var(--tema-texto-suave); font-size: 0.95rem; }
   .estado { margin-left: 8px; font-size: 0.9rem; }
-  .estado.activo { color: var(--tema-ok, #15803d); }
+  .estado.activo { color: var(--tema-ok); }
   .estado.pausado { color: var(--tema-texto-suave); }
+  .remitente-switch { min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-texto); font: inherit; font-weight: 600; cursor: pointer; }
+  .remitente-switch[aria-checked="true"] { background: var(--tema-texto); color: var(--tema-fondo); border-color: var(--tema-texto); }
+  .remitente-switch[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 </style>
+
+<script>
+  async function alternarRemitente(boton: HTMLButtonElement): Promise<void> {
+    const filtroId = boton.dataset.filtroId;
+    if (!filtroId || boton.getAttribute("aria-busy") === "true") return;
+    const antes = boton.getAttribute("aria-checked") === "true";
+    const texto = boton.querySelector(".remitente-switch-texto");
+    const aplicar = (activo: boolean) => {
+      boton.setAttribute("aria-checked", activo ? "true" : "false");
+      if (texto) texto.textContent = activo ? "Activo" : "Pausado";
+    };
+    aplicar(!antes);
+    boton.setAttribute("aria-busy", "true");
+    try {
+      const res = await fetch("/api/integrations/remitentes", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ filtro_id: filtroId, activo: !antes }),
+      });
+      if (!res.ok) throw new Error(`http ${res.status}`);
+    } catch {
+      aplicar(antes);
+    } finally {
+      boton.removeAttribute("aria-busy");
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>(".remitente-switch").forEach((boton) => {
+    boton.addEventListener("click", () => void alternarRemitente(boton));
+  });
+</script>
