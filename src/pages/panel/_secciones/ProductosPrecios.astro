@@ -51,7 +51,7 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
 <script>
   import { formatearPesos } from "../../../lib/pesos.js";
   import { derivarEstado, textoError, mensajeEstado as mensaje } from "../../../lib/panel-modulos.js";
-  import { catalogoMil, marcarSkuSeleccionado, publicarCatalogo } from "../../../lib/catalogo-panel.js";
+  import { catalogoMil, marcarSkuSeleccionado, publicarCatalogo, publicarCatalogoError } from "../../../lib/catalogo-panel.js";
   import { cargarCatalogoPanel, type CargaEnCurso } from "../../../lib/catalogo-carga.js";
   import { PORCENTAJE, REQUERIDO, erroresDesdeZod, mensajeCampo } from "../../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../../lib/errores-campo-dom.js";
@@ -95,6 +95,7 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
       alCargar: ({ productos }) => pintarCatalogo(productos),
       alError: (error) => {
         console.warn("[panel/precios] catálogo", error);
+        publicarCatalogoError();
         $("estado-precios").textContent = mensaje("error", "");
       },
     });

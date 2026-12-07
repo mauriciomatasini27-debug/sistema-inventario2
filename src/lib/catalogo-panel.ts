@@ -114,21 +114,37 @@ export function modoHarnessCatalogo(url: URL, dev: boolean): "mil" | null {
 
 interface AlmacenCatalogo {
   items: ProductoCatalogo[];
+  cargando: boolean;
   oyentes: Set<(items: ProductoCatalogo[]) => void>;
+  oyentesCargando: Set<(cargando: boolean) => void>;
 }
 
 type GlobalConCatalogo = typeof globalThis & { __catalogoPanel?: AlmacenCatalogo };
 
 function almacen(): AlmacenCatalogo {
   const g = globalThis as GlobalConCatalogo;
-  if (!g.__catalogoPanel) g.__catalogoPanel = { items: [], oyentes: new Set() };
+  if (!g.__catalogoPanel) g.__catalogoPanel = { items: [], cargando: true, oyentes: new Set(), oyentesCargando: new Set() };
   return g.__catalogoPanel;
+}
+
+function terminarCarga(): void {
+  const s = almacen();
+  if (!s.cargando) return;
+  s.cargando = false;
+  for (const oyente of [...s.oyentesCargando]) oyente(false);
 }
 
 export function publicarCatalogo(items: ProductoCatalogo[]): void {
   const s = almacen();
   s.items = items;
   for (const oyente of [...s.oyentes]) oyente(items);
+  terminarCarga();
+}
+
+// NAV-S5 [plataforma]: al fallar la carga el catálogo queda vacío pero debe dejar de
+// mostrarse el skeleton; `publicarCatalogo` solo cubre el camino de éxito.
+export function publicarCatalogoError(): void {
+  terminarCarga();
 }
 
 export function suscribirCatalogo(oyente: (items: ProductoCatalogo[]) => void): () => void {
@@ -142,6 +158,19 @@ export function suscribirCatalogo(oyente: (items: ProductoCatalogo[]) => void): 
 
 export function leerCatalogo(): ProductoCatalogo[] {
   return almacen().items;
+}
+
+export function suscribirCargandoCatalogo(oyente: (cargando: boolean) => void): () => void {
+  const s = almacen();
+  s.oyentesCargando.add(oyente);
+  oyente(s.cargando);
+  return () => {
+    s.oyentesCargando.delete(oyente);
+  };
+}
+
+export function leerCargandoCatalogo(): boolean {
+  return almacen().cargando;
 }
 
 interface AlmacenSkuSeleccionado {
