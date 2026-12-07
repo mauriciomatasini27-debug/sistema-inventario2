@@ -5,21 +5,27 @@ import { esModoMulti, esModoShared, tenantActual } from "./tenant-mode.js";
 const clients = new Map<string, ReturnType<typeof postgres>>();
 const dbs = new Map<string, ReturnType<typeof drizzlePg>>();
 
+export function opcionesClientePostgres(url: string) {
+  // 6543 no soporta prepared statements. Supabase exige TLS fuera de local.
+  // ADR-0049 [plataforma]: Supavisor :6543 se traba si postgres.js pipelínea queries sin prepare por el mismo socket; max_pipeline=1 serializa en el socket y destraba Promise.all.
+  const isTxPooler = url.includes(":6543");
+  const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
+  return {
+    max: isLocal ? 10 : isTxPooler ? 1 : 5,
+    prepare: !isTxPooler,
+    ...(isTxPooler ? { max_pipeline: 1 } : {}),
+    ssl: (isLocal ? false : "require") as false | "require",
+    idle_timeout: isLocal ? 0 : 20,
+    // Una base caída no puede colgar un job o una request 30s (default de
+    // postgres.js): local falla en 3s, remoto da margen al TLS.
+    connect_timeout: isLocal ? 3 : 10,
+  };
+}
+
 function clientFor(url: string) {
   let c = clients.get(url);
   if (!c) {
-    // 6543 no soporta prepared statements. Supabase exige TLS fuera de local.
-    const isTxPooler = url.includes(":6543");
-    const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
-    c = postgres(url, {
-      max: isLocal ? 10 : isTxPooler ? 1 : 5,
-      prepare: !isTxPooler,
-      ssl: isLocal ? false : "require",
-      idle_timeout: isLocal ? 0 : 20,
-      // Una base caída no puede colgar un job o una request 30s (default de
-      // postgres.js): local falla en 3s, remoto da margen al TLS.
-      connect_timeout: isLocal ? 3 : 10,
-    });
+    c = postgres(url, opcionesClientePostgres(url));
     clients.set(url, c);
   }
   return c;
