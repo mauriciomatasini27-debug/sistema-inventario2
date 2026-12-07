@@ -89,6 +89,12 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.0"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.1.4"
+    },
+    "@vercel/routing-utils": {
+      "path-to-regexp": "^6.3.0"
     }
   }
 }
