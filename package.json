@@ -18,6 +18,8 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "check:arch": "vitest run --config vitest.arch.config.ts",
+    "check:numeros": "node scripts/check-numeros.mjs",
+    "siguiente-numero": "node scripts/siguiente-numero.mjs",
     "check:ui": "node scripts/check-ui.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:navegacion": "node scripts/check-navegacion.mjs",

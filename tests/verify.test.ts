@@ -49,6 +49,7 @@ describe("verify: plan de pasos", () => {
     const pasos = planDePasos({ docsOnly: true });
     expect(pasos.map((p) => p.nombre)).toEqual([
       "docs:generados",
+      "numeros",
       "docs:comentarios-check",
       "docs:estado-check",
       "docs:index-check",
@@ -197,9 +198,9 @@ describe("verify: mensajes del resumidor", () => {
     expect(con).toContain(".verify-receipt.json");
   });
 
-  it("sin fallos conserva verify ok (20 pasos)", () => {
+  it("sin fallos conserva verify ok (21 pasos)", () => {
     const todos = planDePasos().map((p) => ({ nombre: p.nombre, code: 0 }));
-    expect(todos).toHaveLength(20);
+    expect(todos).toHaveLength(21);
     expect(textoResumen(resumir(todos))).toBe(`verify ok (${todos.length} pasos)`);
   });
 });
