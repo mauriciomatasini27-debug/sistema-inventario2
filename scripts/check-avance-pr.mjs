@@ -32,17 +32,21 @@ if (desde === null) {
 }
 
 let archivos = [];
+let avancesNuevos = [];
 try {
   const diff = git(["diff", "--name-only", desde]);
+  const added = git(["diff", "--name-only", "--diff-filter=A", desde]);
   const untracked = git(["ls-files", "--others", "--exclude-standard"]);
   archivos = [...diff.split("\n"), ...untracked.split("\n")].filter((l) => l !== "");
+  avancesNuevos = [...added.split("\n"), ...untracked.split("\n")].filter((l) => l !== "");
 } catch (e) {
   console.error(`check-avance-pr: no pude inspeccionar ${desde}: ${e.message}`);
   process.exit(2);
 }
 
-const r = evaluarAvancePr({ archivos, principal: false });
+const r = evaluarAvancePr({ archivos, principal: false, avancesNuevos });
 if (r.ok) {
+  if (r.aviso) console.warn(r.aviso);
   console.log(`check-avance-pr: ok (${r.motivo})`);
   process.exit(0);
 }

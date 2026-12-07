@@ -51,8 +51,10 @@ const estado = armarEstado({ archivos: crudo.split("\n").filter(Boolean), journa
 const maxMigracion = Math.max(maximo(estado.migraciones), maximo(estado.journal));
 const maxAdr = maximo(estado.adrs);
 const maxAvance = maximo(estado.avances);
+const maxP10 = maximo(estado.avancesP10);
 
 console.log(`Base: ${base}`);
 console.log(`Siguiente migración libre: ${siguienteNumero(maxMigracion)} (idx ${maxMigracion + 1})`);
 console.log(`Siguiente ADR libre: ${siguienteNumero(maxAdr)}`);
 console.log(`Siguiente avance numerado libre: ${siguienteNumero(maxAvance)}`);
+console.log(`Siguiente P10 libre: P10-${maxP10 + 1}`);

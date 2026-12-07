@@ -5,6 +5,16 @@ import { esModoMulti, esModoShared, tenantActual } from "./tenant-mode.js";
 const clients = new Map<string, ReturnType<typeof postgres>>();
 const dbs = new Map<string, ReturnType<typeof drizzlePg>>();
 
+export type ModoPoolerDb = "6543" | "5432" | "local" | null;
+
+export function clasificarPoolerDb(url: string | undefined): ModoPoolerDb {
+  if (!url) return null;
+  if (url.includes("localhost") || url.includes("127.0.0.1")) return "local";
+  if (url.includes(":6543")) return "6543";
+  if (url.includes(":5432")) return "5432";
+  return null;
+}
+
 export function opcionesClientePostgres(url: string) {
   // 6543 no soporta prepared statements. Supabase exige TLS fuera de local.
   // ADR-0049 [plataforma]: Supavisor :6543 se traba si postgres.js pipelínea queries sin prepare por el mismo socket; max_pipeline=1 serializa en el socket y destraba Promise.all.

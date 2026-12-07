@@ -6,6 +6,7 @@
 export function leerVarEntorno(nombre: string, env: NodeJS.ProcessEnv = process.env): string {
   const deProceso = env[nombre];
   if (deProceso) return deProceso;
-  const deMeta = (import.meta.env as unknown as Record<string, unknown>)[nombre];
+  const meta = import.meta.env as unknown as Record<string, unknown> | undefined;
+  const deMeta = meta?.[nombre];
   return typeof deMeta === "string" ? deMeta : "";
 }

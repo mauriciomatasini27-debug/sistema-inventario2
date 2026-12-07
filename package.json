@@ -41,7 +41,8 @@
     "verify": "node scripts/verify.mjs",
     "worktrees:check": "node scripts/worktrees-check.mjs",
     "verificar:formal": "bash scripts/verificar-formal.sh",
-    "conciliar:stock": "node scripts/conciliar-stock.mjs"
+    "conciliar:stock": "node scripts/conciliar-stock.mjs",
+    "smoke:pooler-6543": "node --env-file=.env scripts/smoke-pooler-6543.mjs"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.14",
