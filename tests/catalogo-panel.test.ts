@@ -4,12 +4,15 @@ import {
   LOCALE_PRECIO,
   catalogoMil,
   leerCatalogo,
+  leerCargandoCatalogo,
   leerSkuSeleccionado,
   marcarSkuSeleccionado,
   modoHarnessCatalogo,
   pesosDesdeCentavos,
   publicarCatalogo,
+  publicarCatalogoError,
   suscribirCatalogo,
+  suscribirCargandoCatalogo,
   suscribirSkuSeleccionado,
   type ProductoCatalogo,
 } from "../src/lib/catalogo-panel.js";
@@ -146,5 +149,38 @@ describe("store de sku seleccionado", () => {
     const antes = vistos.length;
     marcarSkuSeleccionado("B");
     expect(vistos.length).toBe(antes);
+  });
+});
+
+describe("estado de carga del catálogo", () => {
+  beforeEach(() => {
+    delete (globalThis as { __catalogoPanel?: unknown }).__catalogoPanel;
+  });
+
+  it("arranca cargando en true y se limpia al publicar catálogo vacío", () => {
+    const vistos: boolean[] = [];
+    const desuscribir = suscribirCargandoCatalogo((v) => vistos.push(v));
+    expect(leerCargandoCatalogo()).toBe(true);
+    expect(vistos).toEqual([true]);
+
+    publicarCatalogo([]);
+    expect(leerCargandoCatalogo()).toBe(false);
+    expect(vistos).toEqual([true, false]);
+    desuscribir();
+  });
+
+  it("publicarCatalogoError limpia cargando una sola vez y permite desuscribir", () => {
+    const vistos: boolean[] = [];
+    const desuscribir = suscribirCargandoCatalogo((v) => vistos.push(v));
+
+    publicarCatalogoError();
+    publicarCatalogoError();
+    expect(leerCargandoCatalogo()).toBe(false);
+    expect(vistos).toEqual([true, false]);
+
+    desuscribir();
+    delete (globalThis as { __catalogoPanel?: unknown }).__catalogoPanel;
+    publicarCatalogoError();
+    expect(vistos).toEqual([true, false]);
   });
 });

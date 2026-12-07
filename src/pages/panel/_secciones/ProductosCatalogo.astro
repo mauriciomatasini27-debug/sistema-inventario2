@@ -21,10 +21,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
             <div><b id="stock-productos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Productos</small></div>
             <div><b id="stock-umbral"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Bajo mínimo</small></div>
           </div>
-          <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} />
-          <div id="catalogo-skel" aria-hidden="true">
-            {[0, 1, 2, 3].map(() => (
-              <div><i class="skel skel-linea"></i></div>
+          <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} sinSkeleton />
+          <div id="catalogo-skel" aria-hidden="true" class="skel-tabla">
+            {[0, 1, 2].map(() => (
+              <div class="skel-tabla-fila"><i class="skel skel-linea"></i></div>
             ))}
           </div>
           <div class="estado" id="estado-stock" role="status">Cargando…</div>
@@ -311,6 +311,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     catalogoMil,
     marcarSkuSeleccionado,
     publicarCatalogo,
+    publicarCatalogoError,
     registrarEditorCodigo,
   } from "../../../lib/catalogo-panel.js";
   import { cargarCatalogoPanel, type CargaEnCurso, type KpisCatalogo } from "../../../lib/catalogo-carga.js";
@@ -462,6 +463,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       alError: (error) => {
         console.warn("[panel/stock] catálogo", error);
         limpiarCatalogoSkel();
+        publicarCatalogoError();
         marcarCargaLista("card-catalogo");
         $("stock-productos").textContent = "—";
         $("stock-umbral").textContent = "—";

@@ -11,7 +11,11 @@
       <h2>Rotación de productos</h2>
       <table>
         <thead><tr><th>SKU</th><th>Nombre</th><th>Neto</th><th>Rotación</th></tr></thead>
-        <tbody id="tablero-body"></tbody>
+        <tbody id="tablero-body">
+          {[0, 1, 2].map(() => (
+            <tr aria-hidden="true"><td colspan="4"><i class="skel skel-linea"></i></td></tr>
+          ))}
+        </tbody>
       </table>
       <div class="estado" id="estado-tablero" role="status">Cargando…</div>
     </section>

@@ -14,12 +14,14 @@ import {
   etiquetaColumna,
   etiquetaPrecioCatalogo,
   leerCatalogo,
+  leerCargandoCatalogo,
   leerEditorCodigo,
   leerSkuSeleccionado,
   pesosDesdeCentavos,
   recargoTexto,
   skuNormalizado,
   suscribirCatalogo,
+  suscribirCargandoCatalogo,
   suscribirEditorCodigo,
   suscribirSkuSeleccionado,
   type ColumnaCatalogo,
@@ -34,6 +36,8 @@ interface Props {
   columnas: Columnas;
   etiqueta: string;
   rol: RolCatalogo;
+  /** `ProductosCatalogo` ya renderiza `#catalogo-skel` en SSR; omitir el skeleton interno evita duplicarlo. */
+  sinSkeleton?: boolean;
 }
 
 interface ContextoTabla {
@@ -46,6 +50,7 @@ interface ContextoTabla {
 
 const VACIO: ProductoCatalogo[] = [];
 const sinItemsEnServidor = () => VACIO;
+const cargandoEnServidor = () => true;
 const sinSeleccionEnServidor = () => null;
 const sinEditorEnServidor = () => null;
 
@@ -271,8 +276,9 @@ function FilaCatalogo({ item, context, children, ...resto }: ItemProps<ProductoC
 
 const COMPONENTS: TableComponents<ProductoCatalogo, ContextoTabla> = { Table: TablaHtml, TableRow: FilaCatalogo };
 
-export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
+export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = false }: Props) {
   const items = useSyncExternalStore(suscribirCatalogo, leerCatalogo, sinItemsEnServidor);
+  const cargando = useSyncExternalStore(suscribirCargandoCatalogo, leerCargandoCatalogo, cargandoEnServidor);
   const skuSeleccionado = useSyncExternalStore(suscribirSkuSeleccionado, leerSkuSeleccionado, sinSeleccionEnServidor);
   const editorCodigo = useSyncExternalStore(suscribirEditorCodigo, leerEditorCodigo, sinEditorEnServidor);
   const columnasVisibles = columnasCatalogo(columnas, rol);
@@ -303,6 +309,13 @@ export default function TablaCatalogo({ columnas, etiqueta, rol }: Props) {
           <Fragment key={columna}>{celdaCatalogo(columna, item, editableCodigo, editorCodigo)}</Fragment>
         ))}
       />
+      {!sinSkeleton && cargando && items.length === 0 ? (
+        <div className="skel-tabla" aria-hidden="true" data-testid="tabla-catalogo-skel">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skel-tabla-fila"><i className="skel skel-linea" /></div>
+          ))}
+        </div>
+      ) : null}
       </div>
       <style>{`
         .tabla-catalogo-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
