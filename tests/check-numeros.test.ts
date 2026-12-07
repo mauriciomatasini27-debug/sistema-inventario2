@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -14,7 +14,6 @@ import {
 import { planDePasos } from "../scripts/verify-lib.mjs";
 
 const CLI = fileURLToPath(new URL("../scripts/check-numeros.mjs", import.meta.url));
-const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const ENV_GIT = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
 
 const BASE = {
@@ -206,64 +205,102 @@ function git(dir: string, args: string[]) {
   });
 }
 
-function tieneRef(ref: string) {
-  const r = spawnSync("git", ["cat-file", "-e", `${ref}^{commit}`], {
-    cwd: RAIZ,
-    encoding: "utf8",
-    env: ENV_GIT,
-  });
-  return r.status === 0;
+function escribirEstado(dir: string, estado: { archivos: string[]; journal: unknown[] }) {
+  for (const rel of estado.archivos) {
+    const ruta = join(dir, rel);
+    mkdirSync(dirname(ruta), { recursive: true });
+    writeFileSync(ruta, "", "utf8");
+  }
+  const rutaJournal = join(dir, "drizzle/meta/_journal.json");
+  mkdirSync(dirname(rutaJournal), { recursive: true });
+  writeFileSync(rutaJournal, JSON.stringify({ entries: estado.journal }), "utf8");
 }
 
-function correrCli(args: string[], cwd = RAIZ) {
+function commitear(dir: string, mensaje: string) {
+  git(dir, ["add", "."]);
+  git(dir, ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", mensaje]);
+}
+
+function crearRepoCaso(
+  base: { archivos: string[]; journal: unknown[] },
+  rama: { archivos: string[]; journal: unknown[] },
+) {
+  const dir = mkdtempSync(join(tmpdir(), "check-numeros-git-"));
+  git(dir, ["init", "-b", "main"]);
+  escribirEstado(dir, base);
+  commitear(dir, "base");
+  git(dir, ["checkout", "-b", "rama"]);
+  escribirEstado(dir, rama);
+  commitear(dir, "rama");
+  return dir;
+}
+
+function correrCli(args: string[], cwd: string) {
   return spawnSync("node", [CLI, ...args], { cwd, encoding: "utf8", env: ENV_GIT });
 }
 
 describe("numeros: guarda contra git real", () => {
   it("degrada con aviso y exit 0 si no puede resolver la base", () => {
     const dir = mkdtempSync(join(tmpdir(), "check-numeros-sin-base-"));
-    git(dir, ["init", "-b", "main"]);
-    const r = correrCli(["--base", "origin/main"], dir);
-    expect(r.status).toBe(0);
-    expect(`${r.stdout}${r.stderr}`).toContain("se saltea la guarda de números");
+    try {
+      git(dir, ["init", "-b", "main"]);
+      const r = correrCli(["--base", "origin/main"], dir);
+      expect(r.status).toBe(0);
+      expect(`${r.stdout}${r.stderr}`).toContain("se saltea la guarda de números");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
-  const hayCasoReal = tieneRef("ea9c921") && tieneRef("541db3c");
-  describe.skipIf(!hayCasoReal)("caso real ea9c921 contra main 541db3c", () => {
+  describe("caso real PR #207 contra main", () => {
     it("falla nombrando la migración, el ADR y el avance que chocan", () => {
-      const r = correrCli(["--base", "541db3c", "--head", "ea9c921"]);
-      expect(r.status).toBe(1);
-      expect(r.stderr).toContain(
-        "drizzle/0029_google_integrations.sql: renumerá a drizzle/0030_google_integrations.sql",
-      );
-      expect(r.stderr).toContain(
-        "drizzle/0030_gmail_ingestion.sql: renumerá a drizzle/0031_gmail_ingestion.sql",
-      );
-      expect(r.stderr).toContain(
-        "docs/adr/0098-conexion-google-oauth.md: renumerá a docs/adr/0102-conexion-google-oauth.md",
-      );
-      expect(r.stderr).toContain(
-        "docs/roadmap/avances/0098.md: renumerá a docs/roadmap/avances/0102.md",
-      );
-      expect(r.stderr).not.toContain("0099-ingesta-gmail-watch-history.md");
-      expect(r.stderr).not.toContain("0100-fotos-google-y-almacenamiento-propio.md");
-      expect(r.stderr).toContain("el siguiente libre en main es 0030");
+      const dir = crearRepoCaso(BASE, RAMA_CASO_REAL);
+      try {
+        const r = correrCli(["--base", "main", "--head", "rama"], dir);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain(
+          "drizzle/0029_google_integrations.sql: renumerá a drizzle/0030_google_integrations.sql",
+        );
+        expect(r.stderr).toContain(
+          "drizzle/0030_gmail_ingestion.sql: renumerá a drizzle/0031_gmail_ingestion.sql",
+        );
+        expect(r.stderr).toContain(
+          "docs/adr/0098-conexion-google-oauth.md: renumerá a docs/adr/0102-conexion-google-oauth.md",
+        );
+        expect(r.stderr).toContain(
+          "docs/roadmap/avances/0098.md: renumerá a docs/roadmap/avances/0102.md",
+        );
+        expect(r.stderr).not.toContain("0099-ingesta-gmail-watch-history.md");
+        expect(r.stderr).not.toContain("0100-fotos-google-y-almacenamiento-propio.md");
+        expect(r.stderr).toContain("el siguiente libre en main es 0030");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it("pasa en main actual", () => {
-      const r = correrCli(["--base", "541db3c", "--head", "541db3c"]);
-      expect(r.status).toBe(0);
-      expect(r.stdout).toContain("check:numeros ok");
+      const dir = crearRepoCaso(BASE, RAMA_CASO_REAL);
+      try {
+        const r = correrCli(["--base", "main", "--head", "main"], dir);
+        expect(r.status).toBe(0);
+        expect(r.stdout).toContain("check:numeros ok");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 
-  const hayResolucion207 = tieneRef("756a6cd") && tieneRef("541db3c");
-  describe.skipIf(!hayResolucion207)("resolución #207 con huecos contra main 541db3c", () => {
+  describe("resolución #207 con huecos contra main", () => {
     it("pasa sin pedir renumber de ADR-0099, 0100 ni 0102", () => {
-      const r = correrCli(["--base", "541db3c", "--head", "756a6cd"]);
-      expect(r.status).toBe(0);
-      expect(r.stdout).toContain("check:numeros ok");
-      expect(`${r.stdout}${r.stderr}`).not.toContain("renumerá");
+      const dir = crearRepoCaso(BASE, RAMA_HUECOS);
+      try {
+        const r = correrCli(["--base", "main", "--head", "rama"], dir);
+        expect(r.status).toBe(0);
+        expect(r.stdout).toContain("check:numeros ok");
+        expect(`${r.stdout}${r.stderr}`).not.toContain("renumerá");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 });
