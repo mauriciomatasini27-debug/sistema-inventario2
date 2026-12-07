@@ -1,13 +1,14 @@
 /**
  * @typedef {{ ruta: string, numero: number }} EntradaNumerada
  * @typedef {{ idx: number, tag: string }} EntradaJournal
- * @typedef {{ migraciones: EntradaNumerada[], journal: EntradaJournal[], adrs: EntradaNumerada[], avances: EntradaNumerada[] }} EstadoNumeros
+ * @typedef {{ migraciones: EntradaNumerada[], journal: EntradaJournal[], adrs: EntradaNumerada[], avances: EntradaNumerada[], avancesP10: EntradaNumerada[] }} EstadoNumeros
  * @typedef {{ ok: boolean, problemas: string[], arreglos: string[] }} ResultadoNumeros
  */
 
 const RX_MIGRACION = /^drizzle\/(\d{4})_[^/]+\.sql$/;
 const RX_ADR = /^docs\/adr\/(\d{4})-[^/]+\.md$/;
 const RX_AVANCE = /^docs\/roadmap\/avances\/(\d{4})\.md$/;
+const RX_AVANCE_P10 = /^docs\/roadmap\/avances\/P10-(\d+)\.md$/;
 
 export function normalizarRuta(ruta) {
   return String(ruta ?? "").replace(/\\/g, "/").replace(/^\.\//, "").trim();
@@ -25,6 +26,11 @@ export function numeroDeAdr(ruta) {
 
 export function numeroDeAvance(ruta) {
   const m = RX_AVANCE.exec(normalizarRuta(ruta));
+  return m ? Number(m[1]) : null;
+}
+
+export function numeroDeAvanceP10(ruta) {
+  const m = RX_AVANCE_P10.exec(normalizarRuta(ruta));
   return m ? Number(m[1]) : null;
 }
 
@@ -48,6 +54,7 @@ export function armarEstado({ archivos = [], journal = [] } = {}) {
       .filter((e) => Number.isInteger(e.idx) && e.tag !== ""),
     adrs: entradasNumeradas(rutas, numeroDeAdr),
     avances: entradasNumeradas(rutas, numeroDeAvance),
+    avancesP10: entradasNumeradas(rutas, numeroDeAvanceP10),
   };
 }
 

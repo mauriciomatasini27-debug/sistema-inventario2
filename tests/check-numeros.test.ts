@@ -92,6 +92,19 @@ describe("numeros: siguiente libre", () => {
   it("está en el plan de verify", () => {
     expect(planDePasos().map((p) => p.nombre)).toContain("numeros");
   });
+
+  it("calcula numéricamente el máximo P10 (P10-103 > P10-99, sin orden lexicográfico)", () => {
+    const estado = armarEstado({
+      archivos: [
+        "docs/roadmap/avances/P10-9.md",
+        "docs/roadmap/avances/P10-99.md",
+        "docs/roadmap/avances/P10-100.md",
+        "docs/roadmap/avances/P10-103.md",
+        "docs/roadmap/avances/P10-17-uso-diario.md",
+      ],
+    });
+    expect(maximo(estado.avancesP10)).toBe(103);
+  });
 });
 
 describe("numeros: caso real PR #207", () => {

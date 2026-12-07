@@ -23,7 +23,20 @@ describe("check-avance-pr", () => {
     const r = evaluarAvancePr({
       archivos: ["src/lib/foo.ts", "docs/roadmap/avances/0104.md"],
       principal: false,
+      avancesNuevos: ["docs/roadmap/avances/0104.md"],
     });
     expect(r.ok).toBe(true);
+    expect(r.aviso).toBeUndefined();
+  });
+
+  it("avisa si la rama modifica un avance existente sin agregar uno nuevo (posible colisión de ID)", () => {
+    const r = evaluarAvancePr({
+      archivos: ["src/lib/foo.ts", "docs/roadmap/avances/P10-100.md"],
+      principal: false,
+      avancesNuevos: [],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.aviso).toContain("P10-100.md");
+    expect(r.aviso).toContain("siguiente-numero");
   });
 });

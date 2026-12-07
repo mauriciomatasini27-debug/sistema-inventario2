@@ -12,15 +12,15 @@ resumen: |
 ---
 # ADR-0049 - Driver postgres-js con TLS y flags derivados de la URL
 
-Estado: aceptado (parcial) (2026-10-14, evidencia: `src/lib/db.ts` `clientFor` deriva `isTxPooler` (`:6543`) e `isLocal`, `max 1`/`5` en nube, `prepare` falso solo en 6543, `ssl require` salvo local; parcial: local usa `max 10` y falta `npm test` dominial con Supabase viva). Fecha: 2026-10-13. Fuentes: `src/lib/db.ts`, `docs/migracion-supabase.md`, PRD `diseno/PRD-SUP-01-conexion-supabase.md`.
+Estado: aceptado (2026-12-07, evidencia: `src/lib/db.ts` `opcionesClientePostgres` deriva `isTxPooler` (`:6543`) e `isLocal`, `max 1`/`5` en nube, `prepare false` y `max_pipeline 1` solo en 6543, `ssl require` salvo local; test `tests/db-pooler-6543.test.ts` y smoke `npm run smoke:pooler-6543`). Fecha: 2026-10-13. Fuentes: `src/lib/db.ts`, `docs/migracion-supabase.md`, PRD `diseno/PRD-SUP-01-conexion-supabase.md`.
 
 ## Decisión
 
-`clientFor` en `src/lib/db.ts` deriva todo desde la URL. `isTxPooler` es URL con `:6543`. `isLocal` es URL con `localhost` o `127.0.0.1`. Opciones: `max 1` en 6543 y `max 5` en el resto nube, `prepare false` solo en 6543, `ssl require` salvo local. Validación de config en el borde al leer env, nunca dentro de la lógica de negocio.
+`opcionesClientePostgres` / `clientFor` en `src/lib/db.ts` deriva todo desde la URL. `isTxPooler` es URL con `:6543`. `isLocal` es URL con `localhost` o `127.0.0.1`. Opciones: `max 1`, `prepare false` y `max_pipeline 1` en `:6543` (Vercel serverless); `max 5` y `prepare true` en `:5432` nube (desarrollo local y migraciones); `ssl require` salvo local (`max 10`). Validación de config en el borde al leer env, nunca dentro de la lógica de negocio.
 
 ## Por qué
 
-Hoy `clientFor` usa `max 10` sin TLS y falla contra Supabase o agota el pooler Free. El puerto 6543 no soporta prepared statements y sin `prepare false` falla con `prepared statement does not exist`. Centralizar la decisión en una función evita repetir la misma elección en cada módulo.
+Hoy Vercel serverless corre en `:6543` (Transaction Pooler) para compartir conexiones de Supabase entre múltiples instancias, mientras local y `db:migrate` corren en `:5432` (Session Pooler). En `:6543` sin `prepare false` falla con `prepared statement does not exist`, y sin `max_pipeline 1` `postgres.js` pipelínea queries concurrentes (`Promise.all`) sobre el mismo socket y Supavisor se cuelga (P10-103). Centralizar la decisión en `opcionesClientePostgres` evita repetir la elección en cada módulo.
 
 ## Qué cambia
 
@@ -32,4 +32,4 @@ Pasar banderas `ssl`, `max` y `prepare` por variables propias en cada llamada. S
 
 ## Pendientes
 
-Verificar `npm test` dominial con Supabase viva. Revisar `max` si el pooler reporta tope de clientes. Documentar el cambio a 6543 solo si el deploy pasa a serverless.
+Verificar `npm run smoke:pooler-6543` tras cada actualización de `postgres` o `drizzle-orm`. Revisar `max` si el pooler reporta tope de clientes.
