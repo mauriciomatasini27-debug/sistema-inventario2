@@ -3,18 +3,17 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 // P1-45: desde umbrales el dueño abre el historial sin tipear la URL.
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
-  <p class="umb-dest"><a href="/panel/productos?seccion=alertas&sub=destinatarios">Destinatarios de alertas</a> · <a href="/panel/productos?seccion=alertas&sub=historial">Historial</a></p>
   <section class="card">
     <h2>Edición masiva por categoría</h2>
-    <div class="fila">
+    <div class="fila umb-masivo-fila">
       <label>Categoría
         <select id="umb-sector" disabled></select>
       </label>
       <label>Stock mínimo
-        <input id="umb-sector-min" type="number" min="0" step="1" inputmode="numeric" placeholder="sin valor" disabled />
+        <input id="umb-sector-min" class="tnum" type="number" min="0" step="1" inputmode="numeric" placeholder="sin valor" disabled />
       </label>
       <label>Cantidad a reponer
-        <input id="umb-sector-reorder" type="number" min="1" step="1" inputmode="numeric" placeholder="sin valor" disabled />
+        <input id="umb-sector-reorder" class="tnum" type="number" min="1" step="1" inputmode="numeric" placeholder="sin valor" disabled />
       </label>
       <button id="umb-aplicar" type="button" disabled>Aplicar al sector</button>
     </div>
@@ -24,7 +23,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
   <section class="card">
     <h2>Productos</h2>
     <div class="umb-scroll">
-      <table>
+      <table class="umb-tabla">
         <thead><tr><th>SKU</th><th>Producto</th><th>Stock mínimo</th><th>A reponer</th></tr></thead>
         <tbody id="umb-body"></tbody>
       </table>
@@ -36,14 +35,18 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
   </section>
 
   <style is:global>
-    .umb-scroll { overflow-x: auto; }
+    /* DS-S23-F10 [plataforma]: 200px apila campos en 1 columna en 360px sin truncar placeholders */
+    .panel-shell .fila.umb-masivo-fila > label { flex: 1 1 200px; }
+    .umb-masivo-fila input, .umb-masivo-fila select, .umb-masivo-fila button, .umb-acciones button { min-height: 44px; }
+    .umb-scroll { overflow-x: auto; max-width: 100%; }
+    .umb-tabla th { white-space: nowrap; }
+    .umb-tabla td { vertical-align: top; }
     .umb-nombre { font-weight: 600; }
     .umb-sector { display: block; color: var(--tema-texto-suave); font-size: 12px; }
-    .umb-input { width: 100%; max-width: 110px; }
+    .umb-input { width: 100%; min-width: 76px; max-width: 110px; min-height: 44px; }
     .umb-error { display: block; min-height: 14px; color: var(--estado-peligro); font-size: 12px; }
     .umb-sugerido { display: block; color: var(--tema-texto-suave); font-size: 12px; }
     .umb-acciones { margin-top: 12px; }
-    .umb-dest { margin-bottom: 12px; font-size: 14px; }
   </style>
   </UpsellPantalla>
 
@@ -133,7 +136,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     td.dataset.campo = campo;
     const input = document.createElement("input");
     input.type = "number";
-    input.className = "umb-input";
+    input.className = "umb-input tnum";
     input.min = campo === "min_stock" ? "0" : "1";
     input.step = "1";
     input.inputMode = "numeric";
@@ -153,7 +156,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     td.append(input, err);
     if (campo === "min_stock") {
       const sug = document.createElement("small");
-      sug.className = "umb-sugerido";
+      sug.className = "umb-sugerido tnum";
       td.appendChild(sug);
     }
     return td;
@@ -166,6 +169,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       const tr = document.createElement("tr");
       tr.dataset.sku = p.sku;
       const tdSku = document.createElement("td");
+      tdSku.className = "tnum";
       tdSku.textContent = p.sku;
       const tdProd = document.createElement("td");
       const nombre = document.createElement("div");

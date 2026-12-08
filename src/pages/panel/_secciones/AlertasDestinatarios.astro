@@ -5,7 +5,6 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
   <section class="card">
     <div id="dest-lista" class="dest-lista"></div>
     <div class="estado" id="dest-estado" role="status">Cargando…</div>
-    <p class="dest-volver"><a href="/panel/productos?seccion=alertas&sub=umbrales">Volver a umbrales</a></p>
   </section>
 
   <style is:global>
@@ -14,9 +13,10 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     .dest-nombre { font-weight: 600; }
     .dest-rol { color: var(--tema-texto-suave); font-size: 12px; margin-left: 8px; }
     .dest-grid { display: grid; gap: 8px; margin-top: 8px; max-width: 420px; }
+    .dest-grid label { display: grid; gap: 4px; }
+    .dest-grid input, .dest-grid select, .dest-fila button { min-height: 44px; }
     .dest-fijo { color: var(--tema-texto-suave); font-size: 14px; }
     .dest-explicacion { font-size: 14px; margin: 8px 0; }
-    .dest-volver { margin-top: 12px; font-size: 14px; }
   </style>
   </UpsellPantalla>
 
@@ -79,7 +79,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       bloque.appendChild(tit);
       if (f.fijo) {
         const p = document.createElement("p");
-        p.className = "dest-fijo";
+        p.className = "dest-fijo tnum";
         p.textContent = `Recibe por ${f.canales.join(" y ") || "ningún canal activo"}. Hora matutina ${f.avisoHora}.`;
         bloque.appendChild(p);
       } else if (f.editable) {
@@ -114,6 +114,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
         pausa.textContent = "Pausa hasta ";
         const inpPausa = document.createElement("input");
         inpPausa.type = "datetime-local";
+        inpPausa.className = "tnum";
         if (f.pausadoHastaMs) inpPausa.value = valorPausaAR(f.pausadoHastaMs);
         pausa.appendChild(inpPausa);
         const btn = document.createElement("button");
