@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { control } from "../../../lib/store.js";
 import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
+import { rehidratarWhatsappComercio } from "../../../lib/rehidratar-whatsapp.js";
 import { armarVinculosPanel } from "../../../modules/whatsapp/vinculos-panel.js";
 import { VINCULAR_TTL_MIN } from "../../../modules/whatsapp/vincular.js";
 
@@ -25,6 +26,7 @@ export const GET: APIRoute = async ({ request }) => {
   if (!tenantId) return jsonError("No tenés permiso en este comercio.", 403);
   const m = membershipActiva(tenantId, ctx.googleSub);
   if (!m) return jsonError("No tenés permiso en este comercio.", 403);
+  await rehidratarWhatsappComercio(tenantId);
   const personas = armarVinculosPanel({
     tenantId,
     googleSub: ctx.googleSub,

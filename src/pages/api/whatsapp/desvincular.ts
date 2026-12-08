@@ -3,6 +3,7 @@ import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { esDueno, jsonError, resolverSesion } from "../../../lib/control.js";
 import { persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
+import { rehidratarWhatsappNumero } from "../../../lib/rehidratar-whatsapp.js";
 import { normalizar_ar } from "../../../modules/whatsapp/vincular.js";
 import { enmascararNumero } from "../../../modules/auth/bot.js";
 import { notificarAlertaSeguridad } from "../../../lib/alertas-seguridad.js";
@@ -29,6 +30,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!parsed.success) return jsonError("Datos inválidos.", 422);
   const numero = normalizar_ar(parsed.data.numero);
   if (!numero) return jsonError("El número no es un celular argentino válido.", 422);
+  await rehidratarWhatsappNumero(numero);
   const link = control.botLinks.get(numero);
   if (!link || link.estado !== "verificado") {
     return jsonError("Ese número no está vinculado.", 404);
@@ -43,7 +45,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const ahora = new Date().toISOString();
   control.botLinks.set(numero, { ...link, estado: "revocado", revocadoAt: ahora });
-  void persistirBotLink({ tenantId: link.tenantId, googleSub: link.googleSub, numero, estado: "revocado" });
+  await persistirBotLink({ tenantId: link.tenantId, googleSub: link.googleSub, numero, estado: "revocado", revocadoAt: ahora });
   control.events.push({
     tenantId: link.tenantId,
     tipo: "bot_desvinculado",
@@ -51,13 +53,13 @@ export const POST: APIRoute = async ({ request }) => {
     detalle: { numero: enmascararNumero(numero), por_dueno: !esTitular },
     creadoEn: ahora,
   });
-  void persistirAuthEvent({
+  await persistirAuthEvent({
     tenantId: link.tenantId,
     tipo: "bot_desvinculado",
     actor: ctx.googleSub,
     detalle: { numero: enmascararNumero(numero), por_dueno: !esTitular },
   });
-  void notificarAlertaSeguridad({
+  await notificarAlertaSeguridad({
     evento: "bot_desvinculado",
     tenantId: link.tenantId,
     googleSubDestino: link.googleSub,

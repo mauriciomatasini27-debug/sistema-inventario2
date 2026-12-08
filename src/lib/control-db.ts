@@ -579,25 +579,99 @@ export function persistirAuthEvent(e: {
   );
 }
 
+export const ESTADOS_VINCULO_WHATSAPP = ["pendiente", "verificado", "revocado"] as const;
+export type EstadoVinculoWhatsapp = (typeof ESTADOS_VINCULO_WHATSAPP)[number];
+
+const PREFIJO_METODO_VINCULAR = "vincular:";
+
+// P10-106 [plataforma]: whatsapp_codes no tiene columnas tenant_id ni google_sub; empaquetarlas en metodo evita una migración SQL y permite rehidratar el código pendiente en otra instancia serverless.
+export function codificarMetodoVincular(meta?: { tenantId: string; googleSub: string }): string {
+  if (!meta?.tenantId || !meta.googleSub) return "vincular";
+  return `${PREFIJO_METODO_VINCULAR}${JSON.stringify({ tenantId: meta.tenantId, googleSub: meta.googleSub })}`;
+}
+
+export function decodificarMetodoVincular(metodo: string): { tenantId: string; googleSub: string } | null {
+  if (!metodo.startsWith(PREFIJO_METODO_VINCULAR)) return null;
+  try {
+    const parsed = JSON.parse(metodo.slice(PREFIJO_METODO_VINCULAR.length)) as {
+      tenantId?: unknown;
+      googleSub?: unknown;
+    };
+    if (typeof parsed.tenantId === "string" && parsed.tenantId.length > 0 && typeof parsed.googleSub === "string" && parsed.googleSub.length > 0) {
+      return { tenantId: parsed.tenantId, googleSub: parsed.googleSub };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function persistirCodigoWhatsapp(c: {
   numeroE164: string;
   codigoHash: string;
   metodo: string;
   expiraEn: Date;
+  tenantId?: string | undefined;
+  googleSub?: string | undefined;
 }): Promise<boolean> {
-  return intentarControl((db) => db.insert(whatsappCodes).values({ numeroE164: c.numeroE164, codigoHash: c.codigoHash, metodo: c.metodo, expiraEn: c.expiraEn }));
+  const metodo =
+    c.metodo === "vincular" && c.tenantId && c.googleSub
+      ? codificarMetodoVincular({ tenantId: c.tenantId, googleSub: c.googleSub })
+      : c.metodo;
+  return intentarControl((db) =>
+    db.insert(whatsappCodes).values({
+      numeroE164: c.numeroE164,
+      codigoHash: c.codigoHash,
+      metodo,
+      expiraEn: c.expiraEn,
+    }),
+  );
 }
 
-export function persistirBotLink(l: { tenantId: string; googleSub: string; numero: string; estado: string }): Promise<boolean> {
+export function actualizarCodigoWhatsappDb(c: {
+  numeroE164: string;
+  codigoHash: string;
+  intentos: number;
+  usadoEn?: Date | undefined;
+}): Promise<boolean> {
+  return intentarControl((db) =>
+    db
+      .update(whatsappCodes)
+      .set({
+        intentos: c.intentos,
+        ...(c.usadoEn ? { usadoEn: c.usadoEn } : {}),
+      })
+      .where(and(eq(whatsappCodes.numeroE164, c.numeroE164), eq(whatsappCodes.codigoHash, c.codigoHash))),
+  );
+}
+
+export function persistirBotLink(l: {
+  tenantId: string;
+  googleSub: string;
+  numero: string;
+  estado: EstadoVinculoWhatsapp;
+  revocadoAt?: string | undefined;
+}): Promise<boolean> {
   return intentarControl(async (db) => {
+    const revocadoAt = l.revocadoAt ? new Date(l.revocadoAt) : l.estado === "revocado" ? new Date() : null;
     const rows = await db.select({ id: whatsappIdentities.id }).from(whatsappIdentities).where(eq(whatsappIdentities.numero, l.numero));
     if (rows.length > 0) {
       for (const r of rows) {
-        await db.update(whatsappIdentities).set({ estado: l.estado }).where(eq(whatsappIdentities.id, r.id));
+        // P10-106 [tenant]: si un número desvinculado pasa a otro comercio o usuario, hay que actualizar tenantId y googleSub además del estado.
+        await db
+          .update(whatsappIdentities)
+          .set({ tenantId: l.tenantId, googleSub: l.googleSub, estado: l.estado, revocadoAt })
+          .where(eq(whatsappIdentities.id, r.id));
       }
       return;
     }
-    await db.insert(whatsappIdentities).values({ tenantId: l.tenantId, googleSub: l.googleSub, numero: l.numero, estado: l.estado });
+    await db.insert(whatsappIdentities).values({
+      tenantId: l.tenantId,
+      googleSub: l.googleSub,
+      numero: l.numero,
+      estado: l.estado,
+      revocadoAt,
+    });
   });
 }
 
