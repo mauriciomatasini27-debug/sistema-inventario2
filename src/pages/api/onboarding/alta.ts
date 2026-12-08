@@ -3,12 +3,12 @@ import { control } from "../../../lib/store.js";
 import { jsonError, resolverSesion } from "../../../lib/control.js";
 import {
   persistirAuthEvent,
-  persistirCodigoWhatsapp,
   persistirSesion,
   asegurarAltaPendiente,
   buscarAltasPorDueno,
   listarIdsTenantsControl,
 } from "../../../lib/control-db.js";
+import { registrarCodigoVincular } from "../../../lib/rehidratar-whatsapp.js";
 import { reclamarIdBaseLibre } from "../../../lib/db.js";
 import { leerVarEntorno } from "../../../lib/env.js";
 import { altaAutoservicioSchema } from "../../../lib/validation.js";
@@ -214,22 +214,10 @@ export const POST: APIRoute = async ({ request }) => {
   if (numero) {
     const codigo = generar_codigo_vincular();
     const ahoraMs = Date.now();
-    const codigoHash = sha256Hex(codigo);
-    const expiraEnMs = ahoraMs + VINCULAR_TTL_MIN * 60_000;
-    control.vincularCodes.set(numero, {
-      codigoHash,
-      expiraEn: expiraEnMs,
-      usado: false,
-      numeroRegistrado: numero,
-      tenantId: id,
-      googleSub: ctx.googleSub,
-      intentosFallidos: 0,
-    });
-    await persistirCodigoWhatsapp({
+    await registrarCodigoVincular({
       numeroE164: numero,
-      codigoHash,
-      metodo: "vincular",
-      expiraEn: new Date(expiraEnMs),
+      codigoHash: sha256Hex(codigo),
+      expiraEnMs: ahoraMs + VINCULAR_TTL_MIN * 60_000,
       tenantId: id,
       googleSub: ctx.googleSub,
     });

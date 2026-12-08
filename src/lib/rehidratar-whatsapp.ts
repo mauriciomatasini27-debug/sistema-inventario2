@@ -1,7 +1,13 @@
 import { and, desc, eq, like } from "drizzle-orm";
 import { memberships, users, whatsappIdentities } from "../db/schema.js";
 import { whatsappCodes } from "../db/schema-whatsapp.js";
-import { decodificarMetodoVincular, type EstadoVinculoWhatsapp } from "./control-db.js";
+import {
+  actualizarCodigoWhatsappDb,
+  decodificarMetodoVincular,
+  persistirCodigoWhatsapp,
+  type EstadoVinculoWhatsapp,
+} from "./control-db.js";
+import { numeroOcupadoPorOtro } from "../modules/auth/bot.js";
 import { getControlDb } from "./db.js";
 import { rehidratarMembresias } from "./rehidratar-membresia.js";
 import { rehidratarUsuario } from "./rehidratar-usuario.js";
@@ -72,6 +78,68 @@ export function normalizarNumeroE164Whatsapp(raw: string): string {
   const limpio = raw.trim();
   if (!limpio) return "";
   return limpio.startsWith("+") ? limpio : `+${limpio}`;
+}
+
+function escaparPatronLike(valor: string): string {
+  return valor.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+export function estaNumeroOcupadoPorOtro(numero: string, googleSub: string): boolean {
+  return numeroOcupadoPorOtro({
+    vinculos: [...control.botLinks.entries()].map(([numeroE164, l]) => ({
+      numeroE164,
+      googleSub: l.googleSub,
+      estado: l.estado,
+    })),
+    numero,
+    googleSub,
+  });
+}
+
+export async function registrarCodigoVincular(opts: {
+  readonly numeroE164: string;
+  readonly codigoHash: string;
+  readonly expiraEnMs: number;
+  readonly tenantId: string;
+  readonly googleSub: string;
+}): Promise<void> {
+  control.vincularCodes.set(opts.numeroE164, {
+    codigoHash: opts.codigoHash,
+    expiraEn: opts.expiraEnMs,
+    usado: false,
+    numeroRegistrado: opts.numeroE164,
+    tenantId: opts.tenantId,
+    googleSub: opts.googleSub,
+    intentosFallidos: 0,
+  });
+  await persistirCodigoWhatsapp({
+    numeroE164: opts.numeroE164,
+    codigoHash: opts.codigoHash,
+    metodo: "vincular",
+    expiraEn: new Date(opts.expiraEnMs),
+    tenantId: opts.tenantId,
+    googleSub: opts.googleSub,
+  });
+}
+
+export async function actualizarEstadoCodigoVincular(opts: {
+  readonly numeroE164: string;
+  readonly codigoHash: string;
+  readonly intentosFallidos: number;
+  readonly usado: boolean;
+  readonly ahoraMs: number;
+}): Promise<void> {
+  const actual = control.vincularCodes.get(opts.numeroE164);
+  if (actual && actual.codigoHash === opts.codigoHash) {
+    actual.intentosFallidos = opts.intentosFallidos;
+    actual.usado = opts.usado;
+  }
+  await actualizarCodigoWhatsappDb({
+    numeroE164: opts.numeroE164,
+    codigoHash: opts.codigoHash,
+    intentos: opts.intentosFallidos,
+    ...(opts.usado ? { usadoEn: new Date(opts.ahoraMs) } : {}),
+  });
 }
 
 function volcarVinculo(v: FilaVinculoWhatsappDurable): void {
@@ -157,10 +225,11 @@ export async function leerWhatsappNumeroDb(numeroE164: string): Promise<Snapshot
       if (estado === "verificado") break;
     }
 
+    // P10-106 [plataforma]: filtra por metodo "vincular:%" para que un registro posterior de otro flujo (p. ej. codigo_verificacion) no oculte el código VINCULAR pendiente.
     const codeRows = await db
       .select()
       .from(whatsappCodes)
-      .where(eq(whatsappCodes.numeroE164, numeroE164))
+      .where(and(eq(whatsappCodes.numeroE164, numeroE164), like(whatsappCodes.metodo, "vincular:%")))
       .orderBy(desc(whatsappCodes.createdAt))
       .limit(1);
     let codigo: FilaCodigoVincularDurable | null = null;
@@ -211,10 +280,12 @@ export async function leerWhatsappComercioDb(tenantId: string): Promise<Snapshot
       });
     }
 
+    // P10-106 [tenant]: filtra por tenantId en SQL para que códigos de otros comercios no desplacen los propios en el límite.
+    const prefijoComercio = `vincular:{"tenantId":"${escaparPatronLike(tenantId)}"%`;
     const codeRows = await db
       .select()
       .from(whatsappCodes)
-      .where(like(whatsappCodes.metodo, "vincular:%"))
+      .where(like(whatsappCodes.metodo, prefijoComercio))
       .orderBy(desc(whatsappCodes.createdAt))
       .limit(100);
     const vistos = new Set<string>();
@@ -253,7 +324,7 @@ export async function leerWhatsappComercioDb(tenantId: string): Promise<Snapshot
       })
       .from(memberships)
       .innerJoin(users, eq(users.googleSub, memberships.googleSub))
-      .where(and(eq(memberships.tenantId, tenantId), eq(memberships.estado, "activo")));
+      .where(eq(memberships.tenantId, tenantId));
 
     const membresiasComercio: FilaMembresiaEstadoDurable[] = [];
     const usuariosComercio: ControlUser[] = [];
@@ -331,9 +402,9 @@ export async function rehidratarWhatsappNumero(
   volcarMembresiasEstado(snap.membresias);
 
   const tenantId = snap.vinculo?.tenantId ?? snap.codigo?.tenantId;
-  const ownerSub = tenantId ? control.tenants.get(tenantId)?.ownerGoogleSub : undefined;
-  if (ownerSub && !subs.has(ownerSub)) {
-    await hidratarUsr(ownerSub);
+  const duenoSub = tenantId ? control.tenants.get(tenantId)?.ownerGoogleSub : undefined;
+  if (duenoSub && !subs.has(duenoSub)) {
+    await hidratarUsr(duenoSub);
   }
 }
 

@@ -17,7 +17,7 @@ import {
   rehidratarWhatsappNumero,
   rehidratarWhatsappNumeros,
 } from "../src/lib/rehidratar-whatsapp.js";
-import { memberships, products, tenants, users, whatsappIdentities } from "../src/db/schema.js";
+import { memberships, products, sessions, tenants, users, whatsappIdentities } from "../src/db/schema.js";
 import { botTurnos, whatsappCodes, whatsappUsage } from "../src/db/schema-whatsapp.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { RESPUESTA_SIN_PERMISO_COSTO } from "../src/modules/auth/bot.js";
@@ -27,6 +27,9 @@ import { POST as postVincularCode } from "../src/pages/api/whatsapp/vincular-cod
 import { GET as getVinculos } from "../src/pages/api/whatsapp/vinculos.js";
 import { POST as postDesvincular } from "../src/pages/api/whatsapp/desvincular.js";
 import { POST as postWebhook } from "../src/pages/api/whatsapp/webhook.js";
+import { POST as postEmpleadoVincular } from "../src/pages/api/onboarding/empleado-vincular.js";
+import { GET as getOnboardingEstado } from "../src/pages/api/onboarding/estado.js";
+import { POST as postOnboardingAlta } from "../src/pages/api/onboarding/alta.js";
 
 const SECRET = "test-secret-rehidratar-wa";
 let wamidSeq = 0;
@@ -227,8 +230,12 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
   const suf8 = String(Math.floor(10_000_000 + Math.random() * 89_999_999));
   const numDuenoA = `+54935${suf8}`;
   const numEmpleadoA = `+54911${suf8}`;
-  const skuA = `SKU-WA-A-${suf8}`;
-  const skuB = `SKU-WA-B-${suf8}`;
+  const numEmpleadoAlta = `+54926${suf8}`;
+  const numAltaComercio = `+54929${suf8}`;
+  const subAltaC = `sub-alta-c-${randomUUID()}`;
+  const tenantC = randomUUID();
+  const codigoProductoA = `COD-WA-A-${suf8}`;
+  const codigoProductoB = `COD-WA-B-${suf8}`;
   const wamidEntregaA = `wamid.entrega.a.${suf8}`;
   const wamidEntregaB = `wamid.entrega.b.${suf8}`;
 
@@ -239,6 +246,7 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
     "TENANT_MODE",
     `TENANT_DATABASE_URL_${tenantA}`,
     `TENANT_DATABASE_URL_${tenantB}`,
+    `TENANT_DATABASE_URL_${tenantC}`,
   ];
 
   beforeAll(async () => {
@@ -254,6 +262,7 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
       { googleSub: subDuenoA, email: `dueno-a-${suf8}@modoops.test`, emailVerificado: true, nombre: "Dueño A" },
       { googleSub: subEmpleadoA, email: `emp-a-${suf8}@modoops.test`, emailVerificado: true, nombre: "Empleado A" },
       { googleSub: subDuenoB, email: `dueno-b-${suf8}@modoops.test`, emailVerificado: true, nombre: "Dueño B" },
+      { googleSub: subAltaC, email: `alta-c-${suf8}@modoops.test`, emailVerificado: true, nombre: "Dueño C" },
     ]);
     await controlDb.insert(tenants).values([
       {
@@ -287,7 +296,7 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
       const dbA = getTenantDb(tenantA);
       await dbA.insert(products).values({
         tenantId: tenantA,
-        sku: skuA,
+        sku: codigoProductoA,
         nombre: "Yerba Canarias",
         precioCentavos: 450000n,
         stockActual: 12,
@@ -306,7 +315,7 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
       const dbB = getTenantDb(tenantB);
       await dbB.insert(products).values({
         tenantId: tenantB,
-        sku: skuB,
+        sku: codigoProductoB,
         nombre: "Taladro Percutor",
         precioCentavos: 9900000n,
         stockActual: 4,
@@ -325,27 +334,30 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
   afterAll(async () => {
     try {
       const controlDb = getControlDb();
-      await controlDb.delete(whatsappCodes).where(inArray(whatsappCodes.numeroE164, [numDuenoA, numEmpleadoA]));
-      await controlDb.delete(whatsappIdentities).where(inArray(whatsappIdentities.tenantId, [tenantA, tenantB]));
-      await controlDb.delete(memberships).where(inArray(memberships.tenantId, [tenantA, tenantB]));
+      await controlDb
+        .delete(whatsappCodes)
+        .where(inArray(whatsappCodes.numeroE164, [numDuenoA, numEmpleadoA, numEmpleadoAlta, numAltaComercio]));
+      await controlDb.delete(whatsappIdentities).where(inArray(whatsappIdentities.tenantId, [tenantA, tenantB, tenantC]));
+      await controlDb.delete(sessions).where(inArray(sessions.googleSub, [subDuenoA, subEmpleadoA, subDuenoB, subAltaC]));
+      await controlDb.delete(memberships).where(inArray(memberships.tenantId, [tenantA, tenantB, tenantC]));
       await controlDb
         .update(tenants)
         .set({ ownerGoogleSub: null, estado: "baja" })
-        .where(inArray(tenants.id, [tenantA, tenantB]));
+        .where(inArray(tenants.id, [tenantA, tenantB, tenantC]));
       await controlDb.delete(tenants).where(eq(tenants.id, tenantB));
-      await controlDb.delete(users).where(inArray(users.googleSub, [subDuenoA, subEmpleadoA, subDuenoB]));
+      await controlDb.delete(users).where(inArray(users.googleSub, [subDuenoA, subEmpleadoA, subDuenoB, subAltaC]));
 
       await conTenant(tenantA, async () => {
         const dbA = getTenantDb(tenantA);
         await dbA.delete(botTurnos).where(eq(botTurnos.tenantId, tenantA));
         await dbA.delete(whatsappUsage).where(eq(whatsappUsage.wamid, wamidEntregaA));
-        await dbA.delete(products).where(eq(products.sku, skuA));
+        await dbA.delete(products).where(eq(products.sku, codigoProductoA));
       });
       await conTenant(tenantB, async () => {
         const dbB = getTenantDb(tenantB);
         await dbB.delete(botTurnos).where(eq(botTurnos.tenantId, tenantB));
         await dbB.delete(whatsappUsage).where(eq(whatsappUsage.wamid, wamidEntregaB));
-        await dbB.delete(products).where(eq(products.sku, skuB));
+        await dbB.delete(products).where(eq(products.sku, codigoProductoB));
       });
     } finally {
       for (const [k, v] of envPrevio) {
@@ -573,5 +585,140 @@ describe.skipIf(!hayPG)("P10-106 integración Postgres: cold start serverless en
       accion: "consulta",
       respuesta: RESPUESTA_NO_VINCULADO,
     });
+  });
+
+  it("cubre rutas del Cuestionario de configuración (empleado-vincular, estado, alta) y bordes de Spec tras cold start", async () => {
+    // 1. empleado-vincular en cold start rechaza con 409 un número ya vinculado al Dueño en DB
+    resetStore();
+    control.tenants.set(tenantA, {
+      id: tenantA,
+      nombreComercio: "Almacén Norte",
+      slug: `almacen-norte-${suf8}`,
+      estado: "activo",
+      plan: "base",
+      moneda: "ARS",
+      ownerGoogleSub: subDuenoA,
+      esDemo: false,
+    });
+    control.memberships.set(memEmpleadoA, {
+      id: memEmpleadoA,
+      tenantId: tenantA,
+      googleSub: subEmpleadoA,
+      rol: "empleado",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    const cookieEmp = sembrarSesionMemoria(subEmpleadoA, tenantA);
+
+    const resOcupado = await postEmpleadoVincular(
+      ctx("http://x/api/onboarding/empleado-vincular", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${cookieEmp}` },
+        body: { tenant_id: tenantA, numero: numDuenoA },
+      }),
+    );
+    expect(resOcupado.status).toBe(409);
+
+    // 2. empleado-vincular persiste el código; un código más nuevo con otro metodo ("codigo_verificacion") no lo oculta
+    const resNuevo = await postEmpleadoVincular(
+      ctx("http://x/api/onboarding/empleado-vincular", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${cookieEmp}` },
+        body: { tenant_id: tenantA, numero: numEmpleadoAlta },
+      }),
+    );
+    expect(resNuevo.status).toBe(201);
+    const { codigo: codigoEmpAlta } = (await resNuevo.json()) as { codigo: string };
+
+    await getControlDb().insert(whatsappCodes).values({
+      numeroE164: numEmpleadoAlta,
+      codigoHash: "otro-hash-verificacion",
+      metodo: "codigo_verificacion",
+      expiraEn: new Date(Date.now() + 600_000),
+      createdAt: new Date(Date.now() + 5_000),
+    });
+
+    resetStore();
+    const resVincAlt = await enviarMensajeWa(numEmpleadoAlta, `VINCULAR ${codigoEmpAlta}`);
+    expect((await resVincAlt.json()) as Record<string, unknown>).toMatchObject({ ok: true, accion: "vincular_ok" });
+
+    // 3. GET /api/onboarding/estado en cold start reporta whatsapp.verificado: true desde DB
+    resetStore();
+    control.tenants.set(tenantA, {
+      id: tenantA,
+      nombreComercio: "Almacén Norte",
+      slug: `almacen-norte-${suf8}`,
+      estado: "activo",
+      plan: "base",
+      moneda: "ARS",
+      ownerGoogleSub: subDuenoA,
+      esDemo: false,
+    });
+    control.memberships.set(memDuenoA, {
+      id: memDuenoA,
+      tenantId: tenantA,
+      googleSub: subDuenoA,
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    const cookieEstado = sembrarSesionMemoria(subDuenoA, tenantA);
+    const resEstadoOnb = await getOnboardingEstado(
+      ctx(`http://x/api/onboarding/estado?tenant_id=${tenantA}`, {
+        method: "GET",
+        headers: { cookie: `__Host-sesion=${cookieEstado}` },
+      }),
+    );
+    expect(resEstadoOnb.status).toBe(200);
+    expect(((await resEstadoOnb.json()) as { whatsapp: { verificado: boolean } }).whatsapp.verificado).toBe(true);
+
+    // 4. Instancia tibia: si una membresía se revoca en DB, GET /api/whatsapp/vinculos propaga estado "revocado"
+    control.memberships.set(memEmpleadoA, {
+      id: memEmpleadoA,
+      tenantId: tenantA,
+      googleSub: subEmpleadoA,
+      rol: "empleado",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    await getControlDb().update(memberships).set({ estado: "revocado" }).where(eq(memberships.id, memEmpleadoA));
+    const resVinculosPostRevoc = await getVinculos(
+      ctx("http://x/api/whatsapp/vinculos", {
+        method: "GET",
+        headers: { cookie: `__Host-sesion=${cookieEstado}` },
+      }),
+    );
+    expect(resVinculosPostRevoc.status).toBe(200);
+    const jsonPostRevoc = (await resVinculosPostRevoc.json()) as { personas: PersonaVinculos[] };
+    expect(control.memberships.get(memEmpleadoA)?.estado).toBe("revocado");
+    expect(jsonPostRevoc.personas.some((p) => p.google_sub === subEmpleadoA)).toBe(false);
+
+    // 5. POST /api/onboarding/alta persiste el código VINCULAR en whatsapp_codes y sobrevive a resetStore
+    resetStore();
+    process.env[`TENANT_DATABASE_URL_${tenantC}`] = URL_A;
+    control.users.set(subAltaC, { googleSub: subAltaC, email: `alta-c-${suf8}@modoops.test`, emailVerificado: true });
+    const cookieAlta = sembrarSesionMemoria(subAltaC, null);
+    const resAlta = await postOnboardingAlta(
+      ctx("http://x/api/onboarding/alta", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${cookieAlta}` },
+        body: {
+          nombre_comercio: `Kiosco Alta ${suf8.slice(-4)}`,
+          rubro: "kiosco",
+          numero: numAltaComercio,
+          opt_in: false,
+        },
+      }),
+    );
+    expect(resAlta.status).toBe(201);
+    const jsonAlta = (await resAlta.json()) as { vincular: { codigo: string } | null };
+    expect(jsonAlta.vincular?.codigo).toMatch(/^\d{6}$/);
+
+    resetStore();
+    await rehidratarWhatsappNumero(numAltaComercio);
+    expect(control.vincularCodes.get(numAltaComercio)?.numeroRegistrado).toBe(numAltaComercio);
   });
 });
