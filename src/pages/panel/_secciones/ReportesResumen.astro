@@ -9,24 +9,72 @@
   <div class="grid dos">
     <section class="card">
       <h2>Rotación de productos</h2>
-      <table>
-        <thead><tr><th>SKU</th><th>Nombre</th><th>Neto</th><th>Rotación</th></tr></thead>
-        <tbody id="tablero-body">
-          {[0, 1, 2].map(() => (
-            <tr aria-hidden="true"><td colspan="4"><i class="skel skel-linea"></i></td></tr>
-          ))}
-        </tbody>
-      </table>
+      <div class="tabla-scroll">
+        <table class="rep-tabla">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Nombre</th>
+              <th class="num">Neto</th>
+              <th class="num">Rotación</th>
+            </tr>
+          </thead>
+          <tbody id="tablero-body">
+            {[0, 1, 2].map(() => (
+              <tr aria-hidden="true"><td colspan="4"><i class="skel skel-linea"></i></td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div class="estado" id="estado-tablero" role="status">Cargando…</div>
     </section>
 
     <section class="card">
       <h2>Snapshot de rotación</h2>
-      <button id="snapshot-generar" type="button" disabled style="margin: 0 0 8px">Generar snapshot</button>
-      <ul class="lista" id="snapshot-lista"></ul>
+      <button id="snapshot-generar" type="button" disabled>Generar snapshot</button>
+      <ul class="lista rep-snapshot-lista" id="snapshot-lista"></ul>
       <div class="estado" id="estado-snapshot" role="status">Cargando…</div>
     </section>
   </div>
+
+<style>
+  .tabla-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rep-tabla th.num,
+  .rep-tabla :global(td.num) {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .rep-tabla :global(td.sku) {
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+  .rep-tabla :global(td.nombre) {
+    overflow-wrap: anywhere;
+  }
+  #snapshot-generar {
+    margin: 0 0 8px;
+  }
+  #snapshot-generar:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .rep-snapshot-lista :global(li) {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .rep-snapshot-lista :global(.etiqueta) {
+    color: var(--tema-texto-suave);
+  }
+  .estado:empty {
+    display: none;
+  }
+</style>
 
 
 <script>
@@ -38,13 +86,22 @@
   const $ = (id) => document.getElementById(id);
   const celdas = (textos) => {
     const tr = document.createElement("tr");
-    textos.forEach((t) => {
+    const clases = ["sku", "nombre", "num tnum", "num tnum"];
+    textos.forEach((t, idx) => {
       const td = document.createElement("td");
+      if (clases[idx]) td.className = clases[idx];
       td.textContent = t;
       tr.appendChild(td);
     });
     return tr;
   };
+
+  function fechaSnapshot(iso) {
+    if (typeof iso !== "string") return "";
+    const f = new Date(iso);
+    if (Number.isNaN(f.getTime())) return iso;
+    return new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(f);
+  }
 
   // P10-24 [plataforma]: el rango de 28 días usa el día de Buenos Aires, no el UTC.
   const ahora = Date.now();
@@ -82,14 +139,20 @@
       .then((j) => {
         const filas = j ? [
           ["Snapshot", j.snapshot_id],
-          ["Creado", j.creado_en],
+          ["Creado", fechaSnapshot(j.creado_en)],
           ["Filas", String(j.filas)],
         ] : [];
         const ul = $("snapshot-lista");
         ul.textContent = "";
         filas.forEach(([etiqueta, valor]) => {
           const li = document.createElement("li");
-          li.textContent = etiqueta + " · " + valor;
+          const spanEtiqueta = document.createElement("span");
+          spanEtiqueta.className = "etiqueta";
+          spanEtiqueta.textContent = etiqueta;
+          const spanValor = document.createElement("span");
+          spanValor.className = "tnum";
+          spanValor.textContent = valor;
+          li.append(spanEtiqueta, spanValor);
           ul.appendChild(li);
         });
         $("estado-snapshot").textContent = mensaje(

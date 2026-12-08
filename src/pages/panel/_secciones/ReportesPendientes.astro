@@ -32,7 +32,11 @@
   .venta-pendiente .avanzado summary { cursor: pointer; font-size: 13px; }
   .venta-pendiente textarea { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 120px; padding: 8px; border: 1px solid var(--tema-linea); border-radius: 8px; background: var(--tema-superficie); color: var(--tema-texto); font-family: monospace; font-size: 13px; }
   .venta-pendiente .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .venta-pendiente button:disabled { opacity: 0.5; cursor: not-allowed; }
   .venta-pendiente [hidden] { display: none !important; }
+  @media (pointer: coarse), (max-width: 640px) {
+    .venta-pendiente .vp-linea input, .venta-pendiente .vp-pago input, .venta-pendiente .vp-pago select, .venta-pendiente .vp-pago-unico select, .venta-pendiente textarea { font-size: 16px; }
+  }
   @media (max-width: 480px) {
     .venta-pendiente .vp-linea, .venta-pendiente .vp-pago { grid-template-columns: minmax(0, 1fr); }
   }
@@ -101,9 +105,10 @@
     return new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(fecha);
   }
 
-  function boton(texto: string, alHacer: () => void): HTMLButtonElement {
+  function boton(texto: string, alHacer: () => void, primario = false): HTMLButtonElement {
     const b = document.createElement("button");
     b.type = "button";
+    if (!primario) b.className = "btn-secundario";
     b.textContent = texto;
     b.addEventListener("click", alHacer);
     return b;
@@ -267,7 +272,7 @@
     }
 
     const resumen = document.createElement("div");
-    resumen.className = "resumen";
+    resumen.className = "resumen tnum";
     const fecha = document.createElement("span");
     fecha.textContent = "Fecha " + fechaLegible(venta.created_at);
     const caja = document.createElement("span");
@@ -319,7 +324,7 @@
 
     const reintentar = boton("Reintentar", () => {
       void enviar(venta, "reintentar", payloadCorregido(payloadBase, borrador));
-    });
+    }, true);
     reintentar.setAttribute(
       "aria-label",
       "Reintentar la venta de la caja " + venta.device_code + "-" + venta.device_seq,

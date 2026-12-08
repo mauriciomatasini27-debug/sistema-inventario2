@@ -35,6 +35,16 @@ const segmentos = [
   {seccion === "pendientes" ? <ReportesPendientes /> : <ReportesResumen />}
 </PanelShell>
 
+<style>
+  .reportes-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+</style>
+
 <script>
   const contador = document.getElementById("pendientes-contador");
   if (contador) {
