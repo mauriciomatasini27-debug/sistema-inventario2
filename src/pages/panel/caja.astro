@@ -16,24 +16,26 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     <section class="card" id="saldo-caja" hidden={!verSaldo} aria-busy="true">
       <h2>Saldo de caja</h2>
       <div class="kpi">
-        <div><b id="caja-total"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Total en caja</small></div>
+        <div class="tnum"><b id="caja-total"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Total en caja</small></div>
       </div>
-      <div class="estado" id="caja-medios">Cargando…</div>
+      <div class="estado tnum" id="caja-medios">Cargando…</div>
       <div class="estado" id="estado-balance" role="status">Cargando…</div>
     </section>
 
     <section class="card" id="card-movimientos" aria-busy="true">
       <h2>Últimos movimientos</h2>
-      <table>
-        <thead><tr><th>Id</th><th>Tipo</th><th>Medio</th><th>Importe</th><th>Origen</th><th>Nota</th></tr></thead>
-        <tbody id="mov-body">
-          {[0, 1, 2].map(() => (
-            <tr aria-hidden="true"><td colspan="6"><i class="skel skel-linea"></i></td></tr>
-          ))}
-        </tbody>
-      </table>
+      <div class="caja-tabla-scroll">
+        <table>
+          <thead><tr><th>Id</th><th>Tipo</th><th>Medio</th><th class="caja-num">Importe</th><th>Origen</th><th>Nota</th></tr></thead>
+          <tbody id="mov-body">
+            {[0, 1, 2].map(() => (
+              <tr aria-hidden="true"><td colspan="6"><i class="skel skel-linea"></i></td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div class="estado" id="estado-movs" role="status">Cargando…</div>
-      <button id="export-enviar" type="button">Exportar CSV</button>
+      <button id="export-enviar" type="button" class="btn-secundario">Exportar CSV</button>
       <div class="estado" id="estado-export" role="status">Descargá el historial de caja.</div>
     </section>
   </div>
@@ -99,14 +101,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 
   <section class="card" id="card-qr" aria-busy="true">
     <h2>Comprobantes QR</h2>
-    <table>
-      <thead><tr><th>Operación</th><th>Importe</th><th>Estado</th><th>Origen</th><th>Acción</th></tr></thead>
-      <tbody id="qr-body">
-        {[0, 1].map(() => (
-          <tr aria-hidden="true"><td colspan="5"><i class="skel skel-linea"></i></td></tr>
-        ))}
-      </tbody>
-    </table>
+    <div class="caja-tabla-scroll">
+      <table>
+        <thead><tr><th>Operación</th><th class="caja-num">Importe</th><th>Estado</th><th>Origen</th><th>Acción</th></tr></thead>
+        <tbody id="qr-body">
+          {[0, 1].map(() => (
+            <tr aria-hidden="true"><td colspan="5"><i class="skel skel-linea"></i></td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
     <div class="estado" id="estado-qr-lista" role="status">Cargando…</div>
     <form id="qr-form">
       <div class="fila">
@@ -152,8 +156,9 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
             <input id="drop-creado" data-campo="creado_por" type="text" maxlength="128" value="panel-web" autocomplete="name" />
           </label>
         </div>
-        <label>Conteo sorpresa
+        <label class="caja-check">
           <input id="drop-sorpresa" type="checkbox" />
+          <span>Conteo sorpresa</span>
         </label>
         <button id="drop-enviar" type="submit">Registrar retiro</button>
         <div class="estado" id="estado-drop" role="status">Indicá la fecha y el monto del retiro.</div>
@@ -184,7 +189,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   <HojaModal id="hoja-cierre" titulo="Cerrar jornada">
     <section class="card" id="card-cierre" aria-busy="true">
       <button id="cierre-enviar" type="button" hidden>Cerrar jornada</button>
-      <div class="estado" id="estado-cierre" role="status">Cargando…</div>
+      <div class="estado tnum" id="estado-cierre" role="status">Cargando…</div>
     </section>
   </HojaModal>
 
@@ -254,11 +259,37 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 </PanelShell>
 
 <style>
-  #drop-sorpresa { width: 44px; justify-self: start; }
-  #mov-body td:first-child, #qr-body td:first-child { overflow-wrap: anywhere; }
-  #export-enviar { margin-top: 8px; }
+  #card-qr { margin-top: 16px; }
+  .caja-tabla-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+  .caja-tabla-scroll table { min-width: 26rem; }
+  .caja-tabla-scroll th { white-space: nowrap; }
+  .caja-num, #mov-body td:nth-child(4), #qr-body td:nth-child(2) {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .caja-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  #drop-sorpresa { width: 22px; height: 22px; min-height: 22px; margin: 0; flex: 0 0 auto; }
+  #mov-body td:first-child, #qr-body td:first-child { overflow-wrap: anywhere; min-width: 7rem; }
+  #export-enviar { margin-top: 8px; justify-self: start; }
   #venc-form { margin-top: 12px; }
-  #venc-lista button { margin-left: 8px; }
+  #venc-lista li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
 </style>
 
 <script>
@@ -357,10 +388,14 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         ul.textContent = "";
         items.forEach((v) => {
           const li = document.createElement("li");
-          li.textContent = v.concepto + " · " + formatearCentavos(v.montoCentavos) + " · " + v.estado + (v.avisa ? " · avisa" : "");
+          const texto = document.createElement("span");
+          texto.className = "tnum";
+          texto.textContent = v.concepto + " · " + formatearCentavos(v.montoCentavos) + " · " + v.estado + (v.avisa ? " · avisa" : "");
+          li.appendChild(texto);
           if (v.id && v.estado !== "pagada") {
             const boton = document.createElement("button");
             boton.type = "button";
+            boton.className = "btn-secundario";
             boton.textContent = "Pagar";
             boton.addEventListener("click", () => pagarVencimiento(v, boton));
             li.appendChild(boton);
@@ -961,6 +996,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           const td = document.createElement("td");
           const boton = document.createElement("button");
           boton.type = "button";
+          boton.className = "btn-secundario";
           boton.textContent = "Deshacer";
           boton.addEventListener("click", () => deshacerComprobante(q.numeroOperacion, boton));
           td.appendChild(boton);
