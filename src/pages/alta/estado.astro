@@ -7,22 +7,33 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
 ---
 <AltaShell tituloPagina="Preparando tu comercio">
   <h1 id="titulo">Estamos preparando tu comercio</h1>
-  <div class="card">
+  <div class="card card--estado">
     <ul id="pasos">
       <li>Creando tu base de datos…</li>
       <li>Preparando tus ubicaciones…</li>
       <li>Conectando tu WhatsApp…</li>
     </ul>
-    <div id="wa-estado">Verificando WhatsApp…</div>
+    <div id="wa-estado" aria-live="polite">Verificando WhatsApp…</div>
     <div id="error" role="alert"></div>
     <div id="aviso" role="status"></div>
   </div>
-  <div class="card" id="wa-card">
+  <div class="card card--acciones" id="wa-card">
     <a class="btn btn--wa" id="vincular" href="#">Vincular por WhatsApp</a>
     <button id="codigo" type="button" class="btn-secundario">¿No podés abrir WhatsApp? Recibí un código</button>
+    <form id="codigo-form" hidden>
+      <label for="codigo-numero">Tu número de WhatsApp
+        <input id="codigo-numero" type="tel" inputmode="numeric" placeholder="11 5555-1234" autocomplete="tel" />
+      </label>
+      <button id="codigo-enviar" type="submit">Enviar código</button>
+    </form>
     <button id="despues" type="button" class="btn-secundario">Verificar después</button>
     <p class="hint">El mensaje VINCULAR es gratis y abre la ventana de 24 h para la bienvenida.</p>
   </div>
+  <style>
+    .card--estado, .card--acciones { display: grid; gap: 10px; }
+    .card--acciones .hint { margin-bottom: 0; }
+    #codigo-form { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--tema-linea); }
+  </style>
   <div class="card" id="listo-card" hidden>
     <p class="ok">¡Listo!</p>
     <a class="btn btn--primario" id="entrar" href="/panel">Entrar a mi comercio</a>
@@ -58,20 +69,39 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
       } catch (e) { console.warn("[alta/estado] se reintenta en el próximo ciclo", e); }
     }
     $("vincular").onclick = () => { location.href = waLink(); return false; };
-    $("codigo").onclick = async () => {
-      const numero = prompt("Tu número de WhatsApp (ej. 11 5555-1234)", "") ?? "";
-      if (!numero) return;
-      const r = await fetch("/api/whatsapp/vincular-code", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant_id: tenantId, numero }),
-      });
-      const j = await r.json().catch((error) => { console.warn("[alta-estado] respuesta sin JSON", r.status, error); return {}; });
-      if (r.status === 201) {
-        codigo = j.codigo;
-        $("aviso").textContent = "Te enviamos el código por WhatsApp. Escribilo cuando lo recibas.";
-      } else {
-        $("error").textContent = j.error ?? ("Error " + r.status);
+    $("codigo").onclick = () => {
+      const form = $("codigo-form");
+      form.hidden = !form.hidden;
+      if (!form.hidden) $("codigo-numero").focus();
+    };
+    $("codigo-form").onsubmit = async (evento) => {
+      evento.preventDefault();
+      const numero = $("codigo-numero").value.trim();
+      if (!numero) {
+        $("error").textContent = "Ingresá tu número de WhatsApp.";
+        $("codigo-numero").focus();
+        return;
+      }
+      $("error").textContent = "";
+      $("codigo-enviar").disabled = true;
+      try {
+        const r = await fetch("/api/whatsapp/vincular-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tenant_id: tenantId, numero }),
+        });
+        const j = await r.json().catch((error) => { console.warn("[alta-estado] respuesta sin JSON", r.status, error); return {}; });
+        if (r.status === 201) {
+          codigo = j.codigo;
+          $("codigo-form").hidden = true;
+          $("aviso").textContent = "Te enviamos el código por WhatsApp. Escribilo cuando lo recibas.";
+        } else {
+          $("error").textContent = j.error ?? ("Error " + r.status);
+        }
+      } catch {
+        $("error").textContent = "Sin conexión. Revisá tu red e intentá de nuevo.";
+      } finally {
+        $("codigo-enviar").disabled = false;
       }
     };
     // ON1.5: "Verificar después" entra al comercio; WA queda pendiente en checklist.

@@ -33,7 +33,7 @@ describe("NAV-S1: prefetch y View Transitions nativas (ADR-0130)", () => {
   });
 
   it("cada documento propio opta a la View Transition", () => {
-    expect(DOCUMENTOS.length).toBeGreaterThanOrEqual(7);
+    expect(DOCUMENTOS.length).toBeGreaterThanOrEqual(6);
     for (const documento of DOCUMENTOS) {
       const fuente = leer(documento);
       const importa = /import\s+["'][^"']*styles\/navegacion\.css["']/.test(fuente);

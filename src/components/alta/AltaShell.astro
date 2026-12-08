@@ -103,6 +103,7 @@ const modoVars = [
           backdrop-filter: none;
         }
       }
+      .alta-shell [hidden] { display: none !important; }
       .alta-shell form { display: grid; gap: 8px; margin: 0; }
       .alta-shell label {
         display: grid;
@@ -127,7 +128,8 @@ const modoVars = [
       .alta-shell .check {
         display: flex;
         gap: 8px;
-        align-items: flex-start;
+        align-items: center;
+        min-height: 44px;
         font-size: 14px;
         color: var(--tema-texto);
       }
@@ -141,9 +143,10 @@ const modoVars = [
         width: 100%;
         font-family: inherit;
         font-size: 16px;
+        line-height: 1.3;
         border: 0;
         border-radius: 999px;
-        padding: 8px 16px;
+        padding: 10px 16px;
         background: var(--color-star-glow);
         color: var(--color-star-white);
         font-weight: 600;
@@ -151,12 +154,17 @@ const modoVars = [
         margin: 6px 0 0;
       }
       .alta-shell button:not(.tema-toggle):disabled { opacity: 0.6; cursor: progress; }
-      .alta-shell button:not(.tema-toggle):hover { filter: brightness(0.92); }
+      .alta-shell button:not(.tema-toggle):not(.btn-secundario):hover {
+        background: var(--color-star-glow-hover, #a22e0a);
+      }
       .alta-shell a.btn {
         min-height: 44px;
-        display: block;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         text-align: center;
-        line-height: 44px;
+        line-height: 1.3;
+        padding: 10px 16px;
         font-size: 16px;
         border-radius: 999px;
         text-decoration: none;
@@ -176,7 +184,24 @@ const modoVars = [
         background: var(--tema-superficie);
         color: var(--tema-texto);
         border: 1px solid var(--tema-linea);
-        line-height: 42px;
+      }
+      .alta-barra-acciones {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .alta-barra-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--tema-linea);
+        background: var(--tema-superficie);
+        color: var(--tema-texto);
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 500;
       }
       .alta-shell button.btn-secundario {
         background: var(--tema-superficie);
@@ -234,9 +259,10 @@ const modoVars = [
         border-color: var(--color-mid);
         color: var(--color-star-white);
       }
-      :root[data-tema="oscuro"] .tablero.alta-shell button:not(.tema-toggle):hover {
+      :root[data-tema="oscuro"] .tablero.alta-shell button.btn-secundario:hover,
+      :root[data-tema="oscuro"] .tablero.alta-shell a.btn--ghost:hover,
+      :root[data-tema="oscuro"] .tablero.alta-shell .alta-barra-link:hover {
         background: var(--color-mid);
-        filter: none;
       }
       @media (prefers-reduced-motion: reduce) {
         .alta-shell, .alta-shell * {
@@ -266,7 +292,10 @@ const modoVars = [
           </span>
           Modo
         </span>
-        <TemaToggle />
+        <div class="alta-barra-acciones">
+          <slot name="barra-accion" />
+          <TemaToggle />
+        </div>
       </header>
       <div class="alta-contenido">
         <main>
