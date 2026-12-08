@@ -6,10 +6,10 @@
       Necesitás conexión para importar. La cantidad de cada fila se suma al stock actual; el precio se usa solo al crear
       el producto.
     </p>
-    <p><a href="/api/stock/importar/plantilla.csv" data-astro-prefetch="false">Descargar plantilla CSV</a></p>
+    <p><a class="imp-enlace" href="/api/stock/importar/plantilla.csv" data-astro-prefetch="false">Descargar plantilla CSV</a></p>
 
     <form id="form-importar">
-      <div class="fila">
+      <div class="fila imp-fila">
         <label>Archivo CSV o XLSX
           <input id="archivo-importar" data-campo="archivo" type="file" name="archivo" accept=".csv,.xlsx" required />
         </label>
@@ -22,17 +22,34 @@
     <div id="resumen-importar" hidden>
       <h3>Vista previa</h3>
       <p class="estado" id="advertencia-importar" hidden></p>
-      <ul class="lista" id="contadores-importar"></ul>
+      <ul class="lista tnum" id="contadores-importar"></ul>
     </div>
 
-    <div id="tabla-importar" hidden></div>
+    <div id="tabla-importar" class="tabla-scroll" hidden></div>
 
     <p>
       <button id="confirmar-importar" type="button" hidden disabled>Confirmar y aplicar</button>
     </p>
     <div class="estado" id="resultado-importar" role="status"></div>
-    <p id="volver-stock" hidden><a href="/panel/productos">Volver al stock</a></p>
+    <p id="volver-stock" hidden><a class="imp-enlace" href="/panel/productos">Volver al stock</a></p>
   </section>
+
+<style>
+  /* DS-S23-F11 [plataforma]: PanelShell fija .fila > label a flex 1 1 120px; 220px evita truncar el input file en 360px. */
+  :global(.panel-shell) .fila.imp-fila { align-items: flex-end; gap: 12px; }
+  :global(.panel-shell) .fila.imp-fila > label { flex: 1 1 220px; min-width: 0; }
+  :global(.panel-shell) .fila.imp-fila input[type="file"] { min-height: 44px; max-width: 100%; }
+  #preview-importar,
+  #confirmar-importar { min-height: 44px; }
+  .imp-enlace { display: inline-flex; align-items: center; min-height: 44px; }
+  .tabla-scroll { overflow-x: auto; max-width: 100%; margin-top: 12px; }
+  #tabla-importar :global(table) { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #tabla-importar :global(th),
+  #tabla-importar :global(td) { padding: 8px; border-bottom: 1px solid var(--tema-linea); text-align: left; }
+  #tabla-importar :global(th) { color: var(--tema-texto-suave); font-weight: 600; white-space: nowrap; }
+  .tnum,
+  #tabla-importar :global(.tnum) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>
 
 <script>
   import { REQUERIDO, mensajeCampo } from "../../../lib/errores-campo.js";
@@ -167,8 +184,9 @@
               String(fila.stock_resultante),
               "",
             ];
-      celdas.forEach((valor) => {
+      celdas.forEach((valor, idx) => {
         const td = document.createElement("td");
+        if (idx === 0 || (idx >= 4 && idx <= 7)) td.className = "tnum";
         td.textContent = valor;
         tr.appendChild(td);
       });

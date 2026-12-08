@@ -42,6 +42,7 @@ const topeBajaPct = settings.topeBajaBp / 100;
           Porcentaje de recargo por defecto (%)
           <input
             id="config-markup"
+            class="tnum"
             data-campo="markup_defecto_bp"
             type="number"
             min="0.01"
@@ -73,11 +74,11 @@ const topeBajaPct = settings.topeBajaBp / 100;
         <div class="fila">
           <label>
             Tope de suba (%)
-            <input id="config-tope-suba" data-campo="tope_suba_bp" type="number" min="0.01" max="300" step="0.01" inputmode="decimal" value={topeSubaPct} />
+            <input id="config-tope-suba" class="tnum" data-campo="tope_suba_bp" type="number" min="0.01" max="300" step="0.01" inputmode="decimal" value={topeSubaPct} />
           </label>
           <label>
             Tope de baja (%)
-            <input id="config-tope-baja" data-campo="tope_baja_bp" type="number" min="0.01" max="90" step="0.01" inputmode="decimal" value={topeBajaPct} />
+            <input id="config-tope-baja" class="tnum" data-campo="tope_baja_bp" type="number" min="0.01" max="90" step="0.01" inputmode="decimal" value={topeBajaPct} />
           </label>
         </div>
 
@@ -97,7 +98,7 @@ const topeBajaPct = settings.topeBajaBp / 100;
       <h2>Probalo en vivo</h2>
       <label>
         Costo de un producto
-        <input id="ejemplo-costo" type="text" inputmode="decimal" value="1.000,00" autocomplete="off" />
+        <input id="ejemplo-costo" class="tnum" type="text" inputmode="decimal" value="1.000,00" autocomplete="off" />
       </label>
       <div class="resultado" aria-live="polite">
         <span>Precio de venta sugerido</span>
@@ -114,8 +115,10 @@ const topeBajaPct = settings.topeBajaBp / 100;
       Solo se recalculan los productos en modo recargo, con el porcentaje guardado y el costo de
       referencia. Los precios fijados a mano se listan como omitidos y no se tocan.
     </p>
-    <button type="button" id="recalcular-previa">Ver impacto</button>
-    <button type="button" id="recalcular-guardar-previa">Guardar y ver impacto</button>
+    <div class="recalculo-acciones">
+      <button type="button" id="recalcular-previa">Ver impacto</button>
+      <button type="button" id="recalcular-guardar-previa">Guardar y ver impacto</button>
+    </div>
     <p class="estado" id="estado-recalculo" role="status"></p>
     <HojaModal id="hoja-recalculo" detent="large" titulo="Vista previa del recálculo">
     <div id="recalcular-resultado">
@@ -144,6 +147,7 @@ const topeBajaPct = settings.topeBajaBp / 100;
     font-weight: 600;
   }
   .grid.dos { display: grid; gap: 16px; }
+  .grid.dos > section.card { min-width: 0; }
   @media (min-width: 900px) {
     .grid.dos { grid-template-columns: 1fr 1fr; }
   }
@@ -174,10 +178,15 @@ const topeBajaPct = settings.topeBajaBp / 100;
     border: 1px solid var(--tema-linea);
     border-radius: 8px;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   .opcion input:checked + span {
     background: var(--tema-texto);
     color: var(--tema-fondo);
+  }
+  .opcion input:focus-visible + span {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
   }
   .fila { display: grid; gap: 12px; }
   @media (min-width: 520px) {
@@ -197,7 +206,9 @@ const topeBajaPct = settings.topeBajaBp / 100;
   .resultado small { opacity: 0.8; font-size: 12px; }
   .resultado b { font-size: 26px; font-variant-numeric: tabular-nums; }
   .ayuda { color: var(--tema-texto-suave); font-size: 13px; }
-  .tabla-scroll { overflow-x: auto; }
+  .recalculo-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .tabla-scroll { overflow-x: auto; max-width: 100%; }
+  .tnum { font-variant-numeric: tabular-nums; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th,
   td { padding: 8px; border-bottom: 1px solid var(--tema-linea); text-align: left; }
