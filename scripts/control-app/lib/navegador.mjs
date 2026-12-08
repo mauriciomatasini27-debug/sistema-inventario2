@@ -60,16 +60,17 @@ function marcaDeTiempo(ahora = new Date()) {
   return ahora.toISOString().replace(/[:.]/g, "-").slice(0, 19);
 }
 
-export async function capturarPagina(page, { nombre, dir, errores }) {
+export async function capturarPagina(page, { nombre, dir, errores, fullPage = true }) {
   const carpeta = asegurarCarpeta(dir);
   const base = nombreSeguro(nombre || `captura-${marcaDeTiempo()}`);
   const rutaPng = join(carpeta, `${base}.png`);
   const rutaJson = join(carpeta, `${base}.json`);
   const info = await infoPagina(page);
-  await page.screenshot({ path: rutaPng, fullPage: true });
+  await page.screenshot({ path: rutaPng, fullPage });
   const evidencia = {
     accion: "captura",
     ...info,
+    full_page: fullPage,
     archivo: rutaPng,
     json: rutaJson,
     tomada_en: new Date().toISOString(),

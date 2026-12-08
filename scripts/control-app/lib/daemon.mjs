@@ -89,7 +89,12 @@ async function accion(cuerpo) {
     return { accion: "escribir", selector: cuerpo.selector, texto: cuerpo.texto, ...ultima, ...info() };
   }
   if (nombre === "captura") {
-    const datos = await capturarPagina(page, { nombre: cuerpo.nombre, dir: cuerpo.dir, errores });
+    const datos = await capturarPagina(page, {
+      nombre: cuerpo.nombre,
+      dir: cuerpo.dir,
+      errores,
+      fullPage: cuerpo.fullPage !== false,
+    });
     ultima = { url: datos.url, titulo: datos.titulo };
     return { ...datos, ...info() };
   }
