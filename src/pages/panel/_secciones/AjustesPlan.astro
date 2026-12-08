@@ -4,8 +4,8 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   <section class="card card-ember card-ember--ambar" id="plan-card">
     <h2 id="plan-nombre">Cargando…</h2>
     <p class="nota" id="plan-ejemplo" hidden>Datos de ejemplo del catálogo de planes.</p>
-    <p class="nota" id="plan-renovacion" hidden></p>
-    <p class="plan-cambio" id="plan-cambio" hidden></p>
+    <p class="nota tnum" id="plan-renovacion" hidden></p>
+    <p class="plan-cambio tnum" id="plan-cambio" hidden></p>
     <div class="estado" id="plan-estado" role="status">Cargando…</div>
 
     <div id="plan-contenido" hidden>
@@ -43,8 +43,8 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       <h3>Acciones del plan</h3>
       <div class="plan-acciones-rapidas">
         <button type="button" id="plan-abrir-cambio">Cambiar plan</button>
-        <button type="button" id="plan-ver-incluye">Qué incluye tu plan</button>
-        <button type="button" id="abrir-cerrar-comercio" class="cierre-boton">Cerrar comercio</button>
+        <button type="button" id="plan-ver-incluye" class="btn-secundario">Qué incluye tu plan</button>
+        <button type="button" id="abrir-cerrar-comercio" class="btn-secundario cierre-boton">Cerrar comercio</button>
       </div>
       <p class="medidor-explicacion" id="plan-accion-estado" aria-live="polite"></p>
     </div>
@@ -68,7 +68,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       <form id="cierre-form" class="cierre-form">
         <label for="cierre-nombre">Para confirmar, escribí el nombre del comercio</label>
         <input id="cierre-nombre" name="nombre_comercio" autocomplete="off" required />
-        <button type="submit" class="cierre-boton">Cerrar la cuenta</button>
+        <button type="submit" class="btn-secundario cierre-boton">Cerrar la cuenta</button>
       </form>
       <p class="medidor-explicacion" id="cierre-estado" aria-live="polite"></p>
     </section>
@@ -80,12 +80,17 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   .medidor-barra { height: 14px; border-radius: 999px; background: var(--tema-linea); overflow: hidden; }
   .medidor-barra span { display: block; height: 100%; width: 0; background: var(--tema-acento); }
   .medidor-texto, .medidor-explicacion { font-variant-numeric: tabular-nums; font-size: 14px; }
-  .medidor-explicacion { color: var(--estado-vivo); }
+  .medidor-explicacion { color: var(--tema-texto-suave); }
+  .medidor-explicacion.es-error { color: var(--estado-peligro); }
+  .plan-acciones-rapidas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .plan-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lista :global(li) { margin-bottom: 6px; }
   .feature-no { color: var(--tema-texto-suave); }
   .cierre-texto { font-size: 14px; }
-  .cierre-form { display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
-  .cierre-boton { color: var(--color-peligro); border-color: var(--color-peligro); }
+  .cierre-form { display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+  .cierre-boton { color: var(--estado-peligro); border-color: var(--estado-peligro); }
+  .cierre-boton:hover { border-color: var(--estado-peligro); background: var(--estado-peligro-tint); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
 </style>
 
 <script>
@@ -216,6 +221,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   async function cambiar(planDestino) {
     if (!planDestino) return;
     const estado = $("plan-accion-estado");
+    estado.classList.remove("es-error");
     estado.textContent = "Guardando…";
     bloquearBotones(true);
     let r;
@@ -228,6 +234,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     } catch (error) {
       console.warn("[panel/plan] cambiar", error);
       toast.error("Sin conexión con el servidor.");
+      estado.classList.add("es-error");
       estado.textContent = "Sin conexión con el servidor.";
       bloquearBotones(false);
       return;
@@ -242,11 +249,13 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
           ? "Subir de plan necesita el cobro, que todavía no está disponible."
           : textoError(v.error, r.status);
       toast.error(mensaje);
+      estado.classList.add("es-error");
       estado.textContent = mensaje;
       bloquearBotones(false);
       return;
     }
     toast.success(v.efecto === "sin_cambio" ? "Cambio de plan cancelado." : "Cambio de plan programado.");
+    estado.classList.remove("es-error");
     estado.textContent = "";
     await cargar();
   }
