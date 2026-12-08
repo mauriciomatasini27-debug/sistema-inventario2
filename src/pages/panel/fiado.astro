@@ -7,9 +7,8 @@ import HojaModal from "../../components/ui/HojaModal.astro";
 const medios = medioSchema.options;
 ---
 <PanelShell ocultarTitulo activo="fiado">
-  <TituloColapsable titulo="Fiado" subtitulo="Saldos y cobros por cliente. Buscá por nombre o ID; no hay /panel/clientes." tituloCompacto="Fiado" />
-  <GrupoInset titulo="Cartera de clientes">
-    <h2>Saldo del cliente</h2>
+  <TituloColapsable titulo="Fiado" subtitulo="Saldos y cobros por cliente. Buscá por nombre o ID." tituloCompacto="Fiado" />
+  <GrupoInset id="fiado-grupo" clase="fiado-grupo" titulo="Cartera de clientes">
     <label>Buscar cliente
       <input id="fiado-q" type="search" placeholder="Nombre o ID" autocomplete="off" />
     </label>
@@ -23,19 +22,18 @@ const medios = medioSchema.options;
         <label>Cliente
           <input id="fiado-cliente" type="text" placeholder="cliente-1" autocomplete="off" />
         </label>
-        <button id="fiado-buscar" type="button">Consultar</button>
+        <button id="fiado-buscar" class="btn-secundario" type="button">Consultar</button>
       </div>
     </details>
-    <ul class="lista" id="fiado-lista"></ul>
+    <ul class="lista fiado-detalle" id="fiado-lista"></ul>
     <div class="estado" id="estado-fiado" role="status">Elegí un cliente de la lista o buscalo arriba.</div>
-  <p class="fila"><button type="button" id="abrir-cobro">Registrar cobro</button></p>
+    <p class="fila fiado-acciones"><button type="button" id="abrir-cobro">Registrar cobro</button></p>
   </GrupoInset>
 
-  <HojaModal id="hoja-cobro" titulo="Registrar cobro">
+  <HojaModal id="hoja-cobro" titulo="Registrar cobro" detent="large">
     <div id="fiado-cobro">
-    <h2>Registrar cobro</h2>
     <p class="resumen-pantalla" id="fiado-contexto-cobro">Elegí un cliente para ver el saldo y el monto sugerido.</p>
-    <form id="pago-form">
+    <form id="pago-form" class="fiado-pago-form">
       <div class="fila">
         <label>Cliente
           <input id="pago-cliente" data-campo="customer_id" type="text" placeholder="cliente-1" autocomplete="off" />
@@ -55,18 +53,20 @@ const medios = medioSchema.options;
 </PanelShell>
 
 <style is:global>
+  .panel-shell .fiado-grupo .grupo-inset-lista { padding: 16px; }
   .panel-shell .opciones { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
   .panel-shell .opciones button {
     width: 100%;
     min-height: 44px;
     text-align: left;
-    background: var(--color-charcoal);
-    color: var(--color-star-white);
-    border: 1px solid var(--color-mid);
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    border: 1px solid var(--tema-linea);
     border-radius: 12px;
     font-weight: 500;
   }
-  .panel-shell .opciones button:hover { border-color: var(--color-star-white); }
+  .panel-shell .opciones button:hover { border-color: var(--tema-texto); }
+  .panel-shell .opciones button:focus-visible { outline: 2px solid var(--tema-acento); outline-offset: 2px; }
   .panel-shell .fiado-cartera {
     list-style: none;
     margin: 12px 0 0;
@@ -83,9 +83,9 @@ const medios = medioSchema.options;
     align-items: center;
     padding: 12px 0;
     border: 0;
-    border-bottom: 1px solid var(--color-mid);
+    border-bottom: 1px solid var(--tema-linea);
     background: transparent;
-    color: var(--color-star-white);
+    color: var(--tema-texto);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -93,21 +93,38 @@ const medios = medioSchema.options;
   }
   .panel-shell .fiado-fila:hover { background: var(--tema-fila-hover); }
   .panel-shell .fiado-fila:focus-visible {
-    outline: 2px solid var(--color-star-white);
+    outline: 2px solid var(--tema-acento);
     outline-offset: -2px;
   }
-  .panel-shell .fiado-fila-nombre { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-  .panel-shell .fiado-fila-meta { font-size: 12px; color: var(--color-muted-dark); margin-top: 2px; }
+  .panel-shell .fiado-fila-nombre { display: block; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .panel-shell .fiado-fila-meta { display: block; font-size: 12px; color: var(--tema-texto-suave); margin-top: 2px; overflow-wrap: anywhere; }
   .panel-shell .fiado-fila-izq { min-width: 0; }
   .panel-shell .fiado-fila-monto { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-  .panel-shell .fiado-consulta-manual { margin-top: 12px; font-size: 14px; color: var(--color-muted-dark); }
+  .panel-shell .fiado-consulta-manual { margin-top: 12px; font-size: 14px; color: var(--tema-texto-suave); }
   .panel-shell .fiado-consulta-manual summary {
     min-height: 44px;
     display: flex;
     align-items: center;
     cursor: pointer;
-    color: var(--color-star-glow);
+    color: var(--tema-acento);
+    font-weight: 500;
   }
+  .panel-shell .fiado-consulta-manual summary:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  .panel-shell .fiado-detalle { margin-top: 8px; }
+  .panel-shell .fiado-detalle li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .panel-shell .fiado-detalle-clave { color: var(--tema-texto-suave); }
+  .panel-shell .fiado-detalle-valor { font-weight: 600; text-align: right; }
+  .panel-shell .fiado-acciones { margin: 12px 0 0; }
+  .panel-shell .fiado-pago-form { display: grid; gap: 10px; margin-top: 10px; }
 </style>
 
 <script>
@@ -160,7 +177,14 @@ const medios = medioSchema.options;
         ul.textContent = "";
         filas.forEach(([etiqueta, valor]) => {
           const li = document.createElement("li");
-          li.textContent = etiqueta + " · " + valor;
+          const clave = document.createElement("span");
+          clave.className = "fiado-detalle-clave";
+          clave.textContent = etiqueta;
+          const val = document.createElement("span");
+          val.className = "fiado-detalle-valor tnum";
+          val.textContent = valor;
+          li.appendChild(clave);
+          li.appendChild(val);
           ul.appendChild(li);
         });
         const nombre = clienteActivo.nombre || cliente;
@@ -220,7 +244,7 @@ const medios = medioSchema.options;
     izq.appendChild(nombre);
     izq.appendChild(meta);
     const monto = document.createElement("span");
-    monto.className = "fiado-fila-monto";
+    monto.className = "fiado-fila-monto tnum";
     monto.textContent = formatearCentavos(item.saldo_centavos);
     boton.appendChild(izq);
     boton.appendChild(monto);
