@@ -1,7 +1,9 @@
 ---
 export const prerender = false;
 import "../../styles/tokens-papel.css";
+import "../../styles/tema.css";
 import "../../styles/navegacion.css";
+import TemaInicial from "../../components/ui/TemaInicial.astro";
 import { createHash } from "node:crypto";
 import { store } from "../../lib/store.js";
 import { esTokenPlanoValido, resolver_link } from "../../modules/sales/ticket_link.js";
@@ -38,13 +40,20 @@ if (esTokenPlanoValido(token)) {
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f5f2" />
     <title>Ticket</title>
+    <TemaInicial />
     <style>
-      body { margin: 0; font-family: var(--font-sans); background: var(--color-canvas); }
-      main { max-width: 360px; margin: 0 auto; padding: 12px; }
-      .card { background: var(--color-star-white); border-radius: 12px; padding: 12px; margin: 8px 0; }
-      .ley { border: 1px solid var(--color-void); padding: 6px; text-align: center; font-weight: bold; }
+      *, *::before, *::after { box-sizing: border-box; }
+      body { margin: 0; font-family: var(--font-sans); background: var(--tema-fondo); color: var(--tema-texto); }
+      main { max-width: 440px; margin: 0 auto; padding: 24px 16px; }
+      h1 { margin: 0 0 12px; font-size: 22px; }
+      .card { background: var(--tema-superficie); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 16px; margin: 8px 0; display: grid; gap: 10px; }
+      .ticket-id { font-weight: 700; font-size: 16px; }
+      .ticket-total { font-size: 20px; font-weight: 700; }
+      .ticket-meta { color: var(--tema-texto-suave); font-size: 14px; }
+      .ley { border: 1px solid var(--tema-texto-suave); border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; margin-top: 4px; }
     </style>
   </head>
   <body>
@@ -52,17 +61,17 @@ if (esTokenPlanoValido(token)) {
       <h1>Ticket</h1>
       {estado === "ok" && venta ? (
         <div class="card">
-          <div>{venta.ticket_definitivo ? `Ticket ${venta.ticket_definitivo}` : `Provisorio ${venta.ticket_provisorio}`}</div>
-          <div>Total: ${(Number(venta.total_centavos) / 100).toFixed(2)}</div>
-          <div>Medio: {venta.medio}</div>
+          <div class="ticket-id">{venta.ticket_definitivo ? `Ticket ${venta.ticket_definitivo}` : `Provisorio ${venta.ticket_provisorio}`}</div>
+          <div class="ticket-total tnum">Total: ${(Number(venta.total_centavos) / 100).toFixed(2)}</div>
+          <div class="ticket-meta">Medio: {venta.medio}</div>
           <div class="ley">DOCUMENTO NO VÁLIDO COMO FACTURA</div>
         </div>
       ) : estado === "expirado" ? (
-        <div class="card">Enlace vencido.</div>
+        <div class="card">Este enlace venció. Pedile al comercio que te comparta el ticket de nuevo.</div>
       ) : estado === "revocado" ? (
-        <div class="card">Enlace revocado.</div>
+        <div class="card">Este enlace fue desactivado por el comercio.</div>
       ) : (
-        <div class="card">No encontrado.</div>
+        <div class="card">No encontramos este ticket. Revisá el enlace o pedile al comercio que te lo reenvíe.</div>
       )}
     </main>
   </body>
