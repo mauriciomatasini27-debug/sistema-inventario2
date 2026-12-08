@@ -15,8 +15,8 @@ import { puede_enviar_whatsapp, type Preferencias } from "./optin.js";
 
 export type { AlertaStock, ItemStock };
 
-// Nombre de la plantilla de utilidad aprobada en Meta.
-export const PLANTILLA_MATUTINO_WA = "aviso_matutino_stock_bajo" as const;
+// Nombre de la plantilla de utilidad aprobada en Meta (unificado con envio.ts y plantillas-meta.md).
+export const PLANTILLA_MATUTINO_WA = "alerta_stock_bajo" as const;
 
 export interface VariablesMatutino {
   readonly comercio: string;
