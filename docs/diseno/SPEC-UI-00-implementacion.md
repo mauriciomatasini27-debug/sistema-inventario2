@@ -27,7 +27,7 @@ Sin dependencias nuevas en esta tanda, las installs quedan en tickets.
 ## Cambios aplicados
 
 - U1 este archivo con tickets T-UI-01 a T-UI-07.
-- U2 `scripts/check-ui.mjs` más `npm run check:ui`, 9 invariantes, sin dependencias.
+- U2 `scripts/check-ui.mjs` más `npm run check:ui`, 10 invariantes, sin dependencias.
 - U3 `global.css`: smooth solo con `no-preference`, kill global con `reduce`, `:focus-visible`, `100dvh`, `16px` en coarse, `.tnum`.
 - U4 `BaseLayout.astro`: `viewport-fit=cover` y `theme-color` a canvas `#f7f5f2`.
 

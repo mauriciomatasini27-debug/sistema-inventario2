@@ -198,7 +198,8 @@ async function comandoCaptura(parsed, estado) {
     throw new ErrorControlApp("No hay una página actual para capturar.", "Corré `control-app ir <ruta>` antes de capturar.");
   }
   const dir = parsed.flags["--dir"] ?? carpetaEvidencia();
-  const datos = await pedirAccion({ accion: "captura", nombre: parsed.flags["--nombre"], dir });
+  const soloViewport = Boolean(parsed.flags["--solo-viewport"]);
+  const datos = await pedirAccion({ accion: "captura", nombre: parsed.flags["--nombre"], dir, fullPage: !soloViewport });
   const conErrores = agregarErrores(
     { ...estado, url: datos.url, titulo: datos.titulo, capturas: [...(estado.capturas ?? []), datos.archivo] },
     datos.detalle_errores ?? [],

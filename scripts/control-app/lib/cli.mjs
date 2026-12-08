@@ -61,11 +61,12 @@ export const COMANDOS = {
   },
   captura: {
     resumen: "Guarda un PNG de la página actual y devuelve la ruta.",
-    uso: "control-app captura [--nombre <nombre>] [--dir <carpeta>]",
+    uso: "control-app captura [--nombre <nombre>] [--dir <carpeta>] [--solo-viewport]",
     posicionales: 0,
-    flags: ["--nombre", "--dir"],
+    flags: ["--nombre", "--dir", "--solo-viewport"],
     ejemplos: [
       "control-app captura --nombre panel",
+      "control-app captura --nombre panel-vp --solo-viewport",
       "control-app captura --nombre venta --dir .agents/skills/control-app/artifacts/2026-10-21",
     ],
     destructivo: false,
@@ -109,7 +110,7 @@ const FLAGS_CON_VALOR = new Set([
   "--home",
   "--ruta",
 ]);
-const FLAGS_BOOLEANAS = new Set(["--help", "-h", "--dry-run", "--limpiar"]);
+const FLAGS_BOOLEANAS = new Set(["--help", "-h", "--dry-run", "--limpiar", "--solo-viewport"]);
 
 const VIEWPORTS_PREDEFINIDOS = {
   mobile: { width: 360, height: 800 },
