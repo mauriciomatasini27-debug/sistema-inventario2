@@ -34,12 +34,12 @@ const medios = medioSchema.options;
       </label>
       <ul class="opciones" id="cta-opciones" aria-label="Proveedores encontrados"></ul>
       <div class="estado" id="estado-cta-q" role="status"></div>
-      <div class="fila">
-        <label>CUIT
-          <input id="cta-cuit" type="text" inputmode="numeric" placeholder="20123456789" autocomplete="off" />
-        </label>
-        <button id="cta-buscar" type="button">Consultar</button>
-      </div>
+        <div class="fila fila-consulta">
+          <label>CUIT
+            <input id="cta-cuit" type="text" inputmode="numeric" placeholder="20123456789" autocomplete="off" />
+          </label>
+          <button id="cta-buscar" class="btn-secundario" type="button">Consultar</button>
+        </div>
       <ul class="lista" id="cta-lista"></ul>
       <div class="estado" id="estado-cta" role="status">Cargá un CUIT para ver el saldo.</div>
       <h3>Pagar al proveedor</h3>
@@ -114,7 +114,7 @@ const medios = medioSchema.options;
             <input id="oc-cerrar-quien" data-campo="quien" type="text" maxlength="128" value="panel-web" autocomplete="off" />
           </label>
         </div>
-        <button id="oc-cerrar-enviar" type="submit">Cerrar orden</button>
+        <button id="oc-cerrar-enviar" class="btn-secundario btn-peligro" type="submit">Cerrar orden</button>
         <div class="estado" id="estado-oc-cerrar" role="status">Se completa con la orden que acabás de crear.</div>
       </form>
     </section>
@@ -122,8 +122,8 @@ const medios = medioSchema.options;
 
   <section class="card">
     <h2>Invitación de proveedores por WhatsApp</h2>
-    <p class="estado">El proveedor manda <span style="font-family:monospace">PROV &lt;código&gt;</span> al WhatsApp del comercio. El código vence en 30 minutos y se usa una sola vez.</p>
-    <button id="prov-invitar" type="button">Generar código de invitación</button>
+    <p class="estado">El proveedor manda <code class="codigo-inline">PROV &lt;código&gt;</code> al WhatsApp del comercio. El código vence en 30 minutos y se usa una sola vez.</p>
+    <button id="prov-invitar" class="btn-secundario" type="button">Generar código de invitación</button>
     <div class="estado" id="estado-prov-invitar" role="status">Se usa el CUIT del formulario de alta si ya lo cargaste.</div>
     <ul class="lista" id="prov-invitar-lista"></ul>
     <h3>Contactos de proveedores</h3>
@@ -132,6 +132,22 @@ const medios = medioSchema.options;
   </section>
 
 <style is:global>
+  .panel-shell .proveedores-contenido .fila > label { flex: 1 1 200px; }
+  .panel-shell .proveedores-contenido .fila-consulta { align-items: end; }
+  .panel-shell .proveedores-contenido .card h3 { margin: 16px 0 6px; font-size: 15px; }
+  .panel-shell .proveedores-contenido .lista li { overflow-wrap: anywhere; }
+  .panel-shell .proveedores-contenido .contacto-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-shell .proveedores-contenido .contacto-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .panel-shell .proveedores-contenido .btn-peligro { color: var(--estado-peligro); border-color: var(--estado-peligro); }
+  .panel-shell .proveedores-contenido .es-error { color: var(--estado-peligro); font-weight: 600; }
+  .panel-shell .proveedores-contenido .codigo-inline {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.92em;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--tema-fondo);
+    border: 1px solid var(--tema-linea);
+  }
   .panel-shell .opciones { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
   .panel-shell .opciones button { width: 100%; min-height: 44px; text-align: left; background: var(--tema-linea); color: var(--tema-texto); border: 1px solid var(--tema-linea); border-radius: 12px; font-weight: 500; }
   .panel-shell .opciones button:hover { border-color: var(--tema-texto-suave); }
@@ -145,10 +161,15 @@ const medios = medioSchema.options;
   import { fechaAR } from "../../../lib/fecha-ar.js";
 
   const $ = (id) => document.getElementById(id);
+  const ponerEstado = (el, texto, esError = false) => {
+    if (!el) return;
+    el.textContent = texto;
+    el.classList.toggle("es-error", esError);
+  };
 
   const cargarCuenta = (cuit) => {
     $("pago-cuit").value = cuit;
-    $("estado-cta").textContent = "Cargando…";
+    ponerEstado($("estado-cta"), "Cargando…");
     return fetch("/api/supplier-invoices/account?cuit=" + encodeURIComponent(cuit))
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
@@ -164,25 +185,28 @@ const medios = medioSchema.options;
         ul.textContent = "";
         filas.forEach(([etiqueta, valor]) => {
           const li = document.createElement("li");
+          li.className = "tnum";
           li.textContent = etiqueta + " · " + valor;
           ul.appendChild(li);
         });
         const debe = Number(j.saldoCentavos) > 0;
-        $("estado-cta").textContent =
+        ponerEstado(
+          $("estado-cta"),
           mensaje(derivarEstado({ cargando: false, error: false, items: filas.length }), "Sin movimientos con el proveedor.") ||
-          (debe ? "Saldo pendiente con el proveedor." : "Cuenta al día.");
+            (debe ? "Saldo pendiente con el proveedor." : "Cuenta al día."),
+        );
       })
       .catch((error) => {
         console.warn("[panel/proveedores] cuenta", error);
         $("cta-lista").textContent = "";
-        $("estado-cta").textContent = mensaje("error", "");
+        ponerEstado($("estado-cta"), mensaje("error", ""), true);
       });
   };
 
   $("cta-buscar").addEventListener("click", () => {
     const cuit = $("cta-cuit").value.trim();
     if (!cuit) {
-      $("estado-cta").textContent = "Escribí el CUIT del proveedor.";
+      ponerEstado($("estado-cta"), "Escribí el CUIT del proveedor.", true);
       return;
     }
     cargarCuenta(cuit);
@@ -258,10 +282,12 @@ const medios = medioSchema.options;
     if (telefono && telefono.replace(/\D/g, "").length < 6) errores.telefono = mensajeCampo("telefono", TELEFONO);
     if (Object.keys(errores).length > 0) {
       mostrarErrores(form, errores);
-      estado.textContent = "Revisá los campos marcados.";
+      ponerEstado(estado, "Revisá los campos marcados.", true);
       return;
     }
-    estado.textContent = "Dando de alta…";
+    const boton = $("prov-enviar") as HTMLButtonElement | null;
+    if (boton) boton.disabled = true;
+    ponerEstado(estado, "Dando de alta…");
     try {
       const r = await fetch("/api/suppliers", {
         method: "POST",
@@ -279,17 +305,19 @@ const medios = medioSchema.options;
       });
       if (!r.ok) {
         if (mostrarErrores(form, erroresDesdeZod(j.error))) {
-          estado.textContent = "Revisá los campos marcados.";
+          ponerEstado(estado, "Revisá los campos marcados.", true);
           return;
         }
-        estado.textContent = "No se dio de alta: " + textoError(j.error, r.status) + ".";
+        ponerEstado(estado, "No se dio de alta: " + textoError(j.error, r.status) + ".", true);
         return;
       }
-      estado.textContent = "Proveedor " + (j.cuit || cuit) + " creado.";
+      ponerEstado(estado, "Proveedor " + (j.cuit || cuit) + " creado.");
       $("prov-form").reset();
     } catch (error) {
       console.warn("[panel/proveedores] alta", error);
-      estado.textContent = mensaje("error", "");
+      ponerEstado(estado, mensaje("error", ""), true);
+    } finally {
+      if (boton) boton.disabled = false;
     }
   });
 
@@ -323,24 +351,31 @@ const medios = medioSchema.options;
         lista.textContent = "";
         items.forEach((item) => {
           const li = document.createElement("li");
+          li.className = "contacto-item";
           const texto = document.createElement("span");
+          texto.className = "tnum";
           const etiqueta = item.estado === "verificado" ? "verificado" : item.estado === "revocado" ? "revocado" : "pendiente";
           texto.textContent = item.numeroE164 + " · " + etiqueta;
           li.appendChild(texto);
+          const acciones = document.createElement("div");
+          acciones.className = "contacto-acciones";
           if (item.estado !== "verificado") {
             const aprobar = document.createElement("button");
             aprobar.type = "button";
+            aprobar.className = "btn-secundario";
             aprobar.textContent = "Aprobar";
             aprobar.addEventListener("click", () => decidirContacto(item.numeroE164, "verificado"));
-            li.appendChild(aprobar);
+            acciones.appendChild(aprobar);
           }
           if (item.estado !== "revocado") {
             const revocar = document.createElement("button");
             revocar.type = "button";
+            revocar.className = "btn-secundario btn-peligro";
             revocar.textContent = "Revocar";
             revocar.addEventListener("click", () => decidirContacto(item.numeroE164, "revocado"));
-            li.appendChild(revocar);
+            acciones.appendChild(revocar);
           }
+          if (acciones.childElementCount > 0) li.appendChild(acciones);
           lista.appendChild(li);
         });
         estado.textContent = items.length > 0 ? "" : "Sin contactos todavía.";
@@ -374,6 +409,7 @@ const medios = medioSchema.options;
       }
       estado.textContent = "Código válido por " + j.vence_en_min + " minutos.";
       const li = document.createElement("li");
+      li.className = "tnum";
       li.textContent = "Mandale al proveedor: PROV " + j.codigo;
       lista.appendChild(li);
       refrescarContactos();
@@ -402,10 +438,12 @@ const medios = medioSchema.options;
     if (!Number.isInteger(costo) || costo < 0) errores.costo_centavos = mensajeCampo("costo_centavos", enteroMin(0));
     if (Object.keys(errores).length > 0) {
       mostrarErrores(form, errores);
-      estado.textContent = "Revisá los campos marcados.";
+      ponerEstado(estado, "Revisá los campos marcados.", true);
       return;
     }
-    estado.textContent = "Creando orden…";
+    const boton = $("oc-enviar") as HTMLButtonElement | null;
+    if (boton) boton.disabled = true;
+    ponerEstado(estado, "Creando orden…");
     try {
       const r = await fetch("/api/purchase-orders", {
         method: "POST",
@@ -428,17 +466,19 @@ const medios = medioSchema.options;
       });
       if (!r.ok) {
         if (mostrarErrores(form, erroresDesdeZod(j.error))) {
-          estado.textContent = "Revisá los campos marcados.";
+          ponerEstado(estado, "Revisá los campos marcados.", true);
           return;
         }
-        estado.textContent = "No se creó: " + textoError(j.error, r.status) + ".";
+        ponerEstado(estado, "No se creó: " + textoError(j.error, r.status) + ".", true);
         return;
       }
-      estado.textContent = "Orden " + j.order_id + " creada por " + formatearCentavos(j.total_centavos) + ".";
+      ponerEstado(estado, "Orden " + j.order_id + " creada por " + formatearCentavos(j.total_centavos) + ".");
       if (j.order_id) $("oc-cerrar-id").value = j.order_id;
     } catch (error) {
       console.warn("[panel/proveedores] orden", error);
-      estado.textContent = mensaje("error", "");
+      ponerEstado(estado, mensaje("error", ""), true);
+    } finally {
+      if (boton) boton.disabled = false;
     }
   });
 
@@ -510,7 +550,7 @@ const medios = medioSchema.options;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) errores.fecha_iso = mensajeCampo("fecha_iso", FECHA);
     if (Object.keys(errores).length > 0) {
       mostrarErrores(form, errores);
-      estado.textContent = "Revisá los campos marcados.";
+      ponerEstado(estado, "Revisá los campos marcados.", true);
       return;
     }
     const confirmado = await confirmar({
@@ -519,7 +559,9 @@ const medios = medioSchema.options;
       accion: "Registrar pago",
     });
     if (!confirmado) return;
-    estado.textContent = "Registrando pago…";
+    const boton = $("pago-enviar") as HTMLButtonElement | null;
+    if (boton) boton.disabled = true;
+    ponerEstado(estado, "Registrando pago…");
     try {
       const r = await fetch("/api/supplier-invoices/payments", {
         method: "POST",
@@ -539,23 +581,25 @@ const medios = medioSchema.options;
       });
       if (!r.ok) {
         if (mostrarErrores(form, erroresDesdeZod(j.error))) {
-          estado.textContent = "Revisá los campos marcados.";
+          ponerEstado(estado, "Revisá los campos marcados.", true);
           return;
         }
         if (r.status === 422 && j.error === "pago excede saldo de la factura") {
-          estado.textContent = "El pago supera el saldo de la factura.";
+          ponerEstado(estado, "El pago supera el saldo de la factura.", true);
           return;
         }
-        estado.textContent = "No se registró: " + textoError(j.error, r.status) + ".";
+        ponerEstado(estado, "No se registró: " + textoError(j.error, r.status) + ".", true);
         return;
       }
-      estado.textContent = "Pago registrado.";
+      ponerEstado(estado, "Pago registrado.");
       $("pago-monto").value = "";
       $("cta-cuit").value = cuit;
       cargarCuenta(cuit);
     } catch (error) {
       console.warn("[panel/proveedores] pago", error);
-      estado.textContent = mensaje("error", "");
+      ponerEstado(estado, mensaje("error", ""), true);
+    } finally {
+      if (boton) boton.disabled = false;
     }
   });
 </script>

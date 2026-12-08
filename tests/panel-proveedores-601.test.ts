@@ -74,4 +74,23 @@ describe("PANEL-601: /panel/proveedores con Proveedores · Pagos", () => {
     expect(location.searchParams.get("seccion")).toBe("pagos");
     expect(location.searchParams.get("foo")).toBe("1");
   });
+
+  it("DS-S23-F9: aplica contratos Tema Papel en proveedores y pagos", () => {
+    const pagina = leer("src/pages/panel/proveedores.astro");
+    const listado = leer("src/pages/panel/_secciones/ProveedoresListado.astro");
+    const pagos = leer("src/pages/panel/_secciones/ProveedoresPagos.astro");
+
+    expect(pagina).toContain("proveedores-contenido");
+    expect(listado).toContain('class="btn-secundario"');
+    expect(listado).toContain('class="btn-secundario btn-peligro"');
+    expect(listado).not.toContain('style="font-family:monospace"');
+    expect(listado).toContain("tnum");
+
+    expect(pagos).toContain("tabla-scroll");
+    expect(pagos).toContain("var(--tema-linea)");
+    expect(pagos).not.toContain("var(--tema-borde)");
+    expect(pagos).toContain('desde{" "}');
+    expect(pagos).toContain("btn-secundario btn-peligro");
+    expect(pagos).toContain("tnum");
+  });
 });

@@ -9,24 +9,26 @@ const dueno = esDueno ? "si" : "no";
   <section class="card">
     <h2>Órdenes de pago</h2>
     <p class="estado">
-      Las facturas de proveedor se siguen pagando desde
+      Las facturas de proveedor se siguen pagando desde{" "}
       <a href="/panel/proveedores">Proveedores</a>. Acá se operan órdenes de pago a
       beneficiarios (pagos sueltos y servicios), que también generan su egreso en caja.
     </p>
-    <table>
-      <thead>
-        <tr>
-          <th>Número</th>
-          <th>Beneficiario</th>
-          <th>Concepto</th>
-          <th>Importe</th>
-          <th>Vence</th>
-          <th>Estado</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody id="pagos-body"></tbody>
-    </table>
+    <div class="tabla-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Número</th>
+            <th>Beneficiario</th>
+            <th>Concepto</th>
+            <th>Importe</th>
+            <th>Vence</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="pagos-body"></tbody>
+      </table>
+    </div>
     <div class="estado" id="estado-pagos" role="status">Cargando…</div>
   </section>
 
@@ -81,9 +83,15 @@ const dueno = esDueno ? "si" : "no";
 
 <style>
   .estado { color: var(--tema-texto-suave); font-size: 14px; }
+  .es-error { color: var(--estado-peligro); font-weight: 600; }
+  .tabla-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--tema-borde); }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--tema-linea); vertical-align: middle; }
+  .col-concepto { min-width: 140px; overflow-wrap: anywhere; }
+  .col-nowrap { white-space: nowrap; }
   .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+  .btn-peligro { color: var(--estado-peligro); border-color: var(--estado-peligro); }
+  #pagos-root :global(.fila > label) { flex: 1 1 200px; }
 </style>
 
 <script>
@@ -128,15 +136,16 @@ const dueno = esDueno ? "si" : "no";
     for (const o of ordenes) {
       const fila = document.createElement("tr");
       const celdas = [
-        o.numero,
-        payees.get(o.payee_id)?.nombre ?? o.payee_id,
-        o.concepto,
-        centavos(o.monto_centavos),
-        fecha(o.vence_el_ms),
-        o.estado,
+        { texto: o.numero, clase: "tnum col-nowrap" },
+        { texto: payees.get(o.payee_id)?.nombre ?? o.payee_id, clase: "" },
+        { texto: o.concepto, clase: "col-concepto" },
+        { texto: centavos(o.monto_centavos), clase: "tnum col-nowrap" },
+        { texto: fecha(o.vence_el_ms), clase: "tnum col-nowrap" },
+        { texto: o.estado, clase: "col-nowrap" },
       ];
-      for (const texto of celdas) {
+      for (const { texto, clase } of celdas) {
         const td = document.createElement("td");
+        if (clase) td.className = clase;
         td.textContent = texto;
         fila.appendChild(td);
       }
@@ -150,6 +159,7 @@ const dueno = esDueno ? "si" : "no";
         pagar.addEventListener("click", () => confirmarPago(o));
         const cancelar = document.createElement("button");
         cancelar.type = "button";
+        cancelar.className = "btn-secundario btn-peligro";
         cancelar.textContent = "Cancelar";
         cancelar.addEventListener("click", () => cancelarOrden(o));
         acciones.append(pagar, cancelar);
@@ -157,13 +167,17 @@ const dueno = esDueno ? "si" : "no";
       fila.appendChild(acciones);
       tbody.appendChild(fila);
     }
-    $("estado-pagos").textContent = ordenes.length === 0 ? "Todavía no hay órdenes de pago." : "";
+    const estadoPagos = $("estado-pagos");
+    estadoPagos.classList.remove("es-error");
+    estadoPagos.textContent = ordenes.length === 0 ? "Todavía no hay órdenes de pago." : "";
   }
 
   async function cargar() {
     const [rp, ro] = await Promise.all([fetch("/api/payees"), fetch("/api/payment-orders")]);
     if (!rp.ok || !ro.ok) {
-      $("estado-pagos").textContent = "No pudimos cargar los pagos.";
+      const estadoPagos = $("estado-pagos");
+      estadoPagos.classList.add("es-error");
+      estadoPagos.textContent = "No pudimos cargar los pagos.";
       if (!rp.ok) toast.error("No pudimos cargar los beneficiarios.");
       if (!ro.ok) toast.error("No pudimos cargar las órdenes.");
       return;
@@ -241,46 +255,56 @@ const dueno = esDueno ? "si" : "no";
       ...(!Number.isInteger(monto) || monto <= 0 ? { monto_centavos: mensajeCampo("monto_centavos", REQUERIDO) } : {}),
       ...(!vence ? { vence_el_ms: mensajeCampo("vence_el_ms", REQUERIDO) } : {}),
     };
+    const estadoForm = $("estado-form");
+    estadoForm.classList.remove("es-error");
     if (mostrarErrores(form, errores)) {
-      $("estado-form").textContent = "Revisá los campos marcados.";
+      estadoForm.classList.add("es-error");
+      estadoForm.textContent = "Revisá los campos marcados.";
       return;
     }
     const link = $("pago-link").value.trim();
     const referencia = $("pago-referencia").value.trim();
     const nota = $("pago-nota").value.trim();
-    $("estado-form").textContent = "Preparando…";
-    const res = await fetch("/api/payment-orders/prepare", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({
-        payee_id: payeeId,
-        concepto,
-        monto_centavos: monto,
-        vence_el_ms: new Date(vence).getTime(),
-        medio_sugerido: $("pago-medio").value,
-        instruccion: $("pago-instruccion").value,
-        ...(link ? { link_url: link } : {}),
-        ...(referencia ? { referencia } : {}),
-        ...(nota ? { nota } : {}),
-        creado_por: "panel-web",
-      }),
-    });
-    const data = await res.json().catch((error) => {
-      console.warn("[panel/pagos] preparar orden sin JSON", res.status, error);
-      return {};
-    });
-    if (!res.ok) {
-      if (res.status === 422 && mostrarErrores(form, erroresDesdeZod(data.error))) {
-        $("estado-form").textContent = "Revisá los campos marcados.";
+    const boton = $("pago-enviar") as HTMLButtonElement | null;
+    if (boton) boton.disabled = true;
+    estadoForm.textContent = "Preparando…";
+    try {
+      const res = await fetch("/api/payment-orders/prepare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({
+          payee_id: payeeId,
+          concepto,
+          monto_centavos: monto,
+          vence_el_ms: new Date(vence).getTime(),
+          medio_sugerido: $("pago-medio").value,
+          instruccion: $("pago-instruccion").value,
+          ...(link ? { link_url: link } : {}),
+          ...(referencia ? { referencia } : {}),
+          ...(nota ? { nota } : {}),
+          creado_por: "panel-web",
+        }),
+      });
+      const data = await res.json().catch((error) => {
+        console.warn("[panel/pagos] preparar orden sin JSON", res.status, error);
+        return {};
+      });
+      if (!res.ok) {
+        estadoForm.classList.add("es-error");
+        if (res.status === 422 && mostrarErrores(form, erroresDesdeZod(data.error))) {
+          estadoForm.textContent = "Revisá los campos marcados.";
+          return;
+        }
+        estadoForm.textContent = "No se preparó: " + textoError(data.error, res.status);
         return;
       }
-      $("estado-form").textContent = "No se preparó: " + textoError(data.error, res.status);
-      return;
+      form.reset();
+      estadoForm.textContent = "Orden preparada.";
+      toast.success("Orden preparada.");
+      await cargar();
+    } finally {
+      if (boton) boton.disabled = false;
     }
-    form.reset();
-    $("estado-form").textContent = "Orden preparada.";
-    toast.success("Orden preparada.");
-    await cargar();
   });
 
   cargar();

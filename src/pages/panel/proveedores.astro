@@ -26,5 +26,16 @@ const segmentos = [
     tituloCompacto="Proveedores"
   />
   <SegmentedControl etiquetaAria="Secciones de proveedores" items={segmentos} valorActivo={seccion} />
-  {seccion === "pagos" ? <ProveedoresPagos esDueno={esDueno} /> : <ProveedoresListado />}
+  <div class="proveedores-contenido">
+    {seccion === "pagos" ? <ProveedoresPagos esDueno={esDueno} /> : <ProveedoresListado />}
+  </div>
 </PanelShell>
+
+<style>
+  .proveedores-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 16px;
+  }
+</style>
