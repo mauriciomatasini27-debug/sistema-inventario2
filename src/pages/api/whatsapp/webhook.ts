@@ -2,9 +2,11 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { membershipActiva } from "../../../lib/control.js";
-import { actualizarCodigoWhatsappDb, persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
+import { persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
 import {
+  actualizarEstadoCodigoVincular,
   normalizarNumeroE164Whatsapp,
+  rehidratarWhatsappComercio,
   rehidratarWhatsappNumero,
   rehidratarWhatsappNumeros,
 } from "../../../lib/rehidratar-whatsapp.js";
@@ -786,6 +788,7 @@ async function atenderProveedor(opts: {
       // dentro de `ofrecerBorradorOcr`; `vinculo` queda para la respuesta.
       // S8: el aviso con botones va al Dueño verificado; el proveedor recibe
       // solo el acuse. Sin Dueño con número verificado, igual entra el borrador.
+      await rehidratarWhatsappComercio(contacto.tenantId);
       const destino = numero_dueno_verificado({
         tenantId: contacto.tenantId,
         memberships: [...control.memberships.values()].map((m) => ({
@@ -931,11 +934,12 @@ export const POST: APIRoute = async ({ request }) => {
           pendiente.usado = true;
           motivo = "intentos_agotados";
         }
-        await actualizarCodigoWhatsappDb({
+        await actualizarEstadoCodigoVincular({
           numeroE164: msg.remitente,
           codigoHash: pendiente.codigoHash,
-          intentos: pendiente.intentosFallidos,
-          ...(pendiente.usado ? { usadoEn: new Date(ahoraMs) } : {}),
+          intentosFallidos: pendiente.intentosFallidos,
+          usado: pendiente.usado,
+          ahoraMs,
         });
       }
       control.events.push({
@@ -957,21 +961,21 @@ export const POST: APIRoute = async ({ request }) => {
     if (!pendiente) return Response.json({ ok: true, accion: "vincular_error", motivo: "codigo_invalido" });
     const memb = membershipActiva(pendiente.tenantId, pendiente.googleSub);
     if (!memb || !puedeUsarBot({ rol: memb.rol, puedeUsarBot: memb.puedeUsarBot })) {
-      pendiente.usado = true;
-      await actualizarCodigoWhatsappDb({
+      await actualizarEstadoCodigoVincular({
         numeroE164: msg.remitente,
         codigoHash: pendiente.codigoHash,
-        intentos: pendiente.intentosFallidos,
-        usadoEn: new Date(ahoraMs),
+        intentosFallidos: pendiente.intentosFallidos,
+        usado: true,
+        ahoraMs,
       });
       return Response.json({ ok: true, accion: "vincular_error", motivo: "no_habilitado" });
     }
-    pendiente.usado = true;
-    await actualizarCodigoWhatsappDb({
+    await actualizarEstadoCodigoVincular({
       numeroE164: msg.remitente,
       codigoHash: pendiente.codigoHash,
-      intentos: pendiente.intentosFallidos,
-      usadoEn: new Date(ahoraMs),
+      intentosFallidos: pendiente.intentosFallidos,
+      usado: true,
+      ahoraMs,
     });
     control.botLinks.set(msg.remitente, { tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, estado: "verificado" });
     await persistirBotLink({ tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, numero: msg.remitente, estado: "verificado" });

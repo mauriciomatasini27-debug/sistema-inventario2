@@ -2,10 +2,14 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { jsonError, membershipActiva, resolverSesion } from "../../../lib/control.js";
-import { persistirAuthEvent, persistirCodigoWhatsapp } from "../../../lib/control-db.js";
-import { rehidratarWhatsappNumero } from "../../../lib/rehidratar-whatsapp.js";
+import { persistirAuthEvent } from "../../../lib/control-db.js";
+import {
+  estaNumeroOcupadoPorOtro,
+  registrarCodigoVincular,
+  rehidratarWhatsappNumero,
+} from "../../../lib/rehidratar-whatsapp.js";
 import { generar_codigo_vincular, normalizar_ar, VINCULAR_TTL_MIN } from "../../../modules/whatsapp/vincular.js";
-import { enmascararNumero, numeroOcupadoPorOtro, puedeUsarBot } from "../../../modules/auth/bot.js";
+import { enmascararNumero, puedeUsarBot } from "../../../modules/auth/bot.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
 
 export const prerender = false;
@@ -38,32 +42,16 @@ export const POST: APIRoute = async ({ request }) => {
   const numero = normalizar_ar(parsed.data.numero);
   if (!numero) return jsonError("El número no es un celular argentino válido.", 422);
   await rehidratarWhatsappNumero(numero);
-  if (
-    numeroOcupadoPorOtro({
-      vinculos: [...control.botLinks.entries()].map(([numeroE164, l]) => ({ numeroE164, googleSub: l.googleSub, estado: l.estado })),
-      numero,
-      googleSub: ctx.googleSub,
-    })
-  ) {
+  if (estaNumeroOcupadoPorOtro(numero, ctx.googleSub)) {
     return jsonError("Ese número ya está vinculado a otro usuario. Desvinculalo primero.", 409);
   }
 
   const codigo = generar_codigo_vincular();
   const ahoraMs = Date.now();
-  control.vincularCodes.set(numero, {
-    codigoHash: sha256Hex(codigo),
-    expiraEn: ahoraMs + VINCULAR_TTL_MIN * 60_000,
-    usado: false,
-    numeroRegistrado: numero,
-    tenantId: parsed.data.tenant_id,
-    googleSub: ctx.googleSub,
-    intentosFallidos: 0,
-  });
-  await persistirCodigoWhatsapp({
+  await registrarCodigoVincular({
     numeroE164: numero,
     codigoHash: sha256Hex(codigo),
-    metodo: "vincular",
-    expiraEn: new Date(ahoraMs + VINCULAR_TTL_MIN * 60_000),
+    expiraEnMs: ahoraMs + VINCULAR_TTL_MIN * 60_000,
     tenantId: parsed.data.tenant_id,
     googleSub: ctx.googleSub,
   });
