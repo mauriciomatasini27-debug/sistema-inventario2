@@ -1,5 +1,5 @@
 ---
-import "../styles/navegacion.css";
+import AltaShell from "../components/alta/AltaShell.astro";
 import { exigirDuenoDeRequest } from "../lib/tenant-context.js";
 import { tenantDelCuestionario } from "../modules/onboarding/acceso-tenant.js";
 
@@ -17,196 +17,338 @@ const tenantCuestionario = tenantDelCuestionario(
 if (!tenantCuestionario.ok) return Astro.redirect("/panel", 302);
 const tenantId = tenantCuestionario.tenantId;
 ---
-<html lang="es">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Onboarding</title>
-    <style>
-      :root { --bg:#f7f5f2; --fg:#1a1a1a; --muted:#6e695d; --card:#efecea; --accent:#255c7a; --ok:#2e6b1f; --line:#6e695d; }
-      body.dark { --bg:#1a1a1a; --fg:#f7f5f2; --muted:#cfc9b8; --card:#2b2b2b; --accent:#8cc4e3; --ok:#7fd468; --line:#6e695d; }
-      * { box-sizing:border-box; }
-      body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; overflow-x:hidden; }
-      .topbar { position:fixed; top:12px; right:12px; }
-      .topbar button, .topbar a { background:var(--card); border:1px solid var(--line); color:var(--fg); padding:6px 10px; border-radius:8px; cursor:pointer; font-size:12px; text-decoration:none; margin-right:6px; }
-      .phone { width:360px; max-width:100%; background:var(--card); border:1px solid var(--line); border-radius:20px; overflow:hidden; display:flex; flex-direction:column; }
-      .phone-head { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
-      .avatar { width:32px; height:32px; border-radius:50%; background:var(--accent); display:grid; place-items:center; font-weight:700; color:#fff; }
-      .phone-head .name { font-weight:600; font-size:14px; }
-      .phone-head .sub { font-size:11px; color:var(--muted); }
-      .progress { height:4px; background:var(--line); }
-      .progress > div { height:100%; background:var(--accent); transition:width .3s; }
-      .body { padding:16px; display:flex; flex-direction:column; gap:10px; min-height:320px; }
-      .card { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:16px; text-align:center; }
-      .card h3 { margin:0 0 6px; font-size:18px; }
-      .card p { margin:0; font-size:12px; color:var(--muted); }
-      .stepinfo { font-size:12px; color:var(--muted); margin-bottom:8px; }
-      .choices { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:12px; }
-      .chip { background:var(--card); color:var(--fg); border:1px solid var(--line); padding:10px 16px; border-radius:999px; font-size:14px; cursor:pointer; }
-      .chip:hover { background:var(--accent); color:#fff; }
-      .input { width:100%; margin-top:12px; background:var(--bg); border:1px solid var(--line); color:var(--fg); padding:12px; border-radius:10px; font-size:16px; }
-      .state { font-size:11px; color:var(--muted); font-family:ui-monospace,monospace; white-space:pre-wrap; margin-top:8px; }
-      .datos-conocidos { width:100%; margin-bottom:8px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font-size:12px; color:var(--muted); }
-      .datos-conocidos[hidden] { display:none; }
-    </style>
-  </head>
-  <body>
-    <div class="topbar"><a href="/panel" data-salir-cuestionario>Salir al panel</a><button id="temaToggle">Tema</button></div>
-    <div class="phone">
-      <div class="phone-head"><div class="avatar">M</div><div><div class="name">Modo</div><div class="sub">Onboarding</div></div></div>
-      <div class="progress"><div id="p" style="width:0%"></div></div>
-      <div class="datos-conocidos" data-datos-conocidos hidden></div>
-      <div class="body" id="body" data-tenant-id={tenantId}></div>
-    </div>
-    <script>
-      import {
-        agregarEmpleado,
-        avanzar,
-        completarEmpleados,
-        conDatosConocidos,
-        estadoInicialWizard,
-        esCompleto,
-        pasoActual,
-        saltar,
-        subflujoEmpleadosActivo,
-        transicionConSalida,
-        type WizardState,
-      } from "../modules/onboarding/wizard.js";
+<AltaShell tituloPagina="Configurá tu comercio">
+  <a slot="barra-accion" class="alta-barra-link" href="/panel" data-salir-cuestionario>Salir al panel</a>
+  <h1>Configurá tu comercio</h1>
+  <p class="sub">Cuatro pasos cortos para dejar tu negocio listo para vender.</p>
 
-      const body = document.getElementById("body")!;
-      const tenantId = body.dataset.tenantId ?? "";
-      // TB-165 [tenant]: el borrador del cuestionario es por comercio, no global.
-      const storageKey = "onboarding-wizard:" + tenantId;
-      let state: WizardState = estadoInicialWizard();
-      const crudo = localStorage.getItem(storageKey);
-      if (crudo) {
-        try {
-          const guardado = JSON.parse(crudo) as Partial<WizardState>;
-          state = { ...state, ...guardado, completado: guardado.completado ?? false };
-        } catch {
-          // TB-165 [plataforma]: un borrador corrupto en localStorage no debe trabar el flujo.
-        }
+  <div class="onb-progreso" role="progressbar" id="progreso-bar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0" aria-label="Progreso de configuración">
+    <div id="p" style="width:0%"></div>
+  </div>
+
+  <div class="card datos-conocidos" data-datos-conocidos hidden></div>
+  <div id="body" data-tenant-id={tenantId}></div>
+
+  <style is:global>
+    .onb-progreso {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--tema-linea);
+      overflow: hidden;
+      margin: 0 0 12px;
+    }
+    .onb-progreso > div {
+      height: 100%;
+      background: var(--tema-acento);
+      transition: width 220ms ease-out;
+    }
+    .datos-conocidos {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+      color: var(--tema-texto-suave);
+    }
+    .onb-card {
+      display: grid;
+      gap: 12px;
+    }
+    .onb-card h2 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.25;
+      font-weight: 600;
+    }
+    .onb-card .stepinfo {
+      margin: 0;
+      font-size: 13px;
+      color: var(--tema-texto-suave);
+    }
+    .onb-choices {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .alta-shell button.onb-opcion {
+      width: auto;
+      flex: 1 1 120px;
+      margin: 0;
+      background: var(--tema-superficie);
+      color: var(--tema-texto);
+      border: 1px solid var(--tema-linea);
+      font-weight: 500;
+    }
+    .alta-shell button.onb-opcion:hover {
+      border-color: var(--tema-acento);
+    }
+    :root[data-tema="oscuro"] .tablero.alta-shell button.onb-opcion:hover {
+      background: var(--color-mid);
+    }
+    .onb-empleados-lista {
+      display: grid;
+      gap: 6px;
+      font-size: 14px;
+    }
+    .onb-empleado-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--tema-linea);
+      background: var(--tema-fondo);
+      word-break: break-word;
+    }
+    .onb-error {
+      margin: 0;
+      color: var(--estado-peligro);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .onb-error[hidden] { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .onb-progreso > div { transition: none; }
+    }
+  </style>
+
+  <script>
+    import {
+      agregarEmpleado,
+      avanzar,
+      completarEmpleados,
+      conDatosConocidos,
+      estadoInicialWizard,
+      esCompleto,
+      pasoActual,
+      saltar,
+      subflujoEmpleadosActivo,
+      transicionConSalida,
+      type WizardState,
+    } from "../modules/onboarding/wizard.js";
+
+    const body = document.getElementById("body")!;
+    const tenantId = body.dataset.tenantId ?? "";
+    // TB-165 [tenant]: el borrador del cuestionario es por comercio, no global.
+    const storageKey = "onboarding-wizard:" + tenantId;
+    let state: WizardState = estadoInicialWizard();
+    const crudo = localStorage.getItem(storageKey);
+    if (crudo) {
+      try {
+        const guardado = JSON.parse(crudo) as Partial<WizardState>;
+        state = { ...state, ...guardado, completado: guardado.completado ?? false };
+      } catch {
+        // TB-165 [plataforma]: un borrador corrupto en localStorage no debe trabar el flujo.
       }
+    }
 
-      async function cargarDatosConocidos() {
-        const el = document.querySelector("[data-datos-conocidos]");
-        if (!(el instanceof HTMLElement) || !tenantId) return;
-        try {
-          const r = await fetch("/api/onboarding/estado?tenant_id=" + encodeURIComponent(tenantId));
-          if (!r.ok) return;
-          const j = await r.json();
-          const filas = [
-            ["Comercio", j.comercio?.nombre],
-            ["Rubro", j.comercio?.rubro],
-            ["WhatsApp", j.comercio?.whatsapp],
-            ["Dueño", j.dueno?.nombre],
-          ].filter((fila): fila is [string, string] => typeof fila[1] === "string" && fila[1].length > 0);
-          el.replaceChildren();
-          for (const [etiqueta, valor] of filas) {
-            const d = document.createElement("div");
-            d.textContent = etiqueta + ": " + valor;
-            el.appendChild(d);
-          }
-          el.hidden = filas.length === 0;
-          state = conDatosConocidos(state, {
-            rubro: j.comercio?.rubro,
-            whatsapp: j.comercio?.whatsapp,
-          });
-          save();
-          render();
-        } catch (e) {
-          console.warn("[onboarding] no se pudieron cargar los datos conocidos", e);
+    async function cargarDatosConocidos() {
+      const el = document.querySelector("[data-datos-conocidos]");
+      if (!(el instanceof HTMLElement) || !tenantId) return;
+      try {
+        const r = await fetch("/api/onboarding/estado?tenant_id=" + encodeURIComponent(tenantId));
+        if (!r.ok) return;
+        const j = await r.json();
+        const filas = [
+          ["Comercio", j.comercio?.nombre],
+          ["Rubro", j.comercio?.rubro],
+          ["WhatsApp", j.comercio?.whatsapp],
+          ["Dueño", j.dueno?.nombre],
+        ].filter((fila): fila is [string, string] => typeof fila[1] === "string" && fila[1].length > 0);
+        el.replaceChildren();
+        for (const [etiqueta, valor] of filas) {
+          const d = document.createElement("div");
+          d.textContent = etiqueta + ": " + valor;
+          el.appendChild(d);
         }
+        el.hidden = filas.length === 0;
+        state = conDatosConocidos(state, {
+          rubro: j.comercio?.rubro,
+          whatsapp: j.comercio?.whatsapp,
+        });
+        save();
+        render();
+      } catch (e) {
+        console.warn("[onboarding] no se pudieron cargar los datos conocidos", e);
       }
-      void cargarDatosConocidos();
+    }
+    void cargarDatosConocidos();
 
-      function save() { localStorage.setItem(storageKey, JSON.stringify(state)); }
-      function progreso() {
-        document.getElementById("p")!.style.width = (state.paso / state.pasos.length * 100) + "%";
+    function save() { localStorage.setItem(storageKey, JSON.stringify(state)); }
+    function progreso() {
+      const pct = (state.paso / state.pasos.length) * 100;
+      document.getElementById("p")!.style.width = pct + "%";
+      const bar = document.getElementById("progreso-bar");
+      if (bar) {
+        bar.setAttribute("aria-valuemax", String(state.pasos.length));
+        bar.setAttribute("aria-valuenow", String(state.paso));
       }
-      function detalle() {
-        const st = document.createElement("div");
-        st.className = "state";
-        st.textContent = JSON.stringify(state.respuestas, null, 2) + "\nEmpleados: " + JSON.stringify(state.empleados);
-        body.appendChild(st);
-      }
+    }
 
-      function render() {
-        body.innerHTML = "";
-        if (esCompleto(state)) {
-          body.innerHTML = `<div class="card"><h3>🎉 ¡Listo!</h3><p class="stepinfo">${state.pasos.length} de ${state.pasos.length} pasos completados</p><p>Ya podés vender.</p><button class="chip" id="irPanel" style="margin-top:12px;background:var(--accent);color:#fff;">Ir al panel</button></div>`;
-          progreso();
-          fetch("/api/onboarding/completar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: tenantId, empleados: state.empleados, respuestas: state.respuestas }) }).catch((e) => { console.warn("onboarding completar falló", e); });
-          document.getElementById("irPanel")!.onclick = () => { window.location.href = "/panel"; };
-          return;
-        }
-        const paso = pasoActual(state);
-        if (!paso) return;
+    function crearErrorEl() {
+      const err = document.createElement("p");
+      err.className = "onb-error";
+      err.setAttribute("role", "alert");
+      err.hidden = true;
+      return err;
+    }
 
-        if (subflujoEmpleadosActivo(state)) {
-          const card = document.createElement("div"); card.className = "card";
-          card.innerHTML = "<h3>Cargá los emails de tus empleados</h3><p>Les enviaremos un link para sumarse.</p>";
-          const list = document.createElement("div"); list.style.marginTop = "8px";
-          state.empleados.forEach((e) => { const d = document.createElement("div"); d.textContent = e; list.appendChild(d); });
-          card.appendChild(list);
-          const inp = document.createElement("input"); inp.className = "input"; inp.type = "email"; inp.placeholder = "email@ejemplo.com";
-          const add = document.createElement("button"); add.className = "chip"; add.textContent = "Agregar"; add.style.marginTop = "8px";
-          add.onclick = () => { if (!inp.value.trim()) return; state = agregarEmpleado(state, inp.value.trim()); inp.value = ""; save(); render(); };
-          card.appendChild(inp); card.appendChild(add);
-          const done = document.createElement("button"); done.className = "chip"; done.textContent = "Enviar links y continuar"; done.style.marginTop = "12px"; done.style.background = "var(--accent)"; done.style.color = "#fff";
-          done.onclick = async () => {
-            for (const email of state.empleados) {
-              try { await fetch("/api/invitations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }); }
-              catch (e) { console.warn("invitación falló", e); }
-            }
-            state = completarEmpleados(state);
-            save(); render();
-          };
-          card.appendChild(done);
-          body.appendChild(card);
-          progreso();
-          detalle();
-          return;
-        }
-
-        const card = document.createElement("div"); card.className = "card";
-        card.innerHTML = `<p class="stepinfo">${state.paso + 1} de ${state.pasos.length} pasos</p><h3>${paso.titulo}</h3>`;
-        if (paso.tipo === "choice") {
-          const wrap = document.createElement("div"); wrap.className = "choices";
-          (paso.opciones ?? []).forEach((o) => {
-            const b = document.createElement("button"); b.className = "chip"; b.textContent = o;
-            b.onclick = () => {
-              // TB-165 [plataforma]: guardar antes de salir con «Sí»; si no, al volver no se puede terminar.
-              const t = transicionConSalida(state, o);
-              state = t.state;
-              save();
-              if (t.salida) { window.location.href = t.salida; return; }
-              render();
-            };
-            wrap.appendChild(b);
-          });
-          card.appendChild(wrap);
-        } else {
-          const inp = document.createElement("input"); inp.className = "input";
-          const btn = document.createElement("button"); btn.className = "chip"; btn.textContent = "Continuar"; btn.style.marginTop = "10px";
-          btn.onclick = () => { if (!inp.value.trim()) return; state = avanzar(state, inp.value.trim()); save(); render(); };
-          card.appendChild(inp); card.appendChild(btn);
-        }
-        const skip = document.createElement("button"); skip.className = "chip"; skip.textContent = "Saltar por ahora"; skip.style.marginTop = "8px"; skip.style.opacity = "0.7";
-        skip.onclick = () => { state = saltar(state); save(); render(); };
-        card.appendChild(skip);
+    function render() {
+      body.innerHTML = "";
+      if (esCompleto(state)) {
+        const card = document.createElement("div");
+        card.className = "card onb-card";
+        card.innerHTML = `<p class="stepinfo tnum">${state.pasos.length} de ${state.pasos.length} pasos completados</p><h2>¡Listo para empezar!</h2><p class="hint">Ya podés abrir el mostrador y cargar tus primeros productos.</p><button id="irPanel" type="button">Ir al panel</button>`;
         body.appendChild(card);
         progreso();
-        detalle();
+        fetch("/api/onboarding/completar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tenant_id: tenantId, empleados: state.empleados, respuestas: state.respuestas }),
+        }).catch((e) => { console.warn("onboarding completar falló", e); });
+        document.getElementById("irPanel")!.onclick = () => { window.location.href = "/panel"; };
+        return;
       }
 
-      const temaBtn = document.getElementById("temaToggle")!;
-      if (localStorage.getItem("proto-tema") === "dark") document.body.classList.add("dark");
-      temaBtn.onclick = () => {
-        document.body.classList.toggle("dark");
-        localStorage.setItem("proto-tema", document.body.classList.contains("dark") ? "dark" : "light");
-      };
-      render();
-    </script>
-  </body>
-</html>
+      const paso = pasoActual(state);
+      if (!paso) return;
+
+      if (subflujoEmpleadosActivo(state)) {
+        const card = document.createElement("div");
+        card.className = "card onb-card";
+        card.innerHTML = `<h2>Cargá los emails de tus empleados</h2><p class="hint">Les enviaremos un link para sumarse a tu comercio.</p>`;
+
+        if (state.empleados.length > 0) {
+          const list = document.createElement("div");
+          list.className = "onb-empleados-lista";
+          state.empleados.forEach((e) => {
+            const d = document.createElement("div");
+            d.className = "onb-empleado-item";
+            d.textContent = e;
+            list.appendChild(d);
+          });
+          card.appendChild(list);
+        }
+
+        const label = document.createElement("label");
+        label.setAttribute("for", "onb-empleado-email");
+        label.textContent = "Email del empleado";
+        const inp = document.createElement("input");
+        inp.id = "onb-empleado-email";
+        inp.type = "email";
+        inp.placeholder = "email@ejemplo.com";
+        inp.autocomplete = "email";
+        label.appendChild(inp);
+        card.appendChild(label);
+
+        const err = crearErrorEl();
+        card.appendChild(err);
+
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "btn-secundario";
+        add.textContent = "Agregar email";
+        add.onclick = () => {
+          const val = inp.value.trim();
+          if (!val || !val.includes("@")) {
+            err.textContent = "Ingresá un email válido antes de agregar.";
+            err.hidden = false;
+            inp.focus();
+            return;
+          }
+          err.hidden = true;
+          state = agregarEmpleado(state, val);
+          inp.value = "";
+          save();
+          render();
+        };
+        card.appendChild(add);
+
+        const done = document.createElement("button");
+        done.type = "button";
+        done.textContent = "Enviar links y continuar";
+        done.onclick = async () => {
+          done.disabled = true;
+          for (const email of state.empleados) {
+            try {
+              await fetch("/api/invitations", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email }),
+              });
+            } catch (e) { console.warn("invitación falló", e); }
+          }
+          state = completarEmpleados(state);
+          save();
+          render();
+        };
+        card.appendChild(done);
+        body.appendChild(card);
+        progreso();
+        return;
+      }
+
+      const card = document.createElement("div");
+      card.className = "card onb-card";
+      card.innerHTML = `<p class="stepinfo tnum">${state.paso + 1} de ${state.pasos.length} pasos</p><h2>${paso.titulo}</h2>`;
+
+      if (paso.tipo === "choice") {
+        const wrap = document.createElement("div");
+        wrap.className = "onb-choices";
+        (paso.opciones ?? []).forEach((o) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "onb-opcion";
+          b.textContent = o;
+          b.onclick = () => {
+            // TB-165 [plataforma]: guardar antes de salir con «Sí»; si no, al volver no se puede terminar.
+            const t = transicionConSalida(state, o);
+            state = t.state;
+            save();
+            if (t.salida) { window.location.href = t.salida; return; }
+            render();
+          };
+          wrap.appendChild(b);
+        });
+        card.appendChild(wrap);
+      } else {
+        const label = document.createElement("label");
+        label.setAttribute("for", "onb-respuesta");
+        label.textContent = "Tu respuesta";
+        const inp = document.createElement("input");
+        inp.id = "onb-respuesta";
+        inp.type = "text";
+        inp.autocomplete = "tel";
+        label.appendChild(inp);
+        card.appendChild(label);
+
+        const err = crearErrorEl();
+        card.appendChild(err);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Continuar";
+        btn.onclick = () => {
+          const val = inp.value.trim();
+          if (!val) {
+            err.textContent = "Completá este dato o elegí Saltar por ahora.";
+            err.hidden = false;
+            inp.focus();
+            return;
+          }
+          state = avanzar(state, val);
+          save();
+          render();
+        };
+        card.appendChild(btn);
+      }
+
+      const skip = document.createElement("button");
+      skip.type = "button";
+      skip.className = "btn-secundario";
+      skip.textContent = "Saltar por ahora";
+      skip.onclick = () => { state = saltar(state); save(); render(); };
+      card.appendChild(skip);
+
+      body.appendChild(card);
+      progreso();
+    }
+
+    render();
+  </script>
+</AltaShell>
