@@ -33,12 +33,14 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
             <select id="preview-direccion" data-campo="direccion"><option value="suba">Suba</option><option value="baja">Baja</option></select>
           </label>
           <label>Porcentaje
-            <input id="preview-porcentaje" data-campo="porcentaje" type="number" min="0.01" max="3000" step="0.01" inputmode="decimal" value="10" />
+            <input id="preview-porcentaje" class="tnum" data-campo="porcentaje" type="number" min="0.01" max="3000" step="0.01" inputmode="decimal" value="10" />
           </label>
         </div>
-        <button id="preview-enviar" type="submit">Previsualizar</button>
-        <button id="ajuste-confirmar" type="button" hidden>Confirmar ajuste</button>
-        <div class="estado" id="estado-preview" role="status">Elegí un producto y previsualizá el ajuste.</div>
+        <div class="preview-acciones">
+          <button id="preview-enviar" type="submit">Previsualizar</button>
+          <button id="ajuste-confirmar" type="button" hidden>Confirmar ajuste</button>
+        </div>
+        <div class="estado tnum" id="estado-preview" role="status">Elegí un producto y previsualizá el ajuste.</div>
       </form>
     </section>
   </div>
@@ -46,6 +48,10 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
 <style>
   .atajo-config { margin: 0 0 16px; font-size: 14px; }
   .atajo-config a { display: inline-flex; align-items: center; min-height: 44px; }
+  .grid.dos > section.card { min-width: 0; }
+  .preview-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
+  .preview-acciones button { min-height: 44px; }
+  .tnum { font-variant-numeric: tabular-nums; }
 </style>
 
 <script>
