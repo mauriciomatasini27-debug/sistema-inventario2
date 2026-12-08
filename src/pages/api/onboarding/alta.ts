@@ -3,6 +3,7 @@ import { control } from "../../../lib/store.js";
 import { jsonError, resolverSesion } from "../../../lib/control.js";
 import {
   persistirAuthEvent,
+  persistirCodigoWhatsapp,
   persistirSesion,
   asegurarAltaPendiente,
   buscarAltasPorDueno,
@@ -213,14 +214,24 @@ export const POST: APIRoute = async ({ request }) => {
   if (numero) {
     const codigo = generar_codigo_vincular();
     const ahoraMs = Date.now();
+    const codigoHash = sha256Hex(codigo);
+    const expiraEnMs = ahoraMs + VINCULAR_TTL_MIN * 60_000;
     control.vincularCodes.set(numero, {
-      codigoHash: sha256Hex(codigo),
-      expiraEn: ahoraMs + VINCULAR_TTL_MIN * 60_000,
+      codigoHash,
+      expiraEn: expiraEnMs,
       usado: false,
       numeroRegistrado: numero,
       tenantId: id,
       googleSub: ctx.googleSub,
       intentosFallidos: 0,
+    });
+    await persistirCodigoWhatsapp({
+      numeroE164: numero,
+      codigoHash,
+      metodo: "vincular",
+      expiraEn: new Date(expiraEnMs),
+      tenantId: id,
+      googleSub: ctx.googleSub,
     });
     vincular = { codigo, expira_en_min: VINCULAR_TTL_MIN };
   }

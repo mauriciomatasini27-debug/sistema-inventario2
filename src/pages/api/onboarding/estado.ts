@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { control } from "../../../lib/store.js";
 import { jsonError, membershipActiva, numeroWhatsappVinculado, resolverSesion } from "../../../lib/control.js";
+import { rehidratarWhatsappComercio } from "../../../lib/rehidratar-whatsapp.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { conTenant } from "../../../lib/tenant-mode.js";
 import { listarProductos } from "../../../lib/repos/catalogo.js";
@@ -75,6 +76,7 @@ export const GET: APIRoute = async ({ request }) => {
   const tenantId = autorizado.tenantId;
   const m = membershipActiva(tenantId, ctx.googleSub);
   if (!m) return jsonError("No tenés permiso en este comercio.", 403);
+  await rehidratarWhatsappComercio(tenantId);
   const estado = leerOnboarding({ userId: ctx.googleSub, tenantId });
   const pasos = pasos_para_rol(m.rol, m.permisos);
   const tenant = control.tenants.get(tenantId);

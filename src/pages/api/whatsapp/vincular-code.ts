@@ -3,6 +3,7 @@ import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { jsonError, membershipActiva, resolverSesion } from "../../../lib/control.js";
 import { persistirAuthEvent, persistirCodigoWhatsapp } from "../../../lib/control-db.js";
+import { rehidratarWhatsappNumero } from "../../../lib/rehidratar-whatsapp.js";
 import { generar_codigo_vincular, normalizar_ar, VINCULAR_TTL_MIN } from "../../../modules/whatsapp/vincular.js";
 import { enmascararNumero, numeroOcupadoPorOtro, puedeUsarBot } from "../../../modules/auth/bot.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
@@ -36,6 +37,7 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const numero = normalizar_ar(parsed.data.numero);
   if (!numero) return jsonError("El número no es un celular argentino válido.", 422);
+  await rehidratarWhatsappNumero(numero);
   if (
     numeroOcupadoPorOtro({
       vinculos: [...control.botLinks.entries()].map(([numeroE164, l]) => ({ numeroE164, googleSub: l.googleSub, estado: l.estado })),
@@ -57,11 +59,13 @@ export const POST: APIRoute = async ({ request }) => {
     googleSub: ctx.googleSub,
     intentosFallidos: 0,
   });
-  void persistirCodigoWhatsapp({
+  await persistirCodigoWhatsapp({
     numeroE164: numero,
     codigoHash: sha256Hex(codigo),
     metodo: "vincular",
     expiraEn: new Date(ahoraMs + VINCULAR_TTL_MIN * 60_000),
+    tenantId: parsed.data.tenant_id,
+    googleSub: ctx.googleSub,
   });
   control.events.push({
     tenantId: parsed.data.tenant_id,
@@ -70,7 +74,7 @@ export const POST: APIRoute = async ({ request }) => {
     detalle: { numero: enmascararNumero(numero) },
     creadoEn: new Date().toISOString(),
   });
-  void persistirAuthEvent({
+  await persistirAuthEvent({
     tenantId: parsed.data.tenant_id,
     tipo: "vinculo_codigo_generado",
     actor: ctx.googleSub,

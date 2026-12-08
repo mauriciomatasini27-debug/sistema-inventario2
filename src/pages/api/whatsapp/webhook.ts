@@ -2,7 +2,12 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { membershipActiva } from "../../../lib/control.js";
-import { persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
+import { actualizarCodigoWhatsappDb, persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
+import {
+  normalizarNumeroE164Whatsapp,
+  rehidratarWhatsappNumero,
+  rehidratarWhatsappNumeros,
+} from "../../../lib/rehidratar-whatsapp.js";
 import { DeduplicadorWamid, verificar_firma_meta } from "../../../modules/whatsapp/webhook.js";
 import { extraer_estados_meta, type EstadoRecibido } from "../../../modules/whatsapp/estados.js";
 import { aplicarEstadoEnvio } from "../../../lib/repos/whatsapp-estados.js";
@@ -845,8 +850,10 @@ async function atenderProveedor(opts: {
 // WA-ESTADOS-WEBHOOK [plataforma]: el estado no trae el comercio, así que se resuelve por el número destinatario con el mismo mapa de vínculos del bot.
 // WA-ESTADOS-WEBHOOK [plataforma]: un fallo al guardar no puede devolver 5xx porque Meta reintentaría el webhook y el perdedor es el flujo entrante.
 async function aplicarEstadosDeEnvio(estados: readonly EstadoRecibido[]): Promise<void> {
+  await rehidratarWhatsappNumeros(estados.map((e) => e.destinatario));
   for (const e of estados) {
-    const link = control.botLinks.get(e.destinatario);
+    const numero = normalizarNumeroE164Whatsapp(e.destinatario);
+    const link = control.botLinks.get(numero) ?? control.botLinks.get(e.destinatario);
     if (!link) continue;
     try {
       await conTenant(link.tenantId, () => aplicarEstadoEnvio({ ...e, tenantId: link.tenantId }));
@@ -888,6 +895,8 @@ export const POST: APIRoute = async ({ request }) => {
   ) {
     return Response.json({ ok: true, duplicado: true });
   }
+  // P10-106 [plataforma]: en serverless el webhook entra sin cookie de sesión en otra instancia o en cold start, así que rehidrata vínculo, código pendiente y membresías desde control antes de decidir.
+  await rehidratarWhatsappNumero(msg.remitente);
   // B1: VINCULAR <codigo> gratis al número central. Verifica remitente +
   // vencimiento + un solo uso (verificar_vincular) y deja bot_link verificado.
   // Sin vínculo válido no se revela a qué comercio correspondía el código.
@@ -922,6 +931,12 @@ export const POST: APIRoute = async ({ request }) => {
           pendiente.usado = true;
           motivo = "intentos_agotados";
         }
+        await actualizarCodigoWhatsappDb({
+          numeroE164: msg.remitente,
+          codigoHash: pendiente.codigoHash,
+          intentos: pendiente.intentosFallidos,
+          ...(pendiente.usado ? { usadoEn: new Date(ahoraMs) } : {}),
+        });
       }
       control.events.push({
         tenantId: pendiente?.tenantId ?? null,
@@ -931,7 +946,7 @@ export const POST: APIRoute = async ({ request }) => {
         creadoEn: new Date(ahoraMs).toISOString(),
       });
       if (pendiente?.googleSub) {
-        void notificarAlertaSeguridad({
+        await notificarAlertaSeguridad({
           evento: "vinculo_fallido",
           tenantId: pendiente.tenantId,
           googleSubDestino: pendiente.googleSub,
@@ -943,11 +958,23 @@ export const POST: APIRoute = async ({ request }) => {
     const memb = membershipActiva(pendiente.tenantId, pendiente.googleSub);
     if (!memb || !puedeUsarBot({ rol: memb.rol, puedeUsarBot: memb.puedeUsarBot })) {
       pendiente.usado = true;
+      await actualizarCodigoWhatsappDb({
+        numeroE164: msg.remitente,
+        codigoHash: pendiente.codigoHash,
+        intentos: pendiente.intentosFallidos,
+        usadoEn: new Date(ahoraMs),
+      });
       return Response.json({ ok: true, accion: "vincular_error", motivo: "no_habilitado" });
     }
     pendiente.usado = true;
+    await actualizarCodigoWhatsappDb({
+      numeroE164: msg.remitente,
+      codigoHash: pendiente.codigoHash,
+      intentos: pendiente.intentosFallidos,
+      usadoEn: new Date(ahoraMs),
+    });
     control.botLinks.set(msg.remitente, { tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, estado: "verificado" });
-    void persistirBotLink({ tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, numero: msg.remitente, estado: "verificado" });
+    await persistirBotLink({ tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, numero: msg.remitente, estado: "verificado" });
     control.events.push({
       tenantId: pendiente.tenantId,
       tipo: "vinculo_ok",
@@ -955,13 +982,13 @@ export const POST: APIRoute = async ({ request }) => {
       detalle: { numero: enmascararNumero(msg.remitente) },
       creadoEn: new Date(ahoraMs).toISOString(),
     });
-    void persistirAuthEvent({
+    await persistirAuthEvent({
       tenantId: pendiente.tenantId,
       tipo: "vinculo_ok",
       actor: pendiente.googleSub,
       detalle: { numero: enmascararNumero(msg.remitente) },
     });
-    void notificarAlertaSeguridad({
+    await notificarAlertaSeguridad({
       evento: "vinculo_ok",
       tenantId: pendiente.tenantId,
       googleSubDestino: pendiente.googleSub,
@@ -994,12 +1021,15 @@ export const POST: APIRoute = async ({ request }) => {
         | "verificado"
         | "revocado",
     })),
-    memberships: [...control.memberships.values()].map((m) => ({
-      tenantId: m.tenantId,
-      googleSub: m.googleSub,
-      rol: m.rol,
-      estado: m.estado,
-    })),
+    // P10-106 [rol]: si el Dueño apaga puedeUsarBot en un Empleado ya vinculado, deja de resolver comercio en el próximo mensaje (AU11.3).
+    memberships: [...control.memberships.values()]
+      .filter((m) => puedeUsarBot({ rol: m.rol, puedeUsarBot: m.puedeUsarBot }))
+      .map((m) => ({
+        tenantId: m.tenantId,
+        googleSub: m.googleSub,
+        rol: m.rol,
+        estado: m.estado,
+      })),
     tenants: [...control.tenants.values()].map((t) => ({
       id: t.id,
       estado: (t.estado === "activo"
