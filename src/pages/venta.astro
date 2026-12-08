@@ -65,7 +65,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         }
       }
       :root[data-tema="oscuro"] .tablero .vidrio-card {
-        background: #3a3a3a;
+        background: var(--tema-superficie);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
       }
@@ -88,35 +88,68 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       #indicador-sync[data-tono="azul"] { background: var(--estado-pendiente-tint); color: var(--estado-pendiente); }
       #indicador-sync[data-tono="rojo"] { background: var(--estado-peligro-tint); color: var(--estado-peligro); }
       main { max-width: 360px; margin-inline: auto; padding: 12px; }
-      input, select, button:not(.tema-toggle):not([data-nav-mas]):not(.modo-control) { min-height: 44px; font-family: inherit; font-size: 16px; width: 100%; margin-block: 6px; }
-      button:not(.tema-toggle):not([data-nav-mas]):not(.modo-control) { background: var(--tema-texto); color: var(--tema-fondo); border: 0; border-radius: 8px; }
+      .pos-principal, .pos-lateral { min-width: 0; }
+      @media (min-width: 900px) {
+        main {
+          max-width: 960px;
+          display: grid;
+          grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
+          gap: 16px;
+          align-items: start;
+        }
+        main > .pos-principal > .card:first-child,
+        main > .pos-lateral > .card:first-child { margin-top: 0; }
+      }
+      label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--tema-texto-suave); text-align: start; }
+      label[hidden], .datos-linea[hidden] { display: none; }
+      input, select {
+        min-height: 44px; font-family: inherit; font-size: 16px; width: 100%; margin-block: 4px;
+        background: var(--tema-fondo); color: var(--tema-texto);
+        border: 1px solid color-mix(in srgb, var(--tema-texto-suave) 38%, transparent);
+        border-radius: 8px; padding: 8px 10px;
+      }
+      button:not(.tema-toggle):not([data-nav-mas]):not(.modo-control) {
+        min-height: 44px; font-family: inherit; font-size: 16px; font-weight: 600; width: 100%; margin-block: 6px;
+        background: var(--tema-fondo); color: var(--tema-texto);
+        border: 1px solid color-mix(in srgb, var(--tema-texto-suave) 35%, transparent);
+        border-radius: 8px; padding: 8px 12px; cursor: pointer;
+        transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+      }
+      .acciones-secundarias { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .acciones-secundarias button { margin-block: 0; font-size: 14px; }
       .card { border-radius: 12px; padding: 12px; margin-block: 8px; min-width: 0; }
       #estado { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
-      #visor-camara { width: min(360px, calc(100vw - 24px)); padding: 0; border: 0; border-radius: 16px; background: var(--tema-superficie, var(--color-charcoal)); color: var(--tema-texto, var(--color-star-white)); }
-      #visor-camara::backdrop { background: color-mix(in srgb, var(--tema-fondo) 55%, transparent); }
-      #visor-camara[open] { display: grid; gap: 12px; padding: 16px; margin: auto; }
+      #visor-camara, #hoja-descuento { width: min(360px, calc(100vw - 24px)); padding: 0; border: 1px solid var(--tema-linea); border-radius: 16px; background: var(--tema-superficie); color: var(--tema-texto); }
+      #visor-camara::backdrop, #hoja-descuento::backdrop { background: color-mix(in srgb, var(--tema-fondo) 55%, transparent); }
+      #visor-camara[open], #hoja-descuento[open] { display: grid; gap: 12px; padding: 16px; margin: auto; }
+      #hoja-descuento-titulo { margin: 0; font-size: 18px; }
       #visor-camara-titulo { margin: 0; font-size: 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       #visor-camara-cerrar { width: auto; min-width: 44px; min-height: 44px; margin: 0; padding-inline: 12px; }
       #visor-camara-ayuda { margin: 0; font-size: 14px; color: var(--tema-texto-suave, var(--color-muted-dark)); }
       .visor-camara-marco { border: 2px solid var(--color-star-glow); border-radius: 12px; overflow: hidden; background: var(--tema-fondo); }
       #camara-video { display: block; width: 100%; max-height: 240px; object-fit: cover; background: var(--tema-fondo); }
       #visor-camara-cancelar { width: 100%; min-height: 44px; margin: 0; }
-      #catalogo-estado { margin: 0 4px 10px; font-size: 13px; color: var(--tema-texto-suave); text-align: start; overflow-wrap: anywhere; }
+      #catalogo-estado { margin: 4px 0 10px; font-size: 13px; color: var(--tema-texto-suave); text-align: start; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
       #balance, h1, .producto, .producto .nombre, .provisorio { overflow-wrap: anywhere; text-align: start; }
+      #balance { font-variant-numeric: tabular-nums; }
       .producto { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; min-width: 0; }
       .producto .nombre { min-width: 0; flex: 1 1 auto; }
       .producto .monto { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
       ul { list-style: none; margin: 0; padding-inline: 0; }
       li { padding-block: 4px; }
-      :root[data-tema="oscuro"] input, :root[data-tema="oscuro"] select { background: #3a3a3a; color: var(--color-star-white); border: 1px solid var(--color-ash); }
-      :root[data-tema="oscuro"] button:not(.tema-toggle):not([data-nav-mas]):not(.modo-control) { background: var(--color-star-white); color: var(--color-void); }
+      :root[data-tema="oscuro"] input, :root[data-tema="oscuro"] select { background: var(--tema-fondo); color: var(--tema-texto); border: 1px solid var(--color-ash); }
+      :root[data-tema="oscuro"] button:not(.tema-toggle):not([data-nav-mas]):not(.modo-control) { background: var(--color-mid); color: var(--tema-texto); border-color: var(--color-ash); }
+      #qty, #precio, #alta-costo, #alta-markup, #efectivo-recibido, #descuento-valor { font-variant-numeric: tabular-nums; }
       #lista-carrito .fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
       #lista-carrito button { width: auto; flex: 0 0 auto; margin-block: 0; padding-inline: 12px; min-width: 44px; min-height: 44px; }
-      #carrito-total, #ticket-total, #cobro-total { font-variant-numeric: tabular-nums; font-weight: 700; }
+      #carrito-total, #ticket-total, #cobro-total { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; margin: 6px 0; }
+      #barra-total-descuento { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      #abrir-descuento { width: auto; margin-block: 0; }
       .buscador { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
       .buscador-campo { flex: 1 1 160px; min-width: 0; }
       .buscador-campo input { width: 100%; margin-block: 0; }
-      #leer-camara { width: auto; flex: 0 0 auto; margin-block: 0; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 12px; }
+      #leer-camara { width: auto; flex: 0 0 auto; margin-block: 0; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 12px; background: var(--tema-texto); color: var(--tema-fondo); border: 0; }
+      :root[data-tema="oscuro"] #leer-camara { background: var(--color-star-white); color: var(--color-void); border: 0; }
       #leer-camara svg { flex: 0 0 auto; }
       #resultados { list-style: none; margin: 8px 0 0; padding: 0; }
       #resultados[hidden] { display: none; }
@@ -126,8 +159,9 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       #ticket-vacio { margin: 8px 0; color: var(--tema-texto-suave); }
       #volver-ticket { width: auto; min-width: 44px; min-height: 44px; margin-block: 0; padding-inline: 12px; }
       /* TB-160: el apagado es mid sobre el flame. Sin opacidad ni pointer-events como único apagado. */
-      #cobrar.cobrar-apagado { background: var(--color-mid); color: var(--color-muted-dark); box-shadow: none; cursor: not-allowed; }
-      #cobrar.sg-flame-cta, #confirmar-cobro.sg-flame-cta { background-color: var(--color-star-glow); color: var(--color-star-white); box-shadow: var(--sombra-cta); }
+      #cobrar.cobrar-apagado { background: var(--tema-linea); color: var(--tema-texto-suave); border: 1px solid color-mix(in srgb, var(--tema-texto-suave) 25%, transparent); box-shadow: none; cursor: not-allowed; }
+      :root[data-tema="oscuro"] #cobrar.cobrar-apagado { background: var(--color-mid); color: var(--color-muted-dark); border: 1px solid var(--color-ash); }
+      #cobrar.sg-flame-cta, #confirmar-cobro.sg-flame-cta { background-color: var(--color-star-glow); color: var(--color-star-white); border: 0; box-shadow: var(--sombra-cta); }
       #paso-ticket[hidden], #paso-cobro[hidden] { display: none; }
       #efectivo-vuelto { margin: 4px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
     </style>
@@ -171,6 +205,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       <span id="indicador-sync" role="status"></span>
     </header>
     <main data-tenant={tenantId ?? ""}>
+      <div class="pos-principal">
       <section id="paso-ticket" class="card vidrio-card" aria-label="Ticket">
         <div class="buscador">
           <label class="buscador-campo">Buscar
@@ -210,7 +245,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         <section id="panel-carrito" aria-label="Ticket de la venta">
           <p id="ticket-vacio">Buscá o escaneá para armar el ticket.</p>
           <ul id="lista-carrito"></ul>
-          <div id="barra-total-descuento" class="datos-linea">
+          <div id="barra-total-descuento">
             <p id="carrito-total">Total: $0.00</p>
             <button id="abrir-descuento" type="button" hidden>Descuento</button>
           </div>
@@ -271,13 +306,6 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         </div>
         <button id="confirmar-cobro" type="button" class="sg-flame-cta">Confirmar cobro</button>
       </section>
-      <div class="card vidrio-card">
-        <button id="sync" type="button">Reintentar sync</button>
-        <button id="compartir" type="button">Compartir por WhatsApp</button>
-        <button id="imprimir" type="button">Imprimir ticket</button>
-        <button id="imprimir-bt" type="button">Imprimir BT</button>
-      </div>
-      <div class="card vidrio-card"><div id="estado" role="status">{harness.data === "worst" ? VENTA_WORST.errorApi : "Lista."}</div><p id="aviso-bajo-costo" class="estado" role="status" hidden></p></div>
       <section id="tarjeta-ticket" class="card vidrio-card" hidden aria-label="Ticket">
         <h2 id="ticket-numero"></h2>
         <p id="ticket-medio"></p>
@@ -286,11 +314,6 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         <p id="ticket-leyenda">DOCUMENTO NO VÁLIDO COMO FACTURA</p>
         <p id="ticket-modo" hidden>Sin conexión — número provisorio</p>
       </section>
-      <div class="card vidrio-card" id="balance-card" aria-busy={harness.data === "worst" ? "false" : "true"}>
-        <div id="balance" role="status">
-          {harness.data === "worst" ? VENTA_WORST.balanceTexto : <i class="skel skel-linea" aria-hidden="true"></i>}
-        </div>
-      </div>
       {harness.data === "worst" && (
         <div class="card vidrio-card">
           <ul id="lineas-worst">
@@ -308,6 +331,21 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           </ul>
         </div>
       )}
+      </div>
+      <aside class="pos-lateral" aria-label="Estado y acciones">
+      <div class="card vidrio-card acciones-secundarias">
+        <button id="sync" type="button">Reintentar sync</button>
+        <button id="compartir" type="button">Compartir por WhatsApp</button>
+        <button id="imprimir" type="button">Imprimir ticket</button>
+        <button id="imprimir-bt" type="button">Imprimir BT</button>
+      </div>
+      <div class="card vidrio-card"><div id="estado" role="status">{harness.data === "worst" ? VENTA_WORST.errorApi : "Lista."}</div><p id="aviso-bajo-costo" class="estado" role="status" hidden></p></div>
+      <div class="card vidrio-card" id="balance-card" aria-busy={harness.data === "worst" ? "false" : "true"}>
+        <div id="balance" role="status">
+          {harness.data === "worst" ? VENTA_WORST.balanceTexto : <i class="skel skel-linea" aria-hidden="true"></i>}
+        </div>
+      </div>
+      </aside>
     </main>
     <PwaRegistro />
     <script>
