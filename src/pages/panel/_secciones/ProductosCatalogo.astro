@@ -41,7 +41,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     <div class="panel-stock-accion">
   <section class="card" id="registro-codigo">
     <h2>Registrar movimiento</h2>
-    <div class="fila">
+    <div class="registro-codigo-campos">
       <label>Acción
         <select id="accion-codigo">
           <option value="agregar">Agregar producto</option>
@@ -50,10 +50,12 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
           <option value="lotes">Consultar lotes</option>
         </select>
       </label>
-      <label>Código de producto
-        <input id="codigo-producto" type="text" maxlength="64" autocomplete="off" placeholder="Escaneá o escribí el código" />
-      </label>
-      <button id="leer-camara" type="button">Escanear</button>
+      <div class="fila">
+        <label>Código de producto
+          <input id="codigo-producto" type="text" maxlength="64" autocomplete="off" placeholder="Escaneá o escribí el código" />
+        </label>
+        <button id="leer-camara" type="button">Escanear</button>
+      </div>
     </div>
     <video id="camara-video" class="camara-video" hidden playsinline muted></video>
     <div class="estado" id="estado-codigo" role="status"></div>
@@ -80,7 +82,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
         <label>Costo (pesos, opcional)
           <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" value="0" placeholder="Ej. 1.000,00" />
         </label>
-        <label>Porcentaje de recargo (%)
+        <label>Recargo (%)
           <input id="alta-markup" data-campo="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="30" />
         </label>
       </div>
@@ -222,6 +224,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   .panel-stock-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .panel-stock-catalogo { order: 2; min-width: 0; }
   .panel-stock-accion { order: 1; min-width: 0; }
+  .registro-codigo-campos { display: grid; gap: 8px; }
+  .registro-codigo-campos .fila > label { flex: 1 1 160px; }
   @media (min-width: 900px) {
     .panel-stock-layout { grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr); align-items: start; }
     .panel-stock-catalogo { order: 1; }
@@ -364,6 +368,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   };
   const rolActual = (): "dueno" | "empleado" =>
     $("stock-contexto")?.dataset.rol === "empleado" ? "empleado" : "dueno";
+  const estadoCola = { precio: 0, stockInicial: 0, sugerido: false, avisoMinimo: false, tipoActual: "todo_al_dia" };
+
   const mostrarAccion = () => {
     const accion = accionActual();
     const secciones: Record<AccionCodigo, string> = {
@@ -376,6 +382,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       const seccion = $(id);
       if (seccion) seccion.hidden = clave !== accion;
     }
+    const cta = $("cta-agregar-producto");
+    if (cta) cta.hidden = accion === "agregar" || estadoCola.tipoActual !== "todo_al_dia";
   };
   $("accion-codigo")?.addEventListener("change", mostrarAccion);
   $("cta-agregar-producto")?.addEventListener("click", () => {
@@ -400,8 +408,6 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   });
   mostrarAccion();
 
-  const estadoCola = { precio: 0, stockInicial: 0, sugerido: false, avisoMinimo: false };
-
   const pintarCola = () => {
     const accion = derivarProximaAccion({
       totalPrecioPendiente: estadoCola.precio,
@@ -410,6 +416,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       puedeCrearProductos: permiteAltaCatalogo,
       avisoMinimo: estadoCola.avisoMinimo,
     });
+    estadoCola.tipoActual = accion.tipo;
     $("precio-pendiente").hidden = accion.tipo !== "precio";
     $("stock-inicial").hidden = accion.tipo !== "stock_inicial";
     $("catalogo-sugerido").hidden = accion.tipo !== "sugerido";
@@ -422,7 +429,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     pintarTextoOcultable("cola-restantes", resumenPasosRestantes(accion.pasos));
     pintarTextoOcultable("aviso-minimo", textoAvisoMinimo(accion.avisoMinimo));
     const cta = $("cta-agregar-producto");
-    if (cta) cta.hidden = accion.tipo !== "todo_al_dia";
+    if (cta) cta.hidden = accion.tipo !== "todo_al_dia" || accionActual() === "agregar";
   };
 
   const pintarCatalogo = (items, kpis?: KpisCatalogo) => {
