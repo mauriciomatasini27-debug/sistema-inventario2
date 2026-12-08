@@ -141,7 +141,7 @@ Cuerpo:
 {{1}} es tu código de verificación. Vence en 10 minutos.
 ```
 
-Sin botones. Meta puede exigir el formato fijo de la categoría de autenticación; si es así, se usa ese formato y se conserva el mismo nombre.
+Sin botones personalizados. Meta impone el formato fijo predefinido de la categoría `authentication` (sin texto libre) y exige Business Verification aprobada; se usa el formato oficial localizado conservando el mismo nombre (`codigo_verificacion`).
 
 ## alerta_vencimiento_promo
 
@@ -155,15 +155,15 @@ Variables:
 | `{{2}}` | 3 productos |
 | `{{3}}` | antes del viernes |
 
-Cuerpo:
+Cuerpo *(tono 100 % operativo de inventario para evitar recategorización de contenido mixto a `marketing`)*:
 
 ```
-{{1}}: {{2}} vencen {{3}} y todavía tenés stock.
+{{1}}: {{2}} vencen {{3}} y todavía tienen stock disponible.
 
-¿Querés armar una promo?
+¿Querés revisar estos lotes?
 ```
 
-Botones de respuesta rápida: `Crear promo`, `Ahora no`.
+Botones de respuesta rápida: `Ver lotes`, `Ahora no`.
 
 ## Alta y verificación
 
@@ -176,6 +176,5 @@ Botones de respuesta rápida: `Crear promo`, `Ahora no`.
 ## Pendiente de confirmar en Meta
 
 - Límite exacto de variables, caracteres y botones por plantilla.
-- Si la categoría de autenticación admite texto libre o impone formato fijo.
 - Si el emoji del borrador original de `bot-whatsapp-parte-1.md` afecta la aprobación. Los borradores de arriba no lo incluyen.
-- Tarifa vigente de Argentina para utility y service. Sin ese dato no se cierran los cupos de `PRD-PLAN-02`.
+- Tarifa vigente de Argentina (`+54`) bajo el modelo por mensaje entregado para `utility` y `service`. Sin ese dato no se cierran los cupos de `PRD-PLAN-02`.

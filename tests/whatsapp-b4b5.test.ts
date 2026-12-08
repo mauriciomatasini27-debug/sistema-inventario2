@@ -118,7 +118,7 @@ describe("wa B5 matutino", () => {
   });
 
   it("plantilla de utilidad con variables comercio/cantidad/urgentes", () => {
-    expect(PLANTILLA_MATUTINO_WA).toBe("aviso_matutino_stock_bajo");
+    expect(PLANTILLA_MATUTINO_WA).toBe("alerta_stock_bajo");
     const d = decidir_envio_matutino(
       [{ sku: "a", nombre: "Coca", stock: 0, umbral: 12, proveedor: "X" }],
       new Set(),
