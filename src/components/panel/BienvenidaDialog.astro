@@ -31,7 +31,7 @@ const { tenantId, googleSub } = Astro.props;
   </form>
 </dialog>
 
-<style>
+<style is:global>
   .bienvenida-panel {
     width: min(480px, calc(100vw - 24px));
     max-height: min(85vh, 640px);
@@ -104,9 +104,9 @@ const { tenantId, googleSub } = Astro.props;
   }
   .bienvenida-panel__primario {
     border: 0;
-    background: var(--color-llama, var(--color-ember-coral));
-    color: var(--color-void);
-    font-weight: 700;
+    background: var(--color-star-glow);
+    color: var(--color-star-white);
+    font-weight: 600;
   }
   .bienvenida-panel__secundario {
     border: 1px solid var(--tema-linea, var(--color-linen));
