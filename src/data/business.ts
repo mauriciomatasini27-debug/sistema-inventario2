@@ -477,7 +477,7 @@ export const contactConfigured = !(
  * WhatsApp no renderiza SVG; reemplazar por foto real del local.
  */
 export const seo = {
-  site: "https://modoops2791.vercel.app",
+  site: "https://modoops.com.ar",
   title: "Inventario — Stock en tiempo real",
   description:
     "Sistema de inventario para kioscos y mostrador: caja, depósito y venta celular en un solo lugar.",

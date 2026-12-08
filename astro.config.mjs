@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import icon from 'astro-icon';
 
 export default defineConfig({
-  site: process.env.PUBLIC_SITE_URL || "https://modoops2791.vercel.app",
+  site: process.env.PUBLIC_SITE_URL || "https://modoops.com.ar",
   devToolbar: { enabled: process.env.CONTROL_APP_DEV !== "1" },
   output: "server",
   adapter: vercel(),
