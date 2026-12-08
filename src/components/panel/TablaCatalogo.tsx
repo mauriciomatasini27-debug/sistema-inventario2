@@ -319,32 +319,32 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
       </div>
       <style>{`
         .tabla-catalogo-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        .tabla-catalogo { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .875rem; }
+        .tabla-catalogo { width: 100%; table-layout: auto; border-collapse: collapse; font-size: .875rem; }
         /* thead th / tbody td para ganarle a las reglas genéricas de tabla de PanelShell (13px, padding 8px 6px). */
-        .tabla-catalogo thead th, .tabla-catalogo tbody td { font-size: .875rem; padding: .45rem .375rem; border-bottom: 1px solid var(--tema-linea); overflow-wrap: anywhere; vertical-align: middle; }
-        .tabla-catalogo thead th { position: sticky; top: 0; z-index: 1; background: var(--tema-fondo); text-align: start; color: var(--tema-texto-suave); font-weight: 600; border-bottom: 2px solid var(--tema-borde-encabezado); }
-        .tabla-catalogo td.nombre { min-width: 0; overflow-wrap: anywhere; }
-        .tabla-catalogo td.precio, .tabla-catalogo td.monto { min-width: 5rem; }
+        .tabla-catalogo thead th, .tabla-catalogo tbody td { font-size: .875rem; padding: .5rem .625rem; border-bottom: 1px solid var(--tema-linea); vertical-align: middle; }
+        .tabla-catalogo thead th { position: sticky; top: 0; z-index: 1; background: var(--tema-superficie); text-align: start; color: var(--tema-texto-suave); font-weight: 600; border-bottom: 2px solid var(--tema-borde-encabezado); white-space: nowrap; }
+        .tabla-catalogo td.nombre { min-width: 10rem; max-width: 18rem; overflow-wrap: break-word; }
+        .tabla-catalogo td.precio, .tabla-catalogo td.monto, .tabla-catalogo td.tnum { white-space: nowrap; }
+        .tabla-catalogo td.precio, .tabla-catalogo td.monto { min-width: 5.5rem; }
         .tabla-catalogo .por-peso-unidad { color: var(--tema-texto-suave); }
         .tabla-catalogo .por-peso-marca { display: block; color: var(--tema-acento); font-size: .75rem; }
         .tabla-catalogo .tnum { font-variant-numeric: tabular-nums; }
         .tabla-catalogo tbody td { color: var(--tema-texto); }
         .tabla-catalogo tbody td.sku, .tabla-catalogo tbody td.cantidad { font-weight: 500; color: var(--tema-enfasis); }
+        .tabla-catalogo .codigo-valor, .tabla-catalogo .sku-interno { white-space: nowrap; }
         .tabla-catalogo .sku-interno { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-texto-suave); }
-        .tabla-catalogo .codigo-inline-form { display: flex; flex-direction: column; gap: .25rem; }
+        .tabla-catalogo .codigo-inline-form { display: flex; flex-direction: column; gap: .25rem; min-width: 9rem; }
         .tabla-catalogo .codigo-inline-input { width: 100%; min-width: 0; font: inherit; font-size: .8125rem; padding: .2rem .35rem; }
-        .tabla-catalogo .codigo-inline-acciones { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .2rem; }
-        .tabla-catalogo .codigo-inline-btn { font: inherit; font-size: .75rem; padding: .1rem .4rem; cursor: pointer; }
+        .tabla-catalogo .codigo-inline-acciones { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .25rem; }
+        .tabla-catalogo .codigo-inline-btn { font: inherit; font-size: .75rem; font-weight: 600; padding: .2rem .6rem; min-height: 30px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-acento); white-space: nowrap; cursor: pointer; }
+        @media (pointer: coarse) {
+          .tabla-catalogo .codigo-inline-btn { min-height: 44px; padding: .35rem .75rem; }
+        }
         .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-peligro); }
         .tabla-catalogo tbody tr { background: transparent; }
         .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
         .tabla-catalogo tbody tr[data-seleccionada="true"] { background: var(--tema-fila-seleccionada); }
-        .tabla-catalogo th.col-sku { width: 15%; }
-        .tabla-catalogo th.col-nombre { width: 23%; }
-        .tabla-catalogo th.col-costo, .tabla-catalogo th.col-ganancia { width: 12%; }
-        .tabla-catalogo th.col-recargo, .tabla-catalogo th.col-minimo { width: 10%; }
-        .tabla-catalogo th.col-precio { width: 16%; }
-        .tabla-catalogo th.col-stock { width: 12%; }
+        .tabla-catalogo--stock, .tabla-catalogo--precios { min-width: 48rem; }
         @media (max-width: 899px) {
           .tabla-catalogo--stock, .tabla-catalogo--precios { table-layout: auto; min-width: 22rem; width: max-content; max-width: none; }
           .tabla-catalogo--stock thead th, .tabla-catalogo--precios thead th { white-space: nowrap; }
