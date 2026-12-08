@@ -8,20 +8,20 @@ const medios = medioSchema.options;
 ---
 <PanelShell ocultarTitulo activo="devoluciones">
   <TituloColapsable titulo="Devolución" subtitulo="Devolución de una venta. No es un egreso manual de caja." tituloCompacto="Devolución" />
-  <GrupoInset titulo="Devolución de venta">
-    <div class="fila">
+  <GrupoInset clase="dev-grupo" titulo="Devolución de venta">
+    <div class="fila dev-busqueda">
       <label>Número
-        <input id="dev-numero" type="search" autocomplete="off" aria-invalid="false" />
+        <input id="dev-numero" class="tnum" type="search" placeholder="Ej: T-0001" autocomplete="off" aria-invalid="false" />
       </label>
-      <button id="dev-buscar" type="button">Buscar</button>
+      <button id="dev-buscar" class="btn-secundario" type="button">Buscar</button>
     </div>
-    <p id="dev-estado" class="estado" role="status">Escribí el número del ticket.</p>
+    <p id="dev-estado" class="estado dev-estado" role="status">Escribí el número del ticket.</p>
     <ul id="dev-lineas" class="lista" aria-label="Líneas del ticket" hidden></ul>
-    <p id="dev-total"></p>
-    <p id="dev-fiado" hidden></p>
-    <div class="fila">
+    <p id="dev-total" class="dev-total tnum" hidden></p>
+    <p id="dev-fiado" class="dev-fiado" hidden></p>
+    <div class="dev-campos">
       <label>Motivo
-        <input id="dev-motivo" type="text" maxlength="280" autocomplete="off" />
+        <input id="dev-motivo" type="text" maxlength="280" placeholder="Ej: Producto fallado" autocomplete="off" />
       </label>
       <label>Quién registra
         <input id="dev-actor" type="text" maxlength="128" value="panel-web" autocomplete="name" />
@@ -32,19 +32,30 @@ const medios = medioSchema.options;
         </select>
       </label>
     </div>
-    <div class="fila" id="dev-motivos" hidden></div>
-    <div class="fila">
-      <button id="dev-todo" type="button" hidden>Devolver todo</button>
-      <button id="dev-cambiar" type="button" hidden>Cambiar selección</button>
-      <button id="dev-otra" type="button" hidden>Otra devolución</button>
+    <div class="fila dev-motivos" id="dev-motivos" hidden></div>
+    <div class="fila dev-acciones">
+      <button id="dev-todo" class="btn-secundario" type="button" hidden>Devolver todo</button>
+      <button id="dev-cambiar" class="btn-secundario" type="button" hidden>Cambiar selección</button>
+      <button id="dev-otra" class="btn-secundario" type="button" hidden>Otra devolución</button>
       <button id="dev-enviar" type="button" hidden>Registrar devolución</button>
     </div>
   </GrupoInset>
 </PanelShell>
 
 <style is:global>
-  .panel-shell .dev-linea { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-  .panel-shell .dev-linea input { width: 6rem; flex: 0 0 auto; }
+  .panel-shell .dev-grupo .grupo-inset-lista { padding: 16px; display: grid; gap: 12px; }
+  .panel-shell .dev-busqueda { align-items: flex-end; gap: 10px; }
+  .panel-shell .dev-busqueda > label { flex: 1 1 200px; }
+  .panel-shell .dev-estado { margin-top: 0; }
+  .panel-shell .dev-total { margin: 0; font-size: 16px; font-weight: 600; color: var(--tema-texto); }
+  .panel-shell .dev-fiado { margin: 0; font-size: 13px; color: var(--tema-texto-suave); }
+  .panel-shell .dev-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .panel-shell .dev-motivos { gap: 8px; }
+  .panel-shell .dev-motivo-chip { font-size: 13px; padding: 6px 12px; }
+  .panel-shell .dev-acciones { gap: 8px; }
+  .panel-shell .dev-grupo button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .panel-shell .dev-linea { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; min-height: 44px; padding: 10px 0; }
+  .panel-shell .dev-linea input { width: 6.5rem; flex: 0 0 auto; text-align: right; }
 </style>
 
 <script>
@@ -110,8 +121,10 @@ const medios = medioSchema.options;
         const li = document.createElement("li");
         li.className = "dev-linea";
         const texto = document.createElement("span");
+        texto.className = "tnum";
         texto.textContent = `${linea.titulo} · ${linea.detalle}`;
         const input = document.createElement("input");
+        input.className = "tnum";
         if (linea.porPeso) {
           input.type = "text";
           input.readOnly = true;
@@ -146,7 +159,9 @@ const medios = medioSchema.options;
   function pintar(): void {
     const vista = vistaDe(estado, formatearCentavos);
     porId("dev-estado").textContent = vista.status;
-    porId("dev-total").textContent = vista.total === "" ? "" : `Total ${vista.total}`;
+    const totalEl = porId("dev-total");
+    totalEl.hidden = vista.total === "";
+    totalEl.textContent = vista.total === "" ? "" : `Total ${vista.total}`;
     const fiado = porId("dev-fiado");
     fiado.hidden = vista.textoFiado === null;
     fiado.textContent = vista.textoFiado ?? "";
@@ -239,6 +254,7 @@ const medios = medioSchema.options;
   for (const texto of MOTIVOS_RAPIDOS) {
     const rapido = document.createElement("button");
     rapido.type = "button";
+    rapido.className = "btn-secundario dev-motivo-chip";
     rapido.textContent = texto;
     rapido.addEventListener("click", () => {
       estado = reducir(estado, { tipo: "motivo", texto }).estado;
