@@ -15,17 +15,17 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       <h3>Primera factura</h3>
       <p class="nota">Elegí cómo querés probar la emisión cuando activemos tu delegación.</p>
       <div class="botones">
-        <button type="button" data-modo="cae" aria-pressed="false">Primera venta con CAE</button>
-        <button type="button" data-modo="prueba_nc" aria-pressed="false">Venta de prueba + nota de crédito</button>
+        <button type="button" class="btn-secundario" data-modo="cae" aria-pressed="false">Primera venta con CAE</button>
+        <button type="button" class="btn-secundario" data-modo="prueba_nc" aria-pressed="false">Venta de prueba + nota de crédito</button>
       </div>
       <p class="nota" id="modo-elegido" aria-live="polite"></p>
     </div>
   </section>
 
   <HojaModal id="hoja-cuit" titulo="Confirmar CUIT en ARCA">
-    <form id="cuit-form" novalidate>
+    <form id="cuit-form" class="arca-form" novalidate>
       <label>CUIT del comercio (solo dígitos)
-        <input id="cuit" name="cuit" type="text" inputmode="numeric" autocomplete="off" maxlength="11" aria-describedby="cuit-error" />
+        <input id="cuit" class="tnum" name="cuit" type="text" inputmode="numeric" autocomplete="off" maxlength="11" aria-describedby="cuit-error" />
       </label>
       <p class="error-campo" id="cuit-error" aria-live="polite"></p>
       <button type="submit" class="btn-primario">Confirmar delegación</button>
@@ -34,9 +34,15 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
 <style>
   .nota { color: var(--tema-texto-suave); font-size: 14px; }
-  .aviso { color: var(--estado-alerta); font-weight: 600; }
+  .aviso { color: var(--estado-aviso); font-weight: 600; }
   .botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .botones [aria-pressed="true"] { outline: 2px solid var(--tema-acento); outline-offset: 2px; }
+  .botones [aria-pressed="true"] {
+    border-color: var(--tema-acento);
+    background: var(--estado-pendiente-tint);
+    color: var(--estado-pendiente);
+  }
+  .arca-form { display: flex; flex-direction: column; gap: 12px; }
+  .arca-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 </style>
 
 <script>

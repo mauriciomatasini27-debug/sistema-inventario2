@@ -3,27 +3,29 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 ---
   <section class="card" id="equipo">
     <h2>Equipo</h2>
-    <p class="estado" id="cupo" role="status">Cargando…</p>
+    <p class="estado tnum" id="cupo" role="status">Cargando…</p>
     <ul class="lista" id="miembros"></ul>
   </section>
 
-  <p class="fila"><button type="button" id="abrir-invitar">+ Invitar</button></p>
-  <p id="cupo-lleno" class="estado" hidden>Cupo lleno. <a href="/panel/ajustes?seccion=plan">Ver planes</a></p>
+  <div class="usuarios-acciones">
+    <button type="button" id="abrir-invitar">+ Invitar</button>
+    <p id="cupo-lleno" class="estado" hidden>Cupo lleno. <a href="/panel/ajustes?seccion=plan">Ver planes</a></p>
+  </div>
 
   <HojaModal id="hoja-invitar" titulo="Invitar usuario">
     <section class="card" id="invitar">
-      <form id="form-invitar">
+      <form id="form-invitar" class="usuarios-form">
         <label>Email
           <input id="email" name="email" type="email" autocomplete="email" required />
         </label>
         <button type="submit" id="enviar">Invitar</button>
       </form>
       <p id="aviso-invitar" class="estado" role="status"></p>
-      <div id="link-listo" hidden>
+      <div id="link-listo" class="usuarios-form" hidden>
         <label>Enlace de invitación
           <input id="link" type="text" readonly />
         </label>
-        <button type="button" id="copiar">Copiar enlace</button>
+        <button type="button" id="copiar" class="btn-secundario">Copiar enlace</button>
         <p id="aviso-correo" class="estado"></p>
       </div>
     </section>
@@ -31,9 +33,25 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
   <section class="card" id="pendientes">
     <h2>Pendientes</h2>
-    <ul class="lista" id="lista-pendientes"></ul>
+    <ul class="lista lista-pendientes" id="lista-pendientes"></ul>
     <p id="vacio-pendientes" class="estado" hidden>No hay invitaciones pendientes.</p>
   </section>
+
+<style>
+  .usuarios-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+  .usuarios-form { display: flex; flex-direction: column; gap: 12px; }
+  .usuarios-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .lista :global(li) { overflow-wrap: anywhere; margin-bottom: 6px; }
+  .lista-pendientes :global(li) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 0;
+  }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+</style>
 
 <script>
   import { toast } from "sonner";
@@ -89,9 +107,11 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     for (const inv of pendientes) {
       const li = document.createElement("li");
       const texto = document.createElement("span");
+      texto.className = "tnum";
       texto.textContent = `${inv.email} · vence ${fecha(inv.expiraAt)}`;
       const boton = document.createElement("button");
       boton.type = "button";
+      boton.className = "btn-secundario";
       boton.textContent = "Reenviar";
       boton.addEventListener("click", () => {
         void enviar(inv.email, "reenviar");

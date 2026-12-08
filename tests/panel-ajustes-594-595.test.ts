@@ -102,3 +102,24 @@ describe("PANEL-595: Usuarios y ARCA", () => {
     expect(continuarReauthSeguro("")).toBeUndefined();
   });
 });
+
+describe("DS-S23-F8: pulido visual Tema Papel en /panel/ajustes", () => {
+  it("mantiene separación entre SegmentedControl y tarjetas, jerarquía de botones, .tnum y tokens válidos", () => {
+    const pagina = leer("src/pages/panel/ajustes.astro");
+    const plan = leer("src/pages/panel/_secciones/AjustesPlan.astro");
+    const usuarios = leer("src/pages/panel/_secciones/AjustesUsuarios.astro");
+    const arca = leer("src/pages/panel/_secciones/AjustesArca.astro");
+
+    expect(pagina).toContain("ajustes-contenido");
+    expect(plan).toContain('id="plan-ver-incluye" class="btn-secundario"');
+    expect(plan).toContain('id="abrir-cerrar-comercio" class="btn-secundario cierre-boton"');
+    expect(plan).toContain("plan-renovacion");
+    expect(plan).toContain("nota tnum");
+    expect(usuarios).toContain('id="copiar" class="btn-secundario"');
+    expect(usuarios).toContain('boton.className = "btn-secundario"');
+    expect(usuarios).toContain('class="estado tnum" id="cupo"');
+    expect(arca).not.toContain("--estado-alerta");
+    expect(arca).toContain("--estado-aviso");
+    expect(arca).toContain('class="tnum"');
+  });
+});

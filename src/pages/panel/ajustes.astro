@@ -38,8 +38,16 @@ const subtitulo = SUBTITULO_POR_SECCION[seccion];
 
 <PanelShell ocultarTitulo>
   <TituloColapsable titulo="Ajustes" subtitulo={subtitulo} tituloCompacto="Ajustes" />
-  <div data-harness={harness}>
+  <div class="ajustes-contenido" data-harness={harness}>
     <SegmentedControl etiquetaAria="Secciones de ajustes" items={segmentos} valorActivo={seccion} />
     {seccion === "usuarios" ? <AjustesUsuarios /> : seccion === "arca" ? <AjustesArca /> : <AjustesPlan />}
   </div>
 </PanelShell>
+
+<style>
+  .ajustes-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+</style>
