@@ -4,12 +4,20 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
   <UpsellPantalla superficie="alertas_whatsapp">
   <section class="card">
     <h2>Alertas enviadas</h2>
-    <table>
-      <thead><tr><th>Fecha</th><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Urgente</th><th>Canal</th><th>Estado</th><th></th></tr></thead>
-      <tbody id="hist-body"></tbody>
-    </table>
+    <div class="tabla-scroll">
+      <table class="hist-tabla">
+        <thead><tr><th>Fecha</th><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Urgente</th><th>Canal</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="hist-body"></tbody>
+      </table>
+    </div>
     <div class="estado" id="estado-hist" role="status">Cargando…</div>
   </section>
+
+  <style is:global>
+    .tabla-scroll { overflow-x: auto; max-width: 100%; }
+    .hist-tabla th { white-space: nowrap; }
+    .hist-tabla button { min-height: 44px; white-space: nowrap; }
+  </style>
   </UpsellPantalla>
 
 <script>
@@ -43,7 +51,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       const filas = j.alertas ?? [];
       body.replaceChildren(...filas.map((f) => {
         const tr = document.createElement("tr");
-        for (const v of [
+        [
           f.fecha,
           `${f.nombre} (${f.sku})`,
           String(f.stock),
@@ -51,11 +59,12 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
           f.urgente ? "Sí" : "No",
           textoCanal(f.canal),
           textoEstado(f.estado),
-        ]) {
+        ].forEach((v, idx) => {
           const td = document.createElement("td");
+          if (idx === 0 || idx === 2 || idx === 3) td.className = "tnum";
           td.textContent = v;
           tr.append(td);
-        }
+        });
         const tdAcc = document.createElement("td");
         const btn = document.createElement("button");
         btn.type = "button";

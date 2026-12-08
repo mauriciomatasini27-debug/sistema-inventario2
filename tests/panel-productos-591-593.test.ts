@@ -124,3 +124,27 @@ describe("PANEL-593: Precios dentro de /panel/productos", () => {
     expect(config.location.searchParams.get("sub")).toBe("reglas");
   });
 });
+
+describe("DS-S23-F10: pulido visual 360px en Alertas", () => {
+  it("umbrales apila campos masivos en 360px, contiene tabla y usa tnum", () => {
+    const umbrales = leer("src/pages/panel/_secciones/AlertasUmbrales.astro");
+    expect(umbrales).toContain("umb-masivo-fila");
+    expect(umbrales).toContain("flex: 1 1 200px");
+    expect(umbrales).toContain("min-height: 44px");
+    expect(umbrales).toContain("tnum");
+    expect(umbrales).not.toContain("umb-dest");
+  });
+
+  it("destinatarios e historial contienen tablas, áreas táctiles >= 44px y tnum", () => {
+    const dest = leer("src/pages/panel/_secciones/AlertasDestinatarios.astro");
+    expect(dest).toContain("min-height: 44px");
+    expect(dest).toContain("tnum");
+    expect(dest).not.toContain("dest-volver");
+
+    const hist = leer("src/pages/panel/_secciones/AlertasHistorial.astro");
+    expect(hist).toContain("tabla-scroll");
+    expect(hist).toContain("overflow-x: auto");
+    expect(hist).toContain("min-height: 44px");
+    expect(hist).toContain("tnum");
+  });
+});
