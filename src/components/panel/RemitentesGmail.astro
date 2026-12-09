@@ -78,14 +78,16 @@ if (autorizado) {
 )}
 
 <style>
-  .aviso { color: var(--tema-texto-suave); }
+  .card { margin-top: 16px; }
+  .aviso { color: var(--tema-texto-suave); margin-top: 16px; }
   .lista-remitentes { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
   .lista-remitentes li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .info { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
   .meta { color: var(--tema-texto-suave); font-size: 0.95rem; }
   .estado { margin-left: 8px; font-size: 0.9rem; }
-  .estado.activo { color: var(--tema-ok); }
+  .estado.activo { color: var(--estado-ok); }
   .estado.pausado { color: var(--tema-texto-suave); }
-  .remitente-switch { min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-texto); font: inherit; font-weight: 600; cursor: pointer; }
+  .remitente-switch { min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-texto); font: inherit; font-weight: 600; cursor: pointer; flex-shrink: 0; }
   .remitente-switch[aria-checked="true"] { background: var(--tema-texto); color: var(--tema-fondo); border-color: var(--tema-texto); }
   .remitente-switch[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 </style>

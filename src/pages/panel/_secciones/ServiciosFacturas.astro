@@ -35,7 +35,7 @@ const medios = medioSchema.options;
             <input id="cuenta-email" data-campo="email_origen" type="email" autocomplete="off" maxlength="320" />
           </label>
           <label>Día de vencimiento (opcional)
-            <input id="cuenta-dia" data-campo="vencimiento_tipico_dia" type="number" min="1" max="31" step="1" inputmode="numeric" />
+            <input id="cuenta-dia" class="tnum" data-campo="vencimiento_tipico_dia" type="number" min="1" max="31" step="1" inputmode="numeric" />
           </label>
         </div>
         <button id="cuenta-enviar" type="submit">Crear cuenta</button>
@@ -48,13 +48,13 @@ const medios = medioSchema.options;
     <section class="card">
       <h2>Próximas a vencer</h2>
       <ul class="lista" id="consumos-proximas"></ul>
-      <h2>Vencidas</h2>
+      <h2 class="subtitulo-vencidas">Vencidas</h2>
       <ul class="lista" id="consumos-vencidas"></ul>
       <div class="estado" id="estado-vencimientos" role="status">Cargando…</div>
     </section>
   </div>
 
-  <section class="card" id="ficha-factura" hidden>
+  <section class="card serv-bloque" id="ficha-factura" hidden>
     <div class="ficha-cabecera">
       <div class="ficha-titulo">
         <h2>Ficha de la factura</h2>
@@ -62,7 +62,7 @@ const medios = medioSchema.options;
       </div>
       <button type="button" id="ficha-cerrar">Cerrar</button>
     </div>
-    <p class="estado" id="ficha-resumen"></p>
+    <p class="estado tnum" id="ficha-resumen"></p>
     <div id="ficha-original">
       <div class="estado" id="ficha-original-estado" role="status"></div>
       <a id="ficha-original-link" target="_blank" rel="noopener noreferrer" hidden>Abrir Original</a>
@@ -76,7 +76,7 @@ const medios = medioSchema.options;
     </div>
   </section>
 
-  <section class="card">
+  <section class="card serv-bloque">
     <h2>Borradores de email</h2>
     <p class="estado">Facturas detectadas en Gmail. No se registran hasta que las confirmes.</p>
     <ul class="lista" id="consumos-borradores"></ul>
@@ -86,11 +86,11 @@ const medios = medioSchema.options;
       <img id="borrador-comprobante" alt="Comprobante del cuerpo del correo" hidden />
       <div class="fila">
         <label>Cuenta <select id="borrador-cuenta" data-campo="account_id"></select></label>
-        <label>Monto <input id="borrador-monto" data-campo="monto" inputmode="decimal" autocomplete="off" /></label>
+        <label>Monto <input id="borrador-monto" class="tnum" data-campo="monto" inputmode="decimal" autocomplete="off" /></label>
       </div>
       <div class="fila">
-        <label>Vencimiento <input id="borrador-vencimiento" data-campo="vencimiento" type="date" /></label>
-        <label>Período <input id="borrador-periodo" data-campo="periodo" type="month" /></label>
+        <label>Vencimiento <input id="borrador-vencimiento" class="tnum" data-campo="vencimiento" type="date" /></label>
+        <label>Período <input id="borrador-periodo" class="tnum" data-campo="periodo" type="month" /></label>
       </div>
       <div class="fila">
         <button type="submit" id="borrador-confirmar">Confirmar factura</button>
@@ -100,7 +100,7 @@ const medios = medioSchema.options;
     </form>
   </section>
 
-  <section class="card">
+  <section class="card serv-bloque">
     <h2>Pagar factura</h2>
     <p class="estado">El pago registra el egreso en caja en el mismo paso.</p>
     <form id="pago-form">
@@ -210,6 +210,7 @@ const medios = medioSchema.options;
     filas.forEach((f) => {
       const li = document.createElement("li");
       const span = document.createElement("span");
+      span.className = "tnum";
       const texto = resumenFactura(f);
       span.textContent = texto;
       const button = document.createElement("button");
@@ -395,6 +396,7 @@ const medios = medioSchema.options;
           borradoresPorId.set(b.draft_id, b);
           const li = document.createElement("li");
           const span = document.createElement("span");
+          span.className = "tnum";
           let texto = [
             b.remitente_dominio || "Gmail",
             b.periodo || "sin período",
@@ -720,26 +722,53 @@ const medios = medioSchema.options;
 </script>
 
 <style>
+  .serv-bloque {
+    margin-top: 16px;
+  }
+  .subtitulo-vencidas {
+    margin-top: 16px;
+  }
+  :global(.panel-shell) #cuenta-form .fila > label,
+  :global(.panel-shell) #borrador-form .fila > label,
+  :global(.panel-shell) #pago-form .fila > label {
+    flex: 1 1 180px;
+  }
+  #consumos-cuentas li,
+  #consumos-proximas li,
+  #consumos-vencidas li,
+  #consumos-borradores li {
+    overflow-wrap: anywhere;
+  }
   #consumos-proximas li,
   #consumos-vencidas li,
   #consumos-borradores li {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     justify-content: space-between;
   }
+  #consumos-proximas li span,
+  #consumos-vencidas li span,
+  #consumos-borradores li span {
+    min-width: 0;
+    flex: 1 1 200px;
+  }
   #consumos-proximas li button,
   #consumos-vencidas li button,
   #consumos-borradores li button {
-    min-height: 36px;
-    padding: 6px 12px;
-    font-size: 13px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    font-size: 14px;
+    flex-shrink: 0;
   }
   #ficha-factura[hidden] {
     display: none;
   }
   .ficha-cabecera {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -781,10 +810,12 @@ const medios = medioSchema.options;
     flex-wrap: wrap;
   }
   #ficha-photos-ver {
+    min-height: 44px;
     background: transparent;
     color: var(--tema-texto-suave);
     border: 1px solid var(--tema-linea);
-    font-size: 0.85rem;
+    font-size: 0.9rem;
+    cursor: pointer;
   }
   #ficha-photos-estado[hidden],
   #ficha-photos-secundario[hidden],
