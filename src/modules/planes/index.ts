@@ -1,6 +1,9 @@
 // LANE planes — Catálogo de EJEMPLO + ProveedorCobro fake (PRD-PLAN-01).
 export {
+  CUPOS_WHATSAPP_MENSUALES,
+  PLANES_ARS,
   PLANES_EJEMPLO,
+  PRECIOS_MENSUALES_ARS,
   cambioDePlan,
   cupoRestante,
   planDe,
@@ -8,6 +11,7 @@ export {
   type Catalogo,
   type CambioDePlan,
   type Feature,
+  type PlanCatalogo,
   type PlanEjemplo,
   type PlanId,
 } from "./catalogo.js";

@@ -121,8 +121,8 @@ describe("PLAN-S7 núcleo: renovación, cupo de WhatsApp y planes", () => {
     const v = vista("plus", 0);
     expect(v.renovacion).toBe("2026-11-18");
     expect(v.otros_planes).toEqual([
-      { id: "basico", nombre: "Básico" },
-      { id: "pro", nombre: "Pro" },
+      { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
+      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
     ]);
   });
 
@@ -186,56 +186,60 @@ describe("PLAN-S7 GET /api/plan/resumen: solo Dueño y cupos", () => {
     });
   });
 
-  it("el Dueño ve la renovación y el cupo de WhatsApp usado en el mes", async () => {
-    comercio();
-    await crearProveedorCobro().crearSuscripcion({
-      tenantId: "t-1",
-      planId: "basico",
-    });
-    await consultasBot(42);
-    const plano = sesion("g-1", "t-1");
-    const r = await pedir(plano);
-    expect(r.status).toBe(200);
-    const body = (await r.json()) as {
-      renovacion: string;
-      whatsapp: Record<string, unknown>;
-      otros_planes: Array<{ id: string; nombre: string }>;
-    };
-    expect(body.renovacion).toBe("2026-11-18");
-    expect(body.whatsapp).toEqual({
-      incluido: true,
-      usado: 42,
-      cupo: 100,
-      restante: 58,
-      sin_techo: false,
-      agotado: false,
-      porcentaje: 42,
-      reinicia_el: "2026-11-01",
-      explicacion: "",
-    });
-    expect(body.otros_planes).toEqual([
-      { id: "plus", nombre: "Plus" },
-      { id: "pro", nombre: "Pro" },
-    ]);
-  });
-
-  it("con un plan sin techo el Dueño ve 'sin techo definido'", async () => {
+  it("el Dueño ve la renovación, el precio en ARS y el cupo de WhatsApp usado en el mes", async () => {
     comercio();
     await crearProveedorCobro().crearSuscripcion({
       tenantId: "t-1",
       planId: "plus",
     });
-    await consultasBot(7);
+    await consultasBot(20);
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      renovacion: string;
+      precio_mensual_ars: number;
+      whatsapp: Record<string, unknown>;
+      otros_planes: Array<{ id: string; nombre: string; precio_mensual_ars: number }>;
+    };
+    expect(body.renovacion).toBe("2026-11-18");
+    expect(body.precio_mensual_ars).toBe(30000);
+    expect(body.whatsapp).toEqual({
+      incluido: true,
+      usado: 20,
+      cupo: 50,
+      restante: 30,
+      sin_techo: false,
+      agotado: false,
+      porcentaje: 40,
+      reinicia_el: "2026-11-01",
+      explicacion: "",
+    });
+    expect(body.otros_planes).toEqual([
+      { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
+      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
+    ]);
+  });
+
+  it("con Básico el Dueño ve cupo 0 de WhatsApp y precio 20000 ARS", async () => {
+    comercio();
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-1",
+      planId: "basico",
+    });
     const plano = sesion("g-1", "t-1");
     const body = (await (await pedir(plano)).json()) as {
+      precio_mensual_ars: number;
       whatsapp: Record<string, unknown>;
     };
+    expect(body.precio_mensual_ars).toBe(20000);
     expect(body.whatsapp).toMatchObject({
-      usado: 7,
-      cupo: null,
-      restante: null,
-      sin_techo: true,
+      usado: 0,
+      cupo: 0,
+      restante: 0,
+      sin_techo: false,
+      agotado: true,
     });
-    expect(String(body.whatsapp["explicacion"])).toContain("sin techo definido");
+    expect(String(body.whatsapp["explicacion"])).toContain("Llegaste al cupo de WhatsApp");
   });
 });

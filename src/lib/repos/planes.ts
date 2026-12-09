@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import {
   costoContabilidadBotConsultaUsdCentavos,
+  PLANES_ARS,
   planDe,
   resolverCatalogo,
   TARIFA_META_USD_FIJADA_EN_PRODUCTO,
   type Catalogo,
   type Feature,
-  type PlanEjemplo,
+  type PlanCatalogo,
   type PlanId,
 } from "../../modules/planes/catalogo.js";
 import {
@@ -491,23 +492,25 @@ async function catalogoDesdeDb(db: TenantDb): Promise<Catalogo | null> {
     }
     m.set(f.feature, f);
   }
-  const salida: PlanEjemplo[] = [];
+  const salida: PlanCatalogo[] = [];
   for (const id of ORDEN_PLANES) {
     const f = conocidos.find((p) => p.id === id);
     if (!f) continue;
+    const planArs = planDe(PLANES_ARS, id);
     const feats = porPlan.get(id);
     const features = {} as Record<Feature, boolean>;
     const cupos = {} as Record<Feature, number | null>;
     for (const k of FEATURES) {
-      features[k] = feats?.get(k)?.incluida ?? false;
-      cupos[k] = feats?.get(k)?.cupoMensual ?? null;
+      features[k] = feats?.get(k)?.incluida ?? planArs.features[k];
+      cupos[k] = f.ejemplo && k === "bot_consulta" ? planArs.cupos.bot_consulta : (feats?.get(k)?.cupoMensual ?? null);
     }
     salida.push(
       Object.freeze({
         id,
         nombre: f.nombre,
+        precioMensualArs: planArs.precioMensualArs,
         precioMensualUSD: Number(f.precioMensualUsdCentavos) / 100,
-        ejemplo: true as const,
+        ejemplo: false,
         features: Object.freeze({ ...features }),
         cupos: Object.freeze({ ...cupos }),
         modulosRubro: Object.freeze([...f.modulosRubro]),
@@ -519,12 +522,12 @@ async function catalogoDesdeDb(db: TenantDb): Promise<Catalogo | null> {
 
 export async function leerCatalogo(): Promise<Catalogo> {
   const db = dbVivaTenant();
-  if (!db) return resolverCatalogo();
+  if (!db) return PLANES_ARS;
   try {
-    return (await catalogoDesdeDb(db)) ?? resolverCatalogo();
+    return (await catalogoDesdeDb(db)) ?? PLANES_ARS;
   } catch (e) {
     crearAlmacenSuscripciones().anteFalloPersistencia(e);
-    return resolverCatalogo();
+    return PLANES_ARS;
   }
 }
 
@@ -980,7 +983,7 @@ export async function solicitarPreaprobacionPlan(args: {
   readonly planId: PlanId;
   readonly fetchImpl?: typeof fetch | undefined;
 }): Promise<ResultadoPreaprobacionMp> {
-  const catalogo = await leerCatalogo();
+  const catalogo = resolverCatalogo();
   const r = await crearPreaprobacionMercadoPago({
     tenantId: args.tenantId,
     planId: args.planId,
@@ -991,8 +994,6 @@ export async function solicitarPreaprobacionPlan(args: {
   return r;
 }
 
-// P1-91: alta real de la preaprobación sin plan con el body oficial.
-// El monto en ARS queda pendiente de Mauri: se envía el del catálogo tal cual.
 export async function solicitarSuscripcionPlan(args: {
   readonly tenantId: string;
   readonly planId: PlanId;
@@ -1005,7 +1006,7 @@ export async function solicitarSuscripcionPlan(args: {
   const r = await crearPreaprobacionSuscripcionMp({
     tenantId: args.tenantId,
     planId: args.planId,
-    montoArs: plan.precioMensualUSD,
+    montoArs: plan.precioMensualArs,
     payerEmail: args.payerEmail,
     backUrl: args.backUrl,
     fetchImpl: args.fetchImpl,

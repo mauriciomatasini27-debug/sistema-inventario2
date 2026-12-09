@@ -374,7 +374,7 @@ describe("P1-91 POST /api/plan/suscribir", () => {
       auto_recurring: {
         frequency: 1,
         frequency_type: "months",
-        transaction_amount: 35,
+        transaction_amount: 30000,
         currency_id: "ARS",
       },
       back_url: "http://x/panel/ajustes?seccion=plan",

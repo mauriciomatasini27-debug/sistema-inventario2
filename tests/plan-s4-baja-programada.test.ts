@@ -234,7 +234,7 @@ describe("PLAN-S4 POST /api/plan/cambiar (memoria)", () => {
 
     fijarHastaMemoria("t-1", new Date("2026-10-01T12:00:00Z"));
     expect(await planIncluye("t-1", "asistente_ia")).toEqual({ incluida: false, cupo: null, planId: "basico" });
-    expect(await planIncluye("t-1", "bot_consulta")).toEqual({ incluida: true, cupo: 100, planId: "basico" });
+    expect(await planIncluye("t-1", "bot_consulta")).toEqual({ incluida: true, cupo: 0, planId: "basico" });
     const guardada = subActivaMemoria("t-1");
     expect(guardada?.planId).toBe("basico");
     expect(guardada?.planProgramado ?? null).toBeNull();

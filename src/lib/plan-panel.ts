@@ -64,11 +64,13 @@ export interface MedidorWhatsapp {
 export interface PlanOtro {
   readonly id: PlanId;
   readonly nombre: string;
+  readonly precio_mensual_ars: number;
 }
 
 export interface VistaPlan {
   readonly plan_id: PlanId | null;
   readonly nombre: string;
+  readonly precio_mensual_ars: number | null;
   readonly es_catalogo_ejemplo: boolean;
   readonly features: ReadonlyArray<FeatureVista>;
   readonly asistente: MedidorAsistente;
@@ -215,7 +217,7 @@ export function vistaPlan(entrada: {
   const whatsapp = medidorWhatsapp(plan, entrada.mensajesWhatsappMes ?? 0, reinicia_el);
   const otros_planes: PlanOtro[] = entrada.catalogo
     .filter((p) => p.id !== plan?.id)
-    .map((p) => ({ id: p.id, nombre: p.nombre }));
+    .map((p) => ({ id: p.id, nombre: p.nombre, precio_mensual_ars: p.precioMensualArs }));
   const features: FeatureVista[] = ORDEN_FEATURES.map((clave) => ({
     clave,
     etiqueta: ETIQUETAS_FEATURE[clave],
@@ -226,6 +228,7 @@ export function vistaPlan(entrada: {
     return {
       plan_id: plan?.id ?? null,
       nombre: plan?.nombre ?? "Sin plan activo",
+      precio_mensual_ars: plan?.precioMensualArs ?? null,
       es_catalogo_ejemplo: plan?.ejemplo === true,
       features,
       asistente: medidorAsistente({
@@ -250,6 +253,7 @@ export function vistaPlan(entrada: {
   return {
     plan_id: plan.id,
     nombre: plan.nombre,
+    precio_mensual_ars: plan.precioMensualArs,
     es_catalogo_ejemplo: plan.ejemplo === true,
     features,
     asistente: medidorAsistente({
