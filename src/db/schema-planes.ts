@@ -56,6 +56,20 @@ export type EstadoCobroSuscripcion = (typeof ESTADOS_COBRO)[number];
 export const ORIGENES_SUSCRIPCION = ["mercadopago", "manual"] as const;
 export type OrigenSuscripcion = (typeof ORIGENES_SUSCRIPCION)[number];
 
+export function normalizarEstadoCobro(
+  valor: string | null | undefined,
+  estado: "activa" | "cancelada",
+): EstadoCobroSuscripcion {
+  if (valor && (ESTADOS_COBRO as ReadonlyArray<string>).includes(valor)) {
+    return valor as EstadoCobroSuscripcion;
+  }
+  return estado === "cancelada" ? "cancelada" : "activa";
+}
+
+export function normalizarOrigen(valor: string | null | undefined): OrigenSuscripcion {
+  return valor === "mercadopago" ? "mercadopago" : "manual";
+}
+
 export const subscriptions = pgTable(
   "subscriptions",
   {

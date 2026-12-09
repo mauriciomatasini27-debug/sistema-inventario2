@@ -18,7 +18,8 @@ import {
   tenantLifecycleEvents,
 } from "../db/schema-admin.js";
 import {
-  ESTADOS_COBRO,
+  normalizarEstadoCobro,
+  normalizarOrigen,
   subscriptions,
   usageCounters,
   type EstadoCobroSuscripcion,
@@ -559,20 +560,6 @@ function esPlanCatalogo(valor: string | null | undefined): valor is PlanId {
   return typeof valor === "string" && PLANES_CATALOGO.has(valor);
 }
 
-function normalizarEstadoCobroAdmin(
-  valor: string | null | undefined,
-  estado: "activa" | "cancelada",
-): EstadoCobroSuscripcion {
-  if (valor && (ESTADOS_COBRO as ReadonlyArray<string>).includes(valor)) {
-    return valor as EstadoCobroSuscripcion;
-  }
-  return estado === "cancelada" ? "cancelada" : "activa";
-}
-
-function normalizarOrigenAdmin(valor: string | null | undefined): OrigenSuscripcion {
-  return valor === "mercadopago" ? "mercadopago" : "manual";
-}
-
 function planCanonicoDeTenant(t: Pick<ControlTenant, "plan" | "esDemo">): PlanSuscripcionAdmin {
   if (t.esDemo || t.plan === "demo" || t.plan === "prueba") return "prueba";
   if (t.plan === "plus") return "plus";
@@ -604,9 +591,9 @@ export async function leerSuscripcionesAdminBatch(): Promise<Map<string, Suscrip
         desde: f.desde ?? null,
         hasta: f.hasta ?? null,
         planProgramado: f.planProgramado ?? null,
-        proveedor: normalizarOrigenAdmin(f.proveedor),
+        proveedor: normalizarOrigen(f.proveedor),
         proveedorRef: f.proveedorRef ?? null,
-        estadoCobro: normalizarEstadoCobroAdmin(f.estadoCobro, estado),
+        estadoCobro: normalizarEstadoCobro(f.estadoCobro, estado),
         proximoCobro: f.proximoCobro ?? null,
         fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
       };
@@ -650,11 +637,11 @@ export function resumenSuscripcionTenant(
   const estado_cobro =
     sub.estado === "cancelada"
       ? "cancelada"
-      : normalizarEstadoCobroAdmin(sub.estadoCobro, sub.estado);
+      : normalizarEstadoCobro(sub.estadoCobro, sub.estado);
   return {
     plan: vigente.planId,
     estado_cobro,
-    origen: normalizarOrigenAdmin(sub.proveedor),
+    origen: normalizarOrigen(sub.proveedor),
     proximo_cobro: sub.proximoCobro
       ? sub.proximoCobro.toISOString()
       : estado_cobro === "prueba"
@@ -666,48 +653,53 @@ export function resumenSuscripcionTenant(
   };
 }
 
+async function buscarSuscripcionActivaAdmin(tenantId: string): Promise<SuscripcionPlanes | undefined> {
+  const mapa = crearAlmacenSuscripciones();
+  for (const s of mapa.comoMapaSoloLectura().values()) {
+    if (s.tenantId === tenantId && s.estado === "activa") return s;
+  }
+  try {
+    const filas = await getControlDb()
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .limit(1);
+    const f = filas[0];
+    if (f && typeof f.planId === "string") {
+      return {
+        id: f.id,
+        tenantId: f.tenantId,
+        planId: f.planId,
+        estado: "activa",
+        desde: f.desde ?? null,
+        hasta: f.hasta ?? null,
+        planProgramado: f.planProgramado ?? null,
+        proveedor: normalizarOrigen(f.proveedor),
+        proveedorRef: f.proveedorRef ?? null,
+        estadoCobro: normalizarEstadoCobro(f.estadoCobro, "activa"),
+        proximoCobro: f.proximoCobro ?? null,
+        fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+      };
+    }
+  } catch {
+    // Fallback al espejo en memoria.
+  }
+  return undefined;
+}
+
+export async function tieneSuscripcionMercadopagoActiva(tenantId: string): Promise<boolean> {
+  const activa = await buscarSuscripcionActivaAdmin(tenantId);
+  return activa?.proveedor === "mercadopago";
+}
+
 export async function aplicarOverrideManualSuscripcion(
   tenantId: string,
   planId: PlanId,
 ): Promise<{ readonly teniaMercadopagoActivo: boolean }> {
-  const mapa = crearAlmacenSuscripciones();
-  let activa: SuscripcionPlanes | undefined;
-  for (const s of mapa.comoMapaSoloLectura().values()) {
-    if (s.tenantId === tenantId && s.estado === "activa") {
-      activa = s;
-      break;
-    }
-  }
-  if (!activa) {
-    try {
-      const filas = await getControlDb()
-        .select()
-        .from(subscriptions)
-        .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
-        .limit(1);
-      const f = filas[0];
-      if (f && typeof f.planId === "string") {
-        activa = {
-          id: f.id,
-          tenantId: f.tenantId,
-          planId: f.planId,
-          estado: "activa",
-          desde: f.desde ?? null,
-          hasta: f.hasta ?? null,
-          planProgramado: f.planProgramado ?? null,
-          proveedor: normalizarOrigenAdmin(f.proveedor),
-          proveedorRef: f.proveedorRef ?? null,
-          estadoCobro: normalizarEstadoCobroAdmin(f.estadoCobro, "activa"),
-          proximoCobro: f.proximoCobro ?? null,
-          fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
-        };
-      }
-    } catch {
-      // Fallback al espejo en memoria.
-    }
-  }
+  const activa = await buscarSuscripcionActivaAdmin(tenantId);
   if (!activa) return { teniaMercadopagoActivo: false };
 
+  const mapa = crearAlmacenSuscripciones();
   const teniaMercadopagoActivo = activa.proveedor === "mercadopago";
   const actualizada: SuscripcionPlanes = {
     ...activa,

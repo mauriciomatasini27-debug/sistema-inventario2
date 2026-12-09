@@ -221,6 +221,53 @@ describe("Ticket 10: POST /api/admin/tenants/plan override manual auditado", () 
     });
   });
 
+  it("permite override manual al mismo plan cuando el tenant tiene mercadopago activo", async () => {
+    sembrarTenant("t-mp-mismo", { plan: "plus" });
+    crearAlmacenSuscripciones().guardar("sub-mp-mismo", {
+      id: "sub-mp-mismo",
+      tenantId: "t-mp-mismo",
+      planId: "plus",
+      estado: "activa",
+      estadoCobro: "activa",
+      proveedor: "mercadopago",
+      proveedorRef: "mp-preapp-mismo",
+    });
+
+    const plano = adminSesion("admin-1");
+    const res = (await POSTPlan(
+      ctx("http://x/api/admin/tenants/plan", {
+        method: "POST",
+        body: { tenant_id: "t-mp-mismo", plan: "plus", motivo: "pasar a manual" },
+        headers: { cookie: `__Host-sesion=${plano}` },
+      }),
+    )) as Response;
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      tenant_id: "t-mp-mismo",
+      plan: "plus",
+      de: "plus",
+      origen: "manual",
+      tenia_mercadopago_activo: true,
+    });
+    expect(body["ya"]).toBeUndefined();
+
+    const sub = crearAlmacenSuscripciones().obtener("sub-mp-mismo");
+    expect(sub?.proveedor).toBe("manual");
+    expect(sub?.estadoCobro).toBe("activa");
+
+    const acto = adminStore.actos.find((a) => a.actoKind === "cambio_plan");
+    expect(acto?.detalle).toMatchObject({
+      kind: "cambio_plan",
+      tenantId: "t-mp-mismo",
+      de: "plus",
+      a: "plus",
+      origen: "manual",
+      tenia_mercadopago_activo: true,
+      motivo: "pasar a manual",
+    });
+  });
+
   it("mantiene control por allowlist y 404 si el tenant no existe", async () => {
     const visitante = adminSesion("visitante");
     const rDenegado = (await POSTPlan(

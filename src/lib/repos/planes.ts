@@ -23,10 +23,11 @@ import {
   type ResultadoSuscripcionMp,
   type Suscripcion,
 } from "../../modules/planes/proveedor.js";
-import { planVigenteDe } from "../../modules/planes/ciclo.js";
+import { finDeCicloMensual, inicioDiaAR, planVigenteDe } from "../../modules/planes/ciclo.js";
 import { mpPreapprovalTenants } from "../../db/schema.js";
 import {
-  ESTADOS_COBRO,
+  normalizarEstadoCobro,
+  normalizarOrigen,
   ORIGENES_SUSCRIPCION,
   planFeatures,
   plans,
@@ -110,32 +111,16 @@ export function olvidarMoraCobroEnMemoria(): void {
   reiniciarActualizadorPreaprobacionMp();
 }
 
-function normalizarEstadoCobro(
-  valor: string | null | undefined,
-  estado: "activa" | "cancelada",
-): EstadoCobroSuscripcion {
-  if (valor && (ESTADOS_COBRO as ReadonlyArray<string>).includes(valor)) {
-    return valor as EstadoCobroSuscripcion;
-  }
-  return estado === "cancelada" ? "cancelada" : "activa";
-}
+const COLUMNAS_ESTADO_COBRO = ["estado_cobro", "proximo_cobro", "fecha_primer_rechazo"] as const;
 
-function normalizarOrigen(valor: string | null | undefined): OrigenSuscripcion {
-  return valor === "mercadopago" ? "mercadopago" : "manual";
-}
-
-function esColumnaEstadoCobroFaltante(e: unknown): boolean {
-  let cur: unknown = e;
+function esColumnaFaltantePg(err: unknown, columnas: ReadonlyArray<string>): boolean {
+  let cur: unknown = err;
   for (let i = 0; i < 5 && cur; i++) {
     if (typeof (cur as { code?: unknown }).code === "string" && (cur as { code: string }).code === "42703") {
       return true;
     }
     const msg = cur instanceof Error ? cur.message : String(cur);
-    if (
-      msg.includes("estado_cobro") ||
-      msg.includes("proximo_cobro") ||
-      msg.includes("fecha_primer_rechazo")
-    ) {
+    if (columnas.some((col) => msg.includes(col))) {
       return true;
     }
     cur = (cur as { cause?: unknown }).cause;
@@ -166,19 +151,6 @@ const RX_UUID =
 function dbPreapprovalVinculo(): TenantDb | null {
   if (esModoShared() && process.env.TENANT_DATABASE_URL) return getSharedDbPlataforma();
   return dbVivaTenant();
-}
-
-function esColumnaPlanIdPreapprovalFaltante(e: unknown): boolean {
-  let cur: unknown = e;
-  for (let i = 0; i < 5 && cur; i++) {
-    if (typeof (cur as { code?: unknown }).code === "string" && (cur as { code: string }).code === "42703") {
-      return true;
-    }
-    const msg = cur instanceof Error ? cur.message : String(cur);
-    if (msg.includes("plan_id")) return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
 }
 
 function normalizarPlanIdOpcional(valor: string | null | undefined): PlanId | null {
@@ -216,7 +188,7 @@ async function persistirVinculoPreaprobacionDb(
       await intentarSinPlanId();
     }
   } catch (e) {
-    if (planId && esColumnaPlanIdPreapprovalFaltante(e)) {
+    if (planId && esColumnaFaltantePg(e, ["plan_id"])) {
       try {
         await intentarSinPlanId();
       } catch {
@@ -260,7 +232,7 @@ async function vinculoDePreapproval(
     almacen.guardar(preapprovalId, { tenantId: f.tenantId, planId });
     return { tenantId: f.tenantId, planId };
   } catch (e) {
-    if (!esColumnaPlanIdPreapprovalFaltante(e)) return undefined;
+    if (!esColumnaFaltantePg(e, ["plan_id"])) return undefined;
     try {
       const filas = await db
         .select({ tenantId: mpPreapprovalTenants.tenantId })
@@ -317,9 +289,10 @@ function aplicarEstadoCobroEnMemoria(
   const planId = actual?.planId ?? null;
   if (estado === "activo") {
     if (actual) {
+      const proximoCobro = inicioDiaAR(finDeCicloMensual(actual.desde ?? ahora, ahora));
       mapa.guardar(
         actual.id,
-        suscripcionAMemoria({ ...actual, estadoCobro: "activa", fechaPrimerRechazo: null }),
+        suscripcionAMemoria({ ...actual, estadoCobro: "activa", fechaPrimerRechazo: null, proximoCobro }),
       );
     }
     return {
@@ -358,6 +331,7 @@ async function persistirEstadoCobroEnDb(
       .select({
         id: subscriptions.id,
         planId: subscriptions.planId,
+        desde: subscriptions.desde,
         estadoCobro: subscriptions.estadoCobro,
         fechaPrimerRechazo: subscriptions.fechaPrimerRechazo,
       })
@@ -369,9 +343,10 @@ async function persistirEstadoCobroEnDb(
     const planId = esPlanConocido(f.planId) ? (f.planId as PlanId) : null;
     const anteriorEstadoCobro = normalizarEstadoCobro(f.estadoCobro, "activa");
     if (estado === "activo") {
+      const proximoCobro = inicioDiaAR(finDeCicloMensual(f.desde ?? ahora, ahora));
       await db
         .update(subscriptions)
-        .set({ estadoCobro: "activa", fechaPrimerRechazo: null })
+        .set({ estadoCobro: "activa", fechaPrimerRechazo: null, proximoCobro })
         .where(eq(subscriptions.id, f.id));
       return { tenantId, planId, estadoCobro: "activa", anteriorEstadoCobro };
     }
@@ -385,7 +360,7 @@ async function persistirEstadoCobroEnDb(
       .where(eq(subscriptions.id, f.id));
     return { tenantId, planId, estadoCobro, anteriorEstadoCobro };
   } catch (e) {
-    if (!esColumnaEstadoCobroFaltante(e)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+    if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
     return null;
   }
 }
@@ -755,7 +730,7 @@ async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Su
       .limit(1);
     return filas[0] ? filaASuscripcion(filas[0]) : null;
   } catch (e) {
-    if (!esColumnaEstadoCobroFaltante(e)) throw e;
+    if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
     const filas = await db
       .select({
         id: subscriptions.id,
@@ -819,7 +794,7 @@ export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripci
           })
           .where(eq(subscriptions.id, ev.sub.id));
       } catch (e) {
-        if (!esColumnaEstadoCobroFaltante(e)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+        if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
       }
     }
     crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
@@ -1088,7 +1063,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
       try {
         await insertar(true);
       } catch (e) {
-        if (!esColumnaEstadoCobroFaltante(e)) throw e;
+        if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
         await insertar(false);
       }
       const sub: Suscripcion = {
@@ -1128,7 +1103,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
             .set({ estado: "cancelada", estadoCobro: "cancelada", hasta: new Date() })
             .where(eq(subscriptions.id, suscripcionId));
         } catch (e) {
-          if (!esColumnaEstadoCobroFaltante(e)) throw e;
+          if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
           await db
             .update(subscriptions)
             .set({ estado: "cancelada", hasta: new Date() })
