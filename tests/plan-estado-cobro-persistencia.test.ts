@@ -4,6 +4,7 @@ import { ctx } from "./helpers/ctx.js";
 import { resetStore } from "../src/lib/store.js";
 import { crearAlmacenSuscripciones } from "../src/lib/repos/_almacen.js";
 import {
+  aplicarEstadoPreapprovalMp,
   crearProveedorCobro,
   leerSuscripcionActiva,
   MORA_COBRO_DIAS,
@@ -144,6 +145,7 @@ describe("Ticket 03: Persistencia durable de Estado de cobro y mora a 14 días",
     const reactivada = await leerSuscripcionActiva(tenantId);
     expect(reactivada?.estadoCobro).toBe("activa");
     expect(reactivada?.fechaPrimerRechazo).toBeNull();
+    expect(reactivada?.proximoCobro).toEqual(new Date("2026-11-01T00:00:00-03:00"));
     expect(await planIncluye(tenantId, "bot_consulta")).toMatchObject({ incluida: true, planId: "plus" });
   });
 
@@ -209,6 +211,38 @@ describe("Ticket 03: Persistencia durable de Estado de cobro y mora a 14 días",
     const sub = await leerSuscripcionActiva(tenantId);
     expect(sub?.estadoCobro).toBe("activa");
     expect(sub?.fechaPrimerRechazo).toBeNull();
+    expect(sub?.proximoCobro).toEqual(new Date("2026-12-01T00:00:00-03:00"));
     expect(await planIncluye(tenantId, "asistente_ia")).toMatchObject({ incluida: true });
+  });
+
+  it("aplicarEstadoPreapprovalMp authorized puebla proximoCobro en suscripcion nueva y existente", async () => {
+    vi.useFakeTimers();
+    const t0 = new Date("2026-10-10T15:00:00.000Z");
+    vi.setSystemTime(t0);
+
+    const resNueva = await aplicarEstadoPreapprovalMp({
+      preapprovalId: "pre-auth-nueva",
+      tenantId: "t-auth-nueva",
+      planId: "plus",
+      estado: "authorized",
+    });
+    expect(resNueva.suscripcion?.estadoCobro).toBe("activa");
+    expect(resNueva.suscripcion?.proximoCobro).toEqual(new Date("2026-11-10T00:00:00-03:00"));
+
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-auth-existente",
+      planId: "basico",
+      origen: "manual",
+    });
+    const t1 = new Date("2026-10-20T15:00:00.000Z");
+    vi.setSystemTime(t1);
+    const resExistente = await aplicarEstadoPreapprovalMp({
+      preapprovalId: "pre-auth-existente",
+      tenantId: "t-auth-existente",
+      planId: "basico",
+      estado: "authorized",
+    });
+    expect(resExistente.suscripcion?.estadoCobro).toBe("activa");
+    expect(resExistente.suscripcion?.proximoCobro).toEqual(new Date("2026-11-10T00:00:00-03:00"));
   });
 });

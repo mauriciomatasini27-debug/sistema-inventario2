@@ -255,6 +255,34 @@ async function procesarPreapproval(
   return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado });
 }
 
+async function procesarPagoAprobadoMp(args: {
+  readonly preapprovalId: string;
+  readonly tenantId: string | undefined;
+}): Promise<{
+  readonly resultadoCobro: ResultadoEstadoCobroMp | null;
+  readonly preapprovalAnterior: string | null;
+  readonly tenantResuelto: string;
+}> {
+  let preapprovalAnterior: string | null = null;
+  let tenantResuelto = args.tenantId ?? "";
+  const planId = await planIdDePreapproval(args.preapprovalId);
+  if (planId) {
+    const resPre = await aplicarEstadoPreapprovalMp({
+      preapprovalId: args.preapprovalId,
+      tenantId: args.tenantId,
+      planId,
+      estado: "authorized",
+    });
+    preapprovalAnterior = resPre.preapprovalAnterior;
+    tenantResuelto = resPre.suscripcion?.tenantId ?? tenantResuelto;
+  }
+  const resultadoCobro = await registrarCobroMpPorPreapproval({
+    preapprovalId: args.preapprovalId,
+    estado: "activo",
+  });
+  return { resultadoCobro, preapprovalAnterior, tenantResuelto };
+}
+
 async function procesarPagoAutorizado(
   pagoId: string,
   eventoId: string | null,
@@ -273,18 +301,10 @@ async function procesarPagoAutorizado(
   if (preapprovalId && estado === "rechazado") {
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
-    const planId = await planIdDePreapproval(preapprovalId);
-    if (planId) {
-      const resPre = await aplicarEstadoPreapprovalMp({
-        preapprovalId,
-        tenantId,
-        planId,
-        estado: "authorized",
-      });
-      preapprovalAnterior = resPre.preapprovalAnterior;
-      tenantResuelto = resPre.suscripcion?.tenantId ?? tenantResuelto;
-    }
-    resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
+    const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
+    resultadoCobro = aprobado.resultadoCobro;
+    preapprovalAnterior = aprobado.preapprovalAnterior;
+    tenantResuelto = aprobado.tenantResuelto;
   }
   const nuevo = await reclamarEventoMp(
     clave,
@@ -329,21 +349,13 @@ async function procesarPago(
   if (preapprovalId && estado === "rechazado") {
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
-    const planId = await planIdDePreapproval(preapprovalId);
-    if (planId) {
-      const resPre = await aplicarEstadoPreapprovalMp({
-        preapprovalId,
-        tenantId,
-        planId,
-        estado: "authorized",
-      });
-      await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
-        tenantId: resPre.suscripcion?.tenantId ?? tenantId ?? "",
-        preapprovalAnterior: resPre.preapprovalAnterior,
-        preapprovalNuevo: preapprovalId,
-      });
-    }
-    resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
+    const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
+    resultadoCobro = aprobado.resultadoCobro;
+    await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
+      tenantId: aprobado.tenantResuelto,
+      preapprovalAnterior: aprobado.preapprovalAnterior,
+      preapprovalNuevo: preapprovalId,
+    });
   }
   const monto = formatearMontoMp(consulta.datos.transaction_amount, consulta.datos.currency_id);
   await notificarSegunResultadoCobro(notificadores, resultadoCobro, preapprovalId || pagoId, monto);

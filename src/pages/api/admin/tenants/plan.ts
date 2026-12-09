@@ -1,6 +1,9 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { aplicarOverrideManualSuscripcion } from "../../../../lib/admin-db.js";
+import {
+  aplicarOverrideManualSuscripcion,
+  tieneSuscripcionMercadopagoActiva,
+} from "../../../../lib/admin-db.js";
 import { persistirPlanTenant, listarYSincronizarTenantsControl } from "../../../../lib/control-db.js";
 import { contarMiembrosActivos } from "../../../../lib/control.js";
 import { control } from "../../../../lib/store.js";
@@ -51,7 +54,7 @@ export const POST: APIRoute = async ({ request }) => {
   };
   const excede_cupo = ocupados > limiteNuevo;
 
-  if (t.plan === plan) {
+  if (t.plan === plan && !(await tieneSuscripcionMercadopagoActiva(t.id))) {
     return Response.json({ tenant_id: t.id, plan, ya: true, usuarios, excede_cupo }, { status: 200 });
   }
 
