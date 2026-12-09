@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { control } from "../../../lib/store.js";
 import { correrJob } from "../../../lib/jobs-tenant.js";
 import { proveedorEmailDesdeEnv } from "../../../lib/email-resend.js";
@@ -32,7 +33,7 @@ export const POST: APIRoute = async ({ request }) => {
     const ahoraMs = Date.now();
     const semanaISO = semana_iso(new Date(ahoraMs));
     const calculo = await calculoSemanalVivo();
-    const baseWeb = process.env.PUBLIC_APP_URL ?? "https://app.local";
+    const baseWeb = leerVarEntorno("PUBLIC_APP_URL") || "https://app.local";
     const proveedor = proveedorEmailDesdeEnv();
     const sender: Enviador = async ({ canal, destino, texto, idempotencyKey }) => {
       if (canal === "wa") return enviar_texto_wa(destino, texto, { nombrePlantilla: PLANTILLA_RESUMEN_SEMANAL });

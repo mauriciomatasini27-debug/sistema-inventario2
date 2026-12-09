@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { control } from "../lib/store.js";
+import { leerVarEntorno } from "../lib/env.js";
 import { getControlDb } from "../lib/db.js";
 import {
   memberships,
@@ -125,7 +126,7 @@ function ejecutarPasoMemoria(tenantId: string, database: string, paso: PasoAprov
 }
 
 async function intentarDrizzle(jobId: string, worker: string): Promise<ResultadoProvision | null> {
-  if (!process.env.CONTROL_DATABASE_URL) return null;
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) return null;
   try {
     const db = getControlDb();
     const previas = await db.select().from(provisionJobs).where(eq(provisionJobs.id, jobId)).limit(1);

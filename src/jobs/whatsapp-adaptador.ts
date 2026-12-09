@@ -1,4 +1,5 @@
 
+import { leerVarEntorno } from "../lib/env.js";
 import { prefsDe } from "../lib/repos/alerta-prefs.js";
 import { linksBotVivos } from "../lib/repos/whatsapp.js";
 import { encolarEnvio, existeEnvio } from "../lib/repos/email.js";
@@ -44,14 +45,14 @@ export async function comercios_con_bot(): Promise<ComercioWa[]> {
 }
 
 export function cred_wa(): { readonly phoneNumberId: string; readonly token: string } | null {
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID ?? "";
-  const token = process.env.WHATSAPP_TOKEN ?? "";
+  const phoneNumberId = leerVarEntorno("WHATSAPP_PHONE_NUMBER_ID");
+  const token = leerVarEntorno("WHATSAPP_TOKEN");
   if (!phoneNumberId || !token) return null;
   return { phoneNumberId, token };
 }
 
 export function id_plantilla_aprobada(nombre: string): string | null {
-  const raw = process.env.WHATSAPP_PLANTILLAS_APROBADAS ?? "";
+  const raw = leerVarEntorno("WHATSAPP_PLANTILLAS_APROBADAS");
   if (!raw.trim()) return null;
   try {
     const mapa = JSON.parse(raw) as Record<string, unknown>;
