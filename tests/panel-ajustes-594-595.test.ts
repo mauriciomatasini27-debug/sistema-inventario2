@@ -36,6 +36,19 @@ describe("PANEL-594: /panel/ajustes base y Plan", () => {
     expect(plan).toContain("/panel/ajustes?seccion=plan");
   });
 
+  it("Plan muestra precio en ARS del resumen, suscribe vía Mercado Pago y maneja retorno de back_url", () => {
+    const plan = leer("src/pages/panel/_secciones/AjustesPlan.astro");
+    expect(plan).toContain("plan-precio");
+    expect(plan).toContain("formatearPrecioArs");
+    expect(plan).toContain("accionPlanDestino");
+    expect(plan).toContain("/api/plan/suscribir");
+    expect(plan).toContain("init_point");
+    expect(plan).toContain("mensajeErrorSuscripcionMp");
+    expect(plan).toContain("estadoRetornoMp");
+    expect(plan).toContain("plan-mp-retorno");
+    expect(plan).not.toMatch(/20000|30000|40000/);
+  });
+
   it("el endpoint de suscripción exige sesión de Dueño", async () => {
     const res = (await postSuscribir(
       ctx("http://x/api/plan/suscribir", {
