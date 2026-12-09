@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ctx } from "./helpers/ctx.js";
+import * as envMod from "../src/lib/env.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { adminStore, resetAdmin } from "../src/lib/admin-store.js";
 import { tenantPorDefecto } from "../src/lib/tenant-mode.js";
@@ -115,6 +116,41 @@ describe("P10-91 cancelar la suscripción de Mercado Pago", () => {
       ok: false,
       motivo: "http",
     });
+  });
+
+  it("toma MP_ACCESS_TOKEN vía leerVarEntorno cuando process.env está vacío y prioriza accessToken explícito", async () => {
+    const llamadas: Array<{ url: string; init: RequestInit }> = [];
+    const fetchOk = (async (url: string, init: RequestInit) => {
+      llamadas.push({ url, init });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const prevProc = process.env.MP_ACCESS_TOKEN;
+    const spy = vi.spyOn(envMod, "leerVarEntorno").mockReturnValue("tok-fallback");
+    try {
+      process.env.MP_ACCESS_TOKEN = "";
+
+      expect(await cancelarPreaprobacionMercadoPago({ preapprovalId: "pre-fallback", fetchImpl: fetchOk })).toMatchObject({
+        ok: true,
+        modo: "mercadopago",
+        preapprovalId: "pre-fallback",
+      });
+      expect(spy).toHaveBeenCalledWith("MP_ACCESS_TOKEN");
+      expect(llamadas[0]?.init.headers).toMatchObject({ Authorization: "Bearer tok-fallback" });
+
+      expect(
+        await cancelarPreaprobacionMercadoPago({ preapprovalId: "pre-exp", accessToken: "tok-explicito", fetchImpl: fetchOk }),
+      ).toMatchObject({
+        ok: true,
+        modo: "mercadopago",
+        preapprovalId: "pre-exp",
+      });
+      expect(llamadas[1]?.init.headers).toMatchObject({ Authorization: "Bearer tok-explicito" });
+    } finally {
+      spy.mockRestore();
+      if (prevProc === undefined) delete process.env.MP_ACCESS_TOKEN;
+      else process.env.MP_ACCESS_TOKEN = prevProc;
+    }
   });
 
   it("si MP falla la cuenta igual se cierra y la preaprobación queda pendiente", async () => {
