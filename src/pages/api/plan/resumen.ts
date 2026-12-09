@@ -48,6 +48,7 @@ export const GET: APIRoute = async ({ request }) => {
         ? hasta
         : finDeCicloMensual(activa.desde ?? ahora, ahora);
     const planProgramado = activa?.planProgramado ?? null;
+    const tenant = control.tenants.get(tenantId);
     return Response.json(
       vistaPlan({
         planId: activa?.planId ?? null,
@@ -58,6 +59,8 @@ export const GET: APIRoute = async ({ request }) => {
         renovacion,
         planProgramado,
         fechaCambio: planProgramado !== null && activa?.hasta ? fechaAR(activa.hasta) : null,
+        trialHasta: tenant?.trialHasta ?? null,
+        tieneSuscripcionActiva: activa !== null && activa.estadoCobro !== "prueba",
       }),
     );
   } catch (e) {
