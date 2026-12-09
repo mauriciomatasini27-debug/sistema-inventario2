@@ -198,13 +198,28 @@ function tenantIdEnEspejoPorPreapproval(preapprovalId: string): string | undefin
   return undefined;
 }
 
+export interface ResultadoEstadoCobroMp {
+  readonly tenantId: string;
+  readonly planId: PlanId | null;
+  readonly estadoCobro: EstadoCobroSuscripcion;
+  readonly anteriorEstadoCobro: EstadoCobroSuscripcion | null;
+}
+
 function aplicarEstadoCobroEnMemoria(
   tenantId: string,
   estado: "activo" | "gracia" | "suspendido",
   ahora: Date,
-): { readonly estadoCobro: EstadoCobroSuscripcion; readonly fechaPrimerRechazo: Date | null } {
+): {
+  readonly estadoCobro: EstadoCobroSuscripcion;
+  readonly fechaPrimerRechazo: Date | null;
+  readonly planId: PlanId | null;
+  readonly anteriorEstadoCobro: EstadoCobroSuscripcion | null;
+  readonly habiaActiva: boolean;
+} {
   const mapa = crearAlmacenSuscripciones();
   const actual = activaEnMemoria(tenantId);
+  const anteriorEstadoCobro = actual?.estadoCobro ?? null;
+  const planId = actual?.planId ?? null;
   if (estado === "activo") {
     if (actual) {
       mapa.guardar(
@@ -212,7 +227,13 @@ function aplicarEstadoCobroEnMemoria(
         suscripcionAMemoria({ ...actual, estadoCobro: "activa", fechaPrimerRechazo: null }),
       );
     }
-    return { estadoCobro: "activa", fechaPrimerRechazo: null };
+    return {
+      estadoCobro: "activa",
+      fechaPrimerRechazo: null,
+      planId,
+      anteriorEstadoCobro,
+      habiaActiva: Boolean(actual),
+    };
   }
   const fechaPrimerRechazo = actual?.fechaPrimerRechazo ?? ahora;
   const enMora =
@@ -221,33 +242,43 @@ function aplicarEstadoCobroEnMemoria(
   if (actual) {
     mapa.guardar(actual.id, suscripcionAMemoria({ ...actual, estadoCobro, fechaPrimerRechazo }));
   }
-  return { estadoCobro, fechaPrimerRechazo };
+  return {
+    estadoCobro,
+    fechaPrimerRechazo,
+    planId,
+    anteriorEstadoCobro,
+    habiaActiva: Boolean(actual),
+  };
 }
 
 async function persistirEstadoCobroEnDb(
   tenantId: string,
   estado: "activo" | "gracia" | "suspendido",
   ahora: Date,
-): Promise<void> {
+): Promise<ResultadoEstadoCobroMp | null> {
   const db = dbVivaTenant();
-  if (!db) return;
+  if (!db) return null;
   try {
     const filas = await db
       .select({
         id: subscriptions.id,
+        planId: subscriptions.planId,
+        estadoCobro: subscriptions.estadoCobro,
         fechaPrimerRechazo: subscriptions.fechaPrimerRechazo,
       })
       .from(subscriptions)
       .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
       .limit(1);
     const f = filas[0];
-    if (!f) return;
+    if (!f) return null;
+    const planId = esPlanConocido(f.planId) ? (f.planId as PlanId) : null;
+    const anteriorEstadoCobro = normalizarEstadoCobro(f.estadoCobro, "activa");
     if (estado === "activo") {
       await db
         .update(subscriptions)
         .set({ estadoCobro: "activa", fechaPrimerRechazo: null })
         .where(eq(subscriptions.id, f.id));
-      return;
+      return { tenantId, planId, estadoCobro: "activa", anteriorEstadoCobro };
     }
     const fechaPrimerRechazo = f.fechaPrimerRechazo ?? ahora;
     const enMora =
@@ -257,22 +288,32 @@ async function persistirEstadoCobroEnDb(
       .update(subscriptions)
       .set({ estadoCobro, fechaPrimerRechazo })
       .where(eq(subscriptions.id, f.id));
+    return { tenantId, planId, estadoCobro, anteriorEstadoCobro };
   } catch (e) {
     if (!esColumnaEstadoCobroFaltante(e)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+    return null;
   }
 }
 
-export function registrarEstadoCobroMp(args: {
+export async function registrarEstadoCobroMp(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
-}): Promise<void> {
+}): Promise<ResultadoEstadoCobroMp | null> {
   const tenantId =
     preapprovalPorTenant.get(args.preapprovalId) ?? tenantIdEnEspejoPorPreapproval(args.preapprovalId);
-  if (!tenantId) return Promise.resolve();
+  if (!tenantId) return null;
   const ahora = args.occurredAt ? new Date(args.occurredAt) : new Date();
-  aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora);
-  return persistirEstadoCobroEnDb(tenantId, args.estado, ahora);
+  const mem = aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora);
+  const dbRes = await persistirEstadoCobroEnDb(tenantId, args.estado, ahora);
+  if (dbRes) return dbRes;
+  if (!mem.habiaActiva) return null;
+  return {
+    tenantId,
+    planId: mem.planId,
+    estadoCobro: mem.estadoCobro,
+    anteriorEstadoCobro: mem.anteriorEstadoCobro,
+  };
 }
 
 // P1-91: el pago rechazado llega con el preapproval_id del GET, que puede
@@ -281,14 +322,14 @@ export async function registrarCobroMpPorPreapproval(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
-}): Promise<void> {
+}): Promise<ResultadoEstadoCobroMp | null> {
   const tenantId =
     preapprovalPorTenant.get(args.preapprovalId) ??
     tenantIdEnEspejoPorPreapproval(args.preapprovalId) ??
     (await tenantIdDePreapproval(args.preapprovalId));
-  if (!tenantId) return;
+  if (!tenantId) return null;
   preapprovalPorTenant.set(args.preapprovalId, tenantId);
-  await registrarEstadoCobroMp(args);
+  return registrarEstadoCobroMp(args);
 }
 
 // P1-91: reason es el único campo libre del preapproval sin plan; el alta
@@ -339,6 +380,11 @@ async function vinculoProveedorSuscripcion(
   return { proveedor: mem?.proveedor ?? null, proveedorRef: mem?.proveedorRef ?? null };
 }
 
+export interface ResultadoAplicarPreapprovalMp {
+  readonly suscripcion: Suscripcion | null;
+  readonly pasoAActiva: boolean;
+}
+
 // P1-91: estado real del preapproval → subscriptions. El CHECK de 0025
 // solo admite activa|cancelada: authorized enciende, paused y cancelled
 // apagan, pending no toca nada porque el cobro aún no ocurrió.
@@ -347,11 +393,11 @@ export async function aplicarEstadoPreapprovalMp(args: {
   readonly tenantId?: string | undefined;
   readonly planId?: PlanId | null | undefined;
   readonly estado: EstadoPreapprovalMp;
-}): Promise<Suscripcion | null> {
+}): Promise<ResultadoAplicarPreapprovalMp> {
   const tenantId = args.tenantId ?? (await tenantIdDePreapproval(args.preapprovalId));
-  if (!tenantId) return null;
+  if (!tenantId) return { suscripcion: null, pasoAActiva: false };
   vincularPreaprobacionTenant(args.preapprovalId, tenantId);
-  if (args.estado === "pending") return null;
+  if (args.estado === "pending") return { suscripcion: null, pasoAActiva: false };
   const estado: Exclude<EstadoPreapprovalMp, "pending"> = args.estado;
   // P1-91: el webhook corre sin middleware: en shared el contexto de comercio lo pone
   // acá el external_reference que devolvió MP.
@@ -365,31 +411,36 @@ async function aplicarEstadoPreapprovalEnTenant(
   tenantId: string,
   planId: PlanId | null,
   estado: Exclude<EstadoPreapprovalMp, "pending">,
-): Promise<Suscripcion | null> {
+): Promise<ResultadoAplicarPreapprovalMp> {
   if (estado === "authorized") {
     let activa = await leerSuscripcionActiva(tenantId);
+    let pasoAActiva = false;
     if (!activa) {
-      if (!planId) return null;
+      if (!planId) return { suscripcion: null, pasoAActiva: false };
       activa = await crearProveedorCobro().crearSuscripcion({ tenantId, planId });
+      pasoAActiva = true;
     } else if (planId && activa.planId !== planId) {
       activa = await aplicarUpgradeInmediato({
         tenantId,
         suscripcionId: activa.id,
         planId,
       });
+      pasoAActiva = true;
+    } else if (activa.estadoCobro !== "activa") {
+      pasoAActiva = true;
     }
     await marcarProveedorSuscripcionMp(activa.id, preapprovalId);
     await registrarEstadoCobroMp({ preapprovalId, estado: "activo" });
-    return (await leerSuscripcionActiva(tenantId)) ?? activa;
+    return { suscripcion: (await leerSuscripcionActiva(tenantId)) ?? activa, pasoAActiva };
   }
   const activa = await leerSuscripcionActiva(tenantId);
-  if (!activa) return null;
+  if (!activa) return { suscripcion: null, pasoAActiva: false };
   const vinculo = await vinculoProveedorSuscripcion(activa.id);
   const esDeEstaPreaprobacion =
     vinculo.proveedorRef === preapprovalId ||
     (vinculo.proveedorRef == null && vinculo.proveedor === "mercadopago");
-  if (!esDeEstaPreaprobacion) return null;
-  return crearProveedorCobro().cancelar(activa.id);
+  if (!esDeEstaPreaprobacion) return { suscripcion: null, pasoAActiva: false };
+  return { suscripcion: await crearProveedorCobro().cancelar(activa.id), pasoAActiva: false };
 }
 
 function evaluarEstadoCobro(

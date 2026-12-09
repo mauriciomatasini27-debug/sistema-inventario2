@@ -325,6 +325,17 @@ export function listarIdsTenantsControl(): Promise<string[]> {
   }).then((r) => r ?? []);
 }
 
+export function buscarNombreComercioControl(tenantId: string): Promise<string | null> {
+  return leerControl(async (db) => {
+    const filas = await db
+      .select({ nombreComercio: tenants.nombreComercio })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1);
+    return filas[0]?.nombreComercio ?? null;
+  });
+}
+
 type FilaTenantControl = {
   id: string;
   nombreComercio: string;

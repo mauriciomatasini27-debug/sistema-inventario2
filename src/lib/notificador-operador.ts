@@ -13,6 +13,17 @@ export interface DatosNuevoDueno {
   readonly adminUrl?: string | undefined;
 }
 
+export interface DatosSuscripcionOperador {
+  readonly tenantId: string;
+  readonly nombreComercio: string;
+  readonly plan: string;
+  readonly referencia: string;
+  readonly monto?: string | undefined;
+  readonly fechaIso?: string | undefined;
+  readonly adminUrl?: string | undefined;
+  readonly idempotencyKey?: string | undefined;
+}
+
 export type EnviarWhatsappOperador = (args: {
   phoneNumberId: string;
   token: string;
@@ -52,10 +63,20 @@ function resolverProveedorEmail(deps?: DepsNotificadorOperador): EmailProvider |
   return new ProveedorResend(apiKey, remitente);
 }
 
+interface MetaNotificacionOperador {
+  readonly tenantId: string;
+  readonly idempotencyKey: string;
+  readonly plantilla: string;
+}
+
+function resolverAdminUrl(adminUrl?: string, env?: NodeJS.ProcessEnv): string {
+  const baseUrl = resolverEnv("PUBLIC_APP_URL", env) || "https://app.local";
+  return adminUrl ?? `${baseUrl.replace(/\/+$/, "")}/admin`;
+}
+
 function construirMensaje(datos: DatosNuevoDueno, env?: NodeJS.ProcessEnv) {
   const fecha = datos.fechaIso ?? new Date().toISOString();
-  const baseUrl = resolverEnv("PUBLIC_APP_URL", env) || "https://app.local";
-  const adminUrl = datos.adminUrl ?? `${baseUrl.replace(/\/+$/, "")}/admin`;
+  const adminUrl = resolverAdminUrl(datos.adminUrl, env);
   const emailDueno = datos.emailDueno || "(sin email)";
   const asunto = `Nuevo comercio registrado: ${datos.nombreComercio}`;
   const texto = [
@@ -79,8 +100,49 @@ function construirMensaje(datos: DatosNuevoDueno, env?: NodeJS.ProcessEnv) {
   return { asunto, texto, html };
 }
 
+function construirMensajeSuscripcion(
+  tipo: "activa" | "mora",
+  datos: DatosSuscripcionOperador,
+  env?: NodeJS.ProcessEnv,
+) {
+  const fecha = datos.fechaIso ?? new Date().toISOString();
+  const adminUrl = resolverAdminUrl(datos.adminUrl, env);
+  const titulo =
+    tipo === "activa"
+      ? "Suscripción confirmada en Mercado Pago"
+      : "Comercio en mora en Mercado Pago";
+  const asunto =
+    tipo === "activa"
+      ? `Suscripción activa: ${datos.nombreComercio} (${datos.plan})`
+      : `Comercio en mora: ${datos.nombreComercio} (${datos.plan})`;
+  const lineasTexto = [
+    titulo,
+    `Comercio: ${datos.nombreComercio}`,
+    `Plan: ${datos.plan}`,
+    ...(datos.monto ? [`Monto: ${datos.monto}`] : []),
+    `Referencia: ${datos.referencia}`,
+    `Fecha: ${fecha}`,
+    `Panel admin: ${adminUrl}`,
+  ];
+  const itemsHtml = [
+    `<li><strong>Comercio:</strong> ${escaparHtml(datos.nombreComercio)}</li>`,
+    `<li><strong>Plan:</strong> ${escaparHtml(datos.plan)}</li>`,
+    ...(datos.monto ? [`<li><strong>Monto:</strong> ${escaparHtml(datos.monto)}</li>`] : []),
+    `<li><strong>Referencia:</strong> ${escaparHtml(datos.referencia)}</li>`,
+    `<li><strong>Fecha:</strong> ${escaparHtml(fecha)}</li>`,
+  ];
+  const html = [
+    `<p><strong>${titulo}</strong></p>`,
+    `<ul>`,
+    ...itemsHtml,
+    `</ul>`,
+    `<p><a href="${escaparHtml(adminUrl)}">Abrir Panel admin</a> (${escaparHtml(adminUrl)})</p>`,
+  ].join("");
+  return { asunto, texto: lineasTexto.join("\n"), html };
+}
+
 async function intentarEmail(
-  datos: DatosNuevoDueno,
+  meta: MetaNotificacionOperador,
   mensaje: { asunto: string; texto: string; html: string },
   deps?: DepsNotificadorOperador,
 ): Promise<boolean> {
@@ -94,18 +156,18 @@ async function intentarEmail(
       asunto: mensaje.asunto,
       texto: mensaje.texto,
       html: mensaje.html,
-      idempotencyKey: `operador:nuevo-dueno:${datos.tenantId}`,
+      idempotencyKey: meta.idempotencyKey,
       categoria: "operador",
-      plantilla: "nuevo-dueno",
+      plantilla: meta.plantilla,
     });
     if (!res.ok) {
-      console.warn("[notificador-operador] fallo envío email", { tenantId: datos.tenantId, motivo: res.motivo });
+      console.warn("[notificador-operador] fallo envío email", { tenantId: meta.tenantId, motivo: res.motivo });
       return false;
     }
     return true;
   } catch (error) {
     console.warn("[notificador-operador] error inesperado enviando email", {
-      tenantId: datos.tenantId,
+      tenantId: meta.tenantId,
       error: error instanceof Error ? error.message : String(error),
     });
     return false;
@@ -113,7 +175,7 @@ async function intentarEmail(
 }
 
 async function intentarWhatsapp(
-  datos: DatosNuevoDueno,
+  meta: { readonly tenantId: string },
   texto: string,
   deps?: DepsNotificadorOperador,
 ): Promise<boolean> {
@@ -127,7 +189,7 @@ async function intentarWhatsapp(
     if (deps?.enviarWhatsapp) {
       const res = await deps.enviarWhatsapp({ phoneNumberId, token, toE164: adminWhatsapp, texto });
       if (res && typeof res === "object" && "ok" in res && (res as { ok?: unknown }).ok === false) {
-        console.warn("[notificador-operador] fallo envío whatsapp", { tenantId: datos.tenantId });
+        console.warn("[notificador-operador] fallo envío whatsapp", { tenantId: meta.tenantId });
         return false;
       }
       return true;
@@ -139,17 +201,29 @@ async function intentarWhatsapp(
       payload: construir_texto(texto),
     });
     if (!res.ok) {
-      console.warn("[notificador-operador] fallo envío whatsapp", { tenantId: datos.tenantId, codigo: res.codigo });
+      console.warn("[notificador-operador] fallo envío whatsapp", { tenantId: meta.tenantId, codigo: res.codigo });
       return false;
     }
     return true;
   } catch (error) {
     console.warn("[notificador-operador] error inesperado enviando whatsapp", {
-      tenantId: datos.tenantId,
+      tenantId: meta.tenantId,
       error: error instanceof Error ? error.message : String(error),
     });
     return false;
   }
+}
+
+async function enviarCanalesOperador(
+  meta: MetaNotificacionOperador,
+  mensaje: { asunto: string; texto: string; html: string },
+  deps?: DepsNotificadorOperador,
+): Promise<ResultadoNotificacionOperador> {
+  const [emailEnviado, whatsappEnviado] = await Promise.all([
+    intentarEmail(meta, mensaje, deps),
+    intentarWhatsapp(meta, mensaje.texto, deps),
+  ]);
+  return { emailEnviado, whatsappEnviado };
 }
 
 export async function notificarNuevoDueno(
@@ -157,9 +231,45 @@ export async function notificarNuevoDueno(
   deps?: DepsNotificadorOperador,
 ): Promise<ResultadoNotificacionOperador> {
   const mensaje = construirMensaje(datos, deps?.env);
-  const [emailEnviado, whatsappEnviado] = await Promise.all([
-    intentarEmail(datos, mensaje, deps),
-    intentarWhatsapp(datos, mensaje.texto, deps),
-  ]);
-  return { emailEnviado, whatsappEnviado };
+  return enviarCanalesOperador(
+    {
+      tenantId: datos.tenantId,
+      idempotencyKey: `operador:nuevo-dueno:${datos.tenantId}`,
+      plantilla: "nuevo-dueno",
+    },
+    mensaje,
+    deps,
+  );
+}
+
+export async function notificarSuscripcionActiva(
+  datos: DatosSuscripcionOperador,
+  deps?: DepsNotificadorOperador,
+): Promise<ResultadoNotificacionOperador> {
+  const mensaje = construirMensajeSuscripcion("activa", datos, deps?.env);
+  return enviarCanalesOperador(
+    {
+      tenantId: datos.tenantId,
+      idempotencyKey: datos.idempotencyKey ?? `operador:suscripcion-activa:${datos.tenantId}:${datos.referencia}`,
+      plantilla: "suscripcion-activa",
+    },
+    mensaje,
+    deps,
+  );
+}
+
+export async function notificarSuscripcionMora(
+  datos: DatosSuscripcionOperador,
+  deps?: DepsNotificadorOperador,
+): Promise<ResultadoNotificacionOperador> {
+  const mensaje = construirMensajeSuscripcion("mora", datos, deps?.env);
+  return enviarCanalesOperador(
+    {
+      tenantId: datos.tenantId,
+      idempotencyKey: datos.idempotencyKey ?? `operador:suscripcion-mora:${datos.tenantId}:${datos.referencia}`,
+      plantilla: "suscripcion-mora",
+    },
+    mensaje,
+    deps,
+  );
 }
