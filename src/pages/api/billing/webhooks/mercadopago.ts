@@ -147,6 +147,8 @@ async function procesarPago(pagoId: string, eventoId: string | null): Promise<Re
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
   if (preapprovalId && estado === "rechazado") {
     await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
+  } else if (preapprovalId && estado === "aprobado") {
+    await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
   }
   return Response.json({ tipo: "payment", id: pagoId, estado });
 }
@@ -215,7 +217,7 @@ export const POST: APIRoute = async ({ request, url }) => {
   try {
     const nuevo = await reclamarEventoMp(k, parsed.data.preapproval_id, parsed.data.estado);
     if (!nuevo) return Response.json({ error: "duplicado", key: k }, { status: 409 });
-    registrarEstadoCobroMp({
+    await registrarEstadoCobroMp({
       preapprovalId: parsed.data.preapproval_id,
       estado: parsed.data.estado,
       occurredAt: parsed.data.occurred_at,
