@@ -685,6 +685,17 @@ export function crearAlmacenUsoPlanes(): AlmacenVivo<ContadorUsoPlanes> {
   return crearAlmacenVivo(usoPlanes);
 }
 
+export interface VinculoPreaprobacion {
+  tenantId: string;
+  planId: string | null;
+}
+
+const preapprovalTenants = new Map<string, VinculoPreaprobacion>();
+
+export function crearAlmacenPreapprovalTenants(): AlmacenVivo<VinculoPreaprobacion> {
+  return crearAlmacenVivo(preapprovalTenants);
+}
+
 export interface PriceSettingsMem {
   markupDefectoBp: number;
   pasoCentavos: bigint;

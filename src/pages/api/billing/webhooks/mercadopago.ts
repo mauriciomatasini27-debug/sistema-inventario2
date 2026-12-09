@@ -16,6 +16,7 @@ import {
 import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
+  planIdDePreapproval,
   planIdDeReasonMp,
   registrarCobroMpPorPreapproval,
   registrarEstadoCobroMp,
@@ -181,7 +182,7 @@ async function procesarPreapproval(
     typeof datos.external_reference === "string" && datos.external_reference.trim()
       ? datos.external_reference.trim()
       : undefined;
-  const planDetectado = planIdDeReasonMp(datos.reason);
+  const planDetectado = (await planIdDePreapproval(preapprovalId)) ?? planIdDeReasonMp(datos.reason);
   // P1-91: el estado se aplica antes del reclamo: si la base falla, el evento no
   // queda marcado y MP puede reintentarlo. Las escrituras son idempotentes.
   const resultadoPreapproval = estado
@@ -229,6 +230,15 @@ async function procesarPagoAutorizado(
   if (preapprovalId && estado === "rechazado") {
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
+    const planId = await planIdDePreapproval(preapprovalId);
+    if (planId) {
+      await aplicarEstadoPreapprovalMp({
+        preapprovalId,
+        tenantId,
+        planId,
+        estado: "authorized",
+      });
+    }
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
   }
   const nuevo = await reclamarEventoMp(
@@ -269,6 +279,15 @@ async function procesarPago(
   if (preapprovalId && estado === "rechazado") {
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
+    const planId = await planIdDePreapproval(preapprovalId);
+    if (planId) {
+      await aplicarEstadoPreapprovalMp({
+        preapprovalId,
+        tenantId,
+        planId,
+        estado: "authorized",
+      });
+    }
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
   }
   const monto = formatearMontoMp(consulta.datos.transaction_amount, consulta.datos.currency_id);

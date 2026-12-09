@@ -3,11 +3,12 @@ import { createHmac } from "node:crypto";
 import { ctx } from "./helpers/ctx.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
-import { crearAlmacenSuscripciones } from "../src/lib/repos/_almacen.js";
+import { crearAlmacenPreapprovalTenants, crearAlmacenSuscripciones } from "../src/lib/repos/_almacen.js";
 import {
   crearProveedorCobro,
   leerSuscripcionActiva,
   olvidarPlanesEnMemoria,
+  planIdDePreapproval,
   planIncluye,
   tenantIdDePreapproval,
   vincularPreaprobacionTenant,
@@ -381,6 +382,11 @@ describe("P1-91 POST /api/plan/suscribir", () => {
       status: "pending",
     });
     expect(await tenantIdDePreapproval("pre-9")).toBe("t-1");
+    expect(await planIdDePreapproval("pre-9")).toBe("plus");
+    expect(crearAlmacenPreapprovalTenants().obtener("pre-9")).toEqual({
+      tenantId: "t-1",
+      planId: "plus",
+    });
   });
 
   it("un empleado no puede suscribirse", async () => {
@@ -395,5 +401,143 @@ describe("P1-91 POST /api/plan/suscribir", () => {
     )) as Response;
     expect(r.status).toBe(403);
     expect(llamados).toEqual([]);
+  });
+});
+
+describe("Ticket 02 vínculo preapproval -> planId en webhook MP", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: AHORA_MS, toFake: ["Date"] });
+    singleSinDb();
+    resetStore();
+    olvidarPlanesEnMemoria();
+    olvidarEventosMpEnMemoria();
+    process.env.MP_WEBHOOK_SECRET = SECRETO;
+    process.env.MP_ACCESS_TOKEN = TOKEN;
+    delete process.env.NODE_ENV;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete process.env.MP_WEBHOOK_SECRET;
+    delete process.env.MP_ACCESS_TOKEN;
+    delete process.env.NODE_ENV;
+  });
+
+  it("subscription_preapproval resuelve planId desde el vínculo durable sin depender de reason", async () => {
+    const dataId = "pre-vinculo-pro";
+    vincularPreaprobacionTenant(dataId, TENANT, "pro");
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${dataId}`]: {
+        id: dataId,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Suscripción Kiosco",
+      },
+    });
+    const r = (await eventoMp("subscription_preapproval", dataId, firmar(dataId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "pro",
+      estado: "activa",
+    });
+  });
+
+  it("subscription_preapproval prioriza el vínculo durable sobre un reason distinto", async () => {
+    const dataId = "pre-vinculo-prioridad";
+    vincularPreaprobacionTenant(dataId, TENANT, "pro");
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${dataId}`]: {
+        id: dataId,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan basico",
+      },
+    });
+    const r = (await eventoMp("subscription_preapproval", dataId, firmar(dataId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "pro",
+      estado: "activa",
+    });
+  });
+
+  it("subscription_authorized_payment aprobado activa el planId del vínculo durable", async () => {
+    const preapprovalId = "pre-auth-pay-plus";
+    vincularPreaprobacionTenant(preapprovalId, TENANT, "plus");
+    const pagoId = "pay-auth-1";
+    stubMp({
+      [`https://api.mercadopago.com/authorized_payments/${pagoId}`]: {
+        id: pagoId,
+        status: "approved",
+        preapproval_id: preapprovalId,
+        payment: { status: "approved" },
+      },
+    });
+    const r = (await eventoMp("subscription_authorized_payment", pagoId, firmar(pagoId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "plus",
+      estado: "activa",
+      estadoCobro: "activa",
+    });
+  });
+
+  it("registro legado sin planId mantiene fallback a planIdDeReasonMp", async () => {
+    const dataId = "pre-legado";
+    vincularPreaprobacionTenant(dataId, TENANT);
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${dataId}`]: {
+        id: dataId,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan plus",
+      },
+    });
+    const r = (await eventoMp("subscription_preapproval", dataId, firmar(dataId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "plus",
+      estado: "activa",
+    });
+  });
+
+  it("aisla vínculos por tenant cuando dos comercios tienen preaprobaciones distintas", async () => {
+    const preA = "pre-tenant-a";
+    const preB = "pre-tenant-b";
+    vincularPreaprobacionTenant(preA, "tenant-a", "basico");
+    vincularPreaprobacionTenant(preB, "tenant-b", "pro");
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${preA}`]: {
+        id: preA,
+        status: "authorized",
+        external_reference: "tenant-a",
+        reason: "Suscripción A",
+      },
+      [`https://api.mercadopago.com/preapproval/${preB}`]: {
+        id: preB,
+        status: "authorized",
+        external_reference: "tenant-b",
+        reason: "Suscripción B",
+      },
+    });
+    const rA = (await eventoMp("subscription_preapproval", preA, firmar(preA))) as Response;
+    const rB = (await eventoMp("subscription_preapproval", preB, firmar(preB))) as Response;
+    expect(rA.status).toBe(200);
+    expect(rB.status).toBe(200);
+    expect(await leerSuscripcionActiva("tenant-a")).toMatchObject({
+      tenantId: "tenant-a",
+      planId: "basico",
+      estado: "activa",
+    });
+    expect(await leerSuscripcionActiva("tenant-b")).toMatchObject({
+      tenantId: "tenant-b",
+      planId: "pro",
+      estado: "activa",
+    });
   });
 });
