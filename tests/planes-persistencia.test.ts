@@ -146,7 +146,10 @@ describe.skipIf(!hayPG)("PLAN-S1/S10 PG: catálogo desde DB, una activa y contad
     );
     expect(primera.id).not.toBe(segunda.id);
     const filas = await conTenant("tenant-a", async () =>
-      getTenantDb().select().from(subscriptions).where(eq(subscriptions.tenantId, uuidA)),
+      getTenantDb()
+        .select({ id: subscriptions.id, estado: subscriptions.estado, planId: subscriptions.planId })
+        .from(subscriptions)
+        .where(eq(subscriptions.tenantId, uuidA)),
     );
     expect(filas.filter((f) => f.estado === "activa").length).toBe(1);
     expect(filas.find((f) => f.id === primera.id)?.estado).toBe("cancelada");

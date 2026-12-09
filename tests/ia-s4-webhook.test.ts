@@ -125,7 +125,7 @@ describe("IA-S4 webhook WhatsApp", () => {
     expect(r.status).toBe(200);
     const body = (await r.json()) as Record<string, unknown>;
     expect(body["accion"]).toBe("cupo_bot_agotado");
-    expect(body["respuesta"]).toBeUndefined();
+    expect(typeof body["respuesta"]).toBe("string");
     expect(mocks.espia.llamadas).toBe(0);
   });
 

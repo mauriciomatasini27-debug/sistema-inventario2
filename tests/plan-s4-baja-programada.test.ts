@@ -368,7 +368,10 @@ describe.skipIf(!hayPG)("PLAN-S4 PG: baja programada sobre Postgres", () => {
 
       await db.update(subscriptions).set({ hasta: new Date("2026-10-01T12:00:00Z") }).where(eq(subscriptions.tenantId, uuidPG));
       expect(await planIncluye(uuidPG, "asistente_ia")).toEqual({ incluida: false, cupo: null, planId: "basico" });
-      const filas = await db.select().from(subscriptions).where(eq(subscriptions.tenantId, uuidPG));
+      const filas = await db
+        .select({ planId: subscriptions.planId, planProgramado: subscriptions.planProgramado })
+        .from(subscriptions)
+        .where(eq(subscriptions.tenantId, uuidPG));
       expect(filas.length).toBe(1);
       expect(filas[0]?.planId).toBe("basico");
       expect(filas[0]?.planProgramado ?? null).toBeNull();

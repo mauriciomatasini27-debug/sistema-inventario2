@@ -719,13 +719,12 @@ async function notificarBajaProgramadaMpBestEffort(sub: Suscripcion): Promise<vo
   }
 }
 
-async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Suscripcion | null> {
+async function seleccionarSuscripcionEnDb(
+  db: TenantDb,
+  condicion: ReturnType<typeof and> | ReturnType<typeof eq>,
+): Promise<Suscripcion | null> {
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
-      .limit(1);
+    const filas = await db.select().from(subscriptions).where(condicion).limit(1);
     return filas[0] ? filaASuscripcion(filas[0]) : null;
   } catch (e) {
     if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
@@ -742,7 +741,7 @@ async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Su
         proveedorRef: subscriptions.proveedorRef,
       })
       .from(subscriptions)
-      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .where(condicion)
       .limit(1);
     const f = filas[0];
     if (!f) return null;
@@ -762,6 +761,10 @@ async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Su
       proveedorRef: f.proveedorRef ?? null,
     };
   }
+}
+
+async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Suscripcion | null> {
+  return seleccionarSuscripcionEnDb(db, and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")));
 }
 
 export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripcion | null> {
@@ -937,18 +940,16 @@ export async function aplicarUpgradeInmediato(args: {
   const db = dbVivaTenant();
   if (!db) return upgradeEnMemoria(args);
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)))
-      .limit(1);
-    const f = filas[0];
-    if (!f || f.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
+    const actual = await seleccionarSuscripcionEnDb(
+      db,
+      and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)),
+    );
+    if (!actual || actual.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
     await db
       .update(subscriptions)
       .set({ planId: args.planId, planProgramado: null })
       .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)));
-    const sub: Suscripcion = { ...filaASuscripcion(f), planId: args.planId, planProgramado: null };
+    const sub: Suscripcion = { ...actual, planId: args.planId, planProgramado: null };
     crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
     return sub;
   } catch (e) {
@@ -972,18 +973,16 @@ export async function programarCambioPlan(args: {
   const db = dbVivaTenant();
   if (!db) return programarEnMemoria(args);
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)))
-      .limit(1);
-    const f = filas[0];
-    if (!f || f.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
+    const actual = await seleccionarSuscripcionEnDb(
+      db,
+      and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)),
+    );
+    if (!actual || actual.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
     await db
       .update(subscriptions)
       .set({ planProgramado: args.planProgramado, hasta: args.hasta })
       .where(eq(subscriptions.id, args.suscripcionId));
-    const sub: Suscripcion = { ...filaASuscripcion(f), planProgramado: args.planProgramado, hasta: args.hasta };
+    const sub: Suscripcion = { ...actual, planProgramado: args.planProgramado, hasta: args.hasta };
     crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
     return sub;
   } catch (e) {
@@ -1105,10 +1104,9 @@ export class ProveedorCobroDb implements ProveedorCobro {
     const db = dbVivaTenant();
     if (!db) return cancelarEnMemoria(suscripcionId);
     try {
-      const filas = await db.select().from(subscriptions).where(eq(subscriptions.id, suscripcionId)).limit(1);
-      const f = filas[0];
-      if (!f) throw new Error(`suscripción desconocida: ${suscripcionId}`);
-      if (f.estado !== "cancelada") {
+      const actual = await seleccionarSuscripcionEnDb(db, eq(subscriptions.id, suscripcionId));
+      if (!actual) throw new Error(`suscripción desconocida: ${suscripcionId}`);
+      if (actual.estado !== "cancelada") {
         try {
           await db
             .update(subscriptions)
@@ -1122,7 +1120,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
             .where(eq(subscriptions.id, suscripcionId));
         }
       }
-      const sub: Suscripcion = { ...filaASuscripcion(f), estado: "cancelada", estadoCobro: "cancelada" };
+      const sub: Suscripcion = { ...actual, estado: "cancelada", estadoCobro: "cancelada" };
       crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
@@ -1136,10 +1134,8 @@ export class ProveedorCobroDb implements ProveedorCobro {
     const db = dbVivaTenant();
     if (!db) return estadoEnMemoria(suscripcionId);
     try {
-      const filas = await db.select().from(subscriptions).where(eq(subscriptions.id, suscripcionId)).limit(1);
-      const f = filas[0];
-      if (!f) throw new Error(`suscripción desconocida: ${suscripcionId}`);
-      const sub = filaASuscripcion(f);
+      const sub = await seleccionarSuscripcionEnDb(db, eq(subscriptions.id, suscripcionId));
+      if (!sub) throw new Error(`suscripción desconocida: ${suscripcionId}`);
       crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {

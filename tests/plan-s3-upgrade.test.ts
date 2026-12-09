@@ -419,14 +419,20 @@ describe.skipIf(!hayPG)("PLAN-S3 PG: upgrade confirmado aísla tenants", () => {
         monto_prorrateo_centavos: MONTO_DIA_10.toString(),
       });
       const filaA = await conTenant("tenant-a", async () => {
-        const filas = await getTenantDb().select().from(subscriptions).where(eq(subscriptions.tenantId, uuidA));
+        const filas = await getTenantDb()
+          .select({ estado: subscriptions.estado, planId: subscriptions.planId, planProgramado: subscriptions.planProgramado })
+          .from(subscriptions)
+          .where(eq(subscriptions.tenantId, uuidA));
         return filas.filter((f) => f.estado === "activa");
       });
       expect(filaA).toHaveLength(1);
       expect(filaA[0]?.planId).toBe("plus");
       expect(filaA[0]?.planProgramado ?? null).toBeNull();
       const filaB = await conTenant("tenant-b", async () => {
-        const filas = await getTenantDb().select().from(subscriptions).where(eq(subscriptions.tenantId, uuidB));
+        const filas = await getTenantDb()
+          .select({ estado: subscriptions.estado, planId: subscriptions.planId, planProgramado: subscriptions.planProgramado })
+          .from(subscriptions)
+          .where(eq(subscriptions.tenantId, uuidB));
         return filas.filter((f) => f.estado === "activa");
       });
       expect(filaB).toHaveLength(1);
