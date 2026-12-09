@@ -14,6 +14,8 @@ resumen: Flujo operativo y checklist compacto (1 página) para iterar pulido vis
 
 Marco rector: `PRD-DS-04` (Tema Papel, fuentes del sistema, sin librería UI nueva, sin `framer-motion`, corte `P0`/`P1` = 0 + `review:gate` en `Approve`).
 
+> **Pasada 2 y baseline:** Para ver qué pantallas ya cerró Pasada 1 (`DS-S23-F1..F13`), qué superficies siguen pendientes, los gotchas de `PanelShell`/`control-app` o ejecutar una **Pasada 2 profunda** con un modelo más potente, leé `docs/guias/pulido-visual-pasada-profunda.md` (`GUIA-UI-02`).
+
 ## Reglas de eficiencia (evitar quemar tokens)
 
 1. **1 issue = 1 pantalla o flujo = 1 sesión fresca.** No mezclar pantallas en un mismo PR.

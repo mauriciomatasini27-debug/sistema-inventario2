@@ -6,6 +6,7 @@ Reglas cortas para agentes en este repo.
 
 - Estándares de revisión (juicios de tests, tipos de dominio y persistencia, leídos por `/code-review`): `CODING_STANDARDS.md`.
 - Gotchas de runtime de navegación (qué páginas usan `BaseLayout` vs `PanelShell`, islas `client:visible`, harness `?data=mil`): `docs/guias/gotchas-navegacion.md`.
+- Pulido visual (Tema Papel, oleadas `DS-S23` o segunda pasada profunda de diseño): `docs/guias/pulido-visual-skills.md` (y su referencia de baseline/Pasada 2 `docs/guias/pulido-visual-pasada-profunda.md`).
 - Estado rápido: `docs/ESTADO.md` (autogenerado con `npm run docs:estado`; no editar a mano). En rama de trabajo, `npm run docs:estado` imprime el estado en stdout y no escribe el archivo.
 - Para trabajar un PRD/ADR o un módulo: `npm run docs:context <tema|modulo|id>` y leé solo los docs y rangos de líneas que cita (más `docs/INDEX.md` para ubicar algo). No leas docs completos "por las dudas".
 - Nunca leas `docs/archivo/` (histórico deprecado) salvo pedido explícito.
