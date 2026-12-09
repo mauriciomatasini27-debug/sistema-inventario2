@@ -20,13 +20,14 @@ export type Feature =
   | "bot_rubro"
   | "asistente_ia";
 
-export interface PlanEjemplo {
+export interface PlanCatalogo {
   readonly id: PlanId;
   readonly nombre: string;
+  readonly precioMensualArs: number;
   // Precio mensual de referencia en USD, no publicado. A definir.
   readonly precioMensualUSD: number;
-  // Siempre true: distingue estos datos de un catálogo real futuro.
-  readonly ejemplo: true;
+  // true distingue PLANES_EJEMPLO del catálogo comercial real en ARS.
+  readonly ejemplo: boolean;
   readonly features: Readonly<Record<Feature, boolean>>;
   // Cupo mensual por feature; null = incluido sin techo definido aún.
   readonly cupos: Readonly<Record<Feature, number | null>>;
@@ -34,7 +35,21 @@ export interface PlanEjemplo {
   readonly modulosRubro: ReadonlyArray<string>;
 }
 
-export type Catalogo = ReadonlyArray<PlanEjemplo>;
+export type PlanEjemplo = PlanCatalogo;
+
+export type Catalogo = ReadonlyArray<PlanCatalogo>;
+
+export const PRECIOS_MENSUALES_ARS: Readonly<Record<PlanId, number>> = Object.freeze({
+  basico: 20000,
+  plus: 30000,
+  pro: 40000,
+});
+
+export const CUPOS_WHATSAPP_MENSUALES: Readonly<Record<PlanId, number>> = Object.freeze({
+  basico: 0,
+  plus: 50,
+  pro: 150,
+});
 
 // TARIFA-META: la tarifa USD de WhatsApp/Meta no se publica ni se fija en el
 // catálogo de planes (confirmar contra Meta; ver costos-por-cliente). Evita
@@ -53,12 +68,14 @@ function plan(
   features: Readonly<Record<Feature, boolean>>,
   cupos: Readonly<Record<Feature, number | null>>,
   modulosRubro: ReadonlyArray<string>,
-): PlanEjemplo {
+  ejemplo = true,
+): PlanCatalogo {
   return Object.freeze({
     id,
     nombre,
+    precioMensualArs: PRECIOS_MENSUALES_ARS[id],
     precioMensualUSD,
-    ejemplo: true as const,
+    ejemplo,
     features: Object.freeze({ ...features }),
     cupos: Object.freeze({ ...cupos }),
     modulosRubro: Object.freeze([...modulosRubro]),
@@ -101,7 +118,37 @@ export const PLANES_EJEMPLO: Catalogo = Object.freeze([
   ),
 ]);
 
-export function planDe(catalogo: Catalogo, id: string): PlanEjemplo {
+export const PLANES_ARS: Catalogo = Object.freeze([
+  plan(
+    "basico",
+    "Básico",
+    15,
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: false, bot_rubro: false, asistente_ia: false },
+    { ...SIN_CUPO, bot_consulta: CUPOS_WHATSAPP_MENSUALES.basico },
+    [],
+    false,
+  ),
+  plan(
+    "plus",
+    "Plus",
+    35,
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true },
+    { ...SIN_CUPO, bot_consulta: CUPOS_WHATSAPP_MENSUALES.plus },
+    ["quiosco"],
+    false,
+  ),
+  plan(
+    "pro",
+    "Pro",
+    59,
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true },
+    { ...SIN_CUPO, bot_consulta: CUPOS_WHATSAPP_MENSUALES.pro },
+    ["quiosco", "pyme", "fabrica"],
+    false,
+  ),
+]);
+
+export function planDe(catalogo: Catalogo, id: string): PlanCatalogo {
   const encontrado = catalogo.find((p) => p.id === id);
   if (!encontrado) throw new Error(`plan desconocido: ${id}`);
   return encontrado;
@@ -194,12 +241,14 @@ export function cambioDePlan(args: {
   const catalogo = args.catalogo ?? PLANES_EJEMPLO;
   const actual = planDe(catalogo, actualId);
   const destino = planDe(catalogo, destinoId);
-  if (destino.precioMensualUSD > actual.precioMensualUSD) {
+  const precioActual = actual.ejemplo ? actual.precioMensualUSD : actual.precioMensualArs;
+  const precioDestino = destino.ejemplo ? destino.precioMensualUSD : destino.precioMensualArs;
+  if (precioDestino > precioActual) {
     if (!Number.isInteger(diaDelCiclo) || !Number.isInteger(diasCiclo) || diaDelCiclo < 1 || diasCiclo < 1 || diaDelCiclo > diasCiclo) {
       throw new Error("ciclo inválido");
     }
     const restantes = diasCiclo - diaDelCiclo;
-    const difCentavos = BigInt(Math.round((destino.precioMensualUSD - actual.precioMensualUSD) * 100));
+    const difCentavos = BigInt(Math.round((precioDestino - precioActual) * 100));
     const num = 2n * difCentavos * BigInt(restantes) + BigInt(diasCiclo);
     const monto = num / (2n * BigInt(diasCiclo));
     return { efecto: "inmediato", montoProrrateoCentavos: monto };

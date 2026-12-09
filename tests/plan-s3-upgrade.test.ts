@@ -16,7 +16,7 @@ import {
   planIncluye,
   programarCambioPlan,
 } from "../src/lib/repos/planes.js";
-import { cambioDePlan } from "../src/modules/planes/catalogo.js";
+import { cambioDePlan, PLANES_ARS } from "../src/modules/planes/catalogo.js";
 import { posicionProrrateo } from "../src/modules/planes/ciclo.js";
 import {
   BillingProviderFalso,
@@ -31,8 +31,8 @@ import { POST as postCambiar } from "../src/pages/api/plan/cambiar.js";
 
 const HOY = new Date("2026-10-18T12:00:00Z");
 const DESDE_DIA_10 = new Date("2026-10-09T15:00:00Z");
-const MONTO_DIA_10 = 1333n;
-const MONTO_DIA_11 = 1267n;
+const MONTO_DIA_10 = 666667n;
+const MONTO_DIA_11 = 633333n;
 
 function singleSinDb() {
   delete process.env.TENANT_MODE;
@@ -133,7 +133,13 @@ afterEach(() => {
 describe("PLAN-S3 posición del prorrateo", () => {
   it("el día 10 de un ciclo de 30 anclado en desde deja 20 días", () => {
     expect(posicionProrrateo({ desde: DESDE_DIA_10, ahora: HOY })).toEqual({ diaDelCiclo: 10, diasCiclo: 30 });
-    const r = cambioDePlan({ actualId: "basico", destinoId: "plus", diaDelCiclo: 10, diasCiclo: 30 });
+    const r = cambioDePlan({
+      catalogo: PLANES_ARS,
+      actualId: "basico",
+      destinoId: "plus",
+      diaDelCiclo: 10,
+      diasCiclo: 30,
+    });
     expect(r).toEqual({ efecto: "inmediato", montoProrrateoCentavos: MONTO_DIA_10 });
   });
 
@@ -142,7 +148,13 @@ describe("PLAN-S3 posición del prorrateo", () => {
       diaDelCiclo: 11,
       diasCiclo: 30,
     });
-    const once = cambioDePlan({ actualId: "basico", destinoId: "plus", diaDelCiclo: 11, diasCiclo: 30 });
+    const once = cambioDePlan({
+      catalogo: PLANES_ARS,
+      actualId: "basico",
+      destinoId: "plus",
+      diaDelCiclo: 11,
+      diasCiclo: 30,
+    });
     expect(once).toEqual({ efecto: "inmediato", montoProrrateoCentavos: MONTO_DIA_11 });
     expect(posicionProrrateo({ desde: null, ahora: HOY })).toEqual({ diaDelCiclo: 1, diasCiclo: 30 });
     expect(posicionProrrateo({ desde: new Date("2026-10-20T15:00:00Z"), ahora: HOY }).diaDelCiclo).toBe(1);

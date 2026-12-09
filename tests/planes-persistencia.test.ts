@@ -28,10 +28,11 @@ describe("PLAN-S1/S10 memoria: catálogo, suscripción única y contadores", () 
     olvidarPlanesEnMemoria();
   });
 
-  it("el catálogo en memoria trae Básico/Plus/Pro con cupo 100 de bot en Básico", async () => {
+  it("el catálogo en memoria trae Básico/Plus/Pro con precios ARS y cupos 0/50/150 de bot", async () => {
     const catalogo = await leerCatalogo();
     expect(catalogo.map((p) => p.id)).toEqual(["basico", "plus", "pro"]);
-    expect(catalogo.find((p) => p.id === "basico")?.cupos.bot_consulta).toBe(100);
+    expect(catalogo.map((p) => p.precioMensualArs)).toEqual([20000, 30000, 40000]);
+    expect(catalogo.map((p) => p.cupos.bot_consulta)).toEqual([0, 50, 150]);
   });
 
   it("planIncluye refleja el plan activo: Básico niega asistente_ia, Plus lo afirma (PLAN-S1)", async () => {
@@ -39,9 +40,10 @@ describe("PLAN-S1/S10 memoria: catálogo, suscripción única y contadores", () 
     const tenant = `mem-t-${Date.now().toString(36)}`;
     await cobro.crearSuscripcion({ tenantId: tenant, planId: "basico" });
     expect(await planIncluye(tenant, "asistente_ia")).toEqual({ incluida: false, cupo: null, planId: "basico" });
-    expect(await planIncluye(tenant, "bot_consulta")).toEqual({ incluida: true, cupo: 100, planId: "basico" });
+    expect(await planIncluye(tenant, "bot_consulta")).toEqual({ incluida: true, cupo: 0, planId: "basico" });
     await cobro.crearSuscripcion({ tenantId: tenant, planId: "plus" });
     expect(await planIncluye(tenant, "asistente_ia")).toEqual({ incluida: true, cupo: null, planId: "plus" });
+    expect(await planIncluye(tenant, "bot_consulta")).toEqual({ incluida: true, cupo: 50, planId: "plus" });
   });
 
   it("una sola suscripción activa por tenant: crear de nuevo reemplaza y cancela la anterior", async () => {
@@ -118,7 +120,8 @@ describe.skipIf(!hayPG)("PLAN-S1/S10 PG: catálogo desde DB, una activa y contad
     fijarMulti();
     const catalogo = await conTenant("tenant-a", () => leerCatalogo());
     expect(catalogo.map((p) => p.id)).toEqual(["basico", "plus", "pro"]);
-    expect(catalogo.find((p) => p.id === "basico")?.cupos.bot_consulta).toBe(100);
+    expect(catalogo.map((p) => p.precioMensualArs)).toEqual([20000, 30000, 40000]);
+    expect(catalogo.map((p) => p.cupos.bot_consulta)).toEqual([0, 50, 150]);
   });
 
   it("planIncluye aísla tenants: A en Básico niega asistente_ia, B en Plus lo afirma", async () => {

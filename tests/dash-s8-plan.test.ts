@@ -103,8 +103,12 @@ describe("DASH-S8 GET /api/plan/resumen", () => {
     const asistente = body["asistente"] as Record<string, unknown>;
     expect(asistente["incluido"]).toBe(false);
     expect(String(asistente["explicacion"])).toContain("Sin plan activo");
-    expect(JSON.stringify(body)).not.toMatch(/\$\s*\d/);
-    expect(JSON.stringify(body)).not.toContain("precio");
+    expect(body["precio_mensual_ars"]).toBeNull();
+    expect(body["otros_planes"]).toEqual([
+      { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
+      { id: "plus", nombre: "Plus", precio_mensual_ars: 30000 },
+      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
+    ]);
   });
 
   it("con plan Plus y uso devuelve usado, restante y porcentaje", async () => {
