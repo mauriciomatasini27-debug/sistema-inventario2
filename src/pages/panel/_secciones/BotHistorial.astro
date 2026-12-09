@@ -10,7 +10,7 @@
       <button id="hist-refrescar" type="button">Actualizar</button>
     </div>
     <div class="estado" id="hist-estado" role="status">Cargando…</div>
-    <div id="hist-scroll" class="hist-scroll" tabindex="0">
+    <div id="hist-scroll" class="hist-scroll" tabindex="0" hidden>
       <div id="hist-spacer" class="hist-spacer"></div>
       <div id="hist-lista" class="hist-lista"></div>
     </div>
@@ -19,13 +19,14 @@
 
   <style is:global>
     .hist-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
-    .hist-scroll { position: relative; overflow-y: auto; max-height: min(70vh, 640px); border: 1px solid var(--tema-linea); border-radius: 8px; }
+    .hist-filtros > label { flex: 1 1 160px; }
+    .hist-scroll { position: relative; overflow-y: auto; max-height: min(70vh, 640px); margin-top: 12px; border: 1px solid var(--tema-linea); border-radius: 8px; }
     .hist-spacer { width: 100%; }
     .hist-lista { position: absolute; left: 0; right: 0; top: 0; }
     .hist-fila { box-sizing: border-box; height: 88px; padding: 8px 12px; border-bottom: 1px solid var(--tema-linea); overflow: hidden; }
-    .hist-meta { font-size: 12px; color: var(--tema-texto-suave); }
-    .hist-preg { font-weight: 600; margin: 4px 0; }
-    .hist-resp { color: var(--tema-texto-suave); font-size: 14px; }
+    .hist-meta { font-size: 12px; color: var(--tema-texto-suave); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hist-preg { font-weight: 600; margin: 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hist-resp { color: var(--tema-texto-suave); font-size: 14px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hist-volver { margin-top: 12px; font-size: 14px; }
   </style>
 
@@ -71,6 +72,8 @@
 
   const pintarVentana = (): void => {
     const scroll = $("hist-scroll");
+    scroll.hidden = filas.length === 0;
+    if (filas.length === 0) return;
     const v = ventanaVisible({ total: filas.length, scrollTop: scroll.scrollTop, altoVista: scroll.clientHeight });
     ($("hist-spacer") as HTMLElement).style.height = `${v.altoTotal}px`;
     const lista = $("hist-lista");
@@ -83,14 +86,17 @@
       row.className = "hist-fila";
       row.style.height = `${ALTO_FILA_PX}px`;
       const meta = document.createElement("p");
-      meta.className = "hist-meta";
+      meta.className = "hist-meta tnum";
       meta.textContent = `${horaMinutoAR(f.creadoEnMs)} · ${f.telefono} · ${f.fuente === "db" ? "catálogo en base" : "memoria del proceso"}`;
+      meta.title = meta.textContent;
       const pre = document.createElement("p");
       pre.className = "hist-preg";
       pre.textContent = f.pregunta;
+      pre.title = f.pregunta;
       const res = document.createElement("p");
       res.className = "hist-resp";
       res.textContent = f.respuesta;
+      res.title = f.respuesta;
       row.append(meta, pre, res);
       lista.appendChild(row);
     }
@@ -107,10 +113,12 @@
     try {
       const r = await fetch("/api/whatsapp/historial?" + params().toString(), { credentials: "same-origin" });
       if (r.status === 503) {
+        pintarVentana();
         setEstado("La base del comercio no está disponible. Probá más tarde.");
         return;
       }
       if (!r.ok) {
+        pintarVentana();
         setEstado("No pudimos cargar el historial.");
         return;
       }
