@@ -1,4 +1,5 @@
 import { esSingle, gateJob } from "./tenant-context.js";
+import { leerVarEntorno } from "./env.js";
 import { conTenant } from "./tenant-mode.js";
 import { BaseNoDisponible } from "./server-db.js";
 import { jsonError } from "./control.js";
@@ -55,7 +56,7 @@ export async function correrJobVencimientos(
   cuerpo: (tenantId: string) => Promise<Response>,
 ): Promise<Response> {
   if (request.headers.get("X-Job-Secret") !== null) {
-    const esperado = process.env.JOBS_SECRET;
+    const esperado = leerVarEntorno("JOBS_SECRET");
     if (!esperado || request.headers.get("X-Job-Secret") !== esperado) {
       return Response.json({ error: "no autorizado" }, { status: 401 });
     }

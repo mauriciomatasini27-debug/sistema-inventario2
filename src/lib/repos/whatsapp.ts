@@ -6,6 +6,7 @@ import { purchaseOrders } from "../../db/schema-proveedores.js";
 import { suppliers } from "../../db/schema-proveedores.js";
 import { productAliases, whatsappSessions } from "../../db/schema-whatsapp.js";
 import { conTenant, esModoAisladoPorTenant, esModoShared, tenantActual } from "../tenant-mode.js";
+import { leerVarEntorno } from "../env.js";
 import { getControlDb } from "../db.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import {
@@ -290,7 +291,7 @@ export interface BotLinkVivo {
 // duenoAviso). Sin URL en single/shared-lab se usa el mapa global; en multi sin
 // base se propaga BaseNoDisponible para que la ruta responda 503.
 export async function linksBotVivos(): Promise<Map<string, BotLinkVivo>> {
-  if (!process.env.CONTROL_DATABASE_URL) {
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) {
     if (esModoAisladoPorTenant() && !esModoShared()) throw new BaseNoDisponible();
     const memoria = new Map<string, BotLinkVivo>();
     for (const [numero, l] of control.botLinks) {

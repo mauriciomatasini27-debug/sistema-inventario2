@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { leerVarEntorno } from "./env.js";
 import { control, resetStore, store } from "./store.js";
 import { cookieSesion, crearSesion } from "../modules/auth/sesiones.js";
 import { crearProveedorCobro } from "./repos/planes.js";
@@ -27,7 +28,7 @@ const PRODUCTOS = [
 ] as const;
 
 export function controlAppDevHabilitado(): boolean {
-  return process.env.CONTROL_APP_DEV === "1" && process.env.NODE_ENV !== "production";
+  return leerVarEntorno("CONTROL_APP_DEV") === "1" && leerVarEntorno("NODE_ENV") !== "production";
 }
 
 function ahora(): string {

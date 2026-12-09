@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { leerVarEntorno } from "./env.js";
 
 // P1-80: manifest oficial Mercado Pago (id/request-id/ts) + HMAC-SHA256 del secreto del panel.
 export const MP_WEBHOOK_SKEW_MS = 5 * 60 * 1000;
@@ -6,7 +7,7 @@ export const MP_WEBHOOK_SKEW_MS = 5 * 60 * 1000;
 const UMBRAL_TS_MS = 1e12;
 
 export function esProduccionMpWebhook(): boolean {
-  return process.env.NODE_ENV === "production";
+  return leerVarEntorno("NODE_ENV") === "production";
 }
 
 export function permiteBypassTestMpWebhook(env: NodeJS.ProcessEnv = process.env): boolean {

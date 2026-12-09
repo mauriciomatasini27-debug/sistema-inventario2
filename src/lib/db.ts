@@ -1,5 +1,6 @@
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { leerVarEntorno } from "./env.js";
 import { esModoMulti, esModoShared, tenantActual } from "./tenant-mode.js";
 
 const clients = new Map<string, ReturnType<typeof postgres>>();
@@ -77,7 +78,7 @@ export function reclamarIdBaseLibre(
 // Por qué lazy: Astro importa este módulo en build sin env/DB; conectar a nivel
 // superior rompería `astro build` y mezclaría pools entre tenants.
 export function getControlDb() {
-  const url = process.env.CONTROL_DATABASE_URL;
+  const url = leerVarEntorno("CONTROL_DATABASE_URL");
   if (!url) throw new Error("Falta CONTROL_DATABASE_URL");
   return dbFor(url);
 }
@@ -92,19 +93,19 @@ export function getTenantDb(tenantId?: string) {
     // Por qué fail-closed: sin tenant (o sin base propia) caer a la
     // compartida mezcla comprobantes entre comercios (ISO-S2).
     if (!resuelto) throw new Error("Falta tenant");
-    const propia = process.env[`TENANT_DATABASE_URL_${resuelto}`];
+    const propia = leerVarEntorno(`TENANT_DATABASE_URL_${resuelto}`);
     if (!propia) throw new Error(`Falta TENANT_DATABASE_URL_${resuelto}`);
     return dbFor(propia);
   }
   // ADR-0116: shared siempre abre TENANT_DATABASE_URL. El filtro por fila es C3.
   if (esModoShared()) {
     if (!resuelto) throw new Error("Falta tenant");
-    const url = process.env.TENANT_DATABASE_URL;
+    const url = leerVarEntorno("TENANT_DATABASE_URL");
     if (!url) throw new Error("Falta TENANT_DATABASE_URL");
     return dbFor(url);
   }
   const key = resuelto ? `TENANT_DATABASE_URL_${resuelto}` : "TENANT_DATABASE_URL";
-  const url = (resuelto && process.env[key]) || process.env.TENANT_DATABASE_URL;
+  const url = (resuelto && leerVarEntorno(key)) || leerVarEntorno("TENANT_DATABASE_URL");
   if (!url) throw new Error("Falta TENANT_DATABASE_URL");
   return dbFor(url);
 }
@@ -112,7 +113,7 @@ export function getTenantDb(tenantId?: string) {
 // P1-73/P1-76: webhook MP en shared sin comercio en contexto usa TENANT_PLATAFORMA_SHARED.
 export function getSharedDbPlataforma() {
   if (!esModoShared()) throw new Error("getSharedDbPlataforma solo en TENANT_MODE=shared");
-  const url = process.env.TENANT_DATABASE_URL;
+  const url = leerVarEntorno("TENANT_DATABASE_URL");
   if (!url) throw new Error("Falta TENANT_DATABASE_URL");
   return dbFor(url);
 }

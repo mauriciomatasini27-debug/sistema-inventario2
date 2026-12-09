@@ -5,6 +5,7 @@
 // modules/auth/bot.ts y modules/auth/segundo-canal.ts.
 
 import { control } from "./store.js";
+import { leerVarEntorno } from "./env.js";
 import { membershipActiva } from "./control.js";
 import {
   armarTextoAlertaSeguridad,
@@ -19,8 +20,8 @@ import { construir_texto } from "../modules/whatsapp/envio.js";
 import { enviar_whatsapp } from "../modules/whatsapp/cliente-cloud.js";
 
 function credenciales(): { phoneNumberId: string; token: string } | null {
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID ?? "";
-  const token = process.env.WHATSAPP_TOKEN ?? "";
+  const phoneNumberId = leerVarEntorno("WHATSAPP_PHONE_NUMBER_ID");
+  const token = leerVarEntorno("WHATSAPP_TOKEN");
   if (!phoneNumberId || !token) return null;
   return { phoneNumberId, token };
 }
@@ -99,9 +100,9 @@ export async function notificarAlertaSeguridad(opts: {
 }
 
 async function enviarEmailResend(para: string, asunto: string, texto: string): Promise<void> {
-  const key = process.env.RESEND_API_KEY ?? "";
+  const key = leerVarEntorno("RESEND_API_KEY");
   if (!key) return;
-  const from = process.env.EMAIL_FROM ?? "Inventario <seguridad@local>";
+  const from = leerVarEntorno("EMAIL_FROM") || "Inventario <seguridad@local>";
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 5000);
   try {

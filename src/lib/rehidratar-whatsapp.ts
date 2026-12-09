@@ -9,6 +9,7 @@ import {
 } from "./control-db.js";
 import { numeroOcupadoPorOtro } from "../modules/auth/bot.js";
 import { getControlDb } from "./db.js";
+import { leerVarEntorno } from "./env.js";
 import { rehidratarMembresias } from "./rehidratar-membresia.js";
 import { rehidratarUsuario } from "./rehidratar-usuario.js";
 import { control, type ControlUser } from "./store.js";
@@ -204,7 +205,7 @@ async function leerMembresiasDeSubsDb(subs: readonly string[]): Promise<FilaMemb
 }
 
 export async function leerWhatsappNumeroDb(numeroE164: string): Promise<SnapshotWhatsappNumero | null> {
-  if (!process.env.CONTROL_DATABASE_URL) return null;
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) return null;
   try {
     const db = getControlDb();
     const identRows = await db
@@ -260,7 +261,7 @@ export async function leerWhatsappNumeroDb(numeroE164: string): Promise<Snapshot
 }
 
 export async function leerWhatsappComercioDb(tenantId: string): Promise<SnapshotWhatsappComercio | null> {
-  if (!process.env.CONTROL_DATABASE_URL) return null;
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) return null;
   try {
     const db = getControlDb();
     const identRows = await db
