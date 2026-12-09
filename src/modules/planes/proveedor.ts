@@ -6,7 +6,12 @@
 // el cableado hasta que exista la migración de subscriptions.
 
 import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../../db/schema-planes.js";
+import { leerVarEntorno } from "../../lib/env.js";
 import { planDe, type Catalogo, type PlanId } from "./catalogo.js";
+
+function resolverAccessToken(accessToken?: string): string {
+  return accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN");
+}
 
 const MP_PREAPPROVAL_URL = "https://api.mercadopago.com/preapproval";
 const MP_AUTHORIZED_PAYMENTS_URL = "https://api.mercadopago.com/authorized_payments";
@@ -34,7 +39,7 @@ export async function crearPreaprobacionMercadoPago(args: {
       preapprovalId: `sim-${args.tenantId.slice(0, 8)}-${args.planId}`,
     };
   }
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
   try {
@@ -91,7 +96,7 @@ export async function crearPreaprobacionSuscripcionMp(
     readonly fetchImpl?: typeof fetch | undefined;
   },
 ): Promise<ResultadoSuscripcionMp> {
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
   try {
@@ -124,7 +129,7 @@ export async function actualizarMontoPreaprobacionMp(args: {
 }): Promise<ResultadoActualizacionMp> {
   const id = args.preapprovalId;
   if (id.startsWith("sim-")) return { ok: true, modo: "simulado", preapprovalId: id };
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales", preapprovalId: id };
   const fetchFn = args.fetchImpl ?? fetch;
   try {
@@ -185,7 +190,7 @@ async function consultarMp<T>(
   url: string,
   args: { readonly accessToken?: string | undefined; readonly fetchImpl?: typeof fetch | undefined },
 ): Promise<ResultadoConsultaMp<T>> {
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
   try {

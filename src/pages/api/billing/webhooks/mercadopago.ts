@@ -6,6 +6,7 @@ import {
   notificarSuscripcionMora as notificarSuscripcionMoraDefault,
   type DatosSuscripcionOperador,
 } from "../../../../lib/notificador-operador.js";
+import { leerVarEntorno } from "../../../../lib/env.js";
 import { BaseNoDisponible } from "../../../../lib/server-db.js";
 import { control } from "../../../../lib/store.js";
 import {
@@ -400,7 +401,7 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
       return Response.json({ error: "json invalido" }, { status: 422 });
     }
 
-    const secreto = process.env.MP_WEBHOOK_SECRET ?? "";
+    const secreto = leerVarEntorno("MP_WEBHOOK_SECRET");
     const esTest = request.headers.get("x-test") === "true";
     const bypassSinFirma = !secreto && permiteBypassTestMpWebhook() && esTest;
     const dataId =
