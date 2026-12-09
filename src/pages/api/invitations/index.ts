@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { contarMiembrosActivos, exigirReauthReciente, jsonError } from "../../../lib/control.js";
 import { aplicarEfectoInvitacion } from "../../../lib/control-db.js";
 import { control } from "../../../lib/store.js";
@@ -67,9 +68,9 @@ function responder(resultado: Exclude<ResultadoInvitar, { tipo: "lista" }>): Res
 }
 
 async function avisarLink(para: string, link: string): Promise<"enviado" | "omitido"> {
-  const key = process.env.RESEND_API_KEY ?? "";
+  const key = leerVarEntorno("RESEND_API_KEY");
   if (!key) return "omitido";
-  const from = process.env.EMAIL_FROM ?? "Inventario <seguridad@local>";
+  const from = leerVarEntorno("EMAIL_FROM") || "Inventario <seguridad@local>";
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {

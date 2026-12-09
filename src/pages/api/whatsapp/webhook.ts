@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { control } from "../../../lib/store.js";
 import { membershipActiva } from "../../../lib/control.js";
 import { persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
@@ -142,7 +143,8 @@ export const GET: APIRoute = async ({ request }) => {
   if (!parsed.success) return new Response("forbidden", { status: 403 });
   const q = parsed.data;
   if (q["hub.mode"] !== "subscribe") return new Response("forbidden", { status: 403 });
-  if (q["hub.verify_token"] !== process.env.WHATSAPP_VERIFY_TOKEN) return new Response("forbidden", { status: 403 });
+  const verifyToken = leerVarEntorno("WHATSAPP_VERIFY_TOKEN");
+  if (!verifyToken || q["hub.verify_token"] !== verifyToken) return new Response("forbidden", { status: 403 });
   return new Response(q["hub.challenge"], { status: 200, headers: { "content-type": "text/plain" } });
 };
 
@@ -869,7 +871,7 @@ async function aplicarEstadosDeEnvio(estados: readonly EstadoRecibido[]): Promis
 export const POST: APIRoute = async ({ request }) => {
   const raw = await request.text();
   const firma = request.headers.get("X-Hub-Signature-256");
-  const secret = process.env.WHATSAPP_APP_SECRET ?? "";
+  const secret = leerVarEntorno("WHATSAPP_APP_SECRET");
   // Sin secret configurado se rechaza (nunca procesar sin verificar firma).
   if (!secret || !verificar_firma_meta({ appSecret: secret, rawBody: raw, signatureHeader: firma })) {
     return Response.json({ error: "firma invalida" }, { status: 403 });
