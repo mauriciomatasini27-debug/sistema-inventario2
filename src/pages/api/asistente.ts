@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../lib/store.js";
+import { leerVarEntorno } from "../../lib/env.js";
 import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../lib/control.js";
 import { BaseNoDisponible } from "../../lib/server-db.js";
 import { leerCatalogo, planIncluye } from "../../lib/repos/planes.js";
@@ -137,7 +138,7 @@ export const POST: APIRoute = async ({ request }) => {
   // Sin ASSISTANT_LLM_KEY el proveedor es el fake, que devuelve el prompt
   // crudo: en producción eso no se le muestra a nadie.
   const proveedor = crear_proveedor_llm_desde_env();
-  const controlAppDev = process.env.CONTROL_APP_DEV === "1" && process.env.NODE_ENV !== "production";
+  const controlAppDev = leerVarEntorno("CONTROL_APP_DEV") === "1" && leerVarEntorno("NODE_ENV") !== "production";
   if (proveedor instanceof ProveedorLLMFake && !controlAppDev) {
     return Response.json(
       { error: "El asistente IA todavía no está configurado.", codigo: "asistente_no_configurado" },

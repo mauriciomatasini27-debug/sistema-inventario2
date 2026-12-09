@@ -12,6 +12,7 @@ import { destinoLogin } from "../../../modules/auth/destino-login.js";
 import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
 import { control } from "../../../lib/store.js";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { leerInvitacionPorHash, persistirSesion, persistirUsuario } from "../../../lib/control-db.js";
 import { rehidratarMembresias } from "../../../lib/rehidratar-membresia.js";
 import { notificarAlertaSeguridad } from "../../../lib/alertas-seguridad.js";
@@ -250,7 +251,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
     lastSeenAt: ahora.toISOString(),
     reauthAt: ahora.toISOString(),
   });
-  if (!sesionPersistida && process.env.CONTROL_DATABASE_URL) {
+  if (!sesionPersistida && leerVarEntorno("CONTROL_DATABASE_URL")) {
     control.sessions.delete(creada.registro.idHash);
     return falloIngreso(
       request,
