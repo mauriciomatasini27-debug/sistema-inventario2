@@ -167,13 +167,11 @@ async function persistirVinculoPreaprobacionDb(
   const db = dbPreapprovalVinculo();
   if (!db) return;
   const intentarSinPlanId = async () => {
-    await db
-      .insert(mpPreapprovalTenants)
-      .values({ preapprovalId, tenantId })
-      .onConflictDoUpdate({
-        target: mpPreapprovalTenants.preapprovalId,
-        set: { tenantId },
-      });
+    await db.execute(sql`
+      INSERT INTO mp_preapproval_tenants (preapproval_id, tenant_id)
+      VALUES (${preapprovalId}, ${tenantId})
+      ON CONFLICT (preapproval_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id
+    `);
   };
   try {
     if (planId) {
@@ -1041,23 +1039,37 @@ export class ProveedorCobroDb implements ProveedorCobro {
       const id = randomUUID();
       const insertar = async (conNuevasColumnas: boolean) => {
         await db.transaction(async (tx) => {
-          await tx
-            .update(subscriptions)
-            .set({
-              estado: "cancelada",
-              hasta: new Date(),
-              ...(conNuevasColumnas ? { estadoCobro: "cancelada" } : {}),
-            })
-            .where(and(eq(subscriptions.tenantId, args.tenantId), eq(subscriptions.estado, "activa")));
-          await tx.insert(subscriptions).values({
-            id,
-            tenantId: args.tenantId,
-            planId: args.planId,
-            estado: "activa",
-            proveedor: origen,
-            proveedorRef,
-            ...(conNuevasColumnas ? { estadoCobro, proximoCobro, fechaPrimerRechazo: null } : {}),
-          });
+          if (conNuevasColumnas) {
+            await tx
+              .update(subscriptions)
+              .set({
+                estado: "cancelada",
+                hasta: new Date(),
+                estadoCobro: "cancelada",
+              })
+              .where(and(eq(subscriptions.tenantId, args.tenantId), eq(subscriptions.estado, "activa")));
+            await tx.insert(subscriptions).values({
+              id,
+              tenantId: args.tenantId,
+              planId: args.planId,
+              estado: "activa",
+              proveedor: origen,
+              proveedorRef,
+              estadoCobro,
+              proximoCobro,
+              fechaPrimerRechazo: null,
+            });
+          } else {
+            await tx.execute(sql`
+              UPDATE subscriptions
+              SET estado = 'cancelada', hasta = now()
+              WHERE tenant_id = ${args.tenantId} AND estado = 'activa'
+            `);
+            await tx.execute(sql`
+              INSERT INTO subscriptions (id, tenant_id, plan_id, estado, proveedor, proveedor_ref)
+              VALUES (${id}, ${args.tenantId}, ${args.planId}, 'activa', ${origen}, ${proveedorRef})
+            `);
+          }
         });
       };
       try {
