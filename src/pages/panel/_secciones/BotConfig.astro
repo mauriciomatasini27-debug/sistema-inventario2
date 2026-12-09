@@ -6,7 +6,7 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
     <div id="vinc-lista" class="vinc-lista"></div>
     <div class="estado" id="vinc-estado" role="status">Cargando…</div>
 
-    <div id="vinc-vacio" hidden>
+    <div id="vinc-vacio" class="vinc-vacio" hidden>
       <p>Todavía no hay teléfonos vinculados al bot.</p>
       <button id="vinc-vincular" type="button">Vincular WhatsApp</button>
     </div>
@@ -20,8 +20,8 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
     </form>
 
     <div id="vinc-codigo" hidden>
-      <p>Mandá <b>VINCULAR <span id="vinc-codigo-valor" class="vinc-codigo"></span></b> al número del bot.</p>
-      <p id="vinc-cuenta-texto">El código vence en <span id="vinc-cuenta" aria-live="polite">10:00</span></p>
+      <p>Mandá <b>VINCULAR <span id="vinc-codigo-valor" class="vinc-codigo tnum"></span></b> al número del bot.</p>
+      <p id="vinc-cuenta-texto">El código vence en <span id="vinc-cuenta" class="tnum" aria-live="polite">10:00</span></p>
     </div>
     <p class="vinc-optin">El opt-in lo da cada persona escribiendo ALTA al bot; el Dueño no lo cambia por otro.</p>
   </section>
@@ -40,9 +40,11 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
   .vinc-codigo { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 4px; }
   #vinc-cuenta { font-variant-numeric: tabular-nums; }
   .vinc-vencido { color: var(--tema-texto-suave); text-decoration: line-through; }
+  .vinc-vacio { display: grid; gap: 10px; justify-items: start; }
+  .vinc-vacio p { margin: 0; }
   .vinc-error { display: block; min-height: 14px; color: var(--estado-peligro); font-size: 12px; }
-  .vinc-optin { color: var(--tema-texto-suave); font-size: 12px; }
-  .vinc-historial { margin-top: 8px; font-size: 14px; }
+  .vinc-optin { margin: 12px 0 0; color: var(--tema-texto-suave); font-size: 12px; }
+  .vinc-historial { margin: 12px 0; font-size: 14px; }
 </style>
 
 <script>
@@ -76,7 +78,7 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
       const fila = document.createElement("div");
       fila.className = "vinc-fila";
       const numero = document.createElement("span");
-      numero.className = "vinc-num";
+      numero.className = "vinc-num tnum";
       numero.textContent = t.numero_enmascarado;
       const estado = document.createElement("span");
       estado.className = "vinc-estado";

@@ -4,11 +4,41 @@ import { moduloIndice } from "../../lib/panel-modulos.js";
 const bot = moduloIndice("bot");
 ---
 <section class="card card-ember card-ember--ambar" id="bot-modulos" data-modulo-indice={bot.id}>
-  <h2>Módulos del bot <a href={bot.href}>Configurar bot</a> <a href="#bot-modulos">↗</a></h2>
-  <div class="mini">Lo que el bot de WhatsApp puede hacer en tu comercio (BOT-S1). Solo el Dueño edita.</div>
-  <div id="bot-lista"></div>
-  <div class="estado" id="bot-estado">Módulos: cargando…</div>
+  <h2>Módulos del bot</h2>
+  <div class="mini">Lo que el bot de WhatsApp puede hacer en tu comercio. Solo el Dueño edita.</div>
+  <div id="bot-lista" class="bot-modulos-lista"></div>
+  <div class="estado" id="bot-estado" role="status" aria-live="polite">Módulos: cargando…</div>
 </section>
+
+<style is:global>
+  .bot-modulos-lista {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .panel-shell label.bot-modulo-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: 14px;
+    color: var(--tema-texto);
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .panel-shell label.bot-modulo-item > input.bot-modulo-check {
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+    min-height: 20px;
+    padding: 0;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--tema-acento);
+    cursor: pointer;
+  }
+</style>
 
 <script>
   import { confirmar } from "../../lib/confirmar-dom.js";
@@ -22,9 +52,10 @@ const bot = moduloIndice("bot");
     const activos = new Set(j.activos || []);
     (j.modulos || []).forEach((m) => {
       const label = document.createElement("label");
-      label.style.cssText = "display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px";
+      label.className = "bot-modulo-item";
       const cb = document.createElement("input");
       cb.type = "checkbox";
+      cb.className = "bot-modulo-check";
       cb.checked = activos.has(m);
       cb.disabled = !j.puede_editar;
       cb.dataset.modulo = m;
