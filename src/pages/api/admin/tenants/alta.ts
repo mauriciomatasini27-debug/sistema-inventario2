@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { control } from "../../../../lib/store.js";
+import { leerVarEntorno } from "../../../../lib/env.js";
 import { persistirAltaAdmin, insertarInvitacionControl } from "../../../../lib/control-db.js";
 import { jsonError } from "../../../../lib/control.js";
 import { nombreDatabase } from "../../../../modules/tenants/aprovisionar.js";
@@ -63,7 +64,7 @@ export const POST: APIRoute = async ({ request }) => {
       jobId,
       database,
     })) && (await insertarInvitacionControl(inv.registro));
-  if (!persistio && process.env.CONTROL_DATABASE_URL) {
+  if (!persistio && leerVarEntorno("CONTROL_DATABASE_URL")) {
     control.tenants.delete(id);
     control.invitations.delete(inv.registro.tokenHash);
     control.databases.delete(id);

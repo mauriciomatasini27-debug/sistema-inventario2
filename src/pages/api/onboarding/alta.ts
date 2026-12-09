@@ -76,7 +76,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
       { status: 409 },
     );
   }
-  if (process.env.CONTROL_DATABASE_URL) {
+  if (leerVarEntorno("CONTROL_DATABASE_URL")) {
     const frias = await buscarAltasPorDueno(ctx.googleSub);
     const fria = decidirAlta({
       solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: "demo", requestKey },

@@ -7,6 +7,7 @@
 // pudo escribir se revierte la memoria y se responde 503 en vez de 200.
 
 import { control } from "../../../lib/store.js";
+import { leerVarEntorno } from "../../../lib/env.js";
 import type { ControlTenant } from "../../../lib/store.js";
 import { adminStore } from "../../../lib/admin-store.js";
 import { persistirEventoVidaAdmin } from "../../../lib/admin-db.js";
@@ -19,7 +20,7 @@ import { auditar } from "./_guard.js";
 
 export async function guardarEstadoTenant(tenantId: string, estado: "activo" | "suspendido"): Promise<boolean> {
   const ok = await persistirEstadoTenant(tenantId, estado);
-  return ok || !process.env.CONTROL_DATABASE_URL;
+  return ok || !leerVarEntorno("CONTROL_DATABASE_URL");
 }
 
 export async function suspenderPorMora(args: {
