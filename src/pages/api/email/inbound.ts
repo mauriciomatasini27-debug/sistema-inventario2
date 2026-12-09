@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { verificar_firma_svix } from "../../../modules/email/entregabilidad.js";
 import {
   contarJobsInboundUltimaHora,
@@ -63,8 +64,8 @@ function extraerDestinosInbound(data: Record<string, unknown>, dominio: string):
 
 export function crearHandlerInbound(deps: DepsWebhookInbound = depsReales): APIRoute {
   return async ({ request }) => {
-    const secreto = process.env.RESEND_INBOUND_WEBHOOK_SECRET;
-    const dominio = process.env.INBOUND_EMAIL_DOMAIN ?? "";
+    const secreto = leerVarEntorno("RESEND_INBOUND_WEBHOOK_SECRET");
+    const dominio = leerVarEntorno("INBOUND_EMAIL_DOMAIN");
     if (!secreto || !dominio) return Response.json({ error: "sin_configuracion" }, { status: 503 });
 
     const rawBody = await request.text();

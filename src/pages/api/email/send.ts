@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { encolarEnvio } from "../../../lib/repos/email.js";
 
@@ -38,7 +39,7 @@ export const POST: APIRoute = async ({ request }) => {
     throw e;
   }
   if (!r.ok) return Response.json({ error: "duplicado", key }, { status: 409 });
-  const hasResend = Boolean(process.env.RESEND_API_KEY);
+  const hasResend = Boolean(leerVarEntorno("RESEND_API_KEY"));
   if (r.fuente === "db") {
     return Response.json({ key, estado: hasResend ? "enviando" : "encolado", nota: hasResend ? "Resend configurado" : "sin RESEND_API_KEY, encola local", fuente: "db" }, { status: hasResend ? 201 : 202 });
   }

@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { procesarWebhookEmail } from "../../../lib/repos/email-webhooks.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { verificar_firma_svix, type WebhookEvento } from "../../../modules/email/entregabilidad.js";
@@ -38,7 +39,7 @@ function eventoDe(body: unknown): WebhookEvento | null {
 
 // NE13-WEBHOOK [plataforma]: la firma cubre el body crudo; parsearlo antes invalida el HMAC.
 export const POST: APIRoute = async ({ request }) => {
-  const secreto = process.env.RESEND_WEBHOOK_SECRET;
+  const secreto = leerVarEntorno("RESEND_WEBHOOK_SECRET");
   if (!secreto) return Response.json({ error: "sin_configuracion" }, { status: 503 });
 
   const rawBody = await request.text();
