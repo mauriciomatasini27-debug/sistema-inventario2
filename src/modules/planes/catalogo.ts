@@ -26,7 +26,6 @@ export interface PlanCatalogo {
   readonly precioMensualArs: number;
   // Precio mensual de referencia en USD, no publicado. A definir.
   readonly precioMensualUSD: number;
-  // true distingue PLANES_EJEMPLO del catálogo comercial real en ARS.
   readonly ejemplo: boolean;
   readonly features: Readonly<Record<Feature, boolean>>;
   // Cupo mensual por feature; null = incluido sin techo definido aún.
