@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { control } from "../../../lib/store.js";
 import { ejecutar_job_lunes, type Enviador } from "../../../jobs/whatsapp-resumen.js";
 import { fechaAR } from "../../../lib/fecha-ar.js";
@@ -14,7 +15,7 @@ export const tiendaLunes: TiendaLunes = new Map<string, SnapshotLunes>();
 const recordados = new Map<string, string>();
 
 export const POST: APIRoute = async ({ request }) => {
-  const secret = process.env.JOBS_SECRET;
+  const secret = leerVarEntorno("JOBS_SECRET");
   if (!secret || request.headers.get("X-Job-Secret") !== secret) {
     return Response.json({ error: "no autorizado" }, { status: 403 });
   }
