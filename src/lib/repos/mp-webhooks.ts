@@ -78,7 +78,7 @@ export async function reclamarEventoMp(
   // resuelto se usa tal cual y no se busca por preapproval_id (payment id).
   const tenantId = tenantIdResuelto ?? (await tenantIdDePreapproval(preapprovalId));
 
-  if (esModoShared() && process.env.TENANT_DATABASE_URL) {
+  if (esModoShared() && leerVarEntorno("TENANT_DATABASE_URL")) {
     if (tenantId) {
       return conTenant(tenantId, () =>
         reclamarEventoMpEnDb(getTenantDb(tenantId), clave, preapprovalId, estado, tenantId),

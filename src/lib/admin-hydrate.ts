@@ -1,4 +1,5 @@
 import { resetAdmin, adminStore } from "./admin-store.js";
+import { leerVarEntorno } from "./env.js";
 import type {
   AdminActoMem,
   AdminAsientoMem,
@@ -154,7 +155,7 @@ export function fusionarHidratacion(leido: HidratacionLeida): Partial<Record<Hyd
 }
 
 async function correr(): Promise<HydrateReport> {
-  if (!process.env.CONTROL_DATABASE_URL) {
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) {
     return { ok: false, fases: new Set(), merged: {} };
   }
   try {

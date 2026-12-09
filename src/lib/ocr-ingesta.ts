@@ -1,4 +1,5 @@
 import { conTenant } from "./tenant-mode.js";
+import { leerVarEntorno } from "./env.js";
 import { BaseNoDisponible } from "./server-db.js";
 import { ocrJobSchema } from "./validation.js";
 import {
@@ -102,7 +103,7 @@ async function ingerir(entrada: EntradaIngestaOcr): Promise<ResultadoIngestaOcr>
   });
   // Extracción en orden pdf → OCR → email (ADR-0005). Motor Paddle solo si hay
   // endpoint configurado y no vino texto directo; si falla, E6 local.
-  const endpoint = process.env.OCR_PADDLE_ENDPOINT ?? "";
+  const endpoint = leerVarEntorno("OCR_PADDLE_ENDPOINT");
   const motor = endpoint && !b.texto_ocr ? crear_paddle_cliente({ endpoint }) : null;
   const ext = await resolver_extraccion({
     pdfTexto: b.texto_pdf ?? null,
