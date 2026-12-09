@@ -43,6 +43,19 @@ export const planFeatures = pgTable(
   (t) => [primaryKey({ name: "plan_features_pk", columns: [t.planId, t.feature] })],
 );
 
+export const ESTADOS_COBRO = [
+  "prueba",
+  "pendiente",
+  "activa",
+  "gracia",
+  "mora",
+  "cancelada",
+] as const;
+export type EstadoCobroSuscripcion = (typeof ESTADOS_COBRO)[number];
+
+export const ORIGENES_SUSCRIPCION = ["mercadopago", "manual"] as const;
+export type OrigenSuscripcion = (typeof ORIGENES_SUSCRIPCION)[number];
+
 export const subscriptions = pgTable(
   "subscriptions",
   {
@@ -54,8 +67,11 @@ export const subscriptions = pgTable(
       .notNull()
       .references(() => plans.id, { onDelete: "restrict" }),
     estado: text("estado").notNull().default("activa"), // 'activa' | 'cancelada'
+    estadoCobro: text("estado_cobro").notNull().default("activa"),
     desde: timestamp("desde").notNull().defaultNow(),
     hasta: timestamp("hasta"),
+    proximoCobro: timestamp("proximo_cobro"),
+    fechaPrimerRechazo: timestamp("fecha_primer_rechazo"),
     planProgramado: text("plan_programado").references(() => plans.id, { onDelete: "set null" }),
     proveedor: text("proveedor").notNull().default("manual"),
     proveedorRef: text("proveedor_ref"),

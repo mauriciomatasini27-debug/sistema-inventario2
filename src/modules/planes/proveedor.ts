@@ -5,6 +5,7 @@
 // quedan pendientes de decisión; este fake en memoria sostiene los tests y
 // el cableado hasta que exista la migración de subscriptions.
 
+import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../../db/schema-planes.js";
 import { planDe, type Catalogo, type PlanId } from "./catalogo.js";
 
 const MP_PREAPPROVAL_URL = "https://api.mercadopago.com/preapproval";
@@ -207,10 +208,24 @@ export interface Suscripcion {
   readonly desde?: Date | null;
   readonly hasta?: Date | null;
   readonly planProgramado?: PlanId | null;
+  readonly estadoCobro?: EstadoCobroSuscripcion;
+  readonly origen?: OrigenSuscripcion;
+  readonly proximoCobro?: Date | null;
+  readonly fechaPrimerRechazo?: Date | null;
+  readonly proveedorRef?: string | null;
+}
+
+export interface CrearSuscripcionArgs {
+  readonly tenantId: string;
+  readonly planId: PlanId;
+  readonly origen?: OrigenSuscripcion;
+  readonly estadoCobro?: EstadoCobroSuscripcion;
+  readonly proximoCobro?: Date | null;
+  readonly proveedorRef?: string | null;
 }
 
 export interface ProveedorCobro {
-  crearSuscripcion(args: { tenantId: string; planId: PlanId }): Promise<Suscripcion>;
+  crearSuscripcion(args: CrearSuscripcionArgs): Promise<Suscripcion>;
   cancelar(suscripcionId: string): Promise<Suscripcion>;
   estado(suscripcionId: string): Promise<Suscripcion>;
 }

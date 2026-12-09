@@ -13,6 +13,7 @@ import {
 import {
   crearPreaprobacionMercadoPago,
   crearPreaprobacionSuscripcionMp,
+  type CrearSuscripcionArgs,
   type EstadoPreapprovalMp,
   type ProveedorCobro,
   type ResultadoPreaprobacionMp,
@@ -21,7 +22,16 @@ import {
 } from "../../modules/planes/proveedor.js";
 import { planVigenteDe } from "../../modules/planes/ciclo.js";
 import { mpPreapprovalTenants } from "../../db/schema.js";
-import { planFeatures, plans, subscriptions, usageCounters } from "../../db/schema-planes.js";
+import {
+  ESTADOS_COBRO,
+  ORIGENES_SUSCRIPCION,
+  planFeatures,
+  plans,
+  subscriptions,
+  usageCounters,
+  type EstadoCobroSuscripcion,
+  type OrigenSuscripcion,
+} from "../../db/schema-planes.js";
 import { getSharedDbPlataforma } from "../db.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant, esModoShared } from "../tenant-mode.js";
@@ -75,11 +85,59 @@ const FEATURES_MODULOS_PAGO: ReadonlySet<Feature> = new Set([
 ]);
 
 const preapprovalPorTenant = new Map<string, string>();
-const rechazoCobroPorTenant = new Map<string, string>();
 
 export function olvidarMoraCobroEnMemoria(): void {
   preapprovalPorTenant.clear();
-  rechazoCobroPorTenant.clear();
+}
+
+function normalizarEstadoCobro(
+  valor: string | null | undefined,
+  estado: "activa" | "cancelada",
+): EstadoCobroSuscripcion {
+  if (valor && (ESTADOS_COBRO as ReadonlyArray<string>).includes(valor)) {
+    return valor as EstadoCobroSuscripcion;
+  }
+  return estado === "cancelada" ? "cancelada" : "activa";
+}
+
+function normalizarOrigen(valor: string | null | undefined): OrigenSuscripcion {
+  return valor === "mercadopago" ? "mercadopago" : "manual";
+}
+
+function esColumnaEstadoCobroFaltante(e: unknown): boolean {
+  let cur: unknown = e;
+  for (let i = 0; i < 5 && cur; i++) {
+    if (typeof (cur as { code?: unknown }).code === "string" && (cur as { code: string }).code === "42703") {
+      return true;
+    }
+    const msg = cur instanceof Error ? cur.message : String(cur);
+    if (
+      msg.includes("estado_cobro") ||
+      msg.includes("proximo_cobro") ||
+      msg.includes("fecha_primer_rechazo")
+    ) {
+      return true;
+    }
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+function suscripcionAMemoria(sub: Suscripcion): SuscripcionPlanes {
+  return {
+    id: sub.id,
+    tenantId: sub.tenantId,
+    planId: sub.planId,
+    estado: sub.estado,
+    desde: sub.desde ?? null,
+    hasta: sub.hasta ?? null,
+    planProgramado: sub.planProgramado ?? null,
+    proveedor: sub.origen ?? "manual",
+    proveedorRef: sub.proveedorRef ?? null,
+    estadoCobro: sub.estadoCobro ?? (sub.estado === "cancelada" ? "cancelada" : "activa"),
+    proximoCobro: sub.proximoCobro ?? null,
+    fechaPrimerRechazo: sub.fechaPrimerRechazo ?? null,
+  };
 }
 
 const RX_UUID =
@@ -132,19 +190,88 @@ export async function tenantIdDePreapproval(preapprovalId: string): Promise<stri
   }
 }
 
+function tenantIdEnEspejoPorPreapproval(preapprovalId: string): string | undefined {
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    if (s.estado === "activa" && s.proveedorRef === preapprovalId) return s.tenantId;
+  }
+  return undefined;
+}
+
+function aplicarEstadoCobroEnMemoria(
+  tenantId: string,
+  estado: "activo" | "gracia" | "suspendido",
+  ahora: Date,
+): { readonly estadoCobro: EstadoCobroSuscripcion; readonly fechaPrimerRechazo: Date | null } {
+  const mapa = crearAlmacenSuscripciones();
+  const actual = activaEnMemoria(tenantId);
+  if (estado === "activo") {
+    if (actual) {
+      mapa.guardar(
+        actual.id,
+        suscripcionAMemoria({ ...actual, estadoCobro: "activa", fechaPrimerRechazo: null }),
+      );
+    }
+    return { estadoCobro: "activa", fechaPrimerRechazo: null };
+  }
+  const fechaPrimerRechazo = actual?.fechaPrimerRechazo ?? ahora;
+  const enMora =
+    estado === "suspendido" || Date.now() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+  const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
+  if (actual) {
+    mapa.guardar(actual.id, suscripcionAMemoria({ ...actual, estadoCobro, fechaPrimerRechazo }));
+  }
+  return { estadoCobro, fechaPrimerRechazo };
+}
+
+async function persistirEstadoCobroEnDb(
+  tenantId: string,
+  estado: "activo" | "gracia" | "suspendido",
+  ahora: Date,
+): Promise<void> {
+  const db = dbVivaTenant();
+  if (!db) return;
+  try {
+    const filas = await db
+      .select({
+        id: subscriptions.id,
+        fechaPrimerRechazo: subscriptions.fechaPrimerRechazo,
+      })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .limit(1);
+    const f = filas[0];
+    if (!f) return;
+    if (estado === "activo") {
+      await db
+        .update(subscriptions)
+        .set({ estadoCobro: "activa", fechaPrimerRechazo: null })
+        .where(eq(subscriptions.id, f.id));
+      return;
+    }
+    const fechaPrimerRechazo = f.fechaPrimerRechazo ?? ahora;
+    const enMora =
+      estado === "suspendido" || Date.now() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+    const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
+    await db
+      .update(subscriptions)
+      .set({ estadoCobro, fechaPrimerRechazo })
+      .where(eq(subscriptions.id, f.id));
+  } catch (e) {
+    if (!esColumnaEstadoCobroFaltante(e)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+  }
+}
+
 export function registrarEstadoCobroMp(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
-}): void {
-  const tenantId = preapprovalPorTenant.get(args.preapprovalId);
-  if (!tenantId) return;
-  if (args.estado === "activo") {
-    rechazoCobroPorTenant.delete(tenantId);
-    return;
-  }
-  const cuando = args.occurredAt ?? new Date().toISOString();
-  if (!rechazoCobroPorTenant.has(tenantId)) rechazoCobroPorTenant.set(tenantId, cuando);
+}): Promise<void> {
+  const tenantId =
+    preapprovalPorTenant.get(args.preapprovalId) ?? tenantIdEnEspejoPorPreapproval(args.preapprovalId);
+  if (!tenantId) return Promise.resolve();
+  const ahora = args.occurredAt ? new Date(args.occurredAt) : new Date();
+  aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora);
+  return persistirEstadoCobroEnDb(tenantId, args.estado, ahora);
 }
 
 // P1-91: el pago rechazado llega con el preapproval_id del GET, que puede
@@ -155,10 +282,12 @@ export async function registrarCobroMpPorPreapproval(args: {
   readonly occurredAt?: string | undefined;
 }): Promise<void> {
   const tenantId =
-    preapprovalPorTenant.get(args.preapprovalId) ?? (await tenantIdDePreapproval(args.preapprovalId));
+    preapprovalPorTenant.get(args.preapprovalId) ??
+    tenantIdEnEspejoPorPreapproval(args.preapprovalId) ??
+    (await tenantIdDePreapproval(args.preapprovalId));
   if (!tenantId) return;
   preapprovalPorTenant.set(args.preapprovalId, tenantId);
-  registrarEstadoCobroMp(args);
+  await registrarEstadoCobroMp(args);
 }
 
 // P1-91: reason es el único campo libre del preapproval sin plan; el alta
@@ -249,8 +378,8 @@ async function aplicarEstadoPreapprovalEnTenant(
       });
     }
     await marcarProveedorSuscripcionMp(activa.id, preapprovalId);
-    registrarEstadoCobroMp({ preapprovalId, estado: "activo" });
-    return activa;
+    await registrarEstadoCobroMp({ preapprovalId, estado: "activo" });
+    return (await leerSuscripcionActiva(tenantId)) ?? activa;
   }
   const activa = await leerSuscripcionActiva(tenantId);
   if (!activa) return null;
@@ -262,10 +391,29 @@ async function aplicarEstadoPreapprovalEnTenant(
   return crearProveedorCobro().cancelar(activa.id);
 }
 
-function modulosPagosEnMora(tenantId: string, ahoraMs: number): boolean {
-  const iso = rechazoCobroPorTenant.get(tenantId);
-  if (!iso) return false;
-  return ahoraMs - Date.parse(iso) >= MORA_COBRO_DIAS * MS_POR_DIA;
+function evaluarEstadoCobro(
+  sub: Suscripcion,
+  ahoraMs: number,
+): { readonly sub: Suscripcion; readonly pasoAMora: boolean } {
+  if (
+    sub.estado === "activa" &&
+    sub.fechaPrimerRechazo != null &&
+    sub.estadoCobro !== "activa" &&
+    sub.estadoCobro !== "mora" &&
+    ahoraMs - sub.fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA
+  ) {
+    return { sub: { ...sub, estadoCobro: "mora" }, pasoAMora: true };
+  }
+  return { sub, pasoAMora: false };
+}
+
+function modulosPagosEnMora(sub: Suscripcion | null, ahoraMs: number): boolean {
+  if (!sub || sub.estado !== "activa") return false;
+  if (sub.estadoCobro === "mora") return true;
+  if (sub.fechaPrimerRechazo != null && sub.estadoCobro !== "activa") {
+    return ahoraMs - sub.fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+  }
+  return false;
 }
 
 const RX_MES = /^\d{4}-\d{2}$/;
@@ -292,14 +440,20 @@ function esChoqueUnico(e: unknown, indice: string): boolean {
 }
 
 function filaASuscripcion(f: typeof subscriptions.$inferSelect): Suscripcion {
+  const estado = f.estado as Suscripcion["estado"];
   return {
     id: f.id,
     tenantId: f.tenantId,
     planId: f.planId as PlanId,
-    estado: f.estado as Suscripcion["estado"],
+    estado,
     desde: f.desde,
     hasta: f.hasta,
-    planProgramado: f.planProgramado !== null && esPlanConocido(f.planProgramado) ? (f.planProgramado as PlanId) : null,
+    planProgramado: f.planProgramado != null && esPlanConocido(f.planProgramado) ? (f.planProgramado as PlanId) : null,
+    estadoCobro: normalizarEstadoCobro(f.estadoCobro, estado),
+    origen: normalizarOrigen(f.proveedor),
+    proximoCobro: f.proximoCobro ?? null,
+    fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+    proveedorRef: f.proveedorRef ?? null,
   };
 }
 
@@ -312,6 +466,11 @@ function memoriaASuscripcion(s: SuscripcionPlanes): Suscripcion {
     desde: s.desde ?? null,
     hasta: s.hasta ?? null,
     planProgramado: s.planProgramado != null && esPlanConocido(s.planProgramado) ? (s.planProgramado as PlanId) : null,
+    estadoCobro: normalizarEstadoCobro(s.estadoCobro, s.estado),
+    origen: normalizarOrigen(s.proveedor),
+    proximoCobro: s.proximoCobro ?? null,
+    fechaPrimerRechazo: s.fechaPrimerRechazo ?? null,
+    proveedorRef: s.proveedorRef ?? null,
   };
 }
 
@@ -397,8 +556,54 @@ function activaRoladaEnMemoria(tenantId: string, ahora: Date): Suscripcion | nul
   const sub = activaEnMemoria(tenantId);
   if (!sub) return null;
   const r = aplicarProgramado(sub, ahora);
-  if (r.aplico) crearAlmacenSuscripciones().guardar(r.sub.id, { ...r.sub });
-  return r.sub;
+  const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
+  if (r.aplico || ev.pasoAMora) crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
+  return ev.sub;
+}
+
+async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Suscripcion | null> {
+  try {
+    const filas = await db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .limit(1);
+    return filas[0] ? filaASuscripcion(filas[0]) : null;
+  } catch (e) {
+    if (!esColumnaEstadoCobroFaltante(e)) throw e;
+    const filas = await db
+      .select({
+        id: subscriptions.id,
+        tenantId: subscriptions.tenantId,
+        planId: subscriptions.planId,
+        estado: subscriptions.estado,
+        desde: subscriptions.desde,
+        hasta: subscriptions.hasta,
+        planProgramado: subscriptions.planProgramado,
+        proveedor: subscriptions.proveedor,
+        proveedorRef: subscriptions.proveedorRef,
+      })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .limit(1);
+    const f = filas[0];
+    if (!f) return null;
+    const mem = crearAlmacenSuscripciones().obtener(f.id);
+    return {
+      id: f.id,
+      tenantId: f.tenantId,
+      planId: f.planId as PlanId,
+      estado: f.estado as Suscripcion["estado"],
+      desde: f.desde,
+      hasta: f.hasta,
+      planProgramado: f.planProgramado != null && esPlanConocido(f.planProgramado) ? (f.planProgramado as PlanId) : null,
+      estadoCobro: normalizarEstadoCobro(mem?.estadoCobro, f.estado as Suscripcion["estado"]),
+      origen: normalizarOrigen(f.proveedor),
+      proximoCobro: mem?.proximoCobro ?? null,
+      fechaPrimerRechazo: mem?.fechaPrimerRechazo ?? null,
+      proveedorRef: f.proveedorRef ?? null,
+    };
+  }
 }
 
 export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripcion | null> {
@@ -407,26 +612,25 @@ export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripci
   const db = dbVivaTenant();
   if (!db) return activaRoladaEnMemoria(tenantId, ahora);
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
-      .limit(1);
-    const f = filas[0];
-    if (!f) return activaRoladaEnMemoria(tenantId, ahora);
-    const r = aplicarProgramado(filaASuscripcion(f), ahora);
-    if (r.aplico) {
+    const base = await seleccionarActivaEnDb(db, tenantId);
+    if (!base) return activaRoladaEnMemoria(tenantId, ahora);
+    const r = aplicarProgramado(base, ahora);
+    const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
+    if (r.aplico || ev.pasoAMora) {
       try {
         await db
           .update(subscriptions)
-          .set({ planId: r.sub.planId, planProgramado: null, desde: r.sub.desde ?? new Date(), hasta: null })
-          .where(eq(subscriptions.id, r.sub.id));
+          .set({
+            ...(r.aplico ? { planId: ev.sub.planId, planProgramado: null, desde: ev.sub.desde ?? new Date(), hasta: null } : {}),
+            ...(ev.pasoAMora ? { estadoCobro: "mora" } : {}),
+          })
+          .where(eq(subscriptions.id, ev.sub.id));
       } catch (e) {
-        crearAlmacenSuscripciones().anteFalloPersistencia(e);
+        if (!esColumnaEstadoCobroFaltante(e)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
       }
     }
-    crearAlmacenSuscripciones().guardar(r.sub.id, { ...r.sub });
-    return r.sub;
+    crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
+    return ev.sub;
   } catch (e) {
     crearAlmacenSuscripciones().anteFalloPersistencia(e);
     return activaRoladaEnMemoria(tenantId, ahora);
@@ -453,7 +657,7 @@ export async function planIncluye(tenantId: string, feature: Feature): Promise<I
   if (
     feature !== "nucleo" &&
     FEATURES_MODULOS_PAGO.has(feature) &&
-    modulosPagosEnMora(tenantId, Date.now())
+    modulosPagosEnMora(activa, Date.now())
   ) {
     return { incluida: false, cupo: null, planId: plan.id };
   }
@@ -473,7 +677,8 @@ export async function evaluarCupoConsultaBot(args: {
   readonly ahoraMs: number;
 }): Promise<ResultadoCupoConsultaBot> {
   exigirTenant(args.tenantId);
-  if (modulosPagosEnMora(args.tenantId, args.ahoraMs)) {
+  const activa = await leerSuscripcionActiva(args.tenantId);
+  if (modulosPagosEnMora(activa, args.ahoraMs)) {
     return {
       tipo: "suspendida",
       mensaje: "La cuenta está suspendida. Regularizá la suscripción para seguir operando.",
@@ -495,21 +700,28 @@ export async function evaluarCupoConsultaBot(args: {
 
 let proximoMem = 1;
 
-function crearEnMemoria(tenantId: string, planId: PlanId): Suscripcion {
+function crearEnMemoria(args: CrearSuscripcionArgs): Suscripcion {
   const mapa = crearAlmacenSuscripciones();
   for (const s of mapa.mapaVivo().values()) {
-    if (s.tenantId === tenantId && s.estado === "activa") mapa.guardar(s.id, { ...s, estado: "cancelada" });
+    if (s.tenantId === args.tenantId && s.estado === "activa") {
+      mapa.guardar(s.id, { ...s, estado: "cancelada", estadoCobro: "cancelada" });
+    }
   }
   const sub: Suscripcion = {
     id: `sub-mem-${proximoMem++}`,
-    tenantId,
-    planId,
+    tenantId: args.tenantId,
+    planId: args.planId,
     estado: "activa",
     desde: new Date(),
     hasta: null,
     planProgramado: null,
+    estadoCobro: args.estadoCobro ?? "activa",
+    origen: args.origen ?? "manual",
+    proximoCobro: args.proximoCobro ?? null,
+    fechaPrimerRechazo: null,
+    proveedorRef: args.proveedorRef ?? null,
   };
-  mapa.guardar(sub.id, { ...sub });
+  mapa.guardar(sub.id, suscripcionAMemoria(sub));
   return sub;
 }
 
@@ -568,7 +780,7 @@ export async function aplicarUpgradeInmediato(args: {
       .set({ planId: args.planId, planProgramado: null })
       .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)));
     const sub: Suscripcion = { ...filaASuscripcion(f), planId: args.planId, planProgramado: null };
-    crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+    crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
     return sub;
   } catch (e) {
     if (esErrorPropio(e)) throw e;
@@ -603,7 +815,7 @@ export async function programarCambioPlan(args: {
       .set({ planProgramado: args.planProgramado, hasta: args.hasta })
       .where(eq(subscriptions.id, args.suscripcionId));
     const sub: Suscripcion = { ...filaASuscripcion(f), planProgramado: args.planProgramado, hasta: args.hasta };
-    crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+    crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
     return sub;
   } catch (e) {
     if (esErrorPropio(e)) throw e;
@@ -616,7 +828,7 @@ function cancelarEnMemoria(suscripcionId: string): Suscripcion {
   const mapa = crearAlmacenSuscripciones();
   const actual = mapa.obtener(suscripcionId);
   if (!actual) throw new Error(`suscripción desconocida: ${suscripcionId}`);
-  const cancelada: SuscripcionPlanes = { ...actual, estado: "cancelada" };
+  const cancelada: SuscripcionPlanes = { ...actual, estado: "cancelada", estadoCobro: "cancelada" };
   mapa.guardar(suscripcionId, cancelada);
   return memoriaASuscripcion(cancelada);
 }
@@ -641,32 +853,60 @@ function esErrorPropio(e: unknown): boolean {
 // subscriptions_tenant_activa_uq nunca ve dos activas. Una carrera entre dos
 // altas responde "activa en curso" en la perdedora en vez de duplicar.
 export class ProveedorCobroDb implements ProveedorCobro {
-  async crearSuscripcion(args: { tenantId: string; planId: PlanId }): Promise<Suscripcion> {
+  async crearSuscripcion(args: CrearSuscripcionArgs): Promise<Suscripcion> {
     exigirTenant(args.tenantId);
     const db = dbVivaTenant();
     if (!db) {
       planDe(resolverCatalogo(), args.planId);
-      return crearEnMemoria(args.tenantId, args.planId);
+      return crearEnMemoria(args);
     }
+    const origen: OrigenSuscripcion = args.origen ?? "manual";
+    const estadoCobro: EstadoCobroSuscripcion = args.estadoCobro ?? "activa";
+    const proximoCobro = args.proximoCobro ?? null;
+    const proveedorRef = args.proveedorRef ?? null;
     try {
       const catalogo = (await catalogoDesdeDb(db)) ?? resolverCatalogo();
       planDe(catalogo, args.planId);
       const id = randomUUID();
-      await db.transaction(async (tx) => {
-        await tx
-          .update(subscriptions)
-          .set({ estado: "cancelada", hasta: new Date() })
-          .where(and(eq(subscriptions.tenantId, args.tenantId), eq(subscriptions.estado, "activa")));
-        await tx.insert(subscriptions).values({
-          id,
-          tenantId: args.tenantId,
-          planId: args.planId,
-          estado: "activa",
-          proveedor: "manual",
+      const insertar = async (conNuevasColumnas: boolean) => {
+        await db.transaction(async (tx) => {
+          await tx
+            .update(subscriptions)
+            .set({
+              estado: "cancelada",
+              hasta: new Date(),
+              ...(conNuevasColumnas ? { estadoCobro: "cancelada" } : {}),
+            })
+            .where(and(eq(subscriptions.tenantId, args.tenantId), eq(subscriptions.estado, "activa")));
+          await tx.insert(subscriptions).values({
+            id,
+            tenantId: args.tenantId,
+            planId: args.planId,
+            estado: "activa",
+            proveedor: origen,
+            proveedorRef,
+            ...(conNuevasColumnas ? { estadoCobro, proximoCobro, fechaPrimerRechazo: null } : {}),
+          });
         });
-      });
-      const sub: Suscripcion = { id, tenantId: args.tenantId, planId: args.planId, estado: "activa" };
-      crearAlmacenSuscripciones().guardar(id, { ...sub });
+      };
+      try {
+        await insertar(true);
+      } catch (e) {
+        if (!esColumnaEstadoCobroFaltante(e)) throw e;
+        await insertar(false);
+      }
+      const sub: Suscripcion = {
+        id,
+        tenantId: args.tenantId,
+        planId: args.planId,
+        estado: "activa",
+        estadoCobro,
+        origen,
+        proximoCobro,
+        fechaPrimerRechazo: null,
+        proveedorRef,
+      };
+      crearAlmacenSuscripciones().guardar(id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
       if (esErrorPropio(e)) throw e;
@@ -674,7 +914,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
         throw new Error("el tenant ya tiene una suscripción activa en curso");
       }
       crearAlmacenSuscripciones().anteFalloPersistencia(e);
-      return crearEnMemoria(args.tenantId, args.planId);
+      return crearEnMemoria(args);
     }
   }
 
@@ -686,13 +926,21 @@ export class ProveedorCobroDb implements ProveedorCobro {
       const f = filas[0];
       if (!f) throw new Error(`suscripción desconocida: ${suscripcionId}`);
       if (f.estado !== "cancelada") {
-        await db
-          .update(subscriptions)
-          .set({ estado: "cancelada", hasta: new Date() })
-          .where(eq(subscriptions.id, suscripcionId));
+        try {
+          await db
+            .update(subscriptions)
+            .set({ estado: "cancelada", estadoCobro: "cancelada", hasta: new Date() })
+            .where(eq(subscriptions.id, suscripcionId));
+        } catch (e) {
+          if (!esColumnaEstadoCobroFaltante(e)) throw e;
+          await db
+            .update(subscriptions)
+            .set({ estado: "cancelada", hasta: new Date() })
+            .where(eq(subscriptions.id, suscripcionId));
+        }
       }
-      const sub: Suscripcion = { ...filaASuscripcion(f), estado: "cancelada" };
-      crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+      const sub: Suscripcion = { ...filaASuscripcion(f), estado: "cancelada", estadoCobro: "cancelada" };
+      crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
       if (esErrorPropio(e)) throw e;
@@ -709,7 +957,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
       const f = filas[0];
       if (!f) throw new Error(`suscripción desconocida: ${suscripcionId}`);
       const sub = filaASuscripcion(f);
-      crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+      crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
       if (esErrorPropio(e)) throw e;
