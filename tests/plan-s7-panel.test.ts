@@ -242,4 +242,79 @@ describe("PLAN-S7 GET /api/plan/resumen: solo Dueño y cupos", () => {
     });
     expect(String(body.whatsapp["explicacion"])).toContain("Llegaste al cupo de WhatsApp");
   });
+
+  it("en período de prueba expone prueba activa, días restantes y no se mezcla con otro comercio", async () => {
+    comercio();
+    control.tenants.get("t-1")!.trialHasta = "2026-11-01T15:00:00.000Z";
+    control.tenants.set("t-otro", {
+      id: "t-otro",
+      nombreComercio: "Otro",
+      slug: "otro",
+      estado: "activo",
+      plan: "base",
+      moneda: "ARS",
+      ownerGoogleSub: "g-otro",
+      esDemo: false,
+      trialHasta: "2026-10-01T15:00:00.000Z",
+    });
+
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      plan_id: string | null;
+      prueba: { en_prueba: boolean; dias_restantes: number; prueba_vencida: boolean; hasta: string | null };
+    };
+    expect(body.plan_id).toBeNull();
+    expect(body.prueba).toEqual({
+      en_prueba: true,
+      dias_restantes: 14,
+      prueba_vencida: false,
+      hasta: "2026-11-01",
+    });
+  });
+
+  it("con prueba vencida sin suscripción activa expone prueba_vencida true", async () => {
+    comercio();
+    control.tenants.get("t-1")!.trialHasta = "2026-10-10T15:00:00.000Z";
+
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      plan_id: string | null;
+      prueba: { en_prueba: boolean; dias_restantes: number; prueba_vencida: boolean; hasta: string | null };
+    };
+    expect(body.plan_id).toBeNull();
+    expect(body.prueba).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: true,
+      hasta: "2026-10-10",
+    });
+  });
+
+  it("con suscripción activa deja en_prueba y prueba_vencida en false aunque exista trialHasta", async () => {
+    comercio();
+    control.tenants.get("t-1")!.trialHasta = "2026-10-10T15:00:00.000Z";
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-1",
+      planId: "plus",
+    });
+
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      plan_id: string | null;
+      prueba: { en_prueba: boolean; dias_restantes: number; prueba_vencida: boolean; hasta: string | null };
+    };
+    expect(body.plan_id).toBe("plus");
+    expect(body.prueba).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: null,
+    });
+  });
 });

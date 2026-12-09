@@ -136,3 +136,23 @@ describe("DS-S23-F8: pulido visual Tema Papel en /panel/ajustes", () => {
     expect(arca).toContain('class="tnum"');
   });
 });
+
+describe("Ticket 05: aviso de prueba gratis y vencimiento en /panel y Plan", () => {
+  it("/panel muestra aviso de prueba o vencimiento solo al Dueño con enlace a /panel/ajustes?seccion=plan", () => {
+    const panel = leer("src/pages/panel.astro");
+    expect(panel).toContain("avisoPruebaPanel");
+    expect(panel).toContain("estadoPrueba");
+    expect(panel).toContain("esDuenoDelComercio");
+    expect(panel).toContain('id="inicio-prueba-banner"');
+    expect(panel).toContain("avisoPrueba.href");
+  });
+
+  it("AjustesPlan muestra el estado de prueba o vencimiento y guía a Mercado Pago", () => {
+    const plan = leer("src/pages/panel/_secciones/AjustesPlan.astro");
+    expect(plan).toContain('id="plan-prueba"');
+    expect(plan).toContain("pintarPrueba");
+    expect(plan).toContain("prueba_vencida");
+    expect(plan).toContain("Elegir plan y pagar");
+    expect(plan).toContain("Mercado Pago");
+  });
+});

@@ -6,6 +6,8 @@ import {
   ETIQUETAS_FEATURE,
   ORDEN_FEATURES,
   accionPlanDestino,
+  avisoPruebaPanel,
+  estadoPrueba,
   estadoRetornoMp,
   formatearPrecioArs,
   mensajeErrorSuscripcionMp,
@@ -197,5 +199,143 @@ describe("plan-panel: precios ARS y acción de suscripción/cambio", () => {
       tipo: "error",
       preapprovalId: "pre-123",
     });
+  });
+});
+
+describe("plan-panel: estado de prueba gratis y avisos en /panel", () => {
+  it("calcula prueba activa, último día, vencida, sin fecha y con suscripción activa", () => {
+    expect(
+      estadoPrueba({
+        trialHasta: "2026-10-31T15:00:00.000Z",
+        tieneSuscripcionActiva: false,
+        hoy,
+      }),
+    ).toEqual({
+      en_prueba: true,
+      dias_restantes: 14,
+      prueba_vencida: false,
+      hasta: "2026-10-31",
+    });
+
+    expect(
+      estadoPrueba({
+        trialHasta: "2026-10-17T15:00:00.000Z",
+        tieneSuscripcionActiva: false,
+        hoy,
+      }),
+    ).toEqual({
+      en_prueba: true,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: "2026-10-17",
+    });
+
+    expect(
+      estadoPrueba({
+        trialHasta: "2026-10-16T15:00:00.000Z",
+        tieneSuscripcionActiva: false,
+        hoy,
+      }),
+    ).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: true,
+      hasta: "2026-10-16",
+    });
+
+    expect(
+      estadoPrueba({
+        trialHasta: "2026-10-10T15:00:00.000Z",
+        tieneSuscripcionActiva: true,
+        hoy,
+      }),
+    ).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: null,
+    });
+
+    expect(
+      estadoPrueba({
+        trialHasta: null,
+        tieneSuscripcionActiva: false,
+        hoy,
+      }),
+    ).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: null,
+    });
+  });
+
+  it("vistaPlan incluye el estado de prueba derivado", () => {
+    const enPrueba = vistaPlan({
+      planId: null,
+      catalogo: PLANES_EJEMPLO,
+      consultasAsistenteMes: 0,
+      hoy,
+      trialHasta: "2026-10-25T15:00:00.000Z",
+      tieneSuscripcionActiva: false,
+    });
+    expect(enPrueba.prueba).toEqual({
+      en_prueba: true,
+      dias_restantes: 8,
+      prueba_vencida: false,
+      hasta: "2026-10-25",
+    });
+  });
+
+  it("genera aviso discreto durante la prueba, guía de pago al vencer y null cuando no aplica", () => {
+    const varios = avisoPruebaPanel({
+      en_prueba: true,
+      dias_restantes: 5,
+      prueba_vencida: false,
+      hasta: "2026-10-22" as ReturnType<typeof fechaAR>,
+    });
+    expect(varios).toMatchObject({
+      tipo: "activa",
+      href: "/panel/ajustes?seccion=plan",
+    });
+    expect(varios?.mensaje).toContain("5 días");
+
+    const uno = avisoPruebaPanel({
+      en_prueba: true,
+      dias_restantes: 1,
+      prueba_vencida: false,
+      hasta: "2026-10-18" as ReturnType<typeof fechaAR>,
+    });
+    expect(uno?.mensaje).toContain("1 día");
+
+    const ultimo = avisoPruebaPanel({
+      en_prueba: true,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: hoy,
+    });
+    expect(ultimo?.mensaje).toContain("Hoy vence");
+
+    const vencida = avisoPruebaPanel({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: true,
+      hasta: "2026-10-16" as ReturnType<typeof fechaAR>,
+    });
+    expect(vencida).toMatchObject({
+      tipo: "vencida",
+      href: "/panel/ajustes?seccion=plan",
+    });
+    expect(vencida?.mensaje).toContain("Mercado Pago");
+    expect(vencida?.mensaje.toLowerCase()).toContain("datos");
+
+    expect(
+      avisoPruebaPanel({
+        en_prueba: false,
+        dias_restantes: 0,
+        prueba_vencida: false,
+        hasta: null,
+      }),
+    ).toBeNull();
   });
 });
