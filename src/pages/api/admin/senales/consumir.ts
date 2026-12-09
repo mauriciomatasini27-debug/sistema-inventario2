@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { control } from "../../../../lib/store.js";
+import { leerVarEntorno } from "../../../../lib/env.js";
 import { adminStore } from "../../../../lib/admin-store.js";
 import { persistirActoAdmin, persistirHealthAdmin } from "../../../../lib/admin-db.js";
 import { consumir_senal } from "../../../../modules/admin/senales.js";
@@ -31,7 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
     else descartadas += 1;
   };
 
-  if (process.env.CONTROL_DATABASE_URL) {
+  if (leerVarEntorno("CONTROL_DATABASE_URL")) {
     const lote = await reclamarSenales(worker);
     for (const s of lote) {
       cuenta(procesarSenal({ id: `db:${s.id}`, tipo: s.tipo, payload: s.payload }, actor, ahora));

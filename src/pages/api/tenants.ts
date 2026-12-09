@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { tenantSchema } from "../../lib/validation.js";
 import { control } from "../../lib/store.js";
+import { leerVarEntorno } from "../../lib/env.js";
 import { jsonError } from "../../lib/control.js";
 import { exigirAdmin } from "./admin/_guard.js";
 import { asegurarAltaPendiente, buscarAltasPorDueno, buscarDatabasePorTenant } from "../../lib/control-db.js";
@@ -61,7 +62,7 @@ export const POST: APIRoute = async ({ request }) => {
       { status: 409 },
     );
   }
-  if (process.env.CONTROL_DATABASE_URL) {
+  if (leerVarEntorno("CONTROL_DATABASE_URL")) {
     const frias = await buscarAltasPorDueno(b.owner_google_sub);
     const fria = decidirAlta({
       solicitud: {

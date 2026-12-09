@@ -37,6 +37,7 @@ import {
   type OrigenSuscripcion,
 } from "../../db/schema-planes.js";
 import { getSharedDbPlataforma } from "../db.js";
+import { leerVarEntorno } from "../env.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant, esModoShared } from "../tenant-mode.js";
 import {
@@ -149,7 +150,7 @@ const RX_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function dbPreapprovalVinculo(): TenantDb | null {
-  if (esModoShared() && process.env.TENANT_DATABASE_URL) return getSharedDbPlataforma();
+  if (esModoShared() && leerVarEntorno("TENANT_DATABASE_URL")) return getSharedDbPlataforma();
   return dbVivaTenant();
 }
 

@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { tenants, whatsappIdentities } from "../db/schema.js";
 import { emailOutbox } from "../db/schema-email.js";
+import { leerVarEntorno } from "../lib/env.js";
 import { getControlDb } from "../lib/db.js";
 import { dbVivaTenant, type TenantDb } from "../lib/server-db.js";
 import { control } from "../lib/store.js";
@@ -124,7 +125,7 @@ export async function duenoAviso(tenantId: string): Promise<DuenoAviso> {
   let comercio = t?.nombreComercio ?? "";
   let owner = t?.ownerGoogleSub ?? null;
   let numero: string | null = null;
-  if (process.env.CONTROL_DATABASE_URL) {
+  if (leerVarEntorno("CONTROL_DATABASE_URL")) {
     const db = getControlDb();
     const [fila] = await db
       .select({ nombre: tenants.nombreComercio, owner: tenants.ownerGoogleSub })

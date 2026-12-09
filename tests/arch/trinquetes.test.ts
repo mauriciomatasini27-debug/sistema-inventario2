@@ -12,6 +12,7 @@ const BASELINES = JSON.parse(readFileSync(join(AQUI, "baselines.json"), "utf8"))
   storeRepos: number;
   comentariosNoExiste: number;
   esModoMulti: number;
+  processEnvSrc: number;
 };
 
 const IGNORAR = new Set(["node_modules", "dist", ".git"]);
@@ -22,7 +23,7 @@ function caminar(dir: string, extensiones: readonly string[]): string[] {
     if (IGNORAR.has(e)) continue;
     const p = join(dir, e);
     if (statSync(p).isDirectory()) out.push(...caminar(p, extensiones));
-    else if (extensiones.some((x) => p.endsWith(x)) && !p.endsWith(".astro")) out.push(p);
+    else if (extensiones.some((x) => p.endsWith(x))) out.push(p);
   }
   return out;
 }
@@ -97,5 +98,13 @@ describe("ARQ-S6 trinquetes de arquitectura (solo bajan)", () => {
   it("ARQ-S4: ocurrencias de `esModoMulti` en src solo bajan", () => {
     const { total, hits } = contar(/esModoMulti/g, caminar(join(RAIZ, "src"), [".ts", ".tsx"]));
     expect(() => ratchet("esModoMulti", total, BASELINES.esModoMulti, hits)).not.toThrow();
+  });
+
+  it("process.env. en src/ fuera de src/lib/env.ts solo baja", () => {
+    const archivos = caminar(join(RAIZ, "src"), [".ts", ".tsx", ".astro"]).filter(
+      (f) => rel(f).replace(/\\/g, "/") !== "src/lib/env.ts",
+    );
+    const { total, hits } = contar(/\bprocess\.env\./g, archivos);
+    expect(() => ratchet("processEnvSrc", total, BASELINES.processEnvSrc, hits)).not.toThrow();
   });
 });

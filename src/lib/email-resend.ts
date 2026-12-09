@@ -1,4 +1,5 @@
 import type { EmailEnvio, EmailProvider, EnvioResultado } from "../modules/email/proveedor.js";
+import { leerVarEntorno } from "./env.js";
 
 // P10-92: adaptador Resend del EmailProvider (el que ya usan alertas e
 // invitaciones). La clave y el remitente salen de RESEND_API_KEY y EMAIL_FROM;
@@ -49,8 +50,8 @@ export class ProveedorResend implements EmailProvider {
 }
 
 export function proveedorEmailDesdeEnv(): EmailProvider | null {
-  const clave = process.env.RESEND_API_KEY ?? "";
-  const remitente = process.env.EMAIL_FROM ?? "";
+  const clave = leerVarEntorno("RESEND_API_KEY");
+  const remitente = leerVarEntorno("EMAIL_FROM");
   if (!clave || !remitente) return null;
   return new ProveedorResend(clave, remitente);
 }

@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { leerVarEntorno } from "../../../lib/env.js";
 import {
   consumirCodigoVerificacionGmail,
   leerCodigoVerificacionGmailVigente,
@@ -64,8 +65,8 @@ export function crearHandlerForwarding(deps: DepsForwardingPanel = depsReales): 
     const dueno = exigirDuenoDeRequest(request);
     if (!dueno.ok) return dueno.respuesta;
 
-    const dominio = process.env.INBOUND_EMAIL_DOMAIN ?? "";
-    const pepper = process.env.EMAIL_INBOUND_PEPPER ?? "";
+    const dominio = leerVarEntorno("INBOUND_EMAIL_DOMAIN");
+    const pepper = leerVarEntorno("EMAIL_INBOUND_PEPPER");
     if (!dominio || !pepper) return Response.json({ error: "sin_configuracion" }, { status: 503 });
 
     try {

@@ -3,6 +3,8 @@
 // pisar el trabajo de cobro de MP (P1-91) en planes.ts/proveedor.ts.
 // API: PUT /preapproval/{id} con status "cancelled".
 
+import { leerVarEntorno } from "../../lib/env.js";
+
 const MP_PREAPPROVAL_URL = "https://api.mercadopago.com/preapproval";
 
 export type ResultadoCancelacionMp =
@@ -17,7 +19,7 @@ export async function cancelarPreaprobacionMercadoPago(args: {
   const id = args.preapprovalId;
   // P10-91: las preaprobaciones de ejemplo (COBRO-EJEMPLO) son simuladas, MP no las conoce.
   if (id.startsWith("sim-")) return { ok: true, modo: "simulado", preapprovalId: id };
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = args.accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN");
   if (!token) return { ok: false, motivo: "sin_credenciales", preapprovalId: id };
   const fetchFn = args.fetchImpl ?? fetch;
   try {

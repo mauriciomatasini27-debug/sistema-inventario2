@@ -7,6 +7,7 @@ import {
 import { persistirPlanTenant, listarYSincronizarTenantsControl } from "../../../../lib/control-db.js";
 import { contarMiembrosActivos } from "../../../../lib/control.js";
 import { control } from "../../../../lib/store.js";
+import { leerVarEntorno } from "../../../../lib/env.js";
 import {
   esPlanAdmin,
   limiteUsuariosDe,
@@ -61,7 +62,7 @@ export const POST: APIRoute = async ({ request }) => {
   const de = t.plan;
   t.plan = plan;
   const persistio = await persistirPlanTenant(t.id, plan);
-  if (!persistio && process.env.CONTROL_DATABASE_URL) {
+  if (!persistio && leerVarEntorno("CONTROL_DATABASE_URL")) {
     t.plan = de;
     return Response.json({ error: "No se pudo guardar el plan. Probá de nuevo." }, { status: 503 });
   }

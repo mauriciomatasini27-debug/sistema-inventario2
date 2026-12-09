@@ -1,4 +1,5 @@
 import { control } from "./store.js";
+import { leerVarEntorno } from "./env.js";
 import { esDueno, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "./control.js";
 import { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto } from "./tenant.js";
 
@@ -142,7 +143,7 @@ export function esSingle(): boolean {
 // en "baja" (cierre y aviso previo al borrado, P10-90/P10-91).
 export function gateJob(request: Request, incluirCerrados = false): JobResuelto | null {
   const habilitado = (estado: string) => estado === "activo" || estado === "suspendido" || (incluirCerrados && estado === "baja");
-  const secreto = process.env.JOBS_SECRET;
+  const secreto = leerVarEntorno("JOBS_SECRET");
   if (!secreto || request.headers.get("X-Job-Secret") !== secreto) return null;
   if (esSingle()) return { ok: true, tenantId: tenantPorDefecto() };
   const pedido = request.headers.get("X-Tenant-Id");
