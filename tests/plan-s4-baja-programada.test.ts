@@ -14,9 +14,11 @@ import {
   leerSuscripcionActiva,
   olvidarPlanesEnMemoria,
   planIncluye,
+  usarActualizadorPreaprobacionMp,
 } from "../src/lib/repos/planes.js";
 import { fechaCambioDePlan, finDeCicloMensual, inicioDiaAR, planVigenteDe } from "../src/modules/planes/ciclo.js";
 import { fechaAR } from "../src/lib/fecha-ar.js";
+import { actualizarMontoPreaprobacionMp } from "../src/modules/planes/proveedor.js";
 import { GET as getPlan } from "../src/pages/api/plan/resumen.js";
 import { POST as postCambiar } from "../src/pages/api/plan/cambiar.js";
 
@@ -234,7 +236,7 @@ describe("PLAN-S4 POST /api/plan/cambiar (memoria)", () => {
 
     fijarHastaMemoria("t-1", new Date("2026-10-01T12:00:00Z"));
     expect(await planIncluye("t-1", "asistente_ia")).toEqual({ incluida: false, cupo: null, planId: "basico" });
-    expect(await planIncluye("t-1", "bot_consulta")).toEqual({ incluida: true, cupo: 100, planId: "basico" });
+    expect(await planIncluye("t-1", "bot_consulta")).toEqual({ incluida: true, cupo: 0, planId: "basico" });
     const guardada = subActivaMemoria("t-1");
     expect(guardada?.planId).toBe("basico");
     expect(guardada?.planProgramado ?? null).toBeNull();
@@ -366,11 +368,193 @@ describe.skipIf(!hayPG)("PLAN-S4 PG: baja programada sobre Postgres", () => {
 
       await db.update(subscriptions).set({ hasta: new Date("2026-10-01T12:00:00Z") }).where(eq(subscriptions.tenantId, uuidPG));
       expect(await planIncluye(uuidPG, "asistente_ia")).toEqual({ incluida: false, cupo: null, planId: "basico" });
-      const filas = await db.select().from(subscriptions).where(eq(subscriptions.tenantId, uuidPG));
+      const filas = await db
+        .select({ planId: subscriptions.planId, planProgramado: subscriptions.planProgramado })
+        .from(subscriptions)
+        .where(eq(subscriptions.tenantId, uuidPG));
       expect(filas.length).toBe(1);
       expect(filas[0]?.planId).toBe("basico");
       expect(filas[0]?.planProgramado ?? null).toBeNull();
     });
     await borrarRastroPG();
+  });
+});
+
+describe("Ticket 07: actualizarMontoPreaprobacionMp", () => {
+  it("actualiza reason y auto_recurring.transaction_amount por PUT /preapproval/{id} y maneja sim-, sin credenciales, http y red", async () => {
+    const llamadas: Array<{ url: string; init?: RequestInit | undefined }> = [];
+    const fetchOk: typeof fetch = async (input, init) => {
+      llamadas.push({ url: String(input), init });
+      return new Response(JSON.stringify({ id: "pre-123" }), { status: 200 });
+    };
+    const fetch500: typeof fetch = async () => new Response("err", { status: 500 });
+    const fetchRed: typeof fetch = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+
+    expect(
+      await actualizarMontoPreaprobacionMp({ preapprovalId: "sim-1", planId: "basico", montoArs: 20000, fetchImpl: fetchOk }),
+    ).toEqual({ ok: true, modo: "simulado", preapprovalId: "sim-1" });
+    expect(llamadas).toHaveLength(0);
+
+    expect(
+      await actualizarMontoPreaprobacionMp({
+        preapprovalId: "pre-123",
+        planId: "basico",
+        montoArs: 20000,
+        accessToken: "",
+        fetchImpl: fetchOk,
+      }),
+    ).toEqual({ ok: false, motivo: "sin_credenciales", preapprovalId: "pre-123" });
+    expect(llamadas).toHaveLength(0);
+
+    expect(
+      await actualizarMontoPreaprobacionMp({
+        preapprovalId: "pre-123",
+        planId: "basico",
+        montoArs: 20000,
+        accessToken: "tok-test",
+        fetchImpl: fetchOk,
+      }),
+    ).toEqual({ ok: true, modo: "mercadopago", preapprovalId: "pre-123" });
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]?.url).toBe("https://api.mercadopago.com/preapproval/pre-123");
+    expect(llamadas[0]?.init?.method).toBe("PUT");
+    expect(JSON.parse(String(llamadas[0]?.init?.body))).toEqual({
+      reason: "Plan basico",
+      auto_recurring: { transaction_amount: 20000 },
+    });
+
+    expect(
+      await actualizarMontoPreaprobacionMp({
+        preapprovalId: "pre-123",
+        planId: "plus",
+        montoArs: 30000,
+        accessToken: "tok-test",
+        fetchImpl: fetch500,
+      }),
+    ).toEqual({ ok: false, motivo: "http", preapprovalId: "pre-123" });
+
+    expect(
+      await actualizarMontoPreaprobacionMp({
+        preapprovalId: "pre-123",
+        planId: "plus",
+        montoArs: 30000,
+        accessToken: "tok-test",
+        fetchImpl: fetchRed,
+      }),
+    ).toEqual({ ok: false, motivo: "red", preapprovalId: "pre-123" });
+  });
+
+  it("al rodar una baja programada en suscripción mercadopago actualiza el monto en MP una sola vez y solo para ese tenant", async () => {
+    comercio();
+    control.tenants.set("t-2", {
+      id: "t-2",
+      nombreComercio: "Almacén 2",
+      slug: "almacen-2",
+      estado: "activo",
+      plan: "base",
+      moneda: "ARS",
+      ownerGoogleSub: "g-2",
+      esDemo: false,
+    });
+    control.memberships.set("m-t2", {
+      id: "m-t2",
+      tenantId: "t-2",
+      googleSub: "g-2",
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+    });
+
+    const llamados: Array<{ preapprovalId: string; planId: string; montoArs: number }> = [];
+    usarActualizadorPreaprobacionMp(async (args) => {
+      llamados.push(args);
+      return { ok: true, modo: "mercadopago", preapprovalId: args.preapprovalId };
+    });
+
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-1",
+      planId: "plus",
+      origen: "mercadopago",
+      proveedorRef: "pre-t1",
+    });
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-2",
+      planId: "pro",
+      origen: "mercadopago",
+      proveedorRef: "pre-t2",
+    });
+    fijarHastaMemoria("t-1", new Date("2026-11-20T12:00:00Z"));
+    fijarHastaMemoria("t-2", new Date("2026-12-20T12:00:00Z"));
+
+    await pedirCambiar(sesion("g-1", "t-1"), { plan: "basico" });
+    await pedirCambiar(sesion("g-2", "t-2"), { plan: "plus" });
+
+    expect(await leerSuscripcionActiva("t-1")).toMatchObject({ planId: "plus", planProgramado: "basico" });
+    expect(llamados).toHaveLength(0);
+
+    vi.setSystemTime(new Date("2026-11-21T12:00:00Z"));
+    const sub1 = await leerSuscripcionActiva("t-1");
+    expect(sub1?.planId).toBe("basico");
+    expect(sub1?.planProgramado ?? null).toBeNull();
+    expect(sub1?.hasta ?? null).toBeNull();
+    expect(llamados).toEqual([{ preapprovalId: "pre-t1", planId: "basico", montoArs: 20000 }]);
+
+    // Segunda lectura no repite la actualización (UnSoloCambio).
+    await leerSuscripcionActiva("t-1");
+    expect(llamados).toHaveLength(1);
+
+    // Tenant 2 sigue intacto en Pro con baja programada a Plus.
+    const sub2 = await leerSuscripcionActiva("t-2");
+    expect(sub2?.planId).toBe("pro");
+    expect(sub2?.planProgramado).toBe("plus");
+    expect(llamados).toHaveLength(1);
+  });
+
+  it("suscripción manual no dispara actualización en MP al rodar", async () => {
+    comercio();
+    const llamados: Array<{ preapprovalId: string; planId: string; montoArs: number }> = [];
+    usarActualizadorPreaprobacionMp(async (args) => {
+      llamados.push(args);
+      return { ok: true, modo: "mercadopago", preapprovalId: args.preapprovalId };
+    });
+
+    await crearProveedorCobro().crearSuscripcion({ tenantId: "t-1", planId: "plus", origen: "manual" });
+    fijarHastaMemoria("t-1", new Date("2026-11-20T12:00:00Z"));
+    await pedirCambiar(sesion("g-1", "t-1"), { plan: "basico" });
+
+    vi.setSystemTime(new Date("2026-11-21T12:00:00Z"));
+    const sub = await leerSuscripcionActiva("t-1");
+    expect(sub?.planId).toBe("basico");
+    expect(llamados).toHaveLength(0);
+  });
+
+  it("un fallo externo en MP durante el rodado es best-effort y no corrompe el estado ni la fecha local", async () => {
+    comercio();
+    usarActualizadorPreaprobacionMp(async () => {
+      throw new Error("MP timeout");
+    });
+
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-1",
+      planId: "pro",
+      origen: "mercadopago",
+      proveedorRef: "pre-err",
+    });
+    fijarHastaMemoria("t-1", new Date("2026-11-20T12:00:00Z"));
+    await pedirCambiar(sesion("g-1", "t-1"), { plan: "plus" });
+
+    vi.setSystemTime(new Date("2026-11-21T12:00:00Z"));
+    const sub = await leerSuscripcionActiva("t-1");
+    expect(sub?.planId).toBe("plus");
+    expect(sub?.planProgramado ?? null).toBeNull();
+    expect(sub?.hasta ?? null).toBeNull();
+    expect(sub?.desde?.toISOString()).toBe("2026-11-20T03:00:00.000Z");
+
+    const guardada = subActivaMemoria("t-1");
+    expect(guardada?.planId).toBe("plus");
+    expect(guardada?.planProgramado ?? null).toBeNull();
+    expect(guardada?.hasta ?? null).toBeNull();
   });
 });

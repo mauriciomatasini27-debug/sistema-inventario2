@@ -2,30 +2,45 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import {
   costoContabilidadBotConsultaUsdCentavos,
+  PLANES_ARS,
   planDe,
   resolverCatalogo,
   TARIFA_META_USD_FIJADA_EN_PRODUCTO,
   type Catalogo,
   type Feature,
-  type PlanEjemplo,
+  type PlanCatalogo,
   type PlanId,
 } from "../../modules/planes/catalogo.js";
 import {
+  actualizarMontoPreaprobacionMp,
   crearPreaprobacionMercadoPago,
   crearPreaprobacionSuscripcionMp,
+  type CrearSuscripcionArgs,
   type EstadoPreapprovalMp,
   type ProveedorCobro,
+  type ResultadoActualizacionMp,
   type ResultadoPreaprobacionMp,
   type ResultadoSuscripcionMp,
   type Suscripcion,
 } from "../../modules/planes/proveedor.js";
-import { planVigenteDe } from "../../modules/planes/ciclo.js";
+import { finDeCicloMensual, inicioDiaAR, planVigenteDe } from "../../modules/planes/ciclo.js";
 import { mpPreapprovalTenants } from "../../db/schema.js";
-import { planFeatures, plans, subscriptions, usageCounters } from "../../db/schema-planes.js";
+import {
+  normalizarEstadoCobro,
+  normalizarOrigen,
+  ORIGENES_SUSCRIPCION,
+  planFeatures,
+  plans,
+  subscriptions,
+  usageCounters,
+  type EstadoCobroSuscripcion,
+  type OrigenSuscripcion,
+} from "../../db/schema-planes.js";
 import { getSharedDbPlataforma } from "../db.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant, esModoShared } from "../tenant-mode.js";
 import {
+  crearAlmacenPreapprovalTenants,
   crearAlmacenSuscripciones,
   crearAlmacenUsoPlanes,
   type SuscripcionPlanes,
@@ -74,12 +89,60 @@ const FEATURES_MODULOS_PAGO: ReadonlySet<Feature> = new Set([
   "asistente_ia",
 ]);
 
-const preapprovalPorTenant = new Map<string, string>();
-const rechazoCobroPorTenant = new Map<string, string>();
+export type ActualizadorPreaprobacionMp = (args: {
+  readonly preapprovalId: string;
+  readonly planId: PlanId;
+  readonly montoArs: number;
+}) => Promise<ResultadoActualizacionMp>;
+
+const actualizadorPorDefecto: ActualizadorPreaprobacionMp = (args) => actualizarMontoPreaprobacionMp(args);
+let actualizadorMpActual: ActualizadorPreaprobacionMp = actualizadorPorDefecto;
+
+export function usarActualizadorPreaprobacionMp(fn: ActualizadorPreaprobacionMp): void {
+  actualizadorMpActual = fn;
+}
+
+export function reiniciarActualizadorPreaprobacionMp(): void {
+  actualizadorMpActual = actualizadorPorDefecto;
+}
 
 export function olvidarMoraCobroEnMemoria(): void {
-  preapprovalPorTenant.clear();
-  rechazoCobroPorTenant.clear();
+  crearAlmacenPreapprovalTenants().mapaVivo().clear();
+  reiniciarActualizadorPreaprobacionMp();
+}
+
+const COLUMNAS_ESTADO_COBRO = ["estado_cobro", "proximo_cobro", "fecha_primer_rechazo"] as const;
+
+function esColumnaFaltantePg(err: unknown, columnas: ReadonlyArray<string>): boolean {
+  let cur: unknown = err;
+  for (let i = 0; i < 5 && cur; i++) {
+    if (typeof (cur as { code?: unknown }).code === "string" && (cur as { code: string }).code === "42703") {
+      return true;
+    }
+    const msg = cur instanceof Error ? cur.message : String(cur);
+    if (columnas.some((col) => msg.includes(col))) {
+      return true;
+    }
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+function suscripcionAMemoria(sub: Suscripcion): SuscripcionPlanes {
+  return {
+    id: sub.id,
+    tenantId: sub.tenantId,
+    planId: sub.planId,
+    estado: sub.estado,
+    desde: sub.desde ?? null,
+    hasta: sub.hasta ?? null,
+    planProgramado: sub.planProgramado ?? null,
+    proveedor: sub.origen ?? "manual",
+    proveedorRef: sub.proveedorRef ?? null,
+    estadoCobro: sub.estadoCobro ?? (sub.estado === "cancelada" ? "cancelada" : "activa"),
+    proximoCobro: sub.proximoCobro ?? null,
+    fechaPrimerRechazo: sub.fechaPrimerRechazo ?? null,
+  };
 }
 
 const RX_UUID =
@@ -90,61 +153,236 @@ function dbPreapprovalVinculo(): TenantDb | null {
   return dbVivaTenant();
 }
 
-async function persistirVinculoPreaprobacionDb(preapprovalId: string, tenantId: string): Promise<void> {
+function normalizarPlanIdOpcional(valor: string | null | undefined): PlanId | null {
+  if (valor === "basico" || valor === "plus" || valor === "pro") return valor;
+  return null;
+}
+
+async function persistirVinculoPreaprobacionDb(
+  preapprovalId: string,
+  tenantId: string,
+  planId?: PlanId,
+): Promise<void> {
   if (!RX_UUID.test(tenantId)) return;
   const db = dbPreapprovalVinculo();
   if (!db) return;
+  const intentarSinPlanId = async () => {
+    await db.execute(sql`
+      INSERT INTO mp_preapproval_tenants (preapproval_id, tenant_id)
+      VALUES (${preapprovalId}, ${tenantId})
+      ON CONFLICT (preapproval_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id
+    `);
+  };
   try {
-    await db
-      .insert(mpPreapprovalTenants)
-      .values({ preapprovalId, tenantId })
-      .onConflictDoUpdate({
-        target: mpPreapprovalTenants.preapprovalId,
-        set: { tenantId },
-      });
-  } catch {
-    // Sin base o schema viejo: el mapa en memoria sigue siendo el respaldo del proceso.
+    if (planId) {
+      await db
+        .insert(mpPreapprovalTenants)
+        .values({ preapprovalId, tenantId, planId })
+        .onConflictDoUpdate({
+          target: mpPreapprovalTenants.preapprovalId,
+          set: { tenantId, planId },
+        });
+    } else {
+      await intentarSinPlanId();
+    }
+  } catch (e) {
+    if (planId && esColumnaFaltantePg(e, ["plan_id"])) {
+      try {
+        await intentarSinPlanId();
+      } catch {
+        // Sin base o schema viejo: el mapa en memoria sigue siendo el respaldo del proceso.
+      }
+    }
   }
 }
 
-export function vincularPreaprobacionTenant(preapprovalId: string, tenantId: string): void {
-  preapprovalPorTenant.set(preapprovalId, tenantId);
-  void persistirVinculoPreaprobacionDb(preapprovalId, tenantId);
+export function vincularPreaprobacionTenant(
+  preapprovalId: string,
+  tenantId: string,
+  planId?: PlanId,
+): void {
+  const almacen = crearAlmacenPreapprovalTenants();
+  const previo = almacen.obtener(preapprovalId);
+  almacen.guardar(preapprovalId, {
+    tenantId,
+    planId: planId ?? previo?.planId ?? null,
+  });
+  void persistirVinculoPreaprobacionDb(preapprovalId, tenantId, planId);
 }
 
-// P1-74: memoria del proceso y fila en mp_preapproval_tenants (migración 0044).
-export async function tenantIdDePreapproval(preapprovalId: string): Promise<string | undefined> {
-  const mem = preapprovalPorTenant.get(preapprovalId);
-  if (mem) return mem;
+async function vinculoDePreapproval(
+  preapprovalId: string,
+): Promise<{ readonly tenantId: string; readonly planId: PlanId | null } | undefined> {
+  const almacen = crearAlmacenPreapprovalTenants();
+  const mem = almacen.obtener(preapprovalId);
+  if (mem) return { tenantId: mem.tenantId, planId: normalizarPlanIdOpcional(mem.planId) };
   const db = dbPreapprovalVinculo();
   if (!db) return undefined;
   try {
     const filas = await db
-      .select({ tenantId: mpPreapprovalTenants.tenantId })
+      .select({ tenantId: mpPreapprovalTenants.tenantId, planId: mpPreapprovalTenants.planId })
       .from(mpPreapprovalTenants)
       .where(eq(mpPreapprovalTenants.preapprovalId, preapprovalId))
       .limit(1);
-    const tid = filas[0]?.tenantId;
-    if (tid) preapprovalPorTenant.set(preapprovalId, tid);
-    return tid;
-  } catch {
-    return undefined;
+    const f = filas[0];
+    if (!f) return undefined;
+    const planId = normalizarPlanIdOpcional(f.planId);
+    almacen.guardar(preapprovalId, { tenantId: f.tenantId, planId });
+    return { tenantId: f.tenantId, planId };
+  } catch (e) {
+    if (!esColumnaFaltantePg(e, ["plan_id"])) return undefined;
+    try {
+      const filas = await db
+        .select({ tenantId: mpPreapprovalTenants.tenantId })
+        .from(mpPreapprovalTenants)
+        .where(eq(mpPreapprovalTenants.preapprovalId, preapprovalId))
+        .limit(1);
+      const tid = filas[0]?.tenantId;
+      if (!tid) return undefined;
+      almacen.guardar(preapprovalId, { tenantId: tid, planId: null });
+      return { tenantId: tid, planId: null };
+    } catch {
+      return undefined;
+    }
   }
 }
 
-export function registrarEstadoCobroMp(args: {
+// P1-74: memoria del proceso y fila en mp_preapproval_tenants (migración 0044).
+export async function tenantIdDePreapproval(preapprovalId: string): Promise<string | undefined> {
+  return (await vinculoDePreapproval(preapprovalId))?.tenantId;
+}
+
+export async function planIdDePreapproval(preapprovalId: string): Promise<PlanId | null> {
+  return (await vinculoDePreapproval(preapprovalId))?.planId ?? null;
+}
+
+function tenantIdEnEspejoPorPreapproval(preapprovalId: string): string | undefined {
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    if (s.estado === "activa" && s.proveedorRef === preapprovalId) return s.tenantId;
+  }
+  return undefined;
+}
+
+export interface ResultadoEstadoCobroMp {
+  readonly tenantId: string;
+  readonly planId: PlanId | null;
+  readonly estadoCobro: EstadoCobroSuscripcion;
+  readonly anteriorEstadoCobro: EstadoCobroSuscripcion | null;
+}
+
+function aplicarEstadoCobroEnMemoria(
+  tenantId: string,
+  estado: "activo" | "gracia" | "suspendido",
+  ahora: Date,
+): {
+  readonly estadoCobro: EstadoCobroSuscripcion;
+  readonly fechaPrimerRechazo: Date | null;
+  readonly planId: PlanId | null;
+  readonly anteriorEstadoCobro: EstadoCobroSuscripcion | null;
+  readonly habiaActiva: boolean;
+} {
+  const mapa = crearAlmacenSuscripciones();
+  const actual = activaEnMemoria(tenantId);
+  const anteriorEstadoCobro = actual?.estadoCobro ?? null;
+  const planId = actual?.planId ?? null;
+  if (estado === "activo") {
+    if (actual) {
+      const proximoCobro = inicioDiaAR(finDeCicloMensual(actual.desde ?? ahora, ahora));
+      mapa.guardar(
+        actual.id,
+        suscripcionAMemoria({ ...actual, estadoCobro: "activa", fechaPrimerRechazo: null, proximoCobro }),
+      );
+    }
+    return {
+      estadoCobro: "activa",
+      fechaPrimerRechazo: null,
+      planId,
+      anteriorEstadoCobro,
+      habiaActiva: Boolean(actual),
+    };
+  }
+  const fechaPrimerRechazo = actual?.fechaPrimerRechazo ?? ahora;
+  const enMora =
+    estado === "suspendido" || Date.now() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+  const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
+  if (actual) {
+    mapa.guardar(actual.id, suscripcionAMemoria({ ...actual, estadoCobro, fechaPrimerRechazo }));
+  }
+  return {
+    estadoCobro,
+    fechaPrimerRechazo,
+    planId,
+    anteriorEstadoCobro,
+    habiaActiva: Boolean(actual),
+  };
+}
+
+async function persistirEstadoCobroEnDb(
+  tenantId: string,
+  estado: "activo" | "gracia" | "suspendido",
+  ahora: Date,
+): Promise<ResultadoEstadoCobroMp | null> {
+  const db = dbVivaTenant();
+  if (!db) return null;
+  try {
+    const filas = await db
+      .select({
+        id: subscriptions.id,
+        planId: subscriptions.planId,
+        desde: subscriptions.desde,
+        estadoCobro: subscriptions.estadoCobro,
+        fechaPrimerRechazo: subscriptions.fechaPrimerRechazo,
+      })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .limit(1);
+    const f = filas[0];
+    if (!f) return null;
+    const planId = esPlanConocido(f.planId) ? (f.planId as PlanId) : null;
+    const anteriorEstadoCobro = normalizarEstadoCobro(f.estadoCobro, "activa");
+    if (estado === "activo") {
+      const proximoCobro = inicioDiaAR(finDeCicloMensual(f.desde ?? ahora, ahora));
+      await db
+        .update(subscriptions)
+        .set({ estadoCobro: "activa", fechaPrimerRechazo: null, proximoCobro })
+        .where(eq(subscriptions.id, f.id));
+      return { tenantId, planId, estadoCobro: "activa", anteriorEstadoCobro };
+    }
+    const fechaPrimerRechazo = f.fechaPrimerRechazo ?? ahora;
+    const enMora =
+      estado === "suspendido" || Date.now() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+    const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
+    await db
+      .update(subscriptions)
+      .set({ estadoCobro, fechaPrimerRechazo })
+      .where(eq(subscriptions.id, f.id));
+    return { tenantId, planId, estadoCobro, anteriorEstadoCobro };
+  } catch (e) {
+    if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+    return null;
+  }
+}
+
+export async function registrarEstadoCobroMp(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
-}): void {
-  const tenantId = preapprovalPorTenant.get(args.preapprovalId);
-  if (!tenantId) return;
-  if (args.estado === "activo") {
-    rechazoCobroPorTenant.delete(tenantId);
-    return;
-  }
-  const cuando = args.occurredAt ?? new Date().toISOString();
-  if (!rechazoCobroPorTenant.has(tenantId)) rechazoCobroPorTenant.set(tenantId, cuando);
+}): Promise<ResultadoEstadoCobroMp | null> {
+  const tenantId =
+    crearAlmacenPreapprovalTenants().obtener(args.preapprovalId)?.tenantId ??
+    tenantIdEnEspejoPorPreapproval(args.preapprovalId);
+  if (!tenantId) return null;
+  const ahora = args.occurredAt ? new Date(args.occurredAt) : new Date();
+  const mem = aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora);
+  const dbRes = await persistirEstadoCobroEnDb(tenantId, args.estado, ahora);
+  if (dbRes) return dbRes;
+  if (!mem.habiaActiva) return null;
+  return {
+    tenantId,
+    planId: mem.planId,
+    estadoCobro: mem.estadoCobro,
+    anteriorEstadoCobro: mem.anteriorEstadoCobro,
+  };
 }
 
 // P1-91: el pago rechazado llega con el preapproval_id del GET, que puede
@@ -153,12 +391,17 @@ export async function registrarCobroMpPorPreapproval(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
-}): Promise<void> {
+}): Promise<ResultadoEstadoCobroMp | null> {
   const tenantId =
-    preapprovalPorTenant.get(args.preapprovalId) ?? (await tenantIdDePreapproval(args.preapprovalId));
-  if (!tenantId) return;
-  preapprovalPorTenant.set(args.preapprovalId, tenantId);
-  registrarEstadoCobroMp(args);
+    crearAlmacenPreapprovalTenants().obtener(args.preapprovalId)?.tenantId ??
+    tenantIdEnEspejoPorPreapproval(args.preapprovalId) ??
+    (await tenantIdDePreapproval(args.preapprovalId));
+  if (!tenantId) return null;
+  const almacen = crearAlmacenPreapprovalTenants();
+  if (!almacen.obtener(args.preapprovalId)) {
+    almacen.guardar(args.preapprovalId, { tenantId, planId: null });
+  }
+  return registrarEstadoCobroMp(args);
 }
 
 // P1-91: reason es el único campo libre del preapproval sin plan; el alta
@@ -209,6 +452,12 @@ async function vinculoProveedorSuscripcion(
   return { proveedor: mem?.proveedor ?? null, proveedorRef: mem?.proveedorRef ?? null };
 }
 
+export interface ResultadoAplicarPreapprovalMp {
+  readonly suscripcion: Suscripcion | null;
+  readonly pasoAActiva: boolean;
+  readonly preapprovalAnterior: string | null;
+}
+
 // P1-91: estado real del preapproval → subscriptions. El CHECK de 0025
 // solo admite activa|cancelada: authorized enciende, paused y cancelled
 // apagan, pending no toca nada porque el cobro aún no ocurrió.
@@ -217,11 +466,11 @@ export async function aplicarEstadoPreapprovalMp(args: {
   readonly tenantId?: string | undefined;
   readonly planId?: PlanId | null | undefined;
   readonly estado: EstadoPreapprovalMp;
-}): Promise<Suscripcion | null> {
+}): Promise<ResultadoAplicarPreapprovalMp> {
   const tenantId = args.tenantId ?? (await tenantIdDePreapproval(args.preapprovalId));
-  if (!tenantId) return null;
+  if (!tenantId) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   vincularPreaprobacionTenant(args.preapprovalId, tenantId);
-  if (args.estado === "pending") return null;
+  if (args.estado === "pending") return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   const estado: Exclude<EstadoPreapprovalMp, "pending"> = args.estado;
   // P1-91: el webhook corre sin middleware: en shared el contexto de comercio lo pone
   // acá el external_reference que devolvió MP.
@@ -235,37 +484,76 @@ async function aplicarEstadoPreapprovalEnTenant(
   tenantId: string,
   planId: PlanId | null,
   estado: Exclude<EstadoPreapprovalMp, "pending">,
-): Promise<Suscripcion | null> {
+): Promise<ResultadoAplicarPreapprovalMp> {
   if (estado === "authorized") {
     let activa = await leerSuscripcionActiva(tenantId);
+    const preapprovalAnterior =
+      activa &&
+      activa.origen === "mercadopago" &&
+      activa.proveedorRef &&
+      activa.proveedorRef !== preapprovalId
+        ? activa.proveedorRef
+        : null;
+    let pasoAActiva = false;
     if (!activa) {
-      if (!planId) return null;
+      if (!planId) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
       activa = await crearProveedorCobro().crearSuscripcion({ tenantId, planId });
+      pasoAActiva = true;
     } else if (planId && activa.planId !== planId) {
       activa = await aplicarUpgradeInmediato({
         tenantId,
         suscripcionId: activa.id,
         planId,
       });
+      pasoAActiva = true;
+    } else if (activa.estadoCobro !== "activa") {
+      pasoAActiva = true;
     }
     await marcarProveedorSuscripcionMp(activa.id, preapprovalId);
-    registrarEstadoCobroMp({ preapprovalId, estado: "activo" });
-    return activa;
+    await registrarEstadoCobroMp({ preapprovalId, estado: "activo" });
+    return {
+      suscripcion: (await leerSuscripcionActiva(tenantId)) ?? activa,
+      pasoAActiva,
+      preapprovalAnterior,
+    };
   }
   const activa = await leerSuscripcionActiva(tenantId);
-  if (!activa) return null;
+  if (!activa) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   const vinculo = await vinculoProveedorSuscripcion(activa.id);
   const esDeEstaPreaprobacion =
     vinculo.proveedorRef === preapprovalId ||
     (vinculo.proveedorRef == null && vinculo.proveedor === "mercadopago");
-  if (!esDeEstaPreaprobacion) return null;
-  return crearProveedorCobro().cancelar(activa.id);
+  if (!esDeEstaPreaprobacion) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
+  return {
+    suscripcion: await crearProveedorCobro().cancelar(activa.id),
+    pasoAActiva: false,
+    preapprovalAnterior: null,
+  };
 }
 
-function modulosPagosEnMora(tenantId: string, ahoraMs: number): boolean {
-  const iso = rechazoCobroPorTenant.get(tenantId);
-  if (!iso) return false;
-  return ahoraMs - Date.parse(iso) >= MORA_COBRO_DIAS * MS_POR_DIA;
+function evaluarEstadoCobro(
+  sub: Suscripcion,
+  ahoraMs: number,
+): { readonly sub: Suscripcion; readonly pasoAMora: boolean } {
+  if (
+    sub.estado === "activa" &&
+    sub.fechaPrimerRechazo != null &&
+    sub.estadoCobro !== "activa" &&
+    sub.estadoCobro !== "mora" &&
+    ahoraMs - sub.fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA
+  ) {
+    return { sub: { ...sub, estadoCobro: "mora" }, pasoAMora: true };
+  }
+  return { sub, pasoAMora: false };
+}
+
+function modulosPagosEnMora(sub: Suscripcion | null, ahoraMs: number): boolean {
+  if (!sub || sub.estado !== "activa") return false;
+  if (sub.estadoCobro === "mora") return true;
+  if (sub.fechaPrimerRechazo != null && sub.estadoCobro !== "activa") {
+    return ahoraMs - sub.fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+  }
+  return false;
 }
 
 const RX_MES = /^\d{4}-\d{2}$/;
@@ -292,14 +580,20 @@ function esChoqueUnico(e: unknown, indice: string): boolean {
 }
 
 function filaASuscripcion(f: typeof subscriptions.$inferSelect): Suscripcion {
+  const estado = f.estado as Suscripcion["estado"];
   return {
     id: f.id,
     tenantId: f.tenantId,
     planId: f.planId as PlanId,
-    estado: f.estado as Suscripcion["estado"],
+    estado,
     desde: f.desde,
     hasta: f.hasta,
-    planProgramado: f.planProgramado !== null && esPlanConocido(f.planProgramado) ? (f.planProgramado as PlanId) : null,
+    planProgramado: f.planProgramado != null && esPlanConocido(f.planProgramado) ? (f.planProgramado as PlanId) : null,
+    estadoCobro: normalizarEstadoCobro(f.estadoCobro, estado),
+    origen: normalizarOrigen(f.proveedor),
+    proximoCobro: f.proximoCobro ?? null,
+    fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+    proveedorRef: f.proveedorRef ?? null,
   };
 }
 
@@ -312,6 +606,11 @@ function memoriaASuscripcion(s: SuscripcionPlanes): Suscripcion {
     desde: s.desde ?? null,
     hasta: s.hasta ?? null,
     planProgramado: s.planProgramado != null && esPlanConocido(s.planProgramado) ? (s.planProgramado as PlanId) : null,
+    estadoCobro: normalizarEstadoCobro(s.estadoCobro, s.estado),
+    origen: normalizarOrigen(s.proveedor),
+    proximoCobro: s.proximoCobro ?? null,
+    fechaPrimerRechazo: s.fechaPrimerRechazo ?? null,
+    proveedorRef: s.proveedorRef ?? null,
   };
 }
 
@@ -332,23 +631,25 @@ async function catalogoDesdeDb(db: TenantDb): Promise<Catalogo | null> {
     }
     m.set(f.feature, f);
   }
-  const salida: PlanEjemplo[] = [];
+  const salida: PlanCatalogo[] = [];
   for (const id of ORDEN_PLANES) {
     const f = conocidos.find((p) => p.id === id);
     if (!f) continue;
+    const planArs = planDe(PLANES_ARS, id);
     const feats = porPlan.get(id);
     const features = {} as Record<Feature, boolean>;
     const cupos = {} as Record<Feature, number | null>;
     for (const k of FEATURES) {
-      features[k] = feats?.get(k)?.incluida ?? false;
-      cupos[k] = feats?.get(k)?.cupoMensual ?? null;
+      features[k] = feats?.get(k)?.incluida ?? planArs.features[k];
+      cupos[k] = f.ejemplo && k === "bot_consulta" ? planArs.cupos.bot_consulta : (feats?.get(k)?.cupoMensual ?? null);
     }
     salida.push(
       Object.freeze({
         id,
         nombre: f.nombre,
+        precioMensualArs: planArs.precioMensualArs,
         precioMensualUSD: Number(f.precioMensualUsdCentavos) / 100,
-        ejemplo: true as const,
+        ejemplo: false,
         features: Object.freeze({ ...features }),
         cupos: Object.freeze({ ...cupos }),
         modulosRubro: Object.freeze([...f.modulosRubro]),
@@ -360,12 +661,12 @@ async function catalogoDesdeDb(db: TenantDb): Promise<Catalogo | null> {
 
 export async function leerCatalogo(): Promise<Catalogo> {
   const db = dbVivaTenant();
-  if (!db) return resolverCatalogo();
+  if (!db) return PLANES_ARS;
   try {
-    return (await catalogoDesdeDb(db)) ?? resolverCatalogo();
+    return (await catalogoDesdeDb(db)) ?? PLANES_ARS;
   } catch (e) {
     crearAlmacenSuscripciones().anteFalloPersistencia(e);
-    return resolverCatalogo();
+    return PLANES_ARS;
   }
 }
 
@@ -393,43 +694,118 @@ function aplicarProgramado(sub: Suscripcion, ahora: Date): { readonly sub: Suscr
   };
 }
 
-function activaRoladaEnMemoria(tenantId: string, ahora: Date): Suscripcion | null {
+function activaRoladaEnMemoria(
+  tenantId: string,
+  ahora: Date,
+): { readonly sub: Suscripcion; readonly aplico: boolean } | null {
   const sub = activaEnMemoria(tenantId);
   if (!sub) return null;
   const r = aplicarProgramado(sub, ahora);
-  if (r.aplico) crearAlmacenSuscripciones().guardar(r.sub.id, { ...r.sub });
-  return r.sub;
+  const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
+  if (r.aplico || ev.pasoAMora) crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
+  return { sub: ev.sub, aplico: r.aplico };
+}
+
+async function notificarBajaProgramadaMpBestEffort(sub: Suscripcion): Promise<void> {
+  if (sub.origen !== "mercadopago" || !sub.proveedorRef) return;
+  const montoArs = planDe(PLANES_ARS, sub.planId).precioMensualArs;
+  try {
+    await actualizadorMpActual({
+      preapprovalId: sub.proveedorRef,
+      planId: sub.planId,
+      montoArs,
+    });
+  } catch {
+  }
+}
+
+async function seleccionarSuscripcionEnDb(
+  db: TenantDb,
+  condicion: ReturnType<typeof and> | ReturnType<typeof eq>,
+): Promise<Suscripcion | null> {
+  try {
+    const filas = await db.select().from(subscriptions).where(condicion).limit(1);
+    return filas[0] ? filaASuscripcion(filas[0]) : null;
+  } catch (e) {
+    if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
+    const filas = await db
+      .select({
+        id: subscriptions.id,
+        tenantId: subscriptions.tenantId,
+        planId: subscriptions.planId,
+        estado: subscriptions.estado,
+        desde: subscriptions.desde,
+        hasta: subscriptions.hasta,
+        planProgramado: subscriptions.planProgramado,
+        proveedor: subscriptions.proveedor,
+        proveedorRef: subscriptions.proveedorRef,
+      })
+      .from(subscriptions)
+      .where(condicion)
+      .limit(1);
+    const f = filas[0];
+    if (!f) return null;
+    const mem = crearAlmacenSuscripciones().obtener(f.id);
+    return {
+      id: f.id,
+      tenantId: f.tenantId,
+      planId: f.planId as PlanId,
+      estado: f.estado as Suscripcion["estado"],
+      desde: f.desde,
+      hasta: f.hasta,
+      planProgramado: f.planProgramado != null && esPlanConocido(f.planProgramado) ? (f.planProgramado as PlanId) : null,
+      estadoCobro: normalizarEstadoCobro(mem?.estadoCobro, f.estado as Suscripcion["estado"]),
+      origen: normalizarOrigen(f.proveedor),
+      proximoCobro: mem?.proximoCobro ?? null,
+      fechaPrimerRechazo: mem?.fechaPrimerRechazo ?? null,
+      proveedorRef: f.proveedorRef ?? null,
+    };
+  }
+}
+
+async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Suscripcion | null> {
+  return seleccionarSuscripcionEnDb(db, and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")));
 }
 
 export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripcion | null> {
   exigirTenant(tenantId);
   const ahora = new Date();
   const db = dbVivaTenant();
-  if (!db) return activaRoladaEnMemoria(tenantId, ahora);
+  if (!db) {
+    const res = activaRoladaEnMemoria(tenantId, ahora);
+    if (res?.aplico) await notificarBajaProgramadaMpBestEffort(res.sub);
+    return res?.sub ?? null;
+  }
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
-      .limit(1);
-    const f = filas[0];
-    if (!f) return activaRoladaEnMemoria(tenantId, ahora);
-    const r = aplicarProgramado(filaASuscripcion(f), ahora);
-    if (r.aplico) {
+    const base = await seleccionarActivaEnDb(db, tenantId);
+    if (!base) {
+      const res = activaRoladaEnMemoria(tenantId, ahora);
+      if (res?.aplico) await notificarBajaProgramadaMpBestEffort(res.sub);
+      return res?.sub ?? null;
+    }
+    const r = aplicarProgramado(base, ahora);
+    const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
+    if (r.aplico || ev.pasoAMora) {
       try {
         await db
           .update(subscriptions)
-          .set({ planId: r.sub.planId, planProgramado: null, desde: r.sub.desde ?? new Date(), hasta: null })
-          .where(eq(subscriptions.id, r.sub.id));
+          .set({
+            ...(r.aplico ? { planId: ev.sub.planId, planProgramado: null, desde: ev.sub.desde ?? new Date(), hasta: null } : {}),
+            ...(ev.pasoAMora ? { estadoCobro: "mora" } : {}),
+          })
+          .where(eq(subscriptions.id, ev.sub.id));
       } catch (e) {
-        crearAlmacenSuscripciones().anteFalloPersistencia(e);
+        if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
       }
     }
-    crearAlmacenSuscripciones().guardar(r.sub.id, { ...r.sub });
-    return r.sub;
+    crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
+    if (r.aplico) await notificarBajaProgramadaMpBestEffort(ev.sub);
+    return ev.sub;
   } catch (e) {
     crearAlmacenSuscripciones().anteFalloPersistencia(e);
-    return activaRoladaEnMemoria(tenantId, ahora);
+    const res = activaRoladaEnMemoria(tenantId, ahora);
+    if (res?.aplico) await notificarBajaProgramadaMpBestEffort(res.sub);
+    return res?.sub ?? null;
   }
 }
 
@@ -453,7 +829,7 @@ export async function planIncluye(tenantId: string, feature: Feature): Promise<I
   if (
     feature !== "nucleo" &&
     FEATURES_MODULOS_PAGO.has(feature) &&
-    modulosPagosEnMora(tenantId, Date.now())
+    modulosPagosEnMora(activa, Date.now())
   ) {
     return { incluida: false, cupo: null, planId: plan.id };
   }
@@ -473,7 +849,8 @@ export async function evaluarCupoConsultaBot(args: {
   readonly ahoraMs: number;
 }): Promise<ResultadoCupoConsultaBot> {
   exigirTenant(args.tenantId);
-  if (modulosPagosEnMora(args.tenantId, args.ahoraMs)) {
+  const activa = await leerSuscripcionActiva(args.tenantId);
+  if (modulosPagosEnMora(activa, args.ahoraMs)) {
     return {
       tipo: "suspendida",
       mensaje: "La cuenta está suspendida. Regularizá la suscripción para seguir operando.",
@@ -495,21 +872,28 @@ export async function evaluarCupoConsultaBot(args: {
 
 let proximoMem = 1;
 
-function crearEnMemoria(tenantId: string, planId: PlanId): Suscripcion {
+function crearEnMemoria(args: CrearSuscripcionArgs): Suscripcion {
   const mapa = crearAlmacenSuscripciones();
   for (const s of mapa.mapaVivo().values()) {
-    if (s.tenantId === tenantId && s.estado === "activa") mapa.guardar(s.id, { ...s, estado: "cancelada" });
+    if (s.tenantId === args.tenantId && s.estado === "activa") {
+      mapa.guardar(s.id, { ...s, estado: "cancelada", estadoCobro: "cancelada" });
+    }
   }
   const sub: Suscripcion = {
     id: `sub-mem-${proximoMem++}`,
-    tenantId,
-    planId,
+    tenantId: args.tenantId,
+    planId: args.planId,
     estado: "activa",
     desde: new Date(),
     hasta: null,
     planProgramado: null,
+    estadoCobro: args.estadoCobro ?? "activa",
+    origen: args.origen ?? "manual",
+    proximoCobro: args.proximoCobro ?? null,
+    fechaPrimerRechazo: null,
+    proveedorRef: args.proveedorRef ?? null,
   };
-  mapa.guardar(sub.id, { ...sub });
+  mapa.guardar(sub.id, suscripcionAMemoria(sub));
   return sub;
 }
 
@@ -556,19 +940,17 @@ export async function aplicarUpgradeInmediato(args: {
   const db = dbVivaTenant();
   if (!db) return upgradeEnMemoria(args);
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)))
-      .limit(1);
-    const f = filas[0];
-    if (!f || f.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
+    const actual = await seleccionarSuscripcionEnDb(
+      db,
+      and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)),
+    );
+    if (!actual || actual.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
     await db
       .update(subscriptions)
       .set({ planId: args.planId, planProgramado: null })
       .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)));
-    const sub: Suscripcion = { ...filaASuscripcion(f), planId: args.planId, planProgramado: null };
-    crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+    const sub: Suscripcion = { ...actual, planId: args.planId, planProgramado: null };
+    crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
     return sub;
   } catch (e) {
     if (esErrorPropio(e)) throw e;
@@ -591,19 +973,17 @@ export async function programarCambioPlan(args: {
   const db = dbVivaTenant();
   if (!db) return programarEnMemoria(args);
   try {
-    const filas = await db
-      .select()
-      .from(subscriptions)
-      .where(and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)))
-      .limit(1);
-    const f = filas[0];
-    if (!f || f.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
+    const actual = await seleccionarSuscripcionEnDb(
+      db,
+      and(eq(subscriptions.id, args.suscripcionId), eq(subscriptions.tenantId, args.tenantId)),
+    );
+    if (!actual || actual.estado !== "activa") throw new Error(`suscripción desconocida: ${args.suscripcionId}`);
     await db
       .update(subscriptions)
       .set({ planProgramado: args.planProgramado, hasta: args.hasta })
       .where(eq(subscriptions.id, args.suscripcionId));
-    const sub: Suscripcion = { ...filaASuscripcion(f), planProgramado: args.planProgramado, hasta: args.hasta };
-    crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+    const sub: Suscripcion = { ...actual, planProgramado: args.planProgramado, hasta: args.hasta };
+    crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
     return sub;
   } catch (e) {
     if (esErrorPropio(e)) throw e;
@@ -616,7 +996,7 @@ function cancelarEnMemoria(suscripcionId: string): Suscripcion {
   const mapa = crearAlmacenSuscripciones();
   const actual = mapa.obtener(suscripcionId);
   if (!actual) throw new Error(`suscripción desconocida: ${suscripcionId}`);
-  const cancelada: SuscripcionPlanes = { ...actual, estado: "cancelada" };
+  const cancelada: SuscripcionPlanes = { ...actual, estado: "cancelada", estadoCobro: "cancelada" };
   mapa.guardar(suscripcionId, cancelada);
   return memoriaASuscripcion(cancelada);
 }
@@ -641,32 +1021,74 @@ function esErrorPropio(e: unknown): boolean {
 // subscriptions_tenant_activa_uq nunca ve dos activas. Una carrera entre dos
 // altas responde "activa en curso" en la perdedora en vez de duplicar.
 export class ProveedorCobroDb implements ProveedorCobro {
-  async crearSuscripcion(args: { tenantId: string; planId: PlanId }): Promise<Suscripcion> {
+  async crearSuscripcion(args: CrearSuscripcionArgs): Promise<Suscripcion> {
     exigirTenant(args.tenantId);
     const db = dbVivaTenant();
     if (!db) {
       planDe(resolverCatalogo(), args.planId);
-      return crearEnMemoria(args.tenantId, args.planId);
+      return crearEnMemoria(args);
     }
+    const origen: OrigenSuscripcion = args.origen ?? "manual";
+    const estadoCobro: EstadoCobroSuscripcion = args.estadoCobro ?? "activa";
+    const proximoCobro = args.proximoCobro ?? null;
+    const proveedorRef = args.proveedorRef ?? null;
     try {
       const catalogo = (await catalogoDesdeDb(db)) ?? resolverCatalogo();
       planDe(catalogo, args.planId);
       const id = randomUUID();
-      await db.transaction(async (tx) => {
-        await tx
-          .update(subscriptions)
-          .set({ estado: "cancelada", hasta: new Date() })
-          .where(and(eq(subscriptions.tenantId, args.tenantId), eq(subscriptions.estado, "activa")));
-        await tx.insert(subscriptions).values({
-          id,
-          tenantId: args.tenantId,
-          planId: args.planId,
-          estado: "activa",
-          proveedor: "manual",
+      const insertar = async (conNuevasColumnas: boolean) => {
+        await db.transaction(async (tx) => {
+          if (conNuevasColumnas) {
+            await tx
+              .update(subscriptions)
+              .set({
+                estado: "cancelada",
+                hasta: new Date(),
+                estadoCobro: "cancelada",
+              })
+              .where(and(eq(subscriptions.tenantId, args.tenantId), eq(subscriptions.estado, "activa")));
+            await tx.insert(subscriptions).values({
+              id,
+              tenantId: args.tenantId,
+              planId: args.planId,
+              estado: "activa",
+              proveedor: origen,
+              proveedorRef,
+              estadoCobro,
+              proximoCobro,
+              fechaPrimerRechazo: null,
+            });
+          } else {
+            await tx.execute(sql`
+              UPDATE subscriptions
+              SET estado = 'cancelada', hasta = now()
+              WHERE tenant_id = ${args.tenantId} AND estado = 'activa'
+            `);
+            await tx.execute(sql`
+              INSERT INTO subscriptions (id, tenant_id, plan_id, estado, proveedor, proveedor_ref)
+              VALUES (${id}, ${args.tenantId}, ${args.planId}, 'activa', ${origen}, ${proveedorRef})
+            `);
+          }
         });
-      });
-      const sub: Suscripcion = { id, tenantId: args.tenantId, planId: args.planId, estado: "activa" };
-      crearAlmacenSuscripciones().guardar(id, { ...sub });
+      };
+      try {
+        await insertar(true);
+      } catch (e) {
+        if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
+        await insertar(false);
+      }
+      const sub: Suscripcion = {
+        id,
+        tenantId: args.tenantId,
+        planId: args.planId,
+        estado: "activa",
+        estadoCobro,
+        origen,
+        proximoCobro,
+        fechaPrimerRechazo: null,
+        proveedorRef,
+      };
+      crearAlmacenSuscripciones().guardar(id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
       if (esErrorPropio(e)) throw e;
@@ -674,7 +1096,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
         throw new Error("el tenant ya tiene una suscripción activa en curso");
       }
       crearAlmacenSuscripciones().anteFalloPersistencia(e);
-      return crearEnMemoria(args.tenantId, args.planId);
+      return crearEnMemoria(args);
     }
   }
 
@@ -682,17 +1104,24 @@ export class ProveedorCobroDb implements ProveedorCobro {
     const db = dbVivaTenant();
     if (!db) return cancelarEnMemoria(suscripcionId);
     try {
-      const filas = await db.select().from(subscriptions).where(eq(subscriptions.id, suscripcionId)).limit(1);
-      const f = filas[0];
-      if (!f) throw new Error(`suscripción desconocida: ${suscripcionId}`);
-      if (f.estado !== "cancelada") {
-        await db
-          .update(subscriptions)
-          .set({ estado: "cancelada", hasta: new Date() })
-          .where(eq(subscriptions.id, suscripcionId));
+      const actual = await seleccionarSuscripcionEnDb(db, eq(subscriptions.id, suscripcionId));
+      if (!actual) throw new Error(`suscripción desconocida: ${suscripcionId}`);
+      if (actual.estado !== "cancelada") {
+        try {
+          await db
+            .update(subscriptions)
+            .set({ estado: "cancelada", estadoCobro: "cancelada", hasta: new Date() })
+            .where(eq(subscriptions.id, suscripcionId));
+        } catch (e) {
+          if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) throw e;
+          await db
+            .update(subscriptions)
+            .set({ estado: "cancelada", hasta: new Date() })
+            .where(eq(subscriptions.id, suscripcionId));
+        }
       }
-      const sub: Suscripcion = { ...filaASuscripcion(f), estado: "cancelada" };
-      crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+      const sub: Suscripcion = { ...actual, estado: "cancelada", estadoCobro: "cancelada" };
+      crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
       if (esErrorPropio(e)) throw e;
@@ -705,11 +1134,9 @@ export class ProveedorCobroDb implements ProveedorCobro {
     const db = dbVivaTenant();
     if (!db) return estadoEnMemoria(suscripcionId);
     try {
-      const filas = await db.select().from(subscriptions).where(eq(subscriptions.id, suscripcionId)).limit(1);
-      const f = filas[0];
-      if (!f) throw new Error(`suscripción desconocida: ${suscripcionId}`);
-      const sub = filaASuscripcion(f);
-      crearAlmacenSuscripciones().guardar(sub.id, { ...sub });
+      const sub = await seleccionarSuscripcionEnDb(db, eq(subscriptions.id, suscripcionId));
+      if (!sub) throw new Error(`suscripción desconocida: ${suscripcionId}`);
+      crearAlmacenSuscripciones().guardar(sub.id, suscripcionAMemoria(sub));
       return sub;
     } catch (e) {
       if (esErrorPropio(e)) throw e;
@@ -732,19 +1159,17 @@ export async function solicitarPreaprobacionPlan(args: {
   readonly planId: PlanId;
   readonly fetchImpl?: typeof fetch | undefined;
 }): Promise<ResultadoPreaprobacionMp> {
-  const catalogo = await leerCatalogo();
+  const catalogo = resolverCatalogo();
   const r = await crearPreaprobacionMercadoPago({
     tenantId: args.tenantId,
     planId: args.planId,
     catalogo,
     fetchImpl: args.fetchImpl,
   });
-  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId);
+  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId, args.planId);
   return r;
 }
 
-// P1-91: alta real de la preaprobación sin plan con el body oficial.
-// El monto en ARS queda pendiente de Mauri: se envía el del catálogo tal cual.
 export async function solicitarSuscripcionPlan(args: {
   readonly tenantId: string;
   readonly planId: PlanId;
@@ -757,12 +1182,12 @@ export async function solicitarSuscripcionPlan(args: {
   const r = await crearPreaprobacionSuscripcionMp({
     tenantId: args.tenantId,
     planId: args.planId,
-    montoArs: plan.precioMensualUSD,
+    montoArs: plan.precioMensualArs,
     payerEmail: args.payerEmail,
     backUrl: args.backUrl,
     fetchImpl: args.fetchImpl,
   });
-  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId);
+  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId, args.planId);
   return r;
 }
 

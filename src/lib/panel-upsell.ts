@@ -71,7 +71,7 @@ function planMasBarato(
   let mejor: PlanEjemplo | null = null;
   for (const plan of catalogo) {
     if (!cumpleRequisito(requisito, plan.features)) continue;
-    if (mejor === null || plan.precioMensualUSD < mejor.precioMensualUSD) mejor = plan;
+    if (mejor === null || plan.precioMensualArs < mejor.precioMensualArs) mejor = plan;
   }
   return mejor;
 }

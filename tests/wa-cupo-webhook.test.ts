@@ -92,40 +92,29 @@ afterEach(() => {
 });
 
 describe("WA-CUPO webhook bot_consulta", () => {
-  it("Básico: la consulta 100 pasa y la 101 avisa agotado sin fetch a Cloud API", async () => {
+  it("Básico: cupo 0 avisa agotado desde la primera consulta sin fetch a Cloud API", async () => {
     comercioBasico();
     await suscripcion("basico");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    for (let i = 0; i < 99; i++) {
-      await registrarConsultaBot({
-        tenantId: "t-wa",
-        numeroE164: "+5491100000001",
-        wamid: `seed-${i}`,
-        ahoraMs: HOY_MS - i * 60_000,
-      });
-    }
-
-    const ok = await mandar("5491100000001", "hola 100");
-    expect(ok.status).toBe(200);
-    expect(((await ok.json()) as { accion: string }).accion).not.toBe("cupo_bot_agotado");
-
-    fetchMock.mockClear();
-    const agotado = await mandar("5491100000001", "hola 101");
+    const agotado = await mandar("5491100000001", "hola 1");
     expect(agotado.status).toBe(200);
     const body = (await agotado.json()) as { accion: string; respuesta: string; enviado: boolean };
     expect(body.accion).toBe("cupo_bot_agotado");
     expect(body.respuesta).toContain("Llegaste al cupo de WhatsApp");
     expect(body.enviado).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(control.botConsultas.size).toBe(100); // 99 sembradas + la consulta 100
+    expect(control.botConsultas.size).toBe(0);
   });
 
-  it("Plus: sin techo definido no corta aunque haya muchas consultas", async () => {
+  it("Plus: la consulta 50 pasa y la 51 avisa agotado sin fetch a Cloud API", async () => {
     comercioBasico();
     await suscripcion("plus");
-    for (let i = 0; i < 150; i++) {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (let i = 0; i < 49; i++) {
       await registrarConsultaBot({
         tenantId: "t-wa",
         numeroE164: "+5491100000001",
@@ -133,15 +122,28 @@ describe("WA-CUPO webhook bot_consulta", () => {
         ahoraMs: HOY_MS - i * 30_000,
       });
     }
-    const r = await mandar("5491100000001", "stock coca");
-    expect(r.status).toBe(200);
-    expect(((await r.json()) as { accion: string }).accion).not.toBe("cupo_bot_agotado");
+    const ok = await mandar("5491100000001", "stock coca");
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { accion: string }).accion).not.toBe("cupo_bot_agotado");
+
+    fetchMock.mockClear();
+    const agotado = await mandar("5491100000001", "stock coca 51");
+    expect(agotado.status).toBe(200);
+    const body = (await agotado.json()) as { accion: string; respuesta: string; enviado: boolean };
+    expect(body.accion).toBe("cupo_bot_agotado");
+    expect(body.respuesta).toContain("Llegaste al cupo de WhatsApp");
+    expect(body.enviado).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(control.botConsultas.size).toBe(50);
   });
 
-  it("Pro: sin techo definido no corta", async () => {
+  it("Pro: la consulta 150 pasa y la 151 avisa agotado", async () => {
     comercioBasico();
     await suscripcion("pro");
-    for (let i = 0; i < 200; i++) {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (let i = 0; i < 149; i++) {
       await registrarConsultaBot({
         tenantId: "t-wa",
         numeroE164: "+5491100000001",
@@ -149,16 +151,22 @@ describe("WA-CUPO webhook bot_consulta", () => {
         ahoraMs: HOY_MS - i * 20_000,
       });
     }
-    const r = await mandar("5491100000001", "precio jorgito");
-    expect(r.status).toBe(200);
-    expect(((await r.json()) as { accion: string }).accion).not.toBe("cupo_bot_agotado");
+    const ok = await mandar("5491100000001", "precio jorgito");
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { accion: string }).accion).not.toBe("cupo_bot_agotado");
+
+    fetchMock.mockClear();
+    const agotado = await mandar("5491100000001", "precio jorgito 151");
+    expect(agotado.status).toBe(200);
+    expect(((await agotado.json()) as { accion: string }).accion).toBe("cupo_bot_agotado");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("Básico al 80% encola un mail al Dueño y sigue respondiendo", async () => {
+  it("Plus al 80% (40 de 50) encola un mail al Dueño y sigue respondiendo", async () => {
     comercioBasico();
     control.users.set("g-1", { googleSub: "g-1", email: "dueno@kiosco.test", emailVerificado: true });
-    await suscripcion("basico");
-    for (let i = 0; i < 79; i++) {
+    await suscripcion("plus");
+    for (let i = 0; i < 39; i++) {
       await registrarConsultaBot({
         tenantId: "t-wa",
         numeroE164: "+5491100000001",
@@ -176,13 +184,13 @@ describe("WA-CUPO webhook bot_consulta", () => {
     expect(keys80).toHaveLength(1);
   });
 
-  it("Básico al 100% avisa agotado con web, un mail y sin gastar cupo", async () => {
+  it("Plus al 100% avisa agotado con web, un mail y sin gastar cupo", async () => {
     comercioBasico();
     control.users.set("g-1", { googleSub: "g-1", email: "dueno@kiosco.test", emailVerificado: true });
-    await suscripcion("basico");
+    await suscripcion("plus");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 50; i++) {
       await registrarConsultaBot({
         tenantId: "t-wa",
         numeroE164: "+5491100000001",
@@ -203,7 +211,7 @@ describe("WA-CUPO webhook bot_consulta", () => {
       expect(resp).toContain("wa.me");
       expect(resp).toContain("web");
     }
-    expect(control.botConsultas.size).toBe(100);
+    expect(control.botConsultas.size).toBe(50);
     const keys100 = [...store.emailOutbox.keys()].filter((k) => k.includes("cuenta:cupo:t-wa:2026-10:100"));
     expect(keys100).toHaveLength(1);
     expect(fetchMock).not.toHaveBeenCalled();

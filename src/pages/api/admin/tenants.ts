@@ -1,6 +1,11 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { resumenUsoEnListadoTenants, sincronizarUsoDiarioDesdeContadores } from "../../../lib/admin-db.js";
+import {
+  leerSuscripcionesAdminBatch,
+  resumenSuscripcionTenant,
+  resumenUsoEnListadoTenants,
+  sincronizarUsoDiarioDesdeContadores,
+} from "../../../lib/admin-db.js";
 import { listarYSincronizarTenantsControl } from "../../../lib/control-db.js";
 import { fechaAR } from "../../../lib/fecha-ar.js";
 import { control } from "../../../lib/store.js";
@@ -25,6 +30,8 @@ export const GET: APIRoute = async ({ request }) => {
   // P1-87: sin este vuelco, un proceso frío con allowlist no lista los tenants de la DB.
   await listarYSincronizarTenantsControl();
   await sincronizarUsoDiarioDesdeContadores(dia);
+  const suscripciones = await leerSuscripcionesAdminBatch();
+  const ahora = new Date();
   let lista = [...control.tenants.values()].map((t) => {
     const uso = resumenUsoEnListadoTenants(t.id, t.plan, dia);
     return {
@@ -40,6 +47,7 @@ export const GET: APIRoute = async ({ request }) => {
       uso_wa: uso.uso_wa,
       costo_alto: uso.costo_alto,
       usuarios: { ocupados: contarMiembrosActivos(t.id), limite: limiteUsuariosDe(t.plan) },
+      suscripcion: resumenSuscripcionTenant(t, suscripciones.get(t.id), ahora),
     };
   });
   if (estado) lista = lista.filter((t) => t.estado === estado);

@@ -5,7 +5,13 @@
 // quedan pendientes de decisión; este fake en memoria sostiene los tests y
 // el cableado hasta que exista la migración de subscriptions.
 
+import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../../db/schema-planes.js";
+import { leerVarEntorno } from "../../lib/env.js";
 import { planDe, type Catalogo, type PlanId } from "./catalogo.js";
+
+function resolverAccessToken(accessToken?: string): string {
+  return accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN");
+}
 
 const MP_PREAPPROVAL_URL = "https://api.mercadopago.com/preapproval";
 const MP_AUTHORIZED_PAYMENTS_URL = "https://api.mercadopago.com/authorized_payments";
@@ -33,7 +39,7 @@ export async function crearPreaprobacionMercadoPago(args: {
       preapprovalId: `sim-${args.tenantId.slice(0, 8)}-${args.planId}`,
     };
   }
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
   try {
@@ -90,7 +96,7 @@ export async function crearPreaprobacionSuscripcionMp(
     readonly fetchImpl?: typeof fetch | undefined;
   },
 ): Promise<ResultadoSuscripcionMp> {
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
   try {
@@ -110,24 +116,70 @@ export async function crearPreaprobacionSuscripcionMp(
   }
 }
 
+export type ResultadoActualizacionMp =
+  | { readonly ok: true; readonly modo: "simulado" | "mercadopago"; readonly preapprovalId: string }
+  | { readonly ok: false; readonly motivo: "sin_credenciales" | "red" | "http"; readonly preapprovalId: string };
+
+export async function actualizarMontoPreaprobacionMp(args: {
+  readonly preapprovalId: string;
+  readonly planId: PlanId;
+  readonly montoArs: number;
+  readonly accessToken?: string | undefined;
+  readonly fetchImpl?: typeof fetch | undefined;
+}): Promise<ResultadoActualizacionMp> {
+  const id = args.preapprovalId;
+  if (id.startsWith("sim-")) return { ok: true, modo: "simulado", preapprovalId: id };
+  const token = resolverAccessToken(args.accessToken);
+  if (!token) return { ok: false, motivo: "sin_credenciales", preapprovalId: id };
+  const fetchFn = args.fetchImpl ?? fetch;
+  try {
+    const res = await fetchFn(`${MP_PREAPPROVAL_URL}/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        reason: `Plan ${args.planId}`,
+        auto_recurring: {
+          transaction_amount: args.montoArs,
+        },
+      }),
+    });
+    if (!res.ok) return { ok: false, motivo: "http", preapprovalId: id };
+    return { ok: true, modo: "mercadopago", preapprovalId: id };
+  } catch {
+    return { ok: false, motivo: "red", preapprovalId: id };
+  }
+}
+
 export interface PreapprovalMp {
   readonly id?: string;
   readonly status?: string;
   readonly external_reference?: string;
   readonly reason?: string;
+  readonly auto_recurring?: {
+    readonly transaction_amount?: number;
+    readonly currency_id?: string;
+  } | null;
 }
 
 export interface PagoAutorizadoMp {
   readonly id?: string | number;
   readonly status?: string;
   readonly preapproval_id?: string;
-  readonly payment?: { readonly status?: string } | null;
+  readonly transaction_amount?: number;
+  readonly currency_id?: string;
+  readonly payment?: {
+    readonly status?: string;
+    readonly transaction_amount?: number;
+    readonly currency_id?: string;
+  } | null;
 }
 
 export interface PagoMp {
   readonly id?: string | number;
   readonly status?: string;
   readonly preapproval_id?: string;
+  readonly transaction_amount?: number;
+  readonly currency_id?: string;
 }
 
 export type ResultadoConsultaMp<T> =
@@ -138,7 +190,7 @@ async function consultarMp<T>(
   url: string,
   args: { readonly accessToken?: string | undefined; readonly fetchImpl?: typeof fetch | undefined },
 ): Promise<ResultadoConsultaMp<T>> {
-  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
   try {
@@ -207,10 +259,24 @@ export interface Suscripcion {
   readonly desde?: Date | null;
   readonly hasta?: Date | null;
   readonly planProgramado?: PlanId | null;
+  readonly estadoCobro?: EstadoCobroSuscripcion;
+  readonly origen?: OrigenSuscripcion;
+  readonly proximoCobro?: Date | null;
+  readonly fechaPrimerRechazo?: Date | null;
+  readonly proveedorRef?: string | null;
+}
+
+export interface CrearSuscripcionArgs {
+  readonly tenantId: string;
+  readonly planId: PlanId;
+  readonly origen?: OrigenSuscripcion;
+  readonly estadoCobro?: EstadoCobroSuscripcion;
+  readonly proximoCobro?: Date | null;
+  readonly proveedorRef?: string | null;
 }
 
 export interface ProveedorCobro {
-  crearSuscripcion(args: { tenantId: string; planId: PlanId }): Promise<Suscripcion>;
+  crearSuscripcion(args: CrearSuscripcionArgs): Promise<Suscripcion>;
   cancelar(suscripcionId: string): Promise<Suscripcion>;
   estado(suscripcionId: string): Promise<Suscripcion>;
 }

@@ -133,3 +133,21 @@ _Avoid_: archivo fuente, adjunto, espejo
 **Copia en Photos**:
 Duplicado opcional de un Original que la app sube a la cuenta de Google Photos del Dueño. Puede desaparecer sin que el comprobante pierda nada.
 _Avoid_: espejo, respaldo en Google, backup
+
+## Planes y suscripciones
+
+**Plan de suscripción**:
+Nivel mensual contratado por un Tenant (Comercio) — `Básico`, `Plus` o `Pro` — que define sus módulos habilitados, cupos y precio en Pesos argentinos.
+_Avoid_: tier, paquete, plan base/demo
+
+**Suscripción**:
+Vínculo comercial entre un Tenant (Comercio) y un Plan de suscripción, con su origen de cobro (Mercado Pago o Manual), ciclo mensual y posible cambio programado.
+_Avoid_: preapproval, cuenta paga, membresía
+
+**Estado de cobro**:
+Situación de pago de una Suscripción (`prueba`, `pendiente`, `activa`, `gracia`, `mora`, `cancelada`) que determina si los módulos pagos están encendidos o pausados sin borrar datos.
+_Avoid_: billing status, estado MP, deuda
+
+**Panel admin**:
+Consola interna de gestión de la plataforma (`/admin`), accesible solo por el operador de la plataforma, que muestra el estado operativo y de suscripción de los comercios sin acceder a sus datos de negocio.
+_Avoid_: control-aps, backoffice, panel superadmin

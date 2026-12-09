@@ -3,17 +3,18 @@ import { createHmac } from "node:crypto";
 import { ctx } from "./helpers/ctx.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
-import { crearAlmacenSuscripciones } from "../src/lib/repos/_almacen.js";
+import { crearAlmacenPreapprovalTenants, crearAlmacenSuscripciones } from "../src/lib/repos/_almacen.js";
 import {
   crearProveedorCobro,
   leerSuscripcionActiva,
   olvidarPlanesEnMemoria,
+  planIdDePreapproval,
   planIncluye,
   tenantIdDePreapproval,
   vincularPreaprobacionTenant,
 } from "../src/lib/repos/planes.js";
 import { olvidarEventosMpEnMemoria } from "../src/lib/repos/mp-webhooks.js";
-import { POST as postMpWebhook } from "../src/pages/api/billing/webhooks/mercadopago.js";
+import { POST as postMpWebhook, crearPostMpWebhook } from "../src/pages/api/billing/webhooks/mercadopago.js";
 import { POST as postSuscribir } from "../src/pages/api/plan/suscribir.js";
 
 const SECRETO = "mp-real-secret";
@@ -374,13 +375,18 @@ describe("P1-91 POST /api/plan/suscribir", () => {
       auto_recurring: {
         frequency: 1,
         frequency_type: "months",
-        transaction_amount: 35,
+        transaction_amount: 30000,
         currency_id: "ARS",
       },
       back_url: "http://x/panel/ajustes?seccion=plan",
       status: "pending",
     });
     expect(await tenantIdDePreapproval("pre-9")).toBe("t-1");
+    expect(await planIdDePreapproval("pre-9")).toBe("plus");
+    expect(crearAlmacenPreapprovalTenants().obtener("pre-9")).toEqual({
+      tenantId: "t-1",
+      planId: "plus",
+    });
   });
 
   it("un empleado no puede suscribirse", async () => {
@@ -395,5 +401,441 @@ describe("P1-91 POST /api/plan/suscribir", () => {
     )) as Response;
     expect(r.status).toBe(403);
     expect(llamados).toEqual([]);
+  });
+});
+
+describe("Ticket 02 vínculo preapproval -> planId en webhook MP", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: AHORA_MS, toFake: ["Date"] });
+    singleSinDb();
+    resetStore();
+    olvidarPlanesEnMemoria();
+    olvidarEventosMpEnMemoria();
+    process.env.MP_WEBHOOK_SECRET = SECRETO;
+    process.env.MP_ACCESS_TOKEN = TOKEN;
+    delete process.env.NODE_ENV;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete process.env.MP_WEBHOOK_SECRET;
+    delete process.env.MP_ACCESS_TOKEN;
+    delete process.env.NODE_ENV;
+  });
+
+  it("subscription_preapproval resuelve planId desde el vínculo durable sin depender de reason", async () => {
+    const dataId = "pre-vinculo-pro";
+    vincularPreaprobacionTenant(dataId, TENANT, "pro");
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${dataId}`]: {
+        id: dataId,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Suscripción Kiosco",
+      },
+    });
+    const r = (await eventoMp("subscription_preapproval", dataId, firmar(dataId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "pro",
+      estado: "activa",
+    });
+  });
+
+  it("subscription_preapproval prioriza el vínculo durable sobre un reason distinto", async () => {
+    const dataId = "pre-vinculo-prioridad";
+    vincularPreaprobacionTenant(dataId, TENANT, "pro");
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${dataId}`]: {
+        id: dataId,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan basico",
+      },
+    });
+    const r = (await eventoMp("subscription_preapproval", dataId, firmar(dataId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "pro",
+      estado: "activa",
+    });
+  });
+
+  it("subscription_authorized_payment aprobado activa el planId del vínculo durable", async () => {
+    const preapprovalId = "pre-auth-pay-plus";
+    vincularPreaprobacionTenant(preapprovalId, TENANT, "plus");
+    const pagoId = "pay-auth-1";
+    stubMp({
+      [`https://api.mercadopago.com/authorized_payments/${pagoId}`]: {
+        id: pagoId,
+        status: "approved",
+        preapproval_id: preapprovalId,
+        payment: { status: "approved" },
+      },
+    });
+    const r = (await eventoMp("subscription_authorized_payment", pagoId, firmar(pagoId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "plus",
+      estado: "activa",
+      estadoCobro: "activa",
+    });
+  });
+
+  it("registro legado sin planId mantiene fallback a planIdDeReasonMp", async () => {
+    const dataId = "pre-legado";
+    vincularPreaprobacionTenant(dataId, TENANT);
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${dataId}`]: {
+        id: dataId,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan plus",
+      },
+    });
+    const r = (await eventoMp("subscription_preapproval", dataId, firmar(dataId))) as Response;
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      tenantId: TENANT,
+      planId: "plus",
+      estado: "activa",
+    });
+  });
+
+  it("aisla vínculos por tenant cuando dos comercios tienen preaprobaciones distintas", async () => {
+    const preA = "pre-tenant-a";
+    const preB = "pre-tenant-b";
+    vincularPreaprobacionTenant(preA, "tenant-a", "basico");
+    vincularPreaprobacionTenant(preB, "tenant-b", "pro");
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${preA}`]: {
+        id: preA,
+        status: "authorized",
+        external_reference: "tenant-a",
+        reason: "Suscripción A",
+      },
+      [`https://api.mercadopago.com/preapproval/${preB}`]: {
+        id: preB,
+        status: "authorized",
+        external_reference: "tenant-b",
+        reason: "Suscripción B",
+      },
+    });
+    const rA = (await eventoMp("subscription_preapproval", preA, firmar(preA))) as Response;
+    const rB = (await eventoMp("subscription_preapproval", preB, firmar(preB))) as Response;
+    expect(rA.status).toBe(200);
+    expect(rB.status).toBe(200);
+    expect(await leerSuscripcionActiva("tenant-a")).toMatchObject({
+      tenantId: "tenant-a",
+      planId: "basico",
+      estado: "activa",
+    });
+    expect(await leerSuscripcionActiva("tenant-b")).toMatchObject({
+      tenantId: "tenant-b",
+      planId: "pro",
+      estado: "activa",
+    });
+  });
+});
+
+describe("Ticket 06 cancelar preaprobación anterior en upgrade", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: AHORA_MS, toFake: ["Date"] });
+    singleSinDb();
+    resetStore();
+    olvidarPlanesEnMemoria();
+    olvidarEventosMpEnMemoria();
+    process.env.MP_WEBHOOK_SECRET = SECRETO;
+    process.env.MP_ACCESS_TOKEN = TOKEN;
+    delete process.env.NODE_ENV;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete process.env.MP_WEBHOOK_SECRET;
+    delete process.env.MP_ACCESS_TOKEN;
+    delete process.env.NODE_ENV;
+  });
+
+  it("al llegar authorized para un preapproval_id nuevo en upgrade, activa el nuevo plan y cancela el anterior en MP", async () => {
+    const preVieja = "pre-vieja-basico";
+    const preNueva = "pre-nueva-pro";
+    vincularPreaprobacionTenant(preVieja, TENANT, "basico");
+    vincularPreaprobacionTenant(preNueva, TENANT, "pro");
+
+    const llamados = stubMp({
+      [`https://api.mercadopago.com/preapproval/${preVieja}`]: {
+        id: preVieja,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan basico",
+      },
+      [`https://api.mercadopago.com/preapproval/${preNueva}`]: {
+        id: preNueva,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan pro",
+      },
+    });
+
+    const r1 = (await eventoMp("subscription_preapproval", preVieja, firmar(preVieja), "evt-1")) as Response;
+    expect(r1.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      planId: "basico",
+      proveedorRef: preVieja,
+      estado: "activa",
+    });
+
+    const r2 = (await eventoMp("subscription_preapproval", preNueva, firmar(preNueva), "evt-2")) as Response;
+    expect(r2.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      planId: "pro",
+      proveedorRef: preNueva,
+      estado: "activa",
+    });
+
+    const cancelaciones = llamados.filter(
+      (l) =>
+        l.url === `https://api.mercadopago.com/preapproval/${preVieja}` &&
+        l.init.method === "PUT",
+    );
+    expect(cancelaciones).toHaveLength(1);
+    expect(JSON.parse(cancelaciones[0]!.init.body ?? "{}")).toEqual({ status: "cancelled" });
+  });
+
+  it("no cancela nada en reintento idempotente del mismo preapproval_id (mismo evento o distinto eventoId)", async () => {
+    const preVieja = "pre-vieja-idem";
+    const preNueva = "pre-nueva-idem";
+    vincularPreaprobacionTenant(preVieja, TENANT, "basico");
+    vincularPreaprobacionTenant(preNueva, TENANT, "pro");
+
+    const cancelarSpy = vi.fn(async ({ preapprovalId }: { preapprovalId: string }) => ({
+      ok: true as const,
+      modo: "mercadopago" as const,
+      preapprovalId,
+    }));
+    const handler = crearPostMpWebhook({ cancelarPreaprobacion: cancelarSpy });
+
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${preVieja}`]: {
+        id: preVieja,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan basico",
+      },
+      [`https://api.mercadopago.com/preapproval/${preNueva}`]: {
+        id: preNueva,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan pro",
+      },
+    });
+
+    const enviar = (dataId: string, eventoId: string) =>
+      handler(
+        ctx(`http://x/api/billing/webhooks/mercadopago?type=subscription_preapproval&data.id=${dataId}`, {
+          method: "POST",
+          headers: firmar(dataId),
+          body: {
+            id: eventoId,
+            type: "subscription_preapproval",
+            data: { id: dataId },
+          },
+        }),
+      ) as Promise<Response>;
+
+    expect((await enviar(preVieja, "evt-1")).status).toBe(200);
+    expect(cancelarSpy).not.toHaveBeenCalled();
+
+    expect((await enviar(preNueva, "evt-2")).status).toBe(200);
+    expect(cancelarSpy).toHaveBeenCalledTimes(1);
+    expect(cancelarSpy).toHaveBeenCalledWith({ preapprovalId: preVieja });
+
+    const rDup = await enviar(preNueva, "evt-2");
+    expect(rDup.status).toBe(200);
+    expect(await rDup.json()).toMatchObject({ duplicado: true });
+
+    const rOtroEvento = await enviar(preNueva, "evt-2-reintento");
+    expect(rOtroEvento.status).toBe(200);
+    expect(cancelarSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("si falla la cancelación de la preaprobación anterior (best-effort), activa igual el nuevo plan y registra el resultado", async () => {
+    const preVieja = "pre-vieja-fail";
+    const preNueva = "pre-nueva-ok";
+    vincularPreaprobacionTenant(preVieja, TENANT, "basico");
+    vincularPreaprobacionTenant(preNueva, TENANT, "pro");
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const handler = crearPostMpWebhook({
+      cancelarPreaprobacion: async ({ preapprovalId }) => ({
+        ok: false,
+        motivo: "http",
+        preapprovalId,
+      }),
+    });
+
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${preVieja}`]: {
+        id: preVieja,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan basico",
+      },
+      [`https://api.mercadopago.com/preapproval/${preNueva}`]: {
+        id: preNueva,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan pro",
+      },
+    });
+
+    await handler(
+      ctx(`http://x/api/billing/webhooks/mercadopago?type=subscription_preapproval&data.id=${preVieja}`, {
+        method: "POST",
+        headers: firmar(preVieja),
+        body: { id: "evt-fail-1", type: "subscription_preapproval", data: { id: preVieja } },
+      }),
+    );
+
+    const r = (await handler(
+      ctx(`http://x/api/billing/webhooks/mercadopago?type=subscription_preapproval&data.id=${preNueva}`, {
+        method: "POST",
+        headers: firmar(preNueva),
+        body: { id: "evt-fail-2", type: "subscription_preapproval", data: { id: preNueva } },
+      }),
+    )) as Response;
+
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      planId: "pro",
+      proveedorRef: preNueva,
+      estado: "activa",
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("no se pudo cancelar"),
+      expect.objectContaining({
+        tenantId: TENANT,
+        preapprovalAnterior: preVieja,
+        preapprovalNuevo: preNueva,
+        motivo: "http",
+      }),
+    );
+    warnSpy.mockRestore();
+  });
+
+  it("no cancela nada si el comercio tenía una suscripción manual sin proveedorRef de MP", async () => {
+    await crearProveedorCobro().crearSuscripcion({ tenantId: TENANT, planId: "basico" });
+    const preNueva = "pre-desde-manual";
+    vincularPreaprobacionTenant(preNueva, TENANT, "pro");
+
+    const cancelarSpy = vi.fn(async ({ preapprovalId }: { preapprovalId: string }) => ({
+      ok: true as const,
+      modo: "mercadopago" as const,
+      preapprovalId,
+    }));
+    const handler = crearPostMpWebhook({ cancelarPreaprobacion: cancelarSpy });
+
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${preNueva}`]: {
+        id: preNueva,
+        status: "authorized",
+        external_reference: TENANT,
+        reason: "Plan pro",
+      },
+    });
+
+    const r = (await handler(
+      ctx(`http://x/api/billing/webhooks/mercadopago?type=subscription_preapproval&data.id=${preNueva}`, {
+        method: "POST",
+        headers: firmar(preNueva),
+        body: { id: "evt-manual-1", type: "subscription_preapproval", data: { id: preNueva } },
+      }),
+    )) as Response;
+
+    expect(r.status).toBe(200);
+    expect(await leerSuscripcionActiva(TENANT)).toMatchObject({
+      planId: "pro",
+      proveedorRef: preNueva,
+      origen: "mercadopago",
+    });
+    expect(cancelarSpy).not.toHaveBeenCalled();
+  });
+
+  it("subscription_authorized_payment aprobado de un preapproval_id nuevo también cancela el anterior y aisla por tenant", async () => {
+    const preA1 = "pre-a-1";
+    const preA2 = "pre-a-2";
+    const preB1 = "pre-b-1";
+    vincularPreaprobacionTenant(preA1, "tenant-a", "basico");
+    vincularPreaprobacionTenant(preA2, "tenant-a", "pro");
+    vincularPreaprobacionTenant(preB1, "tenant-b", "basico");
+
+    const cancelarSpy = vi.fn(async ({ preapprovalId }: { preapprovalId: string }) => ({
+      ok: true as const,
+      modo: "mercadopago" as const,
+      preapprovalId,
+    }));
+    const handler = crearPostMpWebhook({ cancelarPreaprobacion: cancelarSpy });
+
+    stubMp({
+      [`https://api.mercadopago.com/preapproval/${preA1}`]: {
+        id: preA1,
+        status: "authorized",
+        external_reference: "tenant-a",
+        reason: "Plan basico",
+      },
+      [`https://api.mercadopago.com/preapproval/${preB1}`]: {
+        id: preB1,
+        status: "authorized",
+        external_reference: "tenant-b",
+        reason: "Plan basico",
+      },
+      "https://api.mercadopago.com/authorized_payments/pay-a2": {
+        id: "pay-a2",
+        status: "approved",
+        preapproval_id: preA2,
+        payment: { status: "approved" },
+      },
+    });
+
+    await handler(
+      ctx(`http://x/api/billing/webhooks/mercadopago?type=subscription_preapproval&data.id=${preA1}`, {
+        method: "POST",
+        headers: firmar(preA1),
+        body: { id: "evt-a1", type: "subscription_preapproval", data: { id: preA1 } },
+      }),
+    );
+    await handler(
+      ctx(`http://x/api/billing/webhooks/mercadopago?type=subscription_preapproval&data.id=${preB1}`, {
+        method: "POST",
+        headers: firmar(preB1),
+        body: { id: "evt-b1", type: "subscription_preapproval", data: { id: preB1 } },
+      }),
+    );
+
+    const rPay = (await handler(
+      ctx("http://x/api/billing/webhooks/mercadopago?type=subscription_authorized_payment&data.id=pay-a2", {
+        method: "POST",
+        headers: firmar("pay-a2"),
+        body: { id: "evt-pay-a2", type: "subscription_authorized_payment", data: { id: "pay-a2" } },
+      }),
+    )) as Response;
+
+    expect(rPay.status).toBe(200);
+    expect(cancelarSpy).toHaveBeenCalledTimes(1);
+    expect(cancelarSpy).toHaveBeenCalledWith({ preapprovalId: preA1 });
+    expect(await leerSuscripcionActiva("tenant-a")).toMatchObject({
+      planId: "pro",
+      proveedorRef: preA2,
+    });
+    expect(await leerSuscripcionActiva("tenant-b")).toMatchObject({
+      planId: "basico",
+      proveedorRef: preB1,
+    });
   });
 });

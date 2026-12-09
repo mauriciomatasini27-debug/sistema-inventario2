@@ -17,7 +17,16 @@ import {
   tenantHealthSignals,
   tenantLifecycleEvents,
 } from "../db/schema-admin.js";
-import { usageCounters } from "../db/schema-planes.js";
+import {
+  normalizarEstadoCobro,
+  normalizarOrigen,
+  subscriptions,
+  usageCounters,
+  type EstadoCobroSuscripcion,
+  type OrigenSuscripcion,
+} from "../db/schema-planes.js";
+import type { PlanId } from "../modules/planes/catalogo.js";
+import { planVigenteDe } from "../modules/planes/ciclo.js";
 import {
   adminStore,
   type AdminActoMem,
@@ -27,8 +36,8 @@ import {
   type AdminOverrideMem,
 } from "./admin-store.js";
 import { fechaAR } from "./fecha-ar.js";
-import { crearAlmacenUsoPlanes } from "./repos/_almacen.js";
-import { control } from "./store.js";
+import { crearAlmacenSuscripciones, crearAlmacenUsoPlanes, type SuscripcionPlanes } from "./repos/_almacen.js";
+import { control, type ControlTenant } from "./store.js";
 import {
   estimarMargen,
   guardarUsoDiario,
@@ -531,6 +540,182 @@ export async function leerPoliciesMoraAdminBatch(): Promise<Map<string, DunningP
     return new Map();
   }
   return salida;
+}
+
+export type PlanSuscripcionAdmin = PlanId | "prueba";
+
+export interface ResumenSuscripcionAdmin {
+  readonly plan: PlanSuscripcionAdmin;
+  readonly estado_cobro: EstadoCobroSuscripcion;
+  readonly origen: OrigenSuscripcion;
+  readonly proximo_cobro: string | null;
+  readonly plan_programado: PlanId | null;
+  readonly fecha_cambio: string | null;
+  readonly proveedor_ref: string | null;
+}
+
+const PLANES_CATALOGO: ReadonlySet<string> = new Set<PlanId>(["basico", "plus", "pro"]);
+
+function esPlanCatalogo(valor: string | null | undefined): valor is PlanId {
+  return typeof valor === "string" && PLANES_CATALOGO.has(valor);
+}
+
+function planCanonicoDeTenant(t: Pick<ControlTenant, "plan" | "esDemo">): PlanSuscripcionAdmin {
+  if (t.esDemo || t.plan === "demo" || t.plan === "prueba") return "prueba";
+  if (t.plan === "plus") return "plus";
+  if (t.plan === "pro") return "pro";
+  return "basico";
+}
+
+export async function leerSuscripcionesAdminBatch(): Promise<Map<string, SuscripcionPlanes>> {
+  const salida = new Map<string, SuscripcionPlanes>();
+  const guardarPreferida = (s: SuscripcionPlanes) => {
+    const previa = salida.get(s.tenantId);
+    if (!previa || (previa.estado !== "activa" && s.estado === "activa")) {
+      salida.set(s.tenantId, s);
+    }
+  };
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    guardarPreferida(s);
+  }
+  try {
+    const filas = await getControlDb().select().from(subscriptions);
+    for (const f of filas) {
+      if (typeof f.tenantId !== "string" || typeof f.planId !== "string") continue;
+      const estado = f.estado === "cancelada" ? "cancelada" : "activa";
+      const sub: SuscripcionPlanes = {
+        id: f.id,
+        tenantId: f.tenantId,
+        planId: f.planId,
+        estado,
+        desde: f.desde ?? null,
+        hasta: f.hasta ?? null,
+        planProgramado: f.planProgramado ?? null,
+        proveedor: normalizarOrigen(f.proveedor),
+        proveedorRef: f.proveedorRef ?? null,
+        estadoCobro: normalizarEstadoCobro(f.estadoCobro, estado),
+        proximoCobro: f.proximoCobro ?? null,
+        fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+      };
+      guardarPreferida(sub);
+    }
+  } catch {
+    // Fallback al espejo en memoria.
+  }
+  return salida;
+}
+
+export function resumenSuscripcionTenant(
+  tenant: Pick<ControlTenant, "id" | "plan" | "esDemo" | "estado" | "suspensionTipo"> & { trialHasta?: string | undefined },
+  sub: SuscripcionPlanes | undefined,
+  ahora: Date = new Date(),
+): ResumenSuscripcionAdmin {
+  if (!sub) {
+    const plan = planCanonicoDeTenant(tenant);
+    let estado_cobro: EstadoCobroSuscripcion = "activa";
+    if (plan === "prueba") estado_cobro = "prueba";
+    else if (tenant.estado === "baja") estado_cobro = "cancelada";
+    else if (tenant.estado === "suspendido" && tenant.suspensionTipo === "mora") estado_cobro = "mora";
+    return {
+      plan,
+      estado_cobro,
+      origen: "manual",
+      proximo_cobro: tenant.trialHasta ?? null,
+      plan_programado: null,
+      fecha_cambio: null,
+      proveedor_ref: null,
+    };
+  }
+  const planBase: PlanId = esPlanCatalogo(sub.planId) ? sub.planId : "basico";
+  const programadoBase: PlanId | null = esPlanCatalogo(sub.planProgramado) ? sub.planProgramado : null;
+  const vigente = planVigenteDe({
+    planId: planBase,
+    planProgramado: programadoBase,
+    hasta: sub.hasta ?? null,
+    ahora,
+  });
+  const estado_cobro =
+    sub.estado === "cancelada"
+      ? "cancelada"
+      : normalizarEstadoCobro(sub.estadoCobro, sub.estado);
+  return {
+    plan: vigente.planId,
+    estado_cobro,
+    origen: normalizarOrigen(sub.proveedor),
+    proximo_cobro: sub.proximoCobro
+      ? sub.proximoCobro.toISOString()
+      : estado_cobro === "prueba"
+        ? (tenant.trialHasta ?? null)
+        : null,
+    plan_programado: vigente.planProgramado,
+    fecha_cambio: vigente.planProgramado && sub.hasta ? sub.hasta.toISOString() : null,
+    proveedor_ref: sub.proveedorRef ?? null,
+  };
+}
+
+async function buscarSuscripcionActivaAdmin(tenantId: string): Promise<SuscripcionPlanes | undefined> {
+  const mapa = crearAlmacenSuscripciones();
+  for (const s of mapa.comoMapaSoloLectura().values()) {
+    if (s.tenantId === tenantId && s.estado === "activa") return s;
+  }
+  try {
+    const filas = await getControlDb()
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
+      .limit(1);
+    const f = filas[0];
+    if (f && typeof f.planId === "string") {
+      return {
+        id: f.id,
+        tenantId: f.tenantId,
+        planId: f.planId,
+        estado: "activa",
+        desde: f.desde ?? null,
+        hasta: f.hasta ?? null,
+        planProgramado: f.planProgramado ?? null,
+        proveedor: normalizarOrigen(f.proveedor),
+        proveedorRef: f.proveedorRef ?? null,
+        estadoCobro: normalizarEstadoCobro(f.estadoCobro, "activa"),
+        proximoCobro: f.proximoCobro ?? null,
+        fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+      };
+    }
+  } catch {
+    // Fallback al espejo en memoria.
+  }
+  return undefined;
+}
+
+export async function tieneSuscripcionMercadopagoActiva(tenantId: string): Promise<boolean> {
+  const activa = await buscarSuscripcionActivaAdmin(tenantId);
+  return activa?.proveedor === "mercadopago";
+}
+
+export async function aplicarOverrideManualSuscripcion(
+  tenantId: string,
+  planId: PlanId,
+): Promise<{ readonly teniaMercadopagoActivo: boolean }> {
+  const activa = await buscarSuscripcionActivaAdmin(tenantId);
+  if (!activa) return { teniaMercadopagoActivo: false };
+
+  const mapa = crearAlmacenSuscripciones();
+  const teniaMercadopagoActivo = activa.proveedor === "mercadopago";
+  const actualizada: SuscripcionPlanes = {
+    ...activa,
+    planId,
+    planProgramado: null,
+    proveedor: "manual",
+    estadoCobro: "activa",
+  };
+  mapa.guardar(activa.id, actualizada);
+  await intentarAdmin((db) =>
+    db
+      .update(subscriptions)
+      .set({ planId, planProgramado: null, proveedor: "manual", estadoCobro: "activa" })
+      .where(and(eq(subscriptions.id, activa.id), eq(subscriptions.tenantId, tenantId))),
+  );
+  return { teniaMercadopagoActivo };
 }
 
 export async function leerUsoDiarioAdminBatch(dia?: string): Promise<Map<string, UsoDiarioContadores>> {

@@ -1,0 +1,6 @@
+{
+  "tag": "0066_planes_mp_estado_cobro",
+  "fecha": "2026-12-09",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-09 para P10-108 / ADR-0092. drizzle.__drizzle_migrations id=69, hash=bc7acbdc9220226462c3553aa77f5aa0d3e16d09bcda5e7cc374b66b7b7b60a3, created_at=1796601600000; supabase_migrations.schema_migrations version=20261209022935 (0066_planes_mp_estado_cobro). Verificadas en public las columnas subscriptions.estado_cobro, subscriptions.proximo_cobro, subscriptions.fecha_primer_rechazo y mp_preapproval_tenants.plan_id."
+}

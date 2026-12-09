@@ -29,14 +29,21 @@ import {
   ORIGEN_PLANTILLA_RUBRO,
 } from "../../../modules/onboarding/ubicaciones-rubro.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
+import { notificarNuevoDueno as notificarNuevoDuenoDefault } from "../../../lib/notificador-operador.js";
 
 export const prerender = false;
+
+export interface DepsPostAlta {
+  readonly notificarNuevoDueno?: typeof notificarNuevoDuenoDefault | undefined;
+}
 
 // POST /api/onboarding/alta — alta autoservicio ON1. El dueño sesionado crea
 // su comercio sin superadmin: nombre, rubro y WhatsApp. Idempotente por
 // request_key: el doble envío devuelve el tenant existente con 409.
 // Delega en el runner durable con espejo en memoria y 409 también en frío.
-export const POST: APIRoute = async ({ request }) => {
+export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
+  const notificar = deps?.notificarNuevoDueno ?? notificarNuevoDuenoDefault;
+  return async ({ request }) => {
   const ctx = resolverSesion(request);
   if (!ctx) return jsonError("Iniciá sesión con Google para continuar.", 403);
   let body: unknown;
@@ -224,5 +231,25 @@ export const POST: APIRoute = async ({ request }) => {
     vincular = { codigo, expira_en_min: VINCULAR_TTL_MIN };
   }
 
+  const baseWeb = (leerVarEntorno("PUBLIC_APP_URL") || new URL(request.url).origin).replace(/\/+$/, "");
+  try {
+    await notificar({
+      tenantId: id,
+      nombreComercio: b.nombre_comercio.trim(),
+      emailDueno: control.users.get(ctx.googleSub)?.email ?? "",
+      rubro: b.rubro,
+      fechaIso: new Date().toISOString(),
+      adminUrl: `${baseWeb}/admin`,
+    });
+  } catch (error) {
+    console.warn("[onboarding-alta] error notificando al operador", {
+      tenantId: id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   return Response.json({ tenant_id: id, database, estado: corrido.estado, numero, vincular }, { status: 201 });
-};
+  };
+}
+
+export const POST: APIRoute = crearPostAlta();

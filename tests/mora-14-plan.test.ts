@@ -101,7 +101,7 @@ describe("MORA-14 planIncluye tras pago rechazado", () => {
       ctx("http://x/api/billing/webhooks/mercadopago", { method: "POST", ...activo }),
     );
     expect(r2.status).toBe(201);
-    expect(await planIncluye(tenant, "bot_consulta")).toMatchObject({ incluida: true, cupo: 100 });
+    expect(await planIncluye(tenant, "bot_consulta")).toMatchObject({ incluida: true, cupo: 0 });
     vi.useRealTimers();
     delete process.env.MP_WEBHOOK_SECRET;
   });

@@ -11,7 +11,9 @@ import { resolverSaludoPanel } from "../lib/panel-saludo.js";
 import { datosCuentaBarra } from "../lib/panel-topbar.js";
 import { enmascararEmail } from "../modules/auth/auditoria.js";
 import { orientacionParaPanel } from "../modules/onboarding/orientacion-panel.js";
-import { leerCatalogo, planIncluye } from "../lib/repos/planes.js";
+import { leerCatalogo, leerSuscripcionActiva, planIncluye } from "../lib/repos/planes.js";
+import { fechaAR } from "../lib/fecha-ar.js";
+import { avisoPruebaPanel, estadoPrueba, type AvisoPruebaPanel } from "../lib/plan-panel.js";
 import {
   construirTarjetasInicio,
   HASHES_LEGACY,
@@ -99,6 +101,23 @@ const tarjetas = construirTarjetasInicio({
   nombrePlanRequerido,
 });
 
+let avisoPrueba: AvisoPruebaPanel | null = null;
+if (esDuenoDelComercio && tenantId) {
+  try {
+    const activa = await leerSuscripcionActiva(tenantId);
+    const tenant = control.tenants.get(tenantId);
+    avisoPrueba = avisoPruebaPanel(
+      estadoPrueba({
+        trialHasta: tenant?.trialHasta ?? null,
+        tieneSuscripcionActiva: activa !== null && activa.estadoCobro !== "prueba",
+        hoy: fechaAR(),
+      }),
+    );
+  } catch (error) {
+    console.warn("[panel] fallo al leer suscripcion para aviso de prueba:", error);
+  }
+}
+
 const worstPills: Record<string, { texto: string; tono: string; estado: string }> = {
   caja: { texto: "-$999,9 M", tono: "peligro", estado: "listo" },
   productos: { texto: "999 bajos", tono: "alerta", estado: "listo" },
@@ -131,6 +150,18 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
       <span aria-hidden="true">{cuentaBarra.inicial}</span>
     </button>
   </header>
+
+  {avisoPrueba && (
+    <div
+      id="inicio-prueba-banner"
+      class="inicio-prueba-banner"
+      data-estado={avisoPrueba.tipo}
+      role="status"
+    >
+      <span>{avisoPrueba.mensaje}</span>
+      <a href={avisoPrueba.href} class="inicio-prueba-cta">{avisoPrueba.ctaTexto}</a>
+    </div>
+  )}
 
   <div
     id="inicio-error-banner"
@@ -325,6 +356,39 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
     font-weight: 600;
     font-size: 14px;
     cursor: pointer;
+  }
+
+  .inicio-prueba-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    margin: 0 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    font-size: 14px;
+    color: var(--tema-texto-suave);
+  }
+
+  .inicio-prueba-banner[data-estado="vencida"] {
+    border-color: var(--estado-aviso);
+    color: var(--tema-texto);
+  }
+
+  .inicio-prueba-cta {
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    color: var(--tema-acento);
+    font-weight: 600;
+    font-size: 14px;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
   }
 
   .tarjetas-acceso {

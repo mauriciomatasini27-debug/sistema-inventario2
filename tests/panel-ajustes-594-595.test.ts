@@ -36,6 +36,19 @@ describe("PANEL-594: /panel/ajustes base y Plan", () => {
     expect(plan).toContain("/panel/ajustes?seccion=plan");
   });
 
+  it("Plan muestra precio en ARS del resumen, suscribe vía Mercado Pago y maneja retorno de back_url", () => {
+    const plan = leer("src/pages/panel/_secciones/AjustesPlan.astro");
+    expect(plan).toContain("plan-precio");
+    expect(plan).toContain("formatearPrecioArs");
+    expect(plan).toContain("accionPlanDestino");
+    expect(plan).toContain("/api/plan/suscribir");
+    expect(plan).toContain("init_point");
+    expect(plan).toContain("mensajeErrorSuscripcionMp");
+    expect(plan).toContain("estadoRetornoMp");
+    expect(plan).toContain("plan-mp-retorno");
+    expect(plan).not.toMatch(/20000|30000|40000/);
+  });
+
   it("el endpoint de suscripción exige sesión de Dueño", async () => {
     const res = (await postSuscribir(
       ctx("http://x/api/plan/suscribir", {
@@ -121,5 +134,25 @@ describe("DS-S23-F8: pulido visual Tema Papel en /panel/ajustes", () => {
     expect(arca).not.toContain("--estado-alerta");
     expect(arca).toContain("--estado-aviso");
     expect(arca).toContain('class="tnum"');
+  });
+});
+
+describe("Ticket 05: aviso de prueba gratis y vencimiento en /panel y Plan", () => {
+  it("/panel muestra aviso de prueba o vencimiento solo al Dueño con enlace a /panel/ajustes?seccion=plan", () => {
+    const panel = leer("src/pages/panel.astro");
+    expect(panel).toContain("avisoPruebaPanel");
+    expect(panel).toContain("estadoPrueba");
+    expect(panel).toContain("esDuenoDelComercio");
+    expect(panel).toContain('id="inicio-prueba-banner"');
+    expect(panel).toContain("avisoPrueba.href");
+  });
+
+  it("AjustesPlan muestra el estado de prueba o vencimiento y guía a Mercado Pago", () => {
+    const plan = leer("src/pages/panel/_secciones/AjustesPlan.astro");
+    expect(plan).toContain('id="plan-prueba"');
+    expect(plan).toContain("pintarPrueba");
+    expect(plan).toContain("prueba_vencida");
+    expect(plan).toContain("Elegir plan y pagar");
+    expect(plan).toContain("Mercado Pago");
   });
 });

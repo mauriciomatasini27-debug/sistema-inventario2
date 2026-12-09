@@ -2,6 +2,7 @@ import { esModoAisladoPorTenant } from "../tenant-mode.js";
 import { BaseNoDisponible } from "../server-db.js";
 import { control, costHistoryEnMemoria, importacionesEnMemoria, mediaOriginalesEnMemoria, notificationDeliveriesEnMemoria, priceSettingsEnMemoria, pricingAuditLogEnMemoria, productMarkupsEnMemoria, store, type EntregaEnMemoria, type FichaCatalogo, type StoredFiscalDoc, type StoredMovement, type StoredOutbox, type StoredReturn, type StoredStockMovement, type StoredTicket } from "../store.js";
 export { mediaOriginalesEnMemoria };
+import type { EstadoCobroSuscripcion } from "../../db/schema-planes.js";
 import type { CierreOk } from "../../modules/cash/cierre.js";
 import type { ConciliarOk, Drop, DropOk, Turno } from "../../modules/cash/turnos.js";
 import type { AuditEntry, ReversionOk } from "../../modules/cash/reversion.js";
@@ -662,6 +663,9 @@ export interface SuscripcionPlanes {
   // P1-91: espejo de subscriptions.proveedor/proveedor_ref para el webhook.
   proveedor?: string | undefined;
   proveedorRef?: string | null | undefined;
+  estadoCobro?: EstadoCobroSuscripcion | undefined;
+  proximoCobro?: Date | null | undefined;
+  fechaPrimerRechazo?: Date | null | undefined;
 }
 
 const suscripcionesPlanes = new Map<string, SuscripcionPlanes>();
@@ -679,6 +683,17 @@ const usoPlanes = new Map<string, ContadorUsoPlanes>();
 
 export function crearAlmacenUsoPlanes(): AlmacenVivo<ContadorUsoPlanes> {
   return crearAlmacenVivo(usoPlanes);
+}
+
+export interface VinculoPreaprobacion {
+  tenantId: string;
+  planId: string | null;
+}
+
+const preapprovalTenants = new Map<string, VinculoPreaprobacion>();
+
+export function crearAlmacenPreapprovalTenants(): AlmacenVivo<VinculoPreaprobacion> {
+  return crearAlmacenVivo(preapprovalTenants);
 }
 
 export interface PriceSettingsMem {

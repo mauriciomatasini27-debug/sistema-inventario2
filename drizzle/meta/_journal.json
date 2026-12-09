@@ -463,6 +463,13 @@
       "when": 1796515200000,
       "tag": "0065_media_originales",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796601600000,
+      "tag": "0066_planes_mp_estado_cobro",
+      "breakpoints": true
     }
   ]
 }

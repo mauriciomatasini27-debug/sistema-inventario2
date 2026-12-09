@@ -3,9 +3,12 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 ---
   <section class="card card-ember card-ember--ambar" id="plan-card">
     <h2 id="plan-nombre">Cargando…</h2>
+    <p class="plan-precio tnum" id="plan-precio" hidden></p>
     <p class="nota" id="plan-ejemplo" hidden>Datos de ejemplo del catálogo de planes.</p>
     <p class="nota tnum" id="plan-renovacion" hidden></p>
     <p class="plan-cambio tnum" id="plan-cambio" hidden></p>
+    <p class="plan-prueba tnum" id="plan-prueba" role="status" hidden></p>
+    <p class="medidor-explicacion" id="plan-mp-retorno" role="status" aria-live="polite" hidden></p>
     <div class="estado" id="plan-estado" role="status">Cargando…</div>
 
     <div id="plan-contenido" hidden>
@@ -52,6 +55,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
   <HojaModal id="hoja-plan-cambio" titulo="Cambiar plan">
     <div class="plan-botones" id="plan-botones"></div>
+    <p class="medidor-explicacion" id="plan-hoja-estado" aria-live="polite"></p>
   </HojaModal>
 
   <HojaModal id="hoja-plan-incluye" titulo="Qué incluye tu plan">
@@ -76,7 +80,10 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
 <style>
   .nota { color: var(--tema-texto-suave); font-size: 12px; }
+  .plan-precio { font-size: 16px; font-weight: 600; color: var(--tema-texto); margin: 4px 0 8px; }
   .plan-cambio { color: var(--tema-texto); font-size: 14px; }
+  .plan-prueba { color: var(--tema-texto-suave); font-size: 14px; margin: 6px 0; }
+  .plan-prueba.es-vencida { color: var(--tema-texto); font-weight: 500; }
   .medidor-barra { height: 14px; border-radius: 999px; background: var(--tema-linea); overflow: hidden; }
   .medidor-barra span { display: block; height: 100%; width: 0; background: var(--tema-acento); }
   .medidor-texto, .medidor-explicacion { font-variant-numeric: tabular-nums; font-size: 14px; }
@@ -95,6 +102,12 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
 <script>
   import { toast } from "sonner";
+  import {
+    accionPlanDestino,
+    estadoRetornoMp,
+    formatearPrecioArs,
+    mensajeErrorSuscripcionMp,
+  } from "../../../lib/plan-panel.js";
   import { derivarEstado, textoError } from "../../../lib/panel-modulos.js";
   import { REQUERIDO, mensajeCampo } from "../../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../../lib/errores-campo-dom.js";
@@ -111,6 +124,18 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     const [anio, mes, dia] = String(fecha).split("-");
     if (!anio || !mes || !dia) return "";
     return dia + "/" + mes + "/" + anio;
+  }
+
+  function pintarPrecio(v) {
+    const el = $("plan-precio");
+    if (!el) return;
+    if (typeof v.precio_mensual_ars !== "number") {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.textContent = formatearPrecioArs(v.precio_mensual_ars) + " / mes";
+    el.hidden = false;
   }
 
   function pintarRenovacion(v) {
@@ -192,7 +217,52 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     }
   }
 
+  function pintarPrueba(v) {
+    const el = $("plan-prueba");
+    if (!el) return;
+    const p = v.prueba;
+    if (!p || (!p.en_prueba && !p.prueba_vencida)) {
+      el.textContent = "";
+      el.classList.remove("es-vencida");
+      el.hidden = true;
+      return;
+    }
+    if (p.en_prueba) {
+      const detalle =
+        p.dias_restantes === 0
+          ? "Hoy vence tu prueba gratis."
+          : p.dias_restantes === 1
+            ? "Te queda 1 día de prueba gratis."
+            : "Te quedan " + p.dias_restantes + " días de prueba gratis.";
+      el.textContent = detalle + " Podés elegir un plan y suscribirte con Mercado Pago cuando quieras.";
+      el.classList.remove("es-vencida");
+      el.hidden = false;
+      return;
+    }
+    el.textContent =
+      "Tu prueba gratis de 14 días venció. Tus datos siguen intactos: elegí un plan y pagá con Mercado Pago para continuar.";
+    el.classList.add("es-vencida");
+    el.hidden = false;
+  }
+
+  function fijarEstadoAccion(mensaje, esError) {
+    for (const id of ["plan-accion-estado", "plan-hoja-estado"]) {
+      const el = $(id);
+      if (!el) continue;
+      el.classList.toggle("es-error", Boolean(esError));
+      el.textContent = mensaje;
+    }
+  }
+
   function pintarBotones(v) {
+    const abrirCambio = $("plan-abrir-cambio");
+    if (abrirCambio) {
+      abrirCambio.textContent = v.plan_id
+        ? "Cambiar plan"
+        : v.prueba?.prueba_vencida
+          ? "Elegir plan y pagar"
+          : "Suscribirse";
+    }
     const cont = $("plan-botones");
     if (!cont) return;
     cont.textContent = "";
@@ -204,10 +274,17 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       cont.appendChild(cancelar);
     }
     for (const plan of v.otros_planes ?? []) {
+      const accion = accionPlanDestino({
+        planActualId: v.plan_id ?? null,
+        precioActualArs: typeof v.precio_mensual_ars === "number" ? v.precio_mensual_ars : null,
+        destino: plan,
+      });
       const boton = document.createElement("button");
       boton.type = "button";
-      boton.textContent = "Cambiar a " + plan.nombre;
-      boton.addEventListener("click", () => void cambiar(plan.id));
+      boton.textContent = accion.etiqueta;
+      boton.addEventListener("click", () =>
+        void (accion.tipo === "suscribir" ? suscribir(plan.id) : cambiar(plan.id)),
+      );
       cont.appendChild(boton);
     }
   }
@@ -218,11 +295,48 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     }
   }
 
+  async function suscribir(planDestino) {
+    if (!planDestino) return;
+    fijarEstadoAccion("Iniciando suscripción en Mercado Pago…", false);
+    bloquearBotones(true);
+    let r;
+    try {
+      r = await fetch("/api/plan/suscribir", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ plan: planDestino }),
+      });
+    } catch (error) {
+      console.warn("[panel/plan] suscribir", error);
+      toast.error("Sin conexión con el servidor.");
+      fijarEstadoAccion("Sin conexión con el servidor.", true);
+      bloquearBotones(false);
+      return;
+    }
+    const v = await r.json().catch((error) => {
+      console.warn("[panel/plan] respuesta de suscripción no JSON", error);
+      return {};
+    });
+    if (!r.ok) {
+      const mensaje = mensajeErrorSuscripcionMp(v.error, r.status);
+      toast.error(mensaje);
+      fijarEstadoAccion(mensaje, true);
+      bloquearBotones(false);
+      return;
+    }
+    if (typeof v.init_point !== "string" || v.init_point.length === 0) {
+      const mensaje = "Mercado Pago no devolvió el enlace de pago. Probá de nuevo.";
+      toast.error(mensaje);
+      fijarEstadoAccion(mensaje, true);
+      bloquearBotones(false);
+      return;
+    }
+    window.location.assign(v.init_point);
+  }
+
   async function cambiar(planDestino) {
     if (!planDestino) return;
-    const estado = $("plan-accion-estado");
-    estado.classList.remove("es-error");
-    estado.textContent = "Guardando…";
+    fijarEstadoAccion("Guardando…", false);
     bloquearBotones(true);
     let r;
     try {
@@ -234,8 +348,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     } catch (error) {
       console.warn("[panel/plan] cambiar", error);
       toast.error("Sin conexión con el servidor.");
-      estado.classList.add("es-error");
-      estado.textContent = "Sin conexión con el servidor.";
+      fijarEstadoAccion("Sin conexión con el servidor.", true);
       bloquearBotones(false);
       return;
     }
@@ -249,21 +362,21 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
           ? "Subir de plan necesita el cobro, que todavía no está disponible."
           : textoError(v.error, r.status);
       toast.error(mensaje);
-      estado.classList.add("es-error");
-      estado.textContent = mensaje;
+      fijarEstadoAccion(mensaje, true);
       bloquearBotones(false);
       return;
     }
     toast.success(v.efecto === "sin_cambio" ? "Cambio de plan cancelado." : "Cambio de plan programado.");
-    estado.classList.remove("es-error");
-    estado.textContent = "";
+    fijarEstadoAccion("", false);
     await cargar();
   }
 
   function mostrarError(mensaje) {
     $("plan-contenido").hidden = true;
+    $("plan-precio").hidden = true;
     $("plan-renovacion").hidden = true;
     $("plan-cambio").hidden = true;
+    $("plan-prueba").hidden = true;
     texto("plan-nombre", "Plan");
     $("plan-estado").textContent =
       derivarEstado({ cargando: false, error: true, items: 0 }) === "error" ? mensaje : "";
@@ -342,17 +455,36 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       return;
     }
     texto("plan-nombre", v.nombre);
+    pintarPrecio(v);
     $("plan-ejemplo").hidden = !v.es_catalogo_ejemplo;
     pintarRenovacion(v);
     pintarCambio(v);
+    pintarPrueba(v);
     pintarWhatsapp(v.whatsapp);
     pintarAsistente(v.asistente);
     pintarBotones(v);
     pintarFeatures(v.features);
-    texto("plan-accion-estado", "");
+    fijarEstadoAccion("", false);
     $("cierre-card").hidden = false;
     $("plan-contenido").hidden = false;
     $("plan-estado").textContent = "";
+  }
+
+  function procesarRetornoMp() {
+    const retorno = estadoRetornoMp(window.location.search);
+    if (!retorno) return;
+    const el = $("plan-mp-retorno");
+    if (el) {
+      el.textContent = retorno.mensaje;
+      el.classList.toggle("es-error", retorno.tipo === "error");
+      el.hidden = false;
+    }
+    if (retorno.tipo === "error") toast.error(retorno.mensaje);
+    else if (retorno.tipo === "pendiente") toast(retorno.mensaje);
+    else toast.success(retorno.mensaje);
+    if (window.history?.replaceState) {
+      window.history.replaceState(null, "", "/panel/ajustes?seccion=plan");
+    }
   }
 
   const hojaCambio = conectarHojaModal($("hoja-plan-cambio") as HTMLDialogElement);
@@ -368,5 +500,6 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     texto("cierre-estado", "Identidad confirmada. Revisá y confirmá de nuevo.");
   }
 
+  procesarRetornoMp();
   cargar();
 </script>
