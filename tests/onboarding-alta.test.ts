@@ -3,7 +3,8 @@ import { ctx } from "./helpers/ctx.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { calcular_checklist } from "../src/modules/onboarding/checklist.js";
-import { POST as postAlta } from "../src/pages/api/onboarding/alta.js";
+import { crearPostAlta, POST as postAlta } from "../src/pages/api/onboarding/alta.js";
+import type { DatosNuevoDueno } from "../src/lib/notificador-operador.js";
 
 function sesionEnStore(sub: string, tenantId: string | null = null) {
   const ahoraReal = new Date();
@@ -95,5 +96,71 @@ describe("alta autoservicio ON1", () => {
       whatsappVerificado: false,
     });
     expect(checklist.pasos[0]?.id).toBe("whatsapp");
+  });
+
+  it("dispara notificación al operador al aprovisionar un nuevo comercio (201) y no en 409", async () => {
+    control.users.set("dueno-notif", {
+      googleSub: "dueno-notif",
+      email: "dueno.notif@kiosco.com",
+      emailVerificado: true,
+    });
+    const plano = sesionEnStore("dueno-notif");
+    const llamadas: DatosNuevoDueno[] = [];
+    const post = crearPostAlta({
+      notificarNuevoDueno: async (datos) => {
+        llamadas.push(datos);
+        return { emailEnviado: true, whatsappEnviado: false };
+      },
+    });
+
+    const r1 = await post(
+      req(plano, {
+        nombre_comercio: "Kiosco Nuevo",
+        rubro: "kiosco",
+        request_key: "alta-notif-1",
+      }),
+    );
+    expect(r1.status).toBe(201);
+    const j1 = (await r1.json()) as { tenant_id: string };
+
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]).toMatchObject({
+      tenantId: j1.tenant_id,
+      nombreComercio: "Kiosco Nuevo",
+      emailDueno: "dueno.notif@kiosco.com",
+      rubro: "kiosco",
+      adminUrl: "http://x/admin",
+    });
+    expect(llamadas[0]?.fechaIso).toBeTruthy();
+
+    const r2 = await post(
+      req(plano, {
+        nombre_comercio: "Kiosco Nuevo",
+        rubro: "kiosco",
+        request_key: "alta-notif-1",
+      }),
+    );
+    expect(r2.status).toBe(409);
+    expect(llamadas).toHaveLength(1);
+  });
+
+  it("completa con 201 aunque el notificador del operador arroje un error inesperado", async () => {
+    const plano = sesionEnStore("dueno-error-notif");
+    const post = crearPostAlta({
+      notificarNuevoDueno: async () => {
+        throw new Error("fallo proveedor externo");
+      },
+    });
+
+    const r = await post(
+      req(plano, {
+        nombre_comercio: "Kiosco Resiliente",
+        rubro: "almacen",
+      }),
+    );
+    expect(r.status).toBe(201);
+    const j = (await r.json()) as { tenant_id: string; estado: string };
+    expect(j.estado).toBe("activo");
+    expect(control.tenants.get(j.tenant_id)?.nombreComercio).toBe("Kiosco Resiliente");
   });
 });
