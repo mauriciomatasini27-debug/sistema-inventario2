@@ -1,14 +1,13 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
+import { aplicarOverrideManualSuscripcion } from "../../../../lib/admin-db.js";
 import { persistirPlanTenant, listarYSincronizarTenantsControl } from "../../../../lib/control-db.js";
 import { contarMiembrosActivos } from "../../../../lib/control.js";
 import { control } from "../../../../lib/store.js";
-import { aplicarUpgradeInmediato, leerSuscripcionActiva } from "../../../../lib/repos/planes.js";
 import {
   esPlanAdmin,
   limiteUsuariosDe,
   planCatalogoDe,
-  type PlanAdmin,
 } from "../../../../modules/tenants/planes-admin.js";
 import { auditar, exigirAdminMutante, leerJson } from "../_guard.js";
 
@@ -18,14 +17,6 @@ export const prerender = false;
 // No pide confirmo_id: no es una acción destructiva. Motivo es optativo.
 // Si el cupo de usuarios del plan nuevo queda por debajo de los miembros
 // actuales, se permite igual: no se echa a nadie, pero no se pueden invitar más.
-
-async function sincronizarSuscripcion(tenantId: string, plan: PlanAdmin): Promise<void> {
-  const activa = await leerSuscripcionActiva(tenantId);
-  if (!activa) return;
-  const destino = planCatalogoDe(plan);
-  if (activa.planId === destino && activa.planProgramado == null) return;
-  await aplicarUpgradeInmediato({ tenantId, suscripcionId: activa.id, planId: destino });
-}
 
 export const POST: APIRoute = async ({ request }) => {
   const admin = await exigirAdminMutante(request);
@@ -71,8 +62,10 @@ export const POST: APIRoute = async ({ request }) => {
     t.plan = de;
     return Response.json({ error: "No se pudo guardar el plan. Probá de nuevo." }, { status: 503 });
   }
+  let teniaMercadopagoActivo = false;
   try {
-    await sincronizarSuscripcion(t.id, plan);
+    const resSub = await aplicarOverrideManualSuscripcion(t.id, planCatalogoDe(plan));
+    teniaMercadopagoActivo = resSub.teniaMercadopagoActivo;
   } catch (e) {
     console.warn("no se pudo sincronizar la suscripción al cambiar el plan", e instanceof Error ? e.message : e);
   }
@@ -80,10 +73,36 @@ export const POST: APIRoute = async ({ request }) => {
   const motivo = parsed.data.motivo?.trim();
   auditar(
     motivo
-      ? { kind: "cambio_plan", tenantId: t.id, de, a: plan, motivo }
-      : { kind: "cambio_plan", tenantId: t.id, de, a: plan },
+      ? {
+          kind: "cambio_plan",
+          tenantId: t.id,
+          de,
+          a: plan,
+          origen: "manual",
+          tenia_mercadopago_activo: teniaMercadopagoActivo,
+          motivo,
+        }
+      : {
+          kind: "cambio_plan",
+          tenantId: t.id,
+          de,
+          a: plan,
+          origen: "manual",
+          tenia_mercadopago_activo: teniaMercadopagoActivo,
+        },
     admin.googleSub,
     "panel",
   );
-  return Response.json({ tenant_id: t.id, plan, de, usuarios, excede_cupo }, { status: 200 });
+  return Response.json(
+    {
+      tenant_id: t.id,
+      plan,
+      de,
+      origen: "manual",
+      tenia_mercadopago_activo: teniaMercadopagoActivo,
+      usuarios,
+      excede_cupo,
+    },
+    { status: 200 },
+  );
 };
