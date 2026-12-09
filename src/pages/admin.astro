@@ -55,11 +55,13 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       table.mov td { padding: 10px 6px; border-bottom: 1px solid var(--canvas); overflow-wrap: anywhere; }
       table.mov tbody tr { cursor: pointer; }
       table.mov tbody tr:hover, table.mov tbody tr.activa { background: color-mix(in srgb, var(--llama) 10%, transparent); }
-      .pill { border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+      .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
       .ok { background: var(--estado-ok-tint); color: var(--estado-ok); }
       .warn { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
       .pend { background: var(--estado-pendiente-tint); color: var(--estado-pendiente); }
       .peligro { background: var(--estado-peligro-tint); color: var(--estado-peligro); }
+      .neutro { background: var(--tema-linea); color: var(--tema-texto); }
+      .plan-celda { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
       .menu { position: relative; display: inline-block; }
       .menu summary { list-style: none; cursor: pointer; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; }
       :global(.menu summary::-webkit-details-marker),
@@ -69,13 +71,21 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .menu button:hover { background: var(--canvas); }
       .fondo { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-void) 40%, transparent); z-index: 20; }
       .fondo[hidden] { display: none; }
-      .cajon { position: fixed; top: 0; right: 0; height: 100%; width: min(440px, 100%); background: var(--papel); color: var(--tema-texto); z-index: 21; overflow: auto; padding: 20px 20px 40px; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
+      .cajon { position: fixed; top: 0; right: 0; height: 100%; width: min(440px, 100%); background: var(--papel); color: var(--tema-texto); z-index: 21; overflow: auto; overscroll-behavior: contain; padding: 20px 20px 40px; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
       .cajon[hidden] { display: none; }
       .cajon header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
       .cajon header h2 { margin: 0; font-size: 22px; flex: 1; }
       .cerrar { border: 1px solid var(--tema-linea); background: var(--card); border-radius: 999px; min-width: 44px; min-height: 44px; cursor: pointer; font: inherit; }
-      .dato { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; font-size: 14px; margin-bottom: 16px; }
+      .dato { display: grid; grid-template-columns: 128px 1fr; gap: 6px 12px; font-size: 14px; margin-bottom: 16px; align-items: baseline; }
       .dato dt { color: var(--muted); }
+      .dato dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+      .ref-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .ref-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--tema-linea); color: var(--tema-texto); padding: 2px 6px; border-radius: 6px; }
+      .btn-copiar { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 8px; padding: 3px 10px; min-height: 28px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: transform 150ms ease-out; }
+      .btn-copiar:active { transform: scale(0.96); }
+      @media (prefers-reduced-motion: reduce) { .btn-copiar { transition: none; } .btn-copiar:active { transform: none; } }
+      .aviso-warn { padding: 10px 12px; border-radius: 12px; background: var(--estado-aviso-tint); color: var(--estado-aviso); border: 1px solid color-mix(in srgb, var(--estado-aviso) 25%, transparent); font-size: 13px; line-height: 1.4; }
+      .aviso-warn[hidden] { display: none; }
       .acciones { display: grid; gap: 8px; margin-bottom: 16px; }
       .btn { border: 1px solid var(--tema-linea); background: var(--card); border-radius: 999px; padding: 10px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
       .btn.llama { background: var(--llama); color: var(--color-void); border: 0; }
@@ -182,12 +192,13 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       <form class="confirm" id="form-plan" style="margin-top:0">
         <label>Plan
           <select name="plan">
-            <option value="base">base</option>
-            <option value="plus">plus</option>
-            <option value="demo">demo</option>
+            <option value="base">Básico</option>
+            <option value="plus">Plus</option>
+            <option value="demo">Prueba</option>
           </select>
         </label>
-        <button type="submit" class="btn llama">Cambiar plan</button>
+        <div class="aviso-warn" id="plan-mp-aviso" role="alert" hidden></div>
+        <button type="submit" class="btn llama" id="btn-cambiar-plan">Cambiar plan</button>
         <div class="mini" id="plan-aviso" role="status" aria-live="polite" hidden></div>
       </form>
       <div class="acciones">
@@ -240,6 +251,14 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       import { fechaAR } from "../lib/fecha-ar.js";
       import { marcarCargaLista } from "../lib/panel-dashboard.js";
       import { clasificarCubetaMoraVista, diasAtrasoDesdeVencimiento } from "../modules/admin/mora-vista.js";
+      import {
+        badgeEstadoCobro,
+        etiquetaOrigenSuscripcion,
+        etiquetaPlanSuscripcion,
+        formatearCambioProgramado,
+        tieneMercadopagoActivo,
+        truncarProveedorRef,
+      } from "../modules/admin/suscripcion-vista.js";
 
       // PA1.8: las acciones del panel piden reauth reciente. Ante 401
       // reauth_requerida se confirma con Google y se vuelve a /admin.
@@ -304,7 +323,14 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         const q = (buscar.value || "").trim().toLowerCase();
         if (!q) return tenants;
         return tenants.filter((t) =>
-          [t.nombre, t.slug, t.id, t.plan].some((v) => (v ?? "").toLowerCase().includes(q)),
+          [
+            t.nombre,
+            t.slug,
+            t.id,
+            t.plan,
+            etiquetaPlanSuscripcion(t.suscripcion?.plan ?? t.plan),
+            badgeEstadoCobro(t.suscripcion).label,
+          ].some((v) => (v ?? "").toLowerCase().includes(q)),
         );
       }
 
@@ -334,12 +360,14 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         vacio.hidden = true;
         for (const t of filas) {
           const est = textoEstado(t);
+          const planLabel = etiquetaPlanSuscripcion(t.suscripcion?.plan ?? t.plan);
+          const cobro = badgeEstadoCobro(t.suscripcion);
           const tr = document.createElement("tr");
           if (abierto && abierto.id === t.id) tr.classList.add("activa");
           tr.dataset.id = t.id;
           tr.innerHTML = `
             <td><strong>${esc(t.nombre || t.slug || t.id)}</strong><div class="mini">${esc(t.slug || t.id)}${t.email_dueno_pendiente ? " · dueño pendiente" : ""}</div></td>
-            <td>${esc(t.plan || "—")}</td>
+            <td><span class="plan-celda"><span>${esc(planLabel)}</span><span class="pill ${cobro.cls}">${esc(cobro.label)}</span></span></td>
             <td><span class="pill ${est.cls}">${esc(est.label)}</span></td>
             <td>${esc(t.vencimiento ? t.vencimiento.slice(0, 10) : "—")}</td>
             <td>${t.costo_alto ? "Sí" : "No"}</td>
@@ -495,11 +523,23 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         }
         const btnProv = $("btn-reintentar-prov");
         if (btnProv) btnProv.hidden = esBaja || !(t.estado === "error_aprovisionamiento" || t.aprovisionamiento?.estado === "error");
+        const sub = t.suscripcion;
+        const cobro = badgeEstadoCobro(sub);
+        const planLabel = etiquetaPlanSuscripcion(sub?.plan ?? t.plan);
+        const origenLabel = etiquetaOrigenSuscripcion(sub?.origen);
+        const proximoCobro = sub?.proximo_cobro ?? t.vencimiento;
+        const cambioProg = formatearCambioProgramado(sub);
+        const refTruncada = truncarProveedorRef(sub?.proveedor_ref);
         $("detalle-datos").innerHTML = `
           <dt>ID</dt><dd>${esc(t.id)}</dd>
           <dt>Slug</dt><dd>${esc(t.slug || "—")}</dd>
           <dt>Estado</dt><dd>${esc(est.label)}</dd>
-          <dt>Vencimiento</dt><dd>${esc(t.vencimiento ? t.vencimiento.slice(0, 10) : "—")}</dd>
+          <dt>Plan</dt><dd>${esc(planLabel)}</dd>
+          <dt>Estado de cobro</dt><dd><span class="pill ${cobro.cls}">${esc(cobro.label)}</span></dd>
+          <dt>Origen</dt><dd>${esc(origenLabel)}</dd>
+          <dt>Próximo cobro</dt><dd>${esc(proximoCobro ? proximoCobro.slice(0, 10) : "—")}</dd>
+          ${cambioProg ? `<dt>Cambio programado</dt><dd>${esc(cambioProg)}</dd>` : ""}
+          ${refTruncada && sub?.proveedor_ref ? `<dt>Ref. proveedor</dt><dd><span class="ref-wrap"><code class="ref-code" title="${esc(sub.proveedor_ref)}">${esc(refTruncada)}</code><button type="button" class="btn-copiar" data-copiar="${esc(sub.proveedor_ref)}">Copiar</button></span></dd>` : ""}
           <dt>Costo alto</dt><dd>${t.costo_alto ? "Sí" : "No"}</dd>
           <dt>Aprovisionamiento</dt><dd>${esc(t.aprovisionamiento?.estado === "error" ? (t.aprovisionamiento.error || "Error") : (t.aprovisionamiento?.estado === "aprovisionando" ? "Aprovisionando" : "Listo"))}</dd>`;
         const sel = $("form-plan").querySelector('[name="plan"]');
@@ -516,7 +556,19 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
 
       function pintarAvisoPlan() {
         const aviso = $("plan-aviso");
+        const mpAviso = $("plan-mp-aviso");
+        const btnPlan = $("btn-cambiar-plan");
         if (!abierto || !aviso) return;
+        const mpActivo = tieneMercadopagoActivo(abierto.suscripcion);
+        if (mpAviso) {
+          mpAviso.hidden = !mpActivo;
+          mpAviso.textContent = mpActivo
+            ? "Suscripción activa en Mercado Pago: aplicar un cambio manual pisa el cobro automático (override manual)."
+            : "";
+        }
+        if (btnPlan) {
+          btnPlan.textContent = mpActivo ? "Aplicar override manual" : "Cambiar plan";
+        }
         const planNuevo = $("form-plan").querySelector('[name="plan"]').value;
         const ocupados = abierto.usuarios?.ocupados ?? 0;
         const limite = limiteDePlan(planNuevo);
@@ -702,6 +754,19 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       }
       $("cerrar-detalle").addEventListener("click", cerrarDetalle);
       fondo.addEventListener("click", cerrarDetalle);
+      $("detalle-datos").addEventListener("click", async (ev) => {
+        const btn = ev.target instanceof Element ? ev.target.closest("[data-copiar]") : null;
+        if (!btn) return;
+        const valor = btn.getAttribute("data-copiar") ?? "";
+        if (!valor) return;
+        try {
+          await navigator.clipboard?.writeText(valor);
+          btn.textContent = "Copiado";
+          setTimeout(() => { btn.textContent = "Copiar"; }, 1600);
+        } catch {
+          btn.textContent = "Error";
+        }
+      });
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") {
           if (!$("reportes").hidden) { $("reportes").hidden = true; return; }
