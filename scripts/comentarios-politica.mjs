@@ -96,7 +96,7 @@ export function bloqueAgentsMarkdown() {
       clases +
       ". Ejemplo: `// P10-24 [rol]: el Empleado no ve precios de costo`. Si el comentario no aporta porqué, borralo antes de commitear. Para clasificar un alcance (tautología, excusa, decisión) usá el skill `/delete-comment` (`.agents/skills/delete-comment/SKILL.md`); las decisiones van a un ADR o `decisions.tsv`, los gotchas a `docs/guias/gotchas-<área>.md`. Un parche temporal va a un issue, no a un comentario (PRD-COM-01). Marcadores `" +
       marcadores +
-      "` en línea nueva: agregá `#<issue>` en la misma línea (COM-S7). `scripts/check-comment-ids.mjs` en `verify` aplica las reglas mecánicas (id, clase, // en vez de JSDoc, marcadores); criterio de poda queda en el skill. PLAN-COM-01-E en `docs/diseno/PLAN-COM-01/e-ejecucion.md`. Agregá avance de Roadmap y `> Estado al` del PRD del ítem. No toques generados ni `docs/ROADMAP.md`.",
+      "` en línea nueva: agregá `#<issue>` en la misma línea (COM-S7). `scripts/check-comment-ids.mjs` en `verify` aplica las reglas mecánicas (id, clase, // en vez de JSDoc, marcadores); criterio de poda queda en el skill. PLAN-COM-01-E en `docs/diseno/PLAN-COM-01/e-ejecucion.md`.",
   ].join("\n");
 }
 
