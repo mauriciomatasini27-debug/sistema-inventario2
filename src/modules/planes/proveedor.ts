@@ -116,19 +116,31 @@ export interface PreapprovalMp {
   readonly status?: string;
   readonly external_reference?: string;
   readonly reason?: string;
+  readonly auto_recurring?: {
+    readonly transaction_amount?: number;
+    readonly currency_id?: string;
+  } | null;
 }
 
 export interface PagoAutorizadoMp {
   readonly id?: string | number;
   readonly status?: string;
   readonly preapproval_id?: string;
-  readonly payment?: { readonly status?: string } | null;
+  readonly transaction_amount?: number;
+  readonly currency_id?: string;
+  readonly payment?: {
+    readonly status?: string;
+    readonly transaction_amount?: number;
+    readonly currency_id?: string;
+  } | null;
 }
 
 export interface PagoMp {
   readonly id?: string | number;
   readonly status?: string;
   readonly preapproval_id?: string;
+  readonly transaction_amount?: number;
+  readonly currency_id?: string;
 }
 
 export type ResultadoConsultaMp<T> =
