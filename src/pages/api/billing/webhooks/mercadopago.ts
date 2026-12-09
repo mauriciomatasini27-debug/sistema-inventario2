@@ -9,6 +9,7 @@ import {
 import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
+  planIdDePreapproval,
   planIdDeReasonMp,
   registrarCobroMpPorPreapproval,
   registrarEstadoCobroMp,
@@ -88,13 +89,14 @@ async function procesarPreapproval(preapprovalId: string, eventoId: string | nul
     typeof datos.external_reference === "string" && datos.external_reference.trim()
       ? datos.external_reference.trim()
       : undefined;
+  const planId = (await planIdDePreapproval(preapprovalId)) ?? planIdDeReasonMp(datos.reason);
   // P1-91: el estado se aplica antes del reclamo: si la base falla, el evento no
   // queda marcado y MP puede reintentarlo. Las escrituras son idempotentes.
   if (estado) {
     await aplicarEstadoPreapprovalMp({
       preapprovalId,
       tenantId,
-      planId: planIdDeReasonMp(datos.reason),
+      planId,
       estado,
     });
   }
@@ -118,6 +120,15 @@ async function procesarPagoAutorizado(pagoId: string, eventoId: string | null): 
   if (preapprovalId && estado === "rechazado") {
     await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
+    const planId = await planIdDePreapproval(preapprovalId);
+    if (planId) {
+      await aplicarEstadoPreapprovalMp({
+        preapprovalId,
+        tenantId,
+        planId,
+        estado: "authorized",
+      });
+    }
     await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
   }
   const nuevo = await reclamarEventoMp(
@@ -148,6 +159,15 @@ async function procesarPago(pagoId: string, eventoId: string | null): Promise<Re
   if (preapprovalId && estado === "rechazado") {
     await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
+    const planId = await planIdDePreapproval(preapprovalId);
+    if (planId) {
+      await aplicarEstadoPreapprovalMp({
+        preapprovalId,
+        tenantId,
+        planId,
+        estado: "authorized",
+      });
+    }
     await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
   }
   return Response.json({ tipo: "payment", id: pagoId, estado });

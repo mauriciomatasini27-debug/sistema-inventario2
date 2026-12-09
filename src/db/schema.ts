@@ -556,6 +556,7 @@ export const ocrEventos = pgTable("ocr_eventos", {
 export const mpPreapprovalTenants = pgTable("mp_preapproval_tenants", {
   preapprovalId: text("preapproval_id").primaryKey(),
   tenantId: uuid("tenant_id").notNull(),
+  planId: text("plan_id"),
   creadoEn: timestamp("creado_en").notNull().defaultNow(),
 });
 

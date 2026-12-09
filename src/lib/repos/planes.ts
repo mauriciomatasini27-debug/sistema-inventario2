@@ -37,6 +37,7 @@ import { getSharedDbPlataforma } from "../db.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant, esModoShared } from "../tenant-mode.js";
 import {
+  crearAlmacenPreapprovalTenants,
   crearAlmacenSuscripciones,
   crearAlmacenUsoPlanes,
   type SuscripcionPlanes,
@@ -85,10 +86,8 @@ const FEATURES_MODULOS_PAGO: ReadonlySet<Feature> = new Set([
   "asistente_ia",
 ]);
 
-const preapprovalPorTenant = new Map<string, string>();
-
 export function olvidarMoraCobroEnMemoria(): void {
-  preapprovalPorTenant.clear();
+  crearAlmacenPreapprovalTenants().mapaVivo().clear();
 }
 
 function normalizarEstadoCobro(
@@ -149,11 +148,33 @@ function dbPreapprovalVinculo(): TenantDb | null {
   return dbVivaTenant();
 }
 
-async function persistirVinculoPreaprobacionDb(preapprovalId: string, tenantId: string): Promise<void> {
+function esColumnaPlanIdPreapprovalFaltante(e: unknown): boolean {
+  let cur: unknown = e;
+  for (let i = 0; i < 5 && cur; i++) {
+    if (typeof (cur as { code?: unknown }).code === "string" && (cur as { code: string }).code === "42703") {
+      return true;
+    }
+    const msg = cur instanceof Error ? cur.message : String(cur);
+    if (msg.includes("plan_id")) return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+function normalizarPlanIdOpcional(valor: string | null | undefined): PlanId | null {
+  if (valor === "basico" || valor === "plus" || valor === "pro") return valor;
+  return null;
+}
+
+async function persistirVinculoPreaprobacionDb(
+  preapprovalId: string,
+  tenantId: string,
+  planId?: PlanId,
+): Promise<void> {
   if (!RX_UUID.test(tenantId)) return;
   const db = dbPreapprovalVinculo();
   if (!db) return;
-  try {
+  const intentarSinPlanId = async () => {
     await db
       .insert(mpPreapprovalTenants)
       .values({ preapprovalId, tenantId })
@@ -161,34 +182,88 @@ async function persistirVinculoPreaprobacionDb(preapprovalId: string, tenantId: 
         target: mpPreapprovalTenants.preapprovalId,
         set: { tenantId },
       });
-  } catch {
-    // Sin base o schema viejo: el mapa en memoria sigue siendo el respaldo del proceso.
+  };
+  try {
+    if (planId) {
+      await db
+        .insert(mpPreapprovalTenants)
+        .values({ preapprovalId, tenantId, planId })
+        .onConflictDoUpdate({
+          target: mpPreapprovalTenants.preapprovalId,
+          set: { tenantId, planId },
+        });
+    } else {
+      await intentarSinPlanId();
+    }
+  } catch (e) {
+    if (planId && esColumnaPlanIdPreapprovalFaltante(e)) {
+      try {
+        await intentarSinPlanId();
+      } catch {
+        // Sin base o schema viejo: el mapa en memoria sigue siendo el respaldo del proceso.
+      }
+    }
   }
 }
 
-export function vincularPreaprobacionTenant(preapprovalId: string, tenantId: string): void {
-  preapprovalPorTenant.set(preapprovalId, tenantId);
-  void persistirVinculoPreaprobacionDb(preapprovalId, tenantId);
+export function vincularPreaprobacionTenant(
+  preapprovalId: string,
+  tenantId: string,
+  planId?: PlanId,
+): void {
+  const almacen = crearAlmacenPreapprovalTenants();
+  const previo = almacen.obtener(preapprovalId);
+  almacen.guardar(preapprovalId, {
+    tenantId,
+    planId: planId ?? previo?.planId ?? null,
+  });
+  void persistirVinculoPreaprobacionDb(preapprovalId, tenantId, planId);
 }
 
-// P1-74: memoria del proceso y fila en mp_preapproval_tenants (migración 0044).
-export async function tenantIdDePreapproval(preapprovalId: string): Promise<string | undefined> {
-  const mem = preapprovalPorTenant.get(preapprovalId);
-  if (mem) return mem;
+async function vinculoDePreapproval(
+  preapprovalId: string,
+): Promise<{ readonly tenantId: string; readonly planId: PlanId | null } | undefined> {
+  const almacen = crearAlmacenPreapprovalTenants();
+  const mem = almacen.obtener(preapprovalId);
+  if (mem) return { tenantId: mem.tenantId, planId: normalizarPlanIdOpcional(mem.planId) };
   const db = dbPreapprovalVinculo();
   if (!db) return undefined;
   try {
     const filas = await db
-      .select({ tenantId: mpPreapprovalTenants.tenantId })
+      .select({ tenantId: mpPreapprovalTenants.tenantId, planId: mpPreapprovalTenants.planId })
       .from(mpPreapprovalTenants)
       .where(eq(mpPreapprovalTenants.preapprovalId, preapprovalId))
       .limit(1);
-    const tid = filas[0]?.tenantId;
-    if (tid) preapprovalPorTenant.set(preapprovalId, tid);
-    return tid;
-  } catch {
-    return undefined;
+    const f = filas[0];
+    if (!f) return undefined;
+    const planId = normalizarPlanIdOpcional(f.planId);
+    almacen.guardar(preapprovalId, { tenantId: f.tenantId, planId });
+    return { tenantId: f.tenantId, planId };
+  } catch (e) {
+    if (!esColumnaPlanIdPreapprovalFaltante(e)) return undefined;
+    try {
+      const filas = await db
+        .select({ tenantId: mpPreapprovalTenants.tenantId })
+        .from(mpPreapprovalTenants)
+        .where(eq(mpPreapprovalTenants.preapprovalId, preapprovalId))
+        .limit(1);
+      const tid = filas[0]?.tenantId;
+      if (!tid) return undefined;
+      almacen.guardar(preapprovalId, { tenantId: tid, planId: null });
+      return { tenantId: tid, planId: null };
+    } catch {
+      return undefined;
+    }
   }
+}
+
+// P1-74: memoria del proceso y fila en mp_preapproval_tenants (migración 0044).
+export async function tenantIdDePreapproval(preapprovalId: string): Promise<string | undefined> {
+  return (await vinculoDePreapproval(preapprovalId))?.tenantId;
+}
+
+export async function planIdDePreapproval(preapprovalId: string): Promise<PlanId | null> {
+  return (await vinculoDePreapproval(preapprovalId))?.planId ?? null;
 }
 
 function tenantIdEnEspejoPorPreapproval(preapprovalId: string): string | undefined {
@@ -268,7 +343,8 @@ export function registrarEstadoCobroMp(args: {
   readonly occurredAt?: string | undefined;
 }): Promise<void> {
   const tenantId =
-    preapprovalPorTenant.get(args.preapprovalId) ?? tenantIdEnEspejoPorPreapproval(args.preapprovalId);
+    crearAlmacenPreapprovalTenants().obtener(args.preapprovalId)?.tenantId ??
+    tenantIdEnEspejoPorPreapproval(args.preapprovalId);
   if (!tenantId) return Promise.resolve();
   const ahora = args.occurredAt ? new Date(args.occurredAt) : new Date();
   aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora);
@@ -283,11 +359,14 @@ export async function registrarCobroMpPorPreapproval(args: {
   readonly occurredAt?: string | undefined;
 }): Promise<void> {
   const tenantId =
-    preapprovalPorTenant.get(args.preapprovalId) ??
+    crearAlmacenPreapprovalTenants().obtener(args.preapprovalId)?.tenantId ??
     tenantIdEnEspejoPorPreapproval(args.preapprovalId) ??
     (await tenantIdDePreapproval(args.preapprovalId));
   if (!tenantId) return;
-  preapprovalPorTenant.set(args.preapprovalId, tenantId);
+  const almacen = crearAlmacenPreapprovalTenants();
+  if (!almacen.obtener(args.preapprovalId)) {
+    almacen.guardar(args.preapprovalId, { tenantId, planId: null });
+  }
   await registrarEstadoCobroMp(args);
 }
 
@@ -990,7 +1069,7 @@ export async function solicitarPreaprobacionPlan(args: {
     catalogo,
     fetchImpl: args.fetchImpl,
   });
-  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId);
+  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId, args.planId);
   return r;
 }
 
@@ -1011,7 +1090,7 @@ export async function solicitarSuscripcionPlan(args: {
     backUrl: args.backUrl,
     fetchImpl: args.fetchImpl,
   });
-  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId);
+  if (r.ok) vincularPreaprobacionTenant(r.preapprovalId, args.tenantId, args.planId);
   return r;
 }
 
