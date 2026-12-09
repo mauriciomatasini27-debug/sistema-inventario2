@@ -482,6 +482,7 @@ async function vinculoProveedorSuscripcion(
 export interface ResultadoAplicarPreapprovalMp {
   readonly suscripcion: Suscripcion | null;
   readonly pasoAActiva: boolean;
+  readonly preapprovalAnterior: string | null;
 }
 
 // P1-91: estado real del preapproval → subscriptions. El CHECK de 0025
@@ -494,9 +495,9 @@ export async function aplicarEstadoPreapprovalMp(args: {
   readonly estado: EstadoPreapprovalMp;
 }): Promise<ResultadoAplicarPreapprovalMp> {
   const tenantId = args.tenantId ?? (await tenantIdDePreapproval(args.preapprovalId));
-  if (!tenantId) return { suscripcion: null, pasoAActiva: false };
+  if (!tenantId) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   vincularPreaprobacionTenant(args.preapprovalId, tenantId);
-  if (args.estado === "pending") return { suscripcion: null, pasoAActiva: false };
+  if (args.estado === "pending") return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   const estado: Exclude<EstadoPreapprovalMp, "pending"> = args.estado;
   // P1-91: el webhook corre sin middleware: en shared el contexto de comercio lo pone
   // acá el external_reference que devolvió MP.
@@ -513,9 +514,16 @@ async function aplicarEstadoPreapprovalEnTenant(
 ): Promise<ResultadoAplicarPreapprovalMp> {
   if (estado === "authorized") {
     let activa = await leerSuscripcionActiva(tenantId);
+    const preapprovalAnterior =
+      activa &&
+      activa.origen === "mercadopago" &&
+      activa.proveedorRef &&
+      activa.proveedorRef !== preapprovalId
+        ? activa.proveedorRef
+        : null;
     let pasoAActiva = false;
     if (!activa) {
-      if (!planId) return { suscripcion: null, pasoAActiva: false };
+      if (!planId) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
       activa = await crearProveedorCobro().crearSuscripcion({ tenantId, planId });
       pasoAActiva = true;
     } else if (planId && activa.planId !== planId) {
@@ -530,16 +538,24 @@ async function aplicarEstadoPreapprovalEnTenant(
     }
     await marcarProveedorSuscripcionMp(activa.id, preapprovalId);
     await registrarEstadoCobroMp({ preapprovalId, estado: "activo" });
-    return { suscripcion: (await leerSuscripcionActiva(tenantId)) ?? activa, pasoAActiva };
+    return {
+      suscripcion: (await leerSuscripcionActiva(tenantId)) ?? activa,
+      pasoAActiva,
+      preapprovalAnterior,
+    };
   }
   const activa = await leerSuscripcionActiva(tenantId);
-  if (!activa) return { suscripcion: null, pasoAActiva: false };
+  if (!activa) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   const vinculo = await vinculoProveedorSuscripcion(activa.id);
   const esDeEstaPreaprobacion =
     vinculo.proveedorRef === preapprovalId ||
     (vinculo.proveedorRef == null && vinculo.proveedor === "mercadopago");
-  if (!esDeEstaPreaprobacion) return { suscripcion: null, pasoAActiva: false };
-  return { suscripcion: await crearProveedorCobro().cancelar(activa.id), pasoAActiva: false };
+  if (!esDeEstaPreaprobacion) return { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
+  return {
+    suscripcion: await crearProveedorCobro().cancelar(activa.id),
+    pasoAActiva: false,
+    preapprovalAnterior: null,
+  };
 }
 
 function evaluarEstadoCobro(

@@ -24,6 +24,9 @@ import {
   type ResultadoEstadoCobroMp,
 } from "../../../../lib/repos/planes.js";
 import {
+  cancelarPreaprobacionMercadoPago as cancelarPreaprobacionMercadoPagoDefault,
+} from "../../../../modules/planes/cancelar-mp.js";
+import {
   consultarPagoAutorizadoMp,
   consultarPagoMp,
   consultarPreapprovalMp,
@@ -36,11 +39,13 @@ export const prerender = false;
 export interface DepsPostMpWebhook {
   readonly notificarSuscripcionActiva?: typeof notificarSuscripcionActivaDefault | undefined;
   readonly notificarSuscripcionMora?: typeof notificarSuscripcionMoraDefault | undefined;
+  readonly cancelarPreaprobacion?: typeof cancelarPreaprobacionMercadoPagoDefault | undefined;
 }
 
 interface NotificadoresMpWebhook {
   readonly activar: typeof notificarSuscripcionActivaDefault;
   readonly mora: typeof notificarSuscripcionMoraDefault;
+  readonly cancelarPreaprobacion: typeof cancelarPreaprobacionMercadoPagoDefault;
 }
 
 // POST /api/billing/webhooks/mercadopago — CH-S4 / P1-80 / P1-91.
@@ -169,6 +174,35 @@ async function notificarSegunResultadoCobro(
   }
 }
 
+async function cancelarPreapprovalAnteriorBestEffort(
+  cancelarFn: typeof cancelarPreaprobacionMercadoPagoDefault,
+  args: {
+    readonly tenantId: string;
+    readonly preapprovalAnterior: string | null;
+    readonly preapprovalNuevo: string;
+  },
+): Promise<void> {
+  if (!args.preapprovalAnterior) return;
+  try {
+    const res = await cancelarFn({ preapprovalId: args.preapprovalAnterior });
+    if (!res.ok) {
+      console.warn("[mp-webhook] no se pudo cancelar preaprobación anterior", {
+        tenantId: args.tenantId,
+        preapprovalAnterior: args.preapprovalAnterior,
+        preapprovalNuevo: args.preapprovalNuevo,
+        motivo: res.motivo,
+      });
+    }
+  } catch (error) {
+    console.warn("[mp-webhook] error cancelando preaprobación anterior", {
+      tenantId: args.tenantId,
+      preapprovalAnterior: args.preapprovalAnterior,
+      preapprovalNuevo: args.preapprovalNuevo,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 async function procesarPreapproval(
   preapprovalId: string,
   eventoId: string | null,
@@ -192,12 +226,19 @@ async function procesarPreapproval(
         planId: planDetectado,
         estado,
       })
-    : { suscripcion: null, pasoAActiva: false };
+    : { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
   const clave = claveEventoMp("subscription_preapproval", preapprovalId, eventoId, estado);
   const nuevo = await reclamarEventoMp(clave, preapprovalId, estado ?? "desconocido", tenantId);
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
   if (!estado) {
     return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado: "ignorado" });
+  }
+  if (estado === "authorized") {
+    await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
+      tenantId: resultadoPreapproval.suscripcion?.tenantId ?? tenantId ?? "",
+      preapprovalAnterior: resultadoPreapproval.preapprovalAnterior,
+      preapprovalNuevo: preapprovalId,
+    });
   }
   if (estado === "authorized" && resultadoPreapproval.pasoAActiva && resultadoPreapproval.suscripcion) {
     const monto = formatearMontoMp(
@@ -227,17 +268,21 @@ async function procesarPagoAutorizado(
   const clave = claveEventoMp("subscription_authorized_payment", pagoId, eventoId, estado);
   const tenantId = preapprovalId ? await tenantIdDePreapproval(preapprovalId) : undefined;
   let resultadoCobro: ResultadoEstadoCobroMp | null = null;
+  let preapprovalAnterior: string | null = null;
+  let tenantResuelto = tenantId ?? "";
   if (preapprovalId && estado === "rechazado") {
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
   } else if (preapprovalId && estado === "aprobado") {
     const planId = await planIdDePreapproval(preapprovalId);
     if (planId) {
-      await aplicarEstadoPreapprovalMp({
+      const resPre = await aplicarEstadoPreapprovalMp({
         preapprovalId,
         tenantId,
         planId,
         estado: "authorized",
       });
+      preapprovalAnterior = resPre.preapprovalAnterior;
+      tenantResuelto = resPre.suscripcion?.tenantId ?? tenantResuelto;
     }
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
   }
@@ -248,6 +293,11 @@ async function procesarPagoAutorizado(
     tenantId,
   );
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
+  await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
+    tenantId: tenantResuelto,
+    preapprovalAnterior,
+    preapprovalNuevo: preapprovalId,
+  });
   const monto = formatearMontoMp(
     consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount,
     consulta.datos.payment?.currency_id ?? consulta.datos.currency_id,
@@ -281,11 +331,16 @@ async function procesarPago(
   } else if (preapprovalId && estado === "aprobado") {
     const planId = await planIdDePreapproval(preapprovalId);
     if (planId) {
-      await aplicarEstadoPreapprovalMp({
+      const resPre = await aplicarEstadoPreapprovalMp({
         preapprovalId,
         tenantId,
         planId,
         estado: "authorized",
+      });
+      await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
+        tenantId: resPre.suscripcion?.tenantId ?? tenantId ?? "",
+        preapprovalAnterior: resPre.preapprovalAnterior,
+        preapprovalNuevo: preapprovalId,
       });
     }
     resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "activo" });
@@ -323,6 +378,7 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
   const notificadores: NotificadoresMpWebhook = {
     activar: deps?.notificarSuscripcionActiva ?? notificarSuscripcionActivaDefault,
     mora: deps?.notificarSuscripcionMora ?? notificarSuscripcionMoraDefault,
+    cancelarPreaprobacion: deps?.cancelarPreaprobacion ?? cancelarPreaprobacionMercadoPagoDefault,
   };
   return async ({ request, url }) => {
     let body: unknown;
