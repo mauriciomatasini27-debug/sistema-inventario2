@@ -104,20 +104,20 @@ const mostrarConectar = salud
     <p>Todavía no conectaste Gmail para este comercio.</p>
   ) : (
     <>
-      <p><strong>Cuenta:</strong> {salud.cuentaEmail}</p>
+      <p><strong>Cuenta:</strong> <span class="dato-cuenta">{salud.cuentaEmail}</span></p>
       <p><strong>Estado:</strong> {ETIQUETAS_ESTADO_CONEXION[salud.estado]}</p>
       {salud.watchActivo ? (
-        <p>Notificaciones push activas{salud.watchExpiraAt ? ` (renovación ~ ${new Date(salud.watchExpiraAt).toLocaleString("es-AR")})` : ""}.</p>
+        <p>Notificaciones push activas{salud.watchExpiraAt ? <span class="tnum">{` (renovación ~ ${new Date(salud.watchExpiraAt).toLocaleString("es-AR")})`}</span> : ""}.</p>
       ) : conectada ? (
         <p>Watch de Gmail no activo todavía o vencido; la ingesta puede usar polling.</p>
       ) : null}
       {salud.ultimaIngestaAt ? (
-        <p>Última actividad de ingesta (solo metadatos): {new Date(salud.ultimaIngestaAt).toLocaleString("es-AR")}.</p>
+        <p>Última actividad de ingesta (solo metadatos): <span class="tnum">{new Date(salud.ultimaIngestaAt).toLocaleString("es-AR")}</span>.</p>
       ) : (
         <p>Sin ingesta registrada todavía para este comercio.</p>
       )}
       {salud.jobsPendientes > 0 ? (
-        <p>Trabajos de ingesta en cola: {salud.jobsPendientes}.</p>
+        <p>Trabajos de ingesta en cola: <span class="tnum">{salud.jobsPendientes}</span>.</p>
       ) : null}
       {salud.avisoDueño ? (
         <p class="aviso-alerta" role="status">{salud.avisoDueño}</p>
@@ -136,7 +136,7 @@ const mostrarConectar = salud
     </>
   )}
   <p id="photos-copias-pendientes" data-pendientes={saludPhotos.copiasPendientes}>
-    Copias en Photos pendientes: {saludPhotos.copiasPendientes}.
+    Copias en Photos pendientes: <span class="tnum">{saludPhotos.copiasPendientes}</span>.
   </p>
   {dueno && conectada ? (
     <form id="form-desconectar-gmail" method="post" action="/api/integrations/disconnect">
@@ -207,9 +207,11 @@ const mostrarConectar = salud
       </p>
     ) : null}
     {codigoVerificacionGmail ? (
-      <p id="codigo-verificacion-gmail" class="aviso" data-codigo-id={codigoVerificacionGmail.id}>
-        Código de confirmación de reenvío de Gmail: <strong>{codigoVerificacionGmail.codigo}</strong>{" "}
-        (vence {new Date(codigoVerificacionGmail.expiraAt).toLocaleTimeString("es-AR")}).{" "}
+      <p id="codigo-verificacion-gmail" class="aviso codigo-verificacion" data-codigo-id={codigoVerificacionGmail.id}>
+        <span>
+          Código de confirmación de reenvío de Gmail: <strong class="tnum">{codigoVerificacionGmail.codigo}</strong>{" "}
+          (<span class="tnum">vence {new Date(codigoVerificacionGmail.expiraAt).toLocaleTimeString("es-AR")}</span>).
+        </span>
         <button id="consumir-codigo-gmail" type="button">Marcar como usado</button>
       </p>
     ) : null}
@@ -278,12 +280,15 @@ const mostrarConectar = salud
 ) : null}
 
 <style>
-  .acepto { display: flex; gap: 12px; align-items: center; min-height: 44px; }
+  .card { margin-top: 16px; }
+  .dato-cuenta { overflow-wrap: anywhere; }
+  .acepto { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; }
   #acepto-gmail, #acepto-photos, #toggle-photos { width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; flex: 0 0 auto; }
-  .aviso { color: var(--tema-texto-suave); margin: 0; }
-  .aviso-alerta { color: var(--tema-alerta, #b45309); margin: 0.5rem 0 0; }
+  .aviso { color: var(--tema-texto-suave); margin: 0; overflow-wrap: anywhere; }
+  .aviso-alerta { color: var(--estado-aviso); margin: 8px 0 0; }
+  .codigo-verificacion { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   #conectar-gmail:disabled, #conectar-photos:disabled { cursor: not-allowed; opacity: 0.45; }
-  .nav-remitentes { margin-top: 0.75rem; }
+  .nav-remitentes { margin-top: 12px; }
 </style>
 
 <script>
