@@ -1,6 +1,7 @@
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../modules/ia/asistente.js";
 import type { Catalogo, Feature, PlanEjemplo, PlanId } from "../modules/planes/catalogo.js";
 import type { FechaAR } from "./fecha-ar.js";
+import { textoError } from "./panel-modulos.js";
 
 // DASH-S8 (PRD-DASH-01, ADR-0045): núcleo puro de la pantalla /panel/plan. Sin
 // IO, sin red, sin reloj implícito. Traduce { plan activo, catálogo, uso del
@@ -267,5 +268,94 @@ export function vistaPlan(entrada: {
     plan_programado: planProgramado,
     plan_programado_nombre: planProgramadoNombre,
     fecha_cambio: fechaCambio,
+  };
+}
+
+const FORMATO_ARS = new Intl.NumberFormat("es-AR", {
+  style: "currency",
+  currency: "ARS",
+  maximumFractionDigits: 0,
+});
+
+export function formatearPrecioArs(pesos: number): string {
+  const valor = Number.isFinite(pesos) ? pesos : 0;
+  return FORMATO_ARS.format(valor).replace(/[\u00a0\u202f]/g, " ");
+}
+
+export interface AccionPlanDestino {
+  readonly tipo: "suscribir" | "cambiar";
+  readonly etiqueta: string;
+}
+
+export function accionPlanDestino(entrada: {
+  readonly planActualId: PlanId | null;
+  readonly precioActualArs: number | null;
+  readonly destino: PlanOtro;
+}): AccionPlanDestino {
+  const precio = `${formatearPrecioArs(entrada.destino.precio_mensual_ars)}/mes`;
+  if (entrada.planActualId === null || entrada.precioActualArs === null) {
+    return { tipo: "suscribir", etiqueta: `Suscribirse a ${entrada.destino.nombre} (${precio})` };
+  }
+  if (entrada.destino.precio_mensual_ars > entrada.precioActualArs) {
+    return { tipo: "suscribir", etiqueta: `Subir a ${entrada.destino.nombre} (${precio})` };
+  }
+  return { tipo: "cambiar", etiqueta: `Cambiar a ${entrada.destino.nombre} (${precio})` };
+}
+
+const MENSAJES_ERROR_SUSCRIPCION: Readonly<Record<string, string>> = {
+  mp_sin_credenciales: "Mercado Pago no está configurado en este momento. Probá más tarde.",
+  mp_no_disponible: "No pudimos conectar con Mercado Pago. Probá de nuevo en un rato.",
+  base_no_disponible: "La base de datos no responde. Probá de nuevo en un rato.",
+};
+
+export function mensajeErrorSuscripcionMp(error: unknown, status: number): string {
+  if (typeof error === "string" && error in MENSAJES_ERROR_SUSCRIPCION) {
+    return MENSAJES_ERROR_SUSCRIPCION[error]!;
+  }
+  return textoError(error, status);
+}
+
+export type TipoRetornoMp = "confirmando" | "pendiente" | "error";
+
+export interface EstadoRetornoMp {
+  readonly tipo: TipoRetornoMp;
+  readonly preapprovalId: string | null;
+  readonly mensaje: string;
+}
+
+const CLASIFICACION_STATUS_MP: Readonly<Record<string, TipoRetornoMp>> = {
+  authorized: "confirmando",
+  approved: "confirmando",
+  active: "confirmando",
+  pending: "pendiente",
+  in_process: "pendiente",
+  paused: "pendiente",
+  cancelled: "error",
+  rejected: "error",
+  failure: "error",
+  error: "error",
+};
+
+const MENSAJES_RETORNO_MP: Readonly<Record<TipoRetornoMp, string>> = {
+  confirmando:
+    "Recibimos tu suscripción de Mercado Pago. Estamos actualizando tu plan; si todavía no lo ves, recargá en unos segundos.",
+  pendiente:
+    "Tu pago quedó pendiente de confirmación en Mercado Pago. Cuando se acredite, tu plan se actualizará automáticamente.",
+  error: "No se completó la suscripción en Mercado Pago. Podés intentarlo de nuevo cuando quieras.",
+};
+
+export function estadoRetornoMp(search: string): EstadoRetornoMp | null {
+  const params = new URLSearchParams(search);
+  const rawPreapproval = params.get("preapproval_id")?.trim() ?? "";
+  const preapprovalId = rawPreapproval.length > 0 ? rawPreapproval : null;
+  const rawStatus = params.get("status")?.trim().toLowerCase() ?? "";
+  if (!preapprovalId && !rawStatus) return null;
+  const tipo: TipoRetornoMp = rawStatus
+    ? (CLASIFICACION_STATUS_MP[rawStatus] ?? "confirmando")
+    : "confirmando";
+  return {
+    tipo,
+    preapprovalId,
+    mensaje: MENSAJES_RETORNO_MP[tipo],
   };
 }
