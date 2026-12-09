@@ -12,11 +12,13 @@ import {
   type PlanId,
 } from "../../modules/planes/catalogo.js";
 import {
+  actualizarMontoPreaprobacionMp,
   crearPreaprobacionMercadoPago,
   crearPreaprobacionSuscripcionMp,
   type CrearSuscripcionArgs,
   type EstadoPreapprovalMp,
   type ProveedorCobro,
+  type ResultadoActualizacionMp,
   type ResultadoPreaprobacionMp,
   type ResultadoSuscripcionMp,
   type Suscripcion,
@@ -87,8 +89,26 @@ const FEATURES_MODULOS_PAGO: ReadonlySet<Feature> = new Set([
 
 const preapprovalPorTenant = new Map<string, string>();
 
+export type ActualizadorPreaprobacionMp = (args: {
+  readonly preapprovalId: string;
+  readonly planId: PlanId;
+  readonly montoArs: number;
+}) => Promise<ResultadoActualizacionMp>;
+
+const actualizadorPorDefecto: ActualizadorPreaprobacionMp = (args) => actualizarMontoPreaprobacionMp(args);
+let actualizadorMpActual: ActualizadorPreaprobacionMp = actualizadorPorDefecto;
+
+export function usarActualizadorPreaprobacionMp(fn: ActualizadorPreaprobacionMp): void {
+  actualizadorMpActual = fn;
+}
+
+export function reiniciarActualizadorPreaprobacionMp(): void {
+  actualizadorMpActual = actualizadorPorDefecto;
+}
+
 export function olvidarMoraCobroEnMemoria(): void {
   preapprovalPorTenant.clear();
+  reiniciarActualizadorPreaprobacionMp();
 }
 
 function normalizarEstadoCobro(
@@ -606,13 +626,29 @@ function aplicarProgramado(sub: Suscripcion, ahora: Date): { readonly sub: Suscr
   };
 }
 
-function activaRoladaEnMemoria(tenantId: string, ahora: Date): Suscripcion | null {
+function activaRoladaEnMemoria(
+  tenantId: string,
+  ahora: Date,
+): { readonly sub: Suscripcion; readonly aplico: boolean } | null {
   const sub = activaEnMemoria(tenantId);
   if (!sub) return null;
   const r = aplicarProgramado(sub, ahora);
   const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
   if (r.aplico || ev.pasoAMora) crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
-  return ev.sub;
+  return { sub: ev.sub, aplico: r.aplico };
+}
+
+async function notificarBajaProgramadaMpBestEffort(sub: Suscripcion): Promise<void> {
+  if (sub.origen !== "mercadopago" || !sub.proveedorRef) return;
+  const montoArs = planDe(PLANES_ARS, sub.planId).precioMensualArs;
+  try {
+    await actualizadorMpActual({
+      preapprovalId: sub.proveedorRef,
+      planId: sub.planId,
+      montoArs,
+    });
+  } catch {
+  }
 }
 
 async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Suscripcion | null> {
@@ -664,10 +700,18 @@ export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripci
   exigirTenant(tenantId);
   const ahora = new Date();
   const db = dbVivaTenant();
-  if (!db) return activaRoladaEnMemoria(tenantId, ahora);
+  if (!db) {
+    const res = activaRoladaEnMemoria(tenantId, ahora);
+    if (res?.aplico) await notificarBajaProgramadaMpBestEffort(res.sub);
+    return res?.sub ?? null;
+  }
   try {
     const base = await seleccionarActivaEnDb(db, tenantId);
-    if (!base) return activaRoladaEnMemoria(tenantId, ahora);
+    if (!base) {
+      const res = activaRoladaEnMemoria(tenantId, ahora);
+      if (res?.aplico) await notificarBajaProgramadaMpBestEffort(res.sub);
+      return res?.sub ?? null;
+    }
     const r = aplicarProgramado(base, ahora);
     const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
     if (r.aplico || ev.pasoAMora) {
@@ -684,10 +728,13 @@ export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripci
       }
     }
     crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));
+    if (r.aplico) await notificarBajaProgramadaMpBestEffort(ev.sub);
     return ev.sub;
   } catch (e) {
     crearAlmacenSuscripciones().anteFalloPersistencia(e);
-    return activaRoladaEnMemoria(tenantId, ahora);
+    const res = activaRoladaEnMemoria(tenantId, ahora);
+    if (res?.aplico) await notificarBajaProgramadaMpBestEffort(res.sub);
+    return res?.sub ?? null;
   }
 }
 

@@ -111,6 +111,40 @@ export async function crearPreaprobacionSuscripcionMp(
   }
 }
 
+export type ResultadoActualizacionMp =
+  | { readonly ok: true; readonly modo: "simulado" | "mercadopago"; readonly preapprovalId: string }
+  | { readonly ok: false; readonly motivo: "sin_credenciales" | "red" | "http"; readonly preapprovalId: string };
+
+export async function actualizarMontoPreaprobacionMp(args: {
+  readonly preapprovalId: string;
+  readonly planId: PlanId;
+  readonly montoArs: number;
+  readonly accessToken?: string | undefined;
+  readonly fetchImpl?: typeof fetch | undefined;
+}): Promise<ResultadoActualizacionMp> {
+  const id = args.preapprovalId;
+  if (id.startsWith("sim-")) return { ok: true, modo: "simulado", preapprovalId: id };
+  const token = args.accessToken ?? process.env.MP_ACCESS_TOKEN ?? "";
+  if (!token) return { ok: false, motivo: "sin_credenciales", preapprovalId: id };
+  const fetchFn = args.fetchImpl ?? fetch;
+  try {
+    const res = await fetchFn(`${MP_PREAPPROVAL_URL}/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        reason: `Plan ${args.planId}`,
+        auto_recurring: {
+          transaction_amount: args.montoArs,
+        },
+      }),
+    });
+    if (!res.ok) return { ok: false, motivo: "http", preapprovalId: id };
+    return { ok: true, modo: "mercadopago", preapprovalId: id };
+  } catch {
+    return { ok: false, motivo: "red", preapprovalId: id };
+  }
+}
+
 export interface PreapprovalMp {
   readonly id?: string;
   readonly status?: string;
