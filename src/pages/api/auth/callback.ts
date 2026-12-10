@@ -203,6 +203,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
     });
     if (!d.acepta) continue;
     const aceptada = await aplicarAceptacionInvitacion(inv, identidad.sub);
+    if (!aceptada.ok) continue;
     tenantId = aceptada.tenantId;
     break;
   }
