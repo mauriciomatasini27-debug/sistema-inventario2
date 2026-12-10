@@ -509,4 +509,70 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     expect(contarEmpleadosActivos("t2")).toBe(1);
     expect(contarEmpleadosActivos("t-inexistente")).toBe(0);
   });
+
+  it("dos llamadas concurrentes a POST /api/invitations/accept con el mismo token devuelven 201 y 410 (solo 1 membership)", async () => {
+    const tenantId = "t-conc-1";
+    control.tenants.set(tenantId, {
+      id: tenantId,
+      nombreComercio: "Comercio Concurrente",
+      slug: "comercio-concurrente",
+      estado: "activo",
+      plan: "plus",
+      moneda: "ARS",
+      ownerGoogleSub: "sub-dueno-conc",
+      esDemo: false,
+    });
+    control.memberships.set("m-dueno-conc", {
+      id: "m-dueno-conc",
+      tenantId,
+      googleSub: "sub-dueno-conc",
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+    });
+
+    const { registro, tokenPlano } = crearInvitacion({
+      tenantId,
+      email: null,
+      rol: "empleado",
+      ahora: new Date(),
+    });
+    control.invitations.set(registro.tokenHash, { ...registro });
+
+    const ahoraIso = new Date().toISOString();
+    control.users.set("sub-conc-a", { googleSub: "sub-conc-a", email: "empa@test.com", emailVerificado: true });
+    control.users.set("sub-conc-b", { googleSub: "sub-conc-b", email: "empb@test.com", emailVerificado: true });
+
+    const sesA = crearSesion({ googleSub: "sub-conc-a", tenantId: null });
+    const sesB = crearSesion({ googleSub: "sub-conc-b", tenantId: null });
+    control.sessions.set(sesA.registro.idHash, { ...sesA.registro, lastSeenAt: ahoraIso });
+    control.sessions.set(sesB.registro.idHash, { ...sesB.registro, lastSeenAt: ahoraIso });
+
+    const [resA, resB] = await Promise.all([
+      postAceptarInvitacion(
+        ctx("http://x/api/invitations/accept", {
+          method: "POST",
+          headers: { cookie: `__Host-sesion=${sesA.idPlano}` },
+          body: { token: tokenPlano },
+        }),
+      ),
+      postAceptarInvitacion(
+        ctx("http://x/api/invitations/accept", {
+          method: "POST",
+          headers: { cookie: `__Host-sesion=${sesB.idPlano}` },
+          body: { token: tokenPlano },
+        }),
+      ),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 410]);
+    expect(contarEmpleadosActivos(tenantId)).toBe(1);
+  });
+
+  it("src/pages/panel/ajustes.astro muestra la etiqueta 'Panel empleados' manteniendo ?seccion=usuarios", () => {
+    const ajustes = readFileSync(resolve(process.cwd(), "src/pages/panel/ajustes.astro"), "utf8");
+    expect(ajustes).toContain('etiqueta: "Panel empleados"');
+    expect(ajustes).toContain("/panel/ajustes?seccion=usuarios");
+  });
 });

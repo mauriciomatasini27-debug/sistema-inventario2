@@ -1,41 +1,77 @@
 import { control } from "../../lib/store.js";
-import { persistirInvitacionEstado, persistirMembership, persistirOwnerTenant } from "../../lib/control-db.js";
+import { aceptarInvitacionAtomicaDb } from "../../lib/control-db.js";
 import { PERMISOS_EMPLEADO_DEFAULT } from "../auth/modelo.js";
 import { esOwnerPendiente } from "./alta-admin.js";
 import type { ControlInvitation } from "../../lib/store.js";
 
-export async function aplicarAceptacionInvitacion(inv: ControlInvitation, googleSub: string): Promise<{
-  membershipId: string;
-  tenantId: string;
-  rol: "dueno" | "empleado";
-}> {
-  inv.estado = "aceptada";
-  inv.aceptadaPor = googleSub;
+export type ResultadoAplicarAceptacion =
+  | { ok: true; membershipId: string; tenantId: string; rol: "dueno" | "empleado" }
+  | { ok: false; motivo: "usada" | "cupo_plan" };
+
+export async function aplicarAceptacionInvitacion(
+  inv: ControlInvitation,
+  googleSub: string,
+): Promise<ResultadoAplicarAceptacion> {
+  const actual = control.invitations.get(inv.tokenHash) ?? inv;
+  if (!control.invitations.has(actual.tokenHash)) {
+    control.invitations.set(actual.tokenHash, actual);
+  }
+  // P10-109 [tenants]: verificar y reservar estado antes de cualquier await para
+  // evitar doble aceptación en llamadas concurrentes dentro del mismo proceso.
+  if (actual.estado !== "pendiente") {
+    return { ok: false, motivo: "usada" };
+  }
+  actual.estado = "aceptada";
+  actual.aceptadaPor = googleSub;
+  if (inv !== actual) {
+    inv.estado = "aceptada";
+    inv.aceptadaPor = googleSub;
+  }
+
   const id = crypto.randomUUID();
-  const rol = inv.rol;
-  const permisos = inv.permisos.length > 0 ? [...inv.permisos] : rol === "empleado" ? [...PERMISOS_EMPLEADO_DEFAULT] : [];
+  const rol = actual.rol;
+  const permisos =
+    actual.permisos.length > 0
+      ? [...actual.permisos]
+      : rol === "empleado"
+        ? [...PERMISOS_EMPLEADO_DEFAULT]
+        : [];
+  const tenant = control.tenants.get(actual.tenantId);
+  const actualizarOwner = Boolean(tenant && rol === "dueno" && esOwnerPendiente(tenant.ownerGoogleSub));
+
+  const dbRes = await aceptarInvitacionAtomicaDb({
+    tokenHash: actual.tokenHash,
+    tenantId: actual.tenantId,
+    googleSub,
+    membershipId: id,
+    rol,
+    permisos,
+    planFallback: tenant?.plan,
+    actualizarOwner,
+  });
+  if (!dbRes.ok) {
+    if (dbRes.motivo === "cupo_plan") {
+      actual.estado = "pendiente";
+      delete actual.aceptadaPor;
+      if (inv !== actual) {
+        inv.estado = "pendiente";
+        delete inv.aceptadaPor;
+      }
+    }
+    return { ok: false, motivo: dbRes.motivo };
+  }
+
   control.memberships.set(id, {
     id,
-    tenantId: inv.tenantId,
+    tenantId: actual.tenantId,
     googleSub,
     rol,
     permisos,
     estado: "activo",
   });
-  const tenant = control.tenants.get(inv.tenantId);
-  if (tenant && rol === "dueno" && esOwnerPendiente(tenant.ownerGoogleSub)) {
+  if (tenant && actualizarOwner) {
     tenant.ownerGoogleSub = googleSub;
-    await persistirOwnerTenant(tenant.id, googleSub);
   }
-  await persistirInvitacionEstado(inv.tokenHash, "aceptada", googleSub);
-  await persistirMembership({
-    id,
-    tenantId: inv.tenantId,
-    googleSub,
-    rol,
-    permisos,
-    estado: "activo",
-  });
-  control.events.push({ tenantId: inv.tenantId, tipo: "invitacion_aceptada", actor: googleSub });
-  return { membershipId: id, tenantId: inv.tenantId, rol };
+  control.events.push({ tenantId: actual.tenantId, tipo: "invitacion_aceptada", actor: googleSub });
+  return { ok: true, membershipId: id, tenantId: actual.tenantId, rol };
 }

@@ -23,7 +23,7 @@ const harness = import.meta.env.DEV && Astro.url.searchParams.get("data") === "w
 
 const segmentos = [
   { valor: "plan", etiqueta: "Plan", href: "/panel/ajustes?seccion=plan", activo: seccion === "plan" },
-  { valor: "usuarios", etiqueta: "Usuarios", href: "/panel/ajustes?seccion=usuarios", activo: seccion === "usuarios" },
+  { valor: "usuarios", etiqueta: "Panel empleados", href: "/panel/ajustes?seccion=usuarios", activo: seccion === "usuarios" },
   { valor: "arca", etiqueta: "ARCA", href: "/panel/ajustes?seccion=arca", activo: seccion === "arca" },
 ];
 

@@ -90,6 +90,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
 
   const aceptada = await aplicarAceptacionInvitacion(inv, ctx.googleSub);
+  if (!aceptada.ok) {
+    if (aceptada.motivo === "usada") {
+      return jsonError("Esta invitación venció o ya fue usada. Pedile al dueño que te la reenvíe.", 410);
+    }
+    return jsonError("Este comercio llegó al límite de usuarios de su plan.", 403);
+  }
 
   // Rotación al cambiar de rol/tenant (AU8.5): la sesión vieja se revoca.
   const vieja = control.sessions.get(ctx.sesion.idHash);
