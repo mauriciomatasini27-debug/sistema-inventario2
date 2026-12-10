@@ -7,6 +7,10 @@ import { limpiarConsultasProMemoria, crearConsultaPro, listarConsultasPro, actua
 import { POST as postConsultaPro } from "../src/pages/api/consultas-pro.js";
 import { POST as postRevocarEmpleado } from "../src/pages/api/invitations/revocar-empleado.js";
 import { POST as postCambiarPlan } from "../src/pages/api/plan/cambiar.js";
+import { POST as postInvitar } from "../src/pages/api/invitations/index.js";
+import { POST as postAceptarInvitacion } from "../src/pages/api/invitations/accept.js";
+import { leerSuscripcionActiva } from "../src/lib/repos/planes.js";
+import { ctx } from "./helpers/ctx.js";
 import { control } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { abrirTurno, listarTurnosPendientes } from "../src/lib/repos/caja.js";
@@ -51,7 +55,8 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     expect(cupoEmpleadosEfectivo("demo")).toBe(0);
     expect(cupoEmpleadosEfectivo("plus")).toBe(2);
     expect(cupoEmpleadosEfectivo("pro")).toBeNull();
-    expect(cupoEmpleadosEfectivo("pro", -1)).toBeNull();
+    expect(cupoEmpleadosEfectivo("pro", null)).toBeNull();
+    expect(cupoEmpleadosEfectivo("pro", 4)).toBe(4);
     expect(cupoEmpleadosEfectivo("pro", 5)).toBe(5);
   });
 
@@ -252,5 +257,135 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     const data = (await res.json()) as { error: string; empleados_activos: number };
     expect(data.error).toBe("empleados_activos");
     expect(data.empleados_activos).toBe(1);
+  });
+
+  it("Plan Pro con cupoEmpleadosCustom=4 se preserva en leerSuscripcionActiva() y limita al 5to empleado; null es ilimitado", async () => {
+    const tenantId = tenantPorDefecto();
+    control.tenants.set(tenantId, {
+      id: tenantId,
+      nombreComercio: "Distribuidora Pro",
+      slug: "distribuidora-pro",
+      estado: "activo",
+      plan: "pro",
+      moneda: "ARS",
+      ownerGoogleSub: "sub-dueno-pro",
+      esDemo: false,
+    });
+    control.users.set("sub-dueno-pro", { googleSub: "sub-dueno-pro", email: "dueno@pro.test", emailVerificado: true });
+    control.memberships.set("m-dueno", {
+      id: "m-dueno",
+      tenantId,
+      googleSub: "sub-dueno-pro",
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    for (let i = 1; i <= 4; i++) {
+      const sub = `sub-emp-${i}`;
+      control.users.set(sub, { googleSub: sub, email: `emp${i}@pro.test`, emailVerificado: true });
+      control.memberships.set(`m-emp-${i}`, {
+        id: `m-emp-${i}`,
+        tenantId,
+        googleSub: sub,
+        rol: "empleado",
+        permisos: [],
+        estado: "activo",
+        puedeUsarBot: true,
+      });
+    }
+
+    crearAlmacenSuscripciones().guardar("sub-pro-4", {
+      id: "sub-pro-4",
+      tenantId,
+      planId: "pro",
+      estado: "activa",
+      estadoCobro: "activa",
+      proveedor: "mercadopago",
+      precioMensualArsCustom: 85000,
+      cupoEmpleadosCustom: 4,
+      mpInitPointPendiente: "https://mp.test/init/pro-4",
+      desde: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    const activa = await leerSuscripcionActiva(tenantId);
+    expect(activa?.cupoEmpleadosCustom).toBe(4);
+    expect(activa?.precioMensualArsCustom).toBe(85000);
+    expect(activa?.mpInitPointPendiente).toBe("https://mp.test/init/pro-4");
+
+    const sesDueno = crearSesion({ googleSub: "sub-dueno-pro", tenantId });
+    const ahoraIso = new Date().toISOString();
+    control.sessions.set(sesDueno.registro.idHash, {
+      ...sesDueno.registro,
+      lastSeenAt: ahoraIso,
+      reauthAt: ahoraIso,
+    });
+
+    // Con 4 empleados activos y cupo=4, invitar un 5to empleado se bloquea (409 cupo_lleno).
+    const resInv5 = await postInvitar(
+      ctx("http://x/api/invitations", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` },
+        body: { intencion: "crear" },
+      }),
+    );
+    expect(resInv5.status).toBe(409);
+    const bodyInv5 = (await resInv5.json()) as { resultado: string };
+    expect(bodyInv5.resultado).toBe("cupo_lleno");
+
+    // Si existiera una invitación abierta previa, aceptar como 5to empleado también se bloquea (403).
+    const { registro, tokenPlano } = crearInvitacion({
+      tenantId,
+      email: null,
+      rol: "empleado",
+      ahora: new Date(),
+    });
+    control.invitations.set(registro.tokenHash, { ...registro });
+    control.users.set("sub-emp-5", { googleSub: "sub-emp-5", email: "emp5@pro.test", emailVerificado: true });
+    const sesEmp5 = crearSesion({ googleSub: "sub-emp-5", tenantId: null });
+    control.sessions.set(sesEmp5.registro.idHash, { ...sesEmp5.registro, lastSeenAt: ahoraIso });
+
+    const resAcc5 = await postAceptarInvitacion(
+      ctx("http://x/api/invitations/accept", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sesEmp5.idPlano}` },
+        body: { token: tokenPlano },
+      }),
+    );
+    expect(resAcc5.status).toBe(403);
+
+    // Con cupoEmpleadosCustom: null (ilimitado), sí permite invitar y aceptar al 5to empleado.
+    crearAlmacenSuscripciones().guardar("sub-pro-4", {
+      id: "sub-pro-4",
+      tenantId,
+      planId: "pro",
+      estado: "activa",
+      estadoCobro: "activa",
+      proveedor: "manual",
+      precioMensualArsCustom: 85000,
+      cupoEmpleadosCustom: null,
+      mpInitPointPendiente: null,
+      desde: new Date("2026-12-01T00:00:00Z"),
+    });
+    const activaIlimitada = await leerSuscripcionActiva(tenantId);
+    expect(activaIlimitada?.cupoEmpleadosCustom).toBeNull();
+
+    const resInvIlim = await postInvitar(
+      ctx("http://x/api/invitations", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` },
+        body: { intencion: "crear" },
+      }),
+    );
+    expect(resInvIlim.status).toBe(201);
+
+    const resAccIlim = await postAceptarInvitacion(
+      ctx("http://x/api/invitations/accept", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sesEmp5.idPlano}` },
+        body: { token: tokenPlano },
+      }),
+    );
+    expect(resAccIlim.status).toBe(201);
   });
 });

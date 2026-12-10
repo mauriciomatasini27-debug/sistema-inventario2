@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
       plan: z.string().min(1),
       motivo: z.string().max(280).optional(),
       precio_mensual_ars_custom: z.number().int().positive().nullable().optional(),
-      cupo_empleados_custom: z.number().int().min(-1).nullable().optional(),
+      cupo_empleados_custom: z.number().int().min(0).nullable().optional(),
       origen: z.enum(["manual", "mercadopago"]).optional(),
     })
     .safeParse(body);

@@ -67,7 +67,7 @@ export function cupoEmpleadosEfectivo(plan: string | null | undefined, cupoCusto
   const id = normalizarPlanId(plan);
   if (id === "basico") return 0;
   if (id === "plus") return 2;
-  if (cupoCustom === undefined || cupoCustom === null || cupoCustom < 0) return null;
+  if (cupoCustom === undefined || cupoCustom === null) return null;
   return cupoCustom;
 }
 
