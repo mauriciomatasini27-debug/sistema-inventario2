@@ -61,6 +61,8 @@ export const GET: APIRoute = async ({ request }) => {
         fechaCambio: planProgramado !== null && activa?.hasta ? fechaAR(activa.hasta) : null,
         trialHasta: tenant?.trialHasta ?? null,
         tieneSuscripcionActiva: activa !== null && activa.estadoCobro !== "prueba",
+        mpInitPointPendiente:
+          activa?.estadoCobro === "pendiente" ? (activa.mpInitPointPendiente ?? null) : null,
       }),
     );
   } catch (e) {

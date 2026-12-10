@@ -10,6 +10,7 @@ import { POST as postConsultaPro, resetRateLimitConsultasPro } from "../src/page
 import { GET as getAdminConsultasPro, PATCH as patchAdminConsultasPro } from "../src/pages/api/admin/consultas-pro.js";
 import { POST as postRevocarEmpleado } from "../src/pages/api/invitations/revocar-empleado.js";
 import { POST as postCambiarPlan } from "../src/pages/api/plan/cambiar.js";
+import { GET as getResumenPlan } from "../src/pages/api/plan/resumen.js";
 import { POST as postInvitar } from "../src/pages/api/invitations/index.js";
 import { POST as postAceptarInvitacion } from "../src/pages/api/invitations/accept.js";
 import { leerSuscripcionActiva } from "../src/lib/repos/planes.js";
@@ -574,5 +575,99 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     const ajustes = readFileSync(resolve(process.cwd(), "src/pages/panel/ajustes.astro"), "utf8");
     expect(ajustes).toContain('etiqueta: "Panel empleados"');
     expect(ajustes).toContain("/panel/ajustes?seccion=usuarios");
+  });
+
+  it("GET /api/plan/resumen expone mp_init_point_pendiente al Dueño solo si estadoCobro=pendiente y devuelve 403 a Empleado", async () => {
+    const tenantId = tenantPorDefecto();
+    control.tenants.set(tenantId, {
+      id: tenantId,
+      nombreComercio: "Comercio Pro MP",
+      slug: "comercio-pro-mp",
+      estado: "activo",
+      plan: "pro",
+      moneda: "ARS",
+      ownerGoogleSub: "sub-dueno-mp",
+      esDemo: false,
+    });
+    control.users.set("sub-dueno-mp", { googleSub: "sub-dueno-mp", email: "dueno@mp.test", emailVerificado: true });
+    control.memberships.set("m-dueno-mp", {
+      id: "m-dueno-mp",
+      tenantId,
+      googleSub: "sub-dueno-mp",
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    control.users.set("sub-emp-mp", { googleSub: "sub-emp-mp", email: "emp@mp.test", emailVerificado: true });
+    control.memberships.set("m-emp-mp", {
+      id: "m-emp-mp",
+      tenantId,
+      googleSub: "sub-emp-mp",
+      rol: "empleado",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+
+    const ahoraIso = new Date().toISOString();
+    const sesDueno = crearSesion({ googleSub: "sub-dueno-mp", tenantId });
+    control.sessions.set(sesDueno.registro.idHash, { ...sesDueno.registro, lastSeenAt: ahoraIso });
+    const sesEmp = crearSesion({ googleSub: "sub-emp-mp", tenantId });
+    control.sessions.set(sesEmp.registro.idHash, { ...sesEmp.registro, lastSeenAt: ahoraIso });
+
+    crearAlmacenSuscripciones().guardar("sub-pro-pend", {
+      id: "sub-pro-pend",
+      tenantId,
+      planId: "pro",
+      estado: "activa",
+      estadoCobro: "pendiente",
+      proveedor: "mercadopago",
+      precioMensualArsCustom: 90000,
+      cupoEmpleadosCustom: 5,
+      mpInitPointPendiente: "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=pro-123",
+      desde: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    const resPendiente = (await getResumenPlan(
+      ctx("http://x/api/plan/resumen", { headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` } }),
+    )) as Response;
+    expect(resPendiente.status).toBe(200);
+    const bodyPendiente = (await resPendiente.json()) as { mp_init_point_pendiente?: string };
+    expect(bodyPendiente.mp_init_point_pendiente).toBe(
+      "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=pro-123",
+    );
+
+    const resEmpleado = (await getResumenPlan(
+      ctx("http://x/api/plan/resumen", { headers: { cookie: `__Host-sesion=${sesEmp.idPlano}` } }),
+    )) as Response;
+    expect(resEmpleado.status).toBe(403);
+
+    crearAlmacenSuscripciones().guardar("sub-pro-pend", {
+      id: "sub-pro-pend",
+      tenantId,
+      planId: "pro",
+      estado: "activa",
+      estadoCobro: "activa",
+      proveedor: "mercadopago",
+      precioMensualArsCustom: 90000,
+      cupoEmpleadosCustom: 5,
+      mpInitPointPendiente: "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=pro-123",
+      desde: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    const resActiva = (await getResumenPlan(
+      ctx("http://x/api/plan/resumen", { headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` } }),
+    )) as Response;
+    expect(resActiva.status).toBe(200);
+    const bodyActiva = (await resActiva.json()) as Record<string, unknown>;
+    expect(bodyActiva.mp_init_point_pendiente).toBeUndefined();
+    expect("mp_init_point_pendiente" in bodyActiva).toBe(false);
+  });
+
+  it("AjustesPlan.astro cablea mp_init_point_pendiente con el botón 'Completar suscripción Plan Pro en Mercado Pago'", () => {
+    const astro = readFileSync(resolve(process.cwd(), "src/pages/panel/_secciones/AjustesPlan.astro"), "utf8");
+    expect(astro).toContain("mp_init_point_pendiente");
+    expect(astro).toContain("Completar suscripción Plan Pro en Mercado Pago");
   });
 });

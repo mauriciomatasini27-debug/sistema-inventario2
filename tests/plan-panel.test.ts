@@ -341,6 +341,27 @@ describe("plan-panel: estado de prueba gratis y avisos en /panel", () => {
       }),
     ).toBeNull();
   });
+
+  it("vistaPlan expone mp_init_point_pendiente solo cuando recibe un link no vacío", () => {
+    const conLink = vistaPlan({
+      planId: "pro",
+      catalogo: PLANES_EJEMPLO,
+      consultasAsistenteMes: 0,
+      hoy,
+      mpInitPointPendiente: "https://mp.test/init/pro",
+    });
+    expect(conLink.mp_init_point_pendiente).toBe("https://mp.test/init/pro");
+
+    const sinLink = vistaPlan({
+      planId: "pro",
+      catalogo: PLANES_EJEMPLO,
+      consultasAsistenteMes: 0,
+      hoy,
+      mpInitPointPendiente: null,
+    });
+    expect(sinLink.mp_init_point_pendiente).toBeUndefined();
+    expect("mp_init_point_pendiente" in sinLink).toBe(false);
+  });
 });
 
 describe("plan-panel: errorCambioPlan y cableado de AjustesPlan", () => {

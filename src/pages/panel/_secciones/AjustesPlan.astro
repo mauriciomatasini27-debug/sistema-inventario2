@@ -8,6 +8,20 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     <p class="nota tnum" id="plan-renovacion" hidden></p>
     <p class="plan-cambio tnum" id="plan-cambio" hidden></p>
     <p class="plan-prueba tnum" id="plan-prueba" role="status" hidden></p>
+    <div class="plan-mp-pendiente" id="plan-mp-pendiente" role="status" hidden>
+      <p class="plan-mp-pendiente-texto">
+        Tu suscripción al Plan Pro está pendiente de pago en Mercado Pago.
+      </p>
+      <a
+        class="plan-mp-pendiente-cta"
+        id="plan-mp-pendiente-link"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Completar suscripción Plan Pro en Mercado Pago
+      </a>
+    </div>
     <p class="medidor-explicacion" id="plan-mp-retorno" role="status" aria-live="polite" hidden></p>
     <div class="estado" id="plan-estado" role="status">Cargando…</div>
 
@@ -84,6 +98,31 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   .plan-cambio { color: var(--tema-texto); font-size: 14px; }
   .plan-prueba { color: var(--tema-texto-suave); font-size: 14px; margin: 6px 0; }
   .plan-prueba.es-vencida { color: var(--tema-texto); font-weight: 500; }
+  .plan-mp-pendiente {
+    margin: 10px 0 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--tema-acento);
+    border-radius: 10px;
+    background: var(--tema-fondo-suave, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .plan-mp-pendiente[hidden] { display: none; }
+  .plan-mp-pendiente-texto { margin: 0; font-size: 14px; color: var(--tema-texto); font-weight: 500; }
+  .plan-mp-pendiente-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--tema-acento);
+    color: var(--tema-sobre-acento, #fff);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+  }
   .medidor-barra { height: 14px; border-radius: 999px; background: var(--tema-linea); overflow: hidden; }
   .medidor-barra span { display: block; height: 100%; width: 0; background: var(--tema-acento); }
   .medidor-texto, .medidor-explicacion { font-variant-numeric: tabular-nums; font-size: 14px; }
@@ -247,6 +286,19 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     el.hidden = false;
   }
 
+  function pintarMpPendiente(v) {
+    const cont = $("plan-mp-pendiente");
+    const link = $("plan-mp-pendiente-link") as HTMLAnchorElement | null;
+    if (!cont || !link) return;
+    if (typeof v.mp_init_point_pendiente === "string" && v.mp_init_point_pendiente.length > 0) {
+      link.href = v.mp_init_point_pendiente;
+      cont.hidden = false;
+      return;
+    }
+    link.href = "#";
+    cont.hidden = true;
+  }
+
   function fijarEstadoAccion(mensaje: string, esError: boolean, enlace?: { href: string; texto: string }) {
     for (const id of ["plan-accion-estado", "plan-hoja-estado"]) {
       const el = $(id);
@@ -384,6 +436,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     $("plan-renovacion").hidden = true;
     $("plan-cambio").hidden = true;
     $("plan-prueba").hidden = true;
+    $("plan-mp-pendiente").hidden = true;
     texto("plan-nombre", "Plan");
     $("plan-estado").textContent =
       derivarEstado({ cargando: false, error: true, items: 0 }) === "error" ? mensaje : "";
@@ -467,6 +520,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     pintarRenovacion(v);
     pintarCambio(v);
     pintarPrueba(v);
+    pintarMpPendiente(v);
     pintarWhatsapp(v.whatsapp);
     pintarAsistente(v.asistente);
     pintarBotones(v);
