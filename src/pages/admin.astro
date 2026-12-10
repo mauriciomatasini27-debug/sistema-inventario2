@@ -901,7 +901,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           const pRaw = String(fd.get("precio_mensual_ars_custom") ?? "").trim();
           const cRaw = String(fd.get("cupo_empleados_custom") ?? "").trim();
           payload.precio_mensual_ars_custom = pRaw ? Number(pRaw) : null;
-          payload.cupo_empleados_custom = cRaw === "" ? -1 : Number(cRaw);
+          payload.cupo_empleados_custom = cRaw === "" ? null : Number(cRaw);
           payload.origen = String(fd.get("origen") ?? "manual");
         }
         const r = await fetch("/api/admin/tenants/plan", {

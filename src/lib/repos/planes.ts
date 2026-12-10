@@ -143,6 +143,9 @@ function suscripcionAMemoria(sub: Suscripcion): SuscripcionPlanes {
     estadoCobro: sub.estadoCobro ?? (sub.estado === "cancelada" ? "cancelada" : "activa"),
     proximoCobro: sub.proximoCobro ?? null,
     fechaPrimerRechazo: sub.fechaPrimerRechazo ?? null,
+    precioMensualArsCustom: sub.precioMensualArsCustom ?? null,
+    cupoEmpleadosCustom: sub.cupoEmpleadosCustom ?? null,
+    mpInitPointPendiente: sub.mpInitPointPendiente ?? null,
   };
 }
 
@@ -595,6 +598,9 @@ function filaASuscripcion(f: typeof subscriptions.$inferSelect): Suscripcion {
     proximoCobro: f.proximoCobro ?? null,
     fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
     proveedorRef: f.proveedorRef ?? null,
+    precioMensualArsCustom: f.precioMensualArsCustom ?? null,
+    cupoEmpleadosCustom: f.cupoEmpleadosCustom ?? null,
+    mpInitPointPendiente: f.mpInitPointPendiente ?? null,
   };
 }
 
@@ -612,6 +618,9 @@ function memoriaASuscripcion(s: SuscripcionPlanes): Suscripcion {
     proximoCobro: s.proximoCobro ?? null,
     fechaPrimerRechazo: s.fechaPrimerRechazo ?? null,
     proveedorRef: s.proveedorRef ?? null,
+    precioMensualArsCustom: s.precioMensualArsCustom ?? null,
+    cupoEmpleadosCustom: s.cupoEmpleadosCustom ?? null,
+    mpInitPointPendiente: s.mpInitPointPendiente ?? null,
   };
 }
 
@@ -760,6 +769,9 @@ async function seleccionarSuscripcionEnDb(
       proximoCobro: mem?.proximoCobro ?? null,
       fechaPrimerRechazo: mem?.fechaPrimerRechazo ?? null,
       proveedorRef: f.proveedorRef ?? null,
+      precioMensualArsCustom: mem?.precioMensualArsCustom ?? null,
+      cupoEmpleadosCustom: mem?.cupoEmpleadosCustom ?? null,
+      mpInitPointPendiente: mem?.mpInitPointPendiente ?? null,
     };
   }
 }
