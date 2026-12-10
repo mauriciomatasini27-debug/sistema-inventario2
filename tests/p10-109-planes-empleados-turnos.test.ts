@@ -15,6 +15,7 @@ import { POST as postAceptarInvitacion } from "../src/pages/api/invitations/acce
 import { leerSuscripcionActiva } from "../src/lib/repos/planes.js";
 import { ctx } from "./helpers/ctx.js";
 import { control } from "../src/lib/store.js";
+import { contarEmpleadosActivos } from "../src/lib/control.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { abrirTurno, listarTurnosPendientes } from "../src/lib/repos/caja.js";
 import { crearAlmacenSuscripciones, crearAlmacenTurnos } from "../src/lib/repos/_almacen.js";
@@ -495,5 +496,17 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
       }),
     );
     expect(resAccIlim.status).toBe(201);
+  });
+
+  it("contarEmpleadosActivos cuenta solo empleados activos del tenant indicado", () => {
+    control.memberships.set("m1", { id: "m1", tenantId: "t1", googleSub: "s1", rol: "dueno", permisos: [], estado: "activo", puedeUsarBot: true });
+    control.memberships.set("m2", { id: "m2", tenantId: "t1", googleSub: "s2", rol: "empleado", permisos: [], estado: "activo", puedeUsarBot: true });
+    control.memberships.set("m3", { id: "m3", tenantId: "t1", googleSub: "s3", rol: "empleado", permisos: [], estado: "activo", puedeUsarBot: true });
+    control.memberships.set("m4", { id: "m4", tenantId: "t1", googleSub: "s4", rol: "empleado", permisos: [], estado: "revocado", puedeUsarBot: true });
+    control.memberships.set("m5", { id: "m5", tenantId: "t2", googleSub: "s5", rol: "empleado", permisos: [], estado: "activo", puedeUsarBot: true });
+
+    expect(contarEmpleadosActivos("t1")).toBe(2);
+    expect(contarEmpleadosActivos("t2")).toBe(1);
+    expect(contarEmpleadosActivos("t-inexistente")).toBe(0);
   });
 });

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { acceptInvitationSchema } from "../../../lib/validation.js";
 import { control } from "../../../lib/store.js";
-import { contarMiembrosActivos, jsonError, resolverSesion } from "../../../lib/control.js";
+import { contarEmpleadosActivos, contarMiembrosActivos, jsonError, resolverSesion } from "../../../lib/control.js";
 import { leerInvitacionPorHash } from "../../../lib/control-db.js";
 import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
@@ -42,9 +42,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     (m) => m.tenantId === inv.tenantId && m.googleSub === ctx.googleSub && m.estado === "activo",
   );
   const miembros = contarMiembrosActivos(inv.tenantId);
-  const empleadosActivos = [...control.memberships.values()].filter(
-    (m) => m.tenantId === inv.tenantId && m.estado === "activo" && m.rol === "empleado",
-  ).length;
+  const empleadosActivos = contarEmpleadosActivos(inv.tenantId);
   let cupoEmpleadosCustom: number | null = null;
   try {
     cupoEmpleadosCustom = await leerCupoEmpleadosCustomAdmin(inv.tenantId);

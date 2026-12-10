@@ -15,9 +15,9 @@ import { guardarEstadoTenant, suspenderPorAbuso, suspenderPorMora } from "./_sus
 import { reabrirCuenta } from "../../../lib/cierre-cuenta.js";
 import { emailDeOwnerPendiente } from "../../../modules/tenants/alta-admin.js";
 import { reintentarAprovisionamiento, resumenAprovisionamiento } from "../../../modules/tenants/provision-admin.js";
-import { limiteEmpleadosDe, limiteUsuariosDe, planCatalogoDe } from "../../../modules/tenants/planes-admin.js";
-import { PRECIOS_MENSUALES_ARS } from "../../../modules/planes/catalogo.js";
-import { contarMiembrosActivos } from "../../../lib/control.js";
+import { limiteUsuariosDe, planCatalogoDe } from "../../../modules/tenants/planes-admin.js";
+import { cupoEmpleadosEfectivo, PRECIOS_MENSUALES_ARS } from "../../../modules/planes/catalogo.js";
+import { contarEmpleadosActivos, contarMiembrosActivos } from "../../../lib/control.js";
 
 export const prerender = false;
 
@@ -37,10 +37,8 @@ export const GET: APIRoute = async ({ request }) => {
     const uso = resumenUsoEnListadoTenants(t.id, t.plan, dia);
     const sub = suscripciones.get(t.id);
     const planId = planCatalogoDe(t.plan);
-    const cupoEmpleados = limiteEmpleadosDe(planId, sub?.cupoEmpleadosCustom ?? null);
-    const empleadosActivos = [...control.memberships.values()].filter(
-      (m) => m.tenantId === t.id && m.estado === "activo" && m.rol === "empleado",
-    ).length;
+    const cupoEmpleados = cupoEmpleadosEfectivo(planId, sub?.cupoEmpleadosCustom ?? null);
+    const empleadosActivos = contarEmpleadosActivos(t.id);
     const precioMensualArs =
       planId === "pro"
         ? (sub?.precioMensualArsCustom ?? null)

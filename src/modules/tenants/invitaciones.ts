@@ -15,10 +15,6 @@ export const LIMITE_USUARIOS_POR_PLAN: Record<string, number> = {
   pro: Number.MAX_SAFE_INTEGER,
 };
 
-export function cupoEmpleadosDe(plan: string | null | undefined, cupoCustom?: number | null): number | null {
-  return cupoEmpleadosEfectivo(plan, cupoCustom);
-}
-
 export type EstadoInvitacion = "pendiente" | "aceptada" | "vencida" | "cancelada";
 
 export interface RegistroInvitacion {
