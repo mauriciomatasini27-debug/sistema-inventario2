@@ -2,5 +2,5 @@
   "tag": "0067_planes_empleados_turnos",
   "fecha": "2026-12-10",
   "aprobado_por": "Mauri",
-  "evidencia": "Aprobada por Mauri el 2026-12-10 para P10-109 / ADR-0136, lista para aplicar vía npm run db:migrate. Incluye normalización de planes en tenants a ('basico', 'plus', 'pro') con constraint CHECK tenants_plan_canonico_chk, columnas custom en subscriptions, tabla pro_inquiries, invitations.email nullable y columnas de turno en shift_handovers."
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-10 para P10-109 / ADR-0136. drizzle.__drizzle_migrations id=70, hash=2fa5e80815913d0fe1cc769e0332bd81941dbe5e724a5e5a6b3083225aeee945, created_at=1796688000000; supabase_migrations.schema_migrations version=20261210204806 (0067_planes_empleados_turnos). Verificadas en public: tenants.plan normalizado a 'basico' (4 filas) con CHECK tenants_plan_canonico_chk, columnas custom en subscriptions (3), tabla pro_inquiries, invitations.email nullable y columnas de turno en shift_handovers (3)."
 }
