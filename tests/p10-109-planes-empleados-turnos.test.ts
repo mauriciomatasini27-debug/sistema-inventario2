@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cupoEmpleadosEfectivo, normalizarPlanId } from "../src/modules/planes/catalogo.js";
 import { crearInvitacion, decidirAceptacion } from "../src/modules/tenants/invitaciones.js";
 import { invitarEmpleado } from "../src/modules/tenants/invitar-empleado.js";
@@ -11,7 +11,8 @@ import { GET as getAdminConsultasPro, PATCH as patchAdminConsultasPro } from "..
 import { POST as postRevocarEmpleado } from "../src/pages/api/invitations/revocar-empleado.js";
 import { POST as postCambiarPlan } from "../src/pages/api/plan/cambiar.js";
 import { GET as getResumenPlan } from "../src/pages/api/plan/resumen.js";
-import { POST as postInvitar } from "../src/pages/api/invitations/index.js";
+import { GET as getInvitations, POST as postInvitar, DELETE as deleteInvitations } from "../src/pages/api/invitations/index.js";
+import { POST as postAdminTenantPlan } from "../src/pages/api/admin/tenants/plan.js";
 import { POST as postAceptarInvitacion } from "../src/pages/api/invitations/accept.js";
 import { leerSuscripcionActiva } from "../src/lib/repos/planes.js";
 import { ctx } from "./helpers/ctx.js";
@@ -21,20 +22,7 @@ import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { abrirTurno, listarTurnosPendientes } from "../src/lib/repos/caja.js";
 import { crearAlmacenSuscripciones, crearAlmacenTurnos } from "../src/lib/repos/_almacen.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
-import { tenantPorDefecto } from "../src/lib/tenant-context.js";
-
-function reqCtx(url: string, init?: { method?: string; headers?: Record<string, string>; body?: unknown }) {
-  const headers = new Headers(init?.headers);
-  if (init?.body !== undefined && !headers.has("content-type")) {
-    headers.set("content-type", "application/json");
-  }
-  const request = new Request(url, {
-    method: init?.method ?? "POST",
-    headers,
-    ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-  });
-  return { request } as unknown as Parameters<typeof postConsultaPro>[0];
-}
+import { gateTenantDatos, MENSAJE_SUSPENDIDO, MENSAJE_SUSPENDIDO_NEUTRO, tenantPorDefecto } from "../src/lib/tenant-context.js";
 
 describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin email y turno activo", () => {
   beforeEach(() => {
@@ -156,11 +144,11 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
   });
 
   it("Consulta Pro: POST /api/consultas-pro valida, guarda y permite actualizar estado", async () => {
-    const bad = await postConsultaPro(reqCtx("http://x/api/consultas-pro", { body: { nombre: "Ana", comercio: "K", mensaje: "hola mundo" } }));
+    const bad = await postConsultaPro(ctx("http://x/api/consultas-pro", { body: { nombre: "Ana", comercio: "K", mensaje: "hola mundo" } }));
     expect(bad.status).toBe(422);
 
     const ok = await postConsultaPro(
-      reqCtx("http://x/api/consultas-pro", {
+      ctx("http://x/api/consultas-pro", {
         body: { nombre: "Ana", comercio: "Distribuidora Sur", telefono: "1155551234", mensaje: "Necesitamos 6 empleados y 2 depósitos" },
       }),
     );
@@ -212,7 +200,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     );
 
     const res = await postRevocarEmpleado(
-      reqCtx("http://x/api/invitations/revocar-empleado", {
+      ctx("http://x/api/invitations/revocar-empleado", {
         headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` },
         body: { google_sub: "sub-emp" },
       }),
@@ -237,17 +225,17 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     };
     const ip1 = { "x-forwarded-for": "203.0.113.10" };
     for (let i = 0; i < 5; i++) {
-      const res = await postConsultaPro(reqCtx("http://x/api/consultas-pro", { headers: ip1, body }));
+      const res = await postConsultaPro(ctx("http://x/api/consultas-pro", { headers: ip1, body }));
       expect(res.status).toBe(201);
     }
-    const bloqueada = await postConsultaPro(reqCtx("http://x/api/consultas-pro", { headers: ip1, body }));
+    const bloqueada = await postConsultaPro(ctx("http://x/api/consultas-pro", { headers: ip1, body }));
     expect(bloqueada.status).toBe(429);
     const err = (await bloqueada.json()) as { error?: string };
     expect(err.error).toBeTruthy();
 
     // Otra IP no queda bloqueada por el cupo de ip1.
     const otraIp = await postConsultaPro(
-      reqCtx("http://x/api/consultas-pro", { headers: { "x-forwarded-for": "203.0.113.11" }, body }),
+      ctx("http://x/api/consultas-pro", { headers: { "x-forwarded-for": "203.0.113.11" }, body }),
     );
     expect(otraIp.status).toBe(201);
   });
@@ -284,7 +272,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     control.sessions.set(sesDueno.registro.idHash, { ...sesDueno.registro, lastSeenAt: new Date().toISOString() });
 
     const res = await postCambiarPlan(
-      reqCtx("http://x/api/plan/cambiar", {
+      ctx("http://x/api/plan/cambiar", {
         headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` },
         body: { plan: "basico" },
       }),
@@ -309,7 +297,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
       const sesNoAdmin = crearSesion({ googleSub: "otro-sub", tenantId: null });
       control.sessions.set(sesNoAdmin.registro.idHash, { ...sesNoAdmin.registro, lastSeenAt: new Date().toISOString() });
       const res403 = await getAdminConsultasPro(
-        reqCtx("http://x/api/admin/consultas-pro", {
+        ctx("http://x/api/admin/consultas-pro", {
           method: "GET",
           headers: { cookie: `__Host-sesion=${sesNoAdmin.idPlano}` },
         }),
@@ -326,7 +314,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
       const cookieAdmin = `__Host-sesion=${sesAdmin.idPlano}`;
 
       const resGet1 = await getAdminConsultasPro(
-        reqCtx("http://x/api/admin/consultas-pro", {
+        ctx("http://x/api/admin/consultas-pro", {
           method: "GET",
           headers: { cookie: cookieAdmin },
         }),
@@ -338,7 +326,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
       expect(data1.consultas[0]?.notasAdmin).toBeNull();
 
       const resPatch = await patchAdminConsultasPro(
-        reqCtx("http://x/api/admin/consultas-pro", {
+        ctx("http://x/api/admin/consultas-pro", {
           method: "PATCH",
           headers: { cookie: cookieAdmin },
           body: { id: creada.id, estado: "contactada", notas_admin: "Llamar el martes con propuesta" },
@@ -350,7 +338,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
       expect(patchData.consulta.notasAdmin).toBe("Llamar el martes con propuesta");
 
       const resGet2 = await getAdminConsultasPro(
-        reqCtx("http://x/api/admin/consultas-pro", {
+        ctx("http://x/api/admin/consultas-pro", {
           method: "GET",
           headers: { cookie: cookieAdmin },
         }),
@@ -669,5 +657,270 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     const astro = readFileSync(resolve(process.cwd(), "src/pages/panel/_secciones/AjustesPlan.astro"), "utf8");
     expect(astro).toContain("mp_init_point_pendiente");
     expect(astro).toContain("Completar suscripción Plan Pro en Mercado Pago");
+  });
+
+  it("Borde aislamiento entre tenants: Dueño de Tenant A recibe 404 al revocar empleado o cancelar invitación de Tenant B", async () => {
+    const tenantA = tenantPorDefecto();
+    control.tenants.set(tenantA, {
+      id: tenantA,
+      nombreComercio: "Comercio A",
+      slug: "comercio-a",
+      estado: "activo",
+      plan: "plus",
+      moneda: "ARS",
+      ownerGoogleSub: "sub-dueno-a",
+      esDemo: false,
+    });
+    control.tenants.set("t-iso-b", {
+      id: "t-iso-b",
+      nombreComercio: "Comercio B",
+      slug: "comercio-b",
+      estado: "activo",
+      plan: "plus",
+      moneda: "ARS",
+      ownerGoogleSub: "sub-dueno-b",
+      esDemo: false,
+    });
+    control.memberships.set("m-dueno-a", {
+      id: "m-dueno-a",
+      tenantId: tenantA,
+      googleSub: "sub-dueno-a",
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    control.memberships.set("m-emp-b", {
+      id: "m-emp-b",
+      tenantId: "t-iso-b",
+      googleSub: "sub-emp-b",
+      rol: "empleado",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    control.invitations.set("hash-inv-b", {
+      tokenHash: "hash-inv-b",
+      tenantId: "t-iso-b",
+      email: "otro@b.test",
+      rol: "empleado",
+      permisos: [],
+      estado: "pendiente",
+      expiraAt: "2026-12-20T00:00:00.000Z",
+    });
+
+    const sesDuenoA = crearSesion({ googleSub: "sub-dueno-a", tenantId: tenantA });
+    control.sessions.set(sesDuenoA.registro.idHash, { ...sesDuenoA.registro, lastSeenAt: new Date().toISOString() });
+    const cookieA = `__Host-sesion=${sesDuenoA.idPlano}`;
+
+    const resRevocar = (await postRevocarEmpleado(
+      ctx("http://x/api/invitations/revocar-empleado", {
+        method: "POST",
+        headers: { cookie: cookieA },
+        body: { google_sub: "sub-emp-b" },
+      }),
+    )) as Response;
+    expect(resRevocar.status).toBe(404);
+    expect(control.memberships.get("m-emp-b")?.estado).toBe("activo");
+
+    const resCancelar = (await deleteInvitations(
+      ctx("http://x/api/invitations", {
+        method: "DELETE",
+        headers: { cookie: cookieA },
+        body: { token_hash: "hash-inv-b" },
+      }),
+    )) as Response;
+    expect(resCancelar.status).toBe(404);
+    expect(control.invitations.get("hash-inv-b")?.estado).toBe("pendiente");
+  });
+
+  it("Borde permisos por rol: Empleado recibe 403 en revocar/cancelar y texto neutro en gateTenantDatos con mora", async () => {
+    const tenantId = tenantPorDefecto();
+    control.tenants.set(tenantId, {
+      id: tenantId,
+      nombreComercio: "Comercio Mora",
+      slug: "comercio-mora",
+      estado: "suspendido",
+      suspensionTipo: "mora",
+      plan: "plus",
+      moneda: "ARS",
+      ownerGoogleSub: "sub-dueno-rol",
+      esDemo: false,
+    });
+    control.memberships.set("m-d-rol", {
+      id: "m-d-rol",
+      tenantId,
+      googleSub: "sub-dueno-rol",
+      rol: "dueno",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+    control.memberships.set("m-e-rol", {
+      id: "m-e-rol",
+      tenantId,
+      googleSub: "sub-emp-rol",
+      rol: "empleado",
+      permisos: [],
+      estado: "activo",
+      puedeUsarBot: true,
+    });
+
+    const ahoraIso = new Date().toISOString();
+    const sesDueno = crearSesion({ googleSub: "sub-dueno-rol", tenantId });
+    control.sessions.set(sesDueno.registro.idHash, { ...sesDueno.registro, lastSeenAt: ahoraIso });
+    const sesEmp = crearSesion({ googleSub: "sub-emp-rol", tenantId });
+    control.sessions.set(sesEmp.registro.idHash, { ...sesEmp.registro, lastSeenAt: ahoraIso });
+
+    const cookieEmp = `__Host-sesion=${sesEmp.idPlano}`;
+    const cookieDueno = `__Host-sesion=${sesDueno.idPlano}`;
+
+    const resRevocarEmp = (await postRevocarEmpleado(
+      ctx("http://x/api/invitations/revocar-empleado", {
+        method: "POST",
+        headers: { cookie: cookieEmp },
+        body: { google_sub: "sub-emp-rol" },
+      }),
+    )) as Response;
+    expect(resRevocarEmp.status).toBe(403);
+
+    const resCancelarEmp = (await deleteInvitations(
+      ctx("http://x/api/invitations", {
+        method: "DELETE",
+        headers: { cookie: cookieEmp },
+        body: { token_hash: "hash-cualquiera" },
+      }),
+    )) as Response;
+    expect(resCancelarEmp.status).toBe(403);
+
+    const gateEmp = gateTenantDatos(
+      new Request("http://x/api/panel", { method: "POST", headers: { cookie: cookieEmp } }),
+      "/api/panel",
+    );
+    expect(gateEmp?.ok).toBe(false);
+    if (gateEmp && !gateEmp.ok) {
+      expect(gateEmp.respuesta.status).toBe(403);
+      const bodyEmp = (await gateEmp.respuesta.json()) as { error: string };
+      expect(bodyEmp.error).toBe(MENSAJE_SUSPENDIDO_NEUTRO);
+      expect(bodyEmp.error.toLowerCase()).not.toContain("falta de pago");
+    }
+
+    const gateDueno = gateTenantDatos(
+      new Request("http://x/api/panel", { method: "POST", headers: { cookie: cookieDueno } }),
+      "/api/panel",
+    );
+    expect(gateDueno?.ok).toBe(false);
+    if (gateDueno && !gateDueno.ok) {
+      expect(gateDueno.respuesta.status).toBe(403);
+      const bodyDueno = (await gateDueno.respuesta.json()) as { error: string };
+      expect(bodyDueno.error).toBe(MENSAJE_SUSPENDIDO);
+    }
+  });
+
+  it("Borde estado vacío: GET /api/admin/consultas-pro y GET /api/invitations devuelven listas vacías", async () => {
+    const prevAllow = process.env.ADMIN_ALLOWLIST_SUBS;
+    process.env.ADMIN_ALLOWLIST_SUBS = "admin-vacio-1";
+    try {
+      const ahoraIso = new Date().toISOString();
+      const sesAdmin = crearSesion({ googleSub: "admin-vacio-1", tenantId: null });
+      control.sessions.set(sesAdmin.registro.idHash, { ...sesAdmin.registro, lastSeenAt: ahoraIso, reauthAt: ahoraIso });
+
+      const resConsultas = (await getAdminConsultasPro(
+        ctx("http://x/api/admin/consultas-pro", {
+          method: "GET",
+          headers: { cookie: `__Host-sesion=${sesAdmin.idPlano}` },
+        }),
+      )) as Response;
+      expect(resConsultas.status).toBe(200);
+      expect(await resConsultas.json()).toEqual({ consultas: [] });
+
+      const tenantId = tenantPorDefecto();
+      control.tenants.set(tenantId, {
+        id: tenantId,
+        nombreComercio: "Comercio Vacío",
+        slug: "comercio-vacio",
+        estado: "activo",
+        plan: "plus",
+        moneda: "ARS",
+        ownerGoogleSub: "sub-dueno-vacio",
+        esDemo: false,
+      });
+      control.memberships.set("m-d-vacio", {
+        id: "m-d-vacio",
+        tenantId,
+        googleSub: "sub-dueno-vacio",
+        rol: "dueno",
+        permisos: [],
+        estado: "activo",
+        puedeUsarBot: true,
+      });
+      const sesDueno = crearSesion({ googleSub: "sub-dueno-vacio", tenantId });
+      control.sessions.set(sesDueno.registro.idHash, { ...sesDueno.registro, lastSeenAt: ahoraIso });
+
+      const resInv = (await getInvitations(
+        ctx("http://x/api/invitations", {
+          method: "GET",
+          headers: { cookie: `__Host-sesion=${sesDueno.idPlano}` },
+        }),
+      )) as Response;
+      expect(resInv.status).toBe(200);
+      const bodyInv = (await resInv.json()) as { turnos_activos: unknown[] };
+      expect(bodyInv.turnos_activos).toEqual([]);
+    } finally {
+      if (prevAllow === undefined) delete process.env.ADMIN_ALLOWLIST_SUBS;
+      else process.env.ADMIN_ALLOWLIST_SUBS = prevAllow;
+    }
+  });
+
+  it("Borde fallo 502 de proveedor externo: POST /api/admin/tenants/plan con MP fallando devuelve 502 sin mutar el plan", async () => {
+    const prevAllow = process.env.ADMIN_ALLOWLIST_SUBS;
+    const prevMpToken = process.env.MP_ACCESS_TOKEN;
+    process.env.ADMIN_ALLOWLIST_SUBS = "admin-mp-502";
+    process.env.MP_ACCESS_TOKEN = "mp-test-token";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ message: "upstream error" }), { status: 500 })),
+    );
+
+    try {
+      const tenantId = "t-mp-502";
+      control.tenants.set(tenantId, {
+        id: tenantId,
+        nombreComercio: "Comercio MP 502",
+        slug: "comercio-mp-502",
+        estado: "activo",
+        plan: "basico",
+        moneda: "ARS",
+        ownerGoogleSub: "sub-dueno-502",
+        esDemo: false,
+      });
+      control.users.set("sub-dueno-502", { googleSub: "sub-dueno-502", email: "dueno502@test.com", emailVerificado: true });
+
+      const ahoraIso = new Date().toISOString();
+      const sesAdmin = crearSesion({ googleSub: "admin-mp-502", tenantId: null });
+      control.sessions.set(sesAdmin.registro.idHash, { ...sesAdmin.registro, lastSeenAt: ahoraIso, reauthAt: ahoraIso });
+
+      const res = (await postAdminTenantPlan(
+        ctx("http://x/api/admin/tenants/plan", {
+          method: "POST",
+          headers: { cookie: `__Host-sesion=${sesAdmin.idPlano}` },
+          body: {
+            tenant_id: tenantId,
+            plan: "pro",
+            origen: "mercadopago",
+            precio_mensual_ars_custom: 50000,
+          },
+        }),
+      )) as Response;
+
+      expect(res.status).toBe(502);
+      expect(control.tenants.get(tenantId)?.plan).toBe("basico");
+    } finally {
+      vi.unstubAllGlobals();
+      if (prevAllow === undefined) delete process.env.ADMIN_ALLOWLIST_SUBS;
+      else process.env.ADMIN_ALLOWLIST_SUBS = prevAllow;
+      if (prevMpToken === undefined) delete process.env.MP_ACCESS_TOKEN;
+      else process.env.MP_ACCESS_TOKEN = prevMpToken;
+    }
   });
 });

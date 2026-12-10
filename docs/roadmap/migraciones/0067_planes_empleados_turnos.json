@@ -1,0 +1,6 @@
+{
+  "tag": "0067_planes_empleados_turnos",
+  "fecha": "2026-12-10",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada por Mauri el 2026-12-10 para P10-109 / ADR-0136, lista para aplicar vía npm run db:migrate. Incluye normalización de planes en tenants a ('basico', 'plus', 'pro') con constraint CHECK tenants_plan_canonico_chk, columnas custom en subscriptions, tabla pro_inquiries, invitations.email nullable y columnas de turno en shift_handovers."
+}

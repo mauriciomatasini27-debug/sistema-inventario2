@@ -42,3 +42,7 @@ ALTER TABLE "shift_handovers"
 --> statement-breakpoint
 ALTER TABLE "shift_handovers"
   ADD COLUMN IF NOT EXISTS "pendiente_cierre_dueno" boolean DEFAULT false NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "tenants" DROP CONSTRAINT IF EXISTS "tenants_plan_canonico_chk";
+--> statement-breakpoint
+ALTER TABLE "tenants" ADD CONSTRAINT "tenants_plan_canonico_chk" CHECK ("plan" IN ('basico', 'plus', 'pro'));
