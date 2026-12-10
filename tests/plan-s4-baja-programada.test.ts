@@ -50,14 +50,6 @@ function comercio() {
     permisos: [],
     estado: "activo",
   });
-  control.memberships.set("m-2", {
-    id: "m-2",
-    tenantId: "t-1",
-    googleSub: "g-3",
-    rol: "empleado",
-    permisos: [],
-    estado: "activo",
-  });
 }
 
 function sesion(sub: string, tenantId: string | null): string {

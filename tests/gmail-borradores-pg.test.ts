@@ -35,7 +35,7 @@ describe.skipIf(!hayPG)("borradores Gmail: confirmar y descartar", () => {
     sql = postgres(url, { max: 1 });
     const [tenant] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, plan)
-      values ('Gmail borradores', ${`gmail-borradores-${randomUUID().slice(0, 8)}`}, 'demo')
+      values ('Gmail borradores', ${`gmail-borradores-${randomUUID().slice(0, 8)}`}, 'basico')
       returning id
     `;
     if (!tenant) throw new Error("no se creó el tenant");

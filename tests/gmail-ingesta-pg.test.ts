@@ -59,12 +59,12 @@ describe.skipIf(!hayPG)("ingesta Gmail durable", () => {
     sql = postgres(url, { max: 1 });
     const [t1] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, plan)
-      values ('Gmail ingesta', ${`gmail-${randomUUID().slice(0, 8)}`}, 'demo')
+      values ('Gmail ingesta', ${`gmail-${randomUUID().slice(0, 8)}`}, 'basico')
       returning id
     `;
     const [t2] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, plan)
-      values ('Gmail otro', ${`gmail-otro-${randomUUID().slice(0, 8)}`}, 'demo')
+      values ('Gmail otro', ${`gmail-otro-${randomUUID().slice(0, 8)}`}, 'basico')
       returning id
     `;
     if (!t1 || !t2) throw new Error("no se crearon los tenants");

@@ -71,7 +71,7 @@ describe.skipIf(!hayPG)("P1-76 migración 0045 en Postgres", () => {
           where table_schema='public' and table_name='products' and column_name='tenant_id'`;
         expect(isNn[0]?.is_nullable).toBe("NO");
         const tidB = randomUUID();
-        await db2`insert into tenants (id, nombre_comercio, slug, plan, estado) values (${tidB}::uuid, 'B', 'tenant-b-m45', 'demo', 'activo')`;
+        await db2`insert into tenants (id, nombre_comercio, slug, plan, estado) values (${tidB}::uuid, 'B', 'tenant-b-m45', 'basico', 'activo')`;
         await db2`insert into products (sku, nombre, precio_centavos, stock_actual, sector, tenant_id) values ('MISMO-SKU', 'A', 100, 1, 'general', ${tid}::uuid)`;
         await db2`insert into products (sku, nombre, precio_centavos, stock_actual, sector, tenant_id) values ('MISMO-SKU', 'B', 200, 1, 'general', ${tidB}::uuid)`;
         await expect(
@@ -284,7 +284,7 @@ describe.skipIf(!hayPG)("ON12 migración 0049_tenants_onboarding_wizard en Postg
         expect(filaVieja[0]?.wizard_paso).toBe(5);
 
         const nuevo = randomUUID();
-        await db2`insert into tenants (id, nombre_comercio, slug, plan, estado) values (${nuevo}::uuid, 'Nuevo', 'nuevo-49', 'demo', 'activo')`;
+        await db2`insert into tenants (id, nombre_comercio, slug, plan, estado) values (${nuevo}::uuid, 'Nuevo', 'nuevo-49', 'basico', 'activo')`;
         const filaNueva = await db2`select wizard_completado, wizard_paso, wizard_respuestas from tenants where id = ${nuevo}::uuid`;
         expect(filaNueva[0]?.wizard_completado).toBe(false);
         expect(filaNueva[0]?.wizard_paso).toBe(0);

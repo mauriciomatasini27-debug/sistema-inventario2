@@ -116,10 +116,12 @@ export function gateTenantDatos(request: Request, path: string): TenantResuelto 
   const tenant = control.tenants.get(t.tenantId);
   if (tenant?.estado === "suspendido") {
     const ctx = resolverSesion(request);
-    const esDuenoActual = Boolean(ctx && esDueno(t.tenantId, ctx.googleSub));
+    const esEmpleadoActual = Boolean(
+      ctx && membershipActiva(t.tenantId, ctx.googleSub)?.rol === "empleado",
+    );
     // P10-109 [rol]: el Empleado nunca ve avisos de falta de pago ni cobro.
     const mensaje =
-      tenant.suspensionTipo === "mora" && esDuenoActual ? MENSAJE_SUSPENDIDO : MENSAJE_SUSPENDIDO_NEUTRO;
+      tenant.suspensionTipo === "mora" && !esEmpleadoActual ? MENSAJE_SUSPENDIDO : MENSAJE_SUSPENDIDO_NEUTRO;
     return { ok: false, respuesta: jsonError(mensaje, 403) };
   }
   return t;

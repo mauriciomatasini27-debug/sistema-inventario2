@@ -98,7 +98,7 @@ describe("P1-32 cargar 2 comercios piloto", () => {
     expect(((await a2b.json()) as { tenant_id: string }).tenant_id).toBe(j2.tenant_id);
 
     expect(control.tenants.size).toBe(2);
-    expect(control.tenants.get(j1.tenant_id)?.plan).toBe("demo");
+    expect(control.tenants.get(j1.tenant_id)?.plan).toBe("basico");
     expect(control.tenants.get(j2.tenant_id)?.plan).toBe("base");
   });
 });

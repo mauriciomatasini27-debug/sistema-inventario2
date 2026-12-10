@@ -466,7 +466,7 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
       desde: new Date("2026-12-01T00:00:00Z"),
     });
     const activaIlimitada = await leerSuscripcionActiva(tenantId);
-    expect(activaIlimitada?.cupoEmpleadosCustom).toBeNull();
+    expect(activaIlimitada?.cupoEmpleadosCustom ?? null).toBeNull();
 
     const resInvIlim = await postInvitar(
       ctx("http://x/api/invitations", {

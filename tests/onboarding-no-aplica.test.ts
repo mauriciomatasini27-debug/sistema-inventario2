@@ -13,7 +13,7 @@ beforeEach(() => resetStore());
 function preparar(): string {
   control.tenants.set(TENANT, {
     id: TENANT, nombreComercio: "K", slug: "k", estado: "activo",
-    plan: "base", moneda: "ARS", ownerGoogleSub: SUB, esDemo: false,
+    plan: "plus", moneda: "ARS", ownerGoogleSub: SUB, esDemo: false,
   });
   control.memberships.set("m-1", {
     id: "m-1", tenantId: TENANT, googleSub: SUB, rol: "dueno", permisos: [], estado: "activo",
