@@ -86,6 +86,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       @media (prefers-reduced-motion: reduce) { .btn-copiar { transition: none; } .btn-copiar:active { transform: none; } }
       .aviso-warn { padding: 10px 12px; border-radius: 12px; background: var(--estado-aviso-tint); color: var(--estado-aviso); border: 1px solid color-mix(in srgb, var(--estado-aviso) 25%, transparent); font-size: 13px; line-height: 1.4; }
       .aviso-warn[hidden] { display: none; }
+      .pro-custom-wrap { display: grid; gap: 8px; margin-top: 6px; }
+      .pro-custom-wrap[hidden] { display: none; }
       .acciones { display: grid; gap: 8px; margin-bottom: 16px; }
       .btn { border: 1px solid var(--tema-linea); background: var(--card); border-radius: 999px; padding: 10px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
       .btn.llama { background: var(--llama); color: var(--color-void); border: 0; }
@@ -219,7 +221,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             <option value="pro">Pro (a medida)</option>
           </select>
         </label>
-        <div id="pro-custom-wrap" hidden style="display:grid;gap:8px;margin-top:6px">
+        <div id="pro-custom-wrap" class="pro-custom-wrap" hidden>
           <label>Precio mensual acordado (ARS)
             <input name="precio_mensual_ars_custom" type="number" min="1" step="1" placeholder="Ej. 65000" />
           </label>
@@ -992,7 +994,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
               <td><strong>${esc(c.comercio)}</strong><div class="mini">${esc(c.nombre)}${contacto ? ` · ${esc(contacto)}` : ""}</div></td>
               <td>${esc(c.mensaje)}</td>
               <td>
-                <select data-consulta-estado="${esc(c.id)}">
+                <select data-consulta-estado="${esc(c.id)}" aria-label="Estado de consulta de ${esc(c.comercio)}">
                   <option value="nueva" ${c.estado === "nueva" ? "selected" : ""}>Nueva</option>
                   <option value="contactada" ${c.estado === "contactada" ? "selected" : ""}>Contactada</option>
                   <option value="cerrada" ${c.estado === "cerrada" ? "selected" : ""}>Cerrada</option>
@@ -1000,7 +1002,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
               </td>
               <td>
                 <div style="display:flex;gap:6px;align-items:flex-start;min-width:220px">
-                  <textarea data-consulta-notas="${esc(c.id)}" rows="2" maxlength="1000" placeholder="Notas internas…" style="flex:1;min-width:160px;font:inherit;font-size:12px;padding:6px 8px;border:1px solid var(--tema-linea);border-radius:8px;background:var(--card);color:var(--tema-texto);resize:vertical">${esc(c.notasAdmin ?? "")}</textarea>
+                  <textarea data-consulta-notas="${esc(c.id)}" aria-label="Notas internas de ${esc(c.comercio)}" rows="2" maxlength="1000" placeholder="Notas internas…" style="flex:1;min-width:160px;font:inherit;font-size:12px;padding:6px 8px;border:1px solid var(--tema-linea);border-radius:8px;background:var(--card);color:var(--tema-texto);resize:vertical">${esc(c.notasAdmin ?? "")}</textarea>
                   <button type="button" class="btn-copiar" data-consulta-guardar="${esc(c.id)}">Guardar</button>
                 </div>
               </td>
