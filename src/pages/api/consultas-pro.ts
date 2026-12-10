@@ -4,6 +4,31 @@ import { crearConsultaPro } from "../../lib/consultas-pro.js";
 
 export const prerender = false;
 
+const MAX_CONSULTAS_POR_VENTANA = 5;
+const VENTANA_MS = 15 * 60 * 1000;
+const enviosPorIp = new Map<string, number[]>();
+
+export function resetRateLimitConsultasPro(): void {
+  enviosPorIp.clear();
+}
+
+function ipDe(request: Request, clientAddress: string | undefined): string {
+  const reenviada = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (reenviada) return reenviada;
+  return clientAddress ?? "anon";
+}
+
+function excedeRateLimit(ip: string, ahoraMs: number): boolean {
+  const recientes = (enviosPorIp.get(ip) ?? []).filter((t) => ahoraMs - t < VENTANA_MS);
+  if (recientes.length >= MAX_CONSULTAS_POR_VENTANA) {
+    enviosPorIp.set(ip, recientes);
+    return true;
+  }
+  recientes.push(ahoraMs);
+  enviosPorIp.set(ip, recientes);
+  return false;
+}
+
 const consultaProSchema = z
   .object({
     nombre: z.string().trim().min(2, "Ingresá tu nombre.").max(120),
@@ -17,7 +42,14 @@ const consultaProSchema = z
     path: ["telefono"],
   });
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, clientAddress }) => {
+  const ip = ipDe(request, clientAddress);
+  if (excedeRateLimit(ip, Date.now())) {
+    return Response.json(
+      { error: "Demasiadas consultas en poco tiempo. Esperá unos minutos o escribinos por WhatsApp." },
+      { status: 429 },
+    );
+  }
   let body: unknown;
   try {
     body = await request.json();

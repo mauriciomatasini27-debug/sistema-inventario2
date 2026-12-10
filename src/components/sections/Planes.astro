@@ -2,16 +2,14 @@
 import Section from '../ui/Section.astro';
 import SectionHeading from '../ui/SectionHeading.astro';
 import Button from '../ui/Button.astro';
-import { business, contact, ctaAltaLabel, type LandingBeat } from '../../data/business';
+import { business, ctaAltaLabel, whatsappWithUtm, type LandingBeat } from '../../data/business';
 
 interface Props {
   beat: Extract<LandingBeat, { tipo: "oferta" }>;
 }
 
 const { beat } = Astro.props;
-const waProHref = `${contact.whatsapp}?text=${encodeURIComponent(
-  "Hola, quiero consultar por el Plan Pro a medida para mi comercio.",
-)}`;
+const waProHref = whatsappWithUtm("plan-pro");
 ---
 
 <Section variant={beat.variant} id={beat.id}>
@@ -66,6 +64,7 @@ const waProHref = `${contact.whatsapp}?text=${encodeURIComponent(
                   href={waProHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-cta="plan-pro-whatsapp"
                   class="inline-flex items-center justify-center rounded-[var(--radius-button)] border border-trust-slate/30 px-4 py-3 text-sm font-medium text-trust-slate transition hover:bg-trust-slate/5"
                 >
                   Hablar por WhatsApp
@@ -134,6 +133,7 @@ const waProHref = `${contact.whatsapp}?text=${encodeURIComponent(
           href={waProHref}
           target="_blank"
           rel="noopener noreferrer"
+          data-cta="plan-pro-whatsapp"
           class="text-sm font-medium text-trust-slate underline"
         >
           O escribinos directo por WhatsApp
@@ -197,5 +197,12 @@ const waProHref = `${contact.whatsapp}?text=${encodeURIComponent(
         }
       });
     })();
+  </script>
+  <script>
+    import { whatsappWithUtm } from '../../data/business';
+    const waHref = whatsappWithUtm("plan-pro");
+    document.querySelectorAll('[data-cta="plan-pro-whatsapp"]').forEach((el) => {
+      if (el instanceof HTMLAnchorElement) el.href = waHref;
+    });
   </script>
 </Section>

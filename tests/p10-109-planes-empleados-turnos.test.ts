@@ -1,10 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { cupoEmpleadosEfectivo, normalizarPlanId } from "../src/modules/planes/catalogo.js";
 import { crearInvitacion, decidirAceptacion } from "../src/modules/tenants/invitaciones.js";
 import { invitarEmpleado } from "../src/modules/tenants/invitar-empleado.js";
 import { calcular_checklist } from "../src/modules/onboarding/checklist.js";
 import { limpiarConsultasProMemoria, crearConsultaPro, listarConsultasPro, actualizarConsultaPro } from "../src/lib/consultas-pro.js";
-import { POST as postConsultaPro } from "../src/pages/api/consultas-pro.js";
+import { POST as postConsultaPro, resetRateLimitConsultasPro } from "../src/pages/api/consultas-pro.js";
 import { POST as postRevocarEmpleado } from "../src/pages/api/invitations/revocar-empleado.js";
 import { POST as postCambiarPlan } from "../src/pages/api/plan/cambiar.js";
 import { control } from "../src/lib/store.js";
@@ -30,6 +32,7 @@ function reqCtx(url: string, init?: { method?: string; headers?: Record<string, 
 describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin email y turno activo", () => {
   beforeEach(() => {
     limpiarConsultasProMemoria();
+    resetRateLimitConsultasPro();
     control.tenants.clear();
     control.users.clear();
     control.memberships.clear();
@@ -215,6 +218,36 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
 
     const pendientes = await conTenant(tenantId, () => listarTurnosPendientes());
     expect(pendientes[0]?.pendienteCierreDueno).toBe(true);
+  });
+
+  it("Consulta Pro: POST /api/consultas-pro aplica rate-limit por IP y devuelve 429 al exceder", async () => {
+    const body = {
+      nombre: "Ana",
+      comercio: "Distribuidora Sur",
+      telefono: "1155551234",
+      mensaje: "Necesitamos 6 empleados y 2 depósitos",
+    };
+    const ip1 = { "x-forwarded-for": "203.0.113.10" };
+    for (let i = 0; i < 5; i++) {
+      const res = await postConsultaPro(reqCtx("http://x/api/consultas-pro", { headers: ip1, body }));
+      expect(res.status).toBe(201);
+    }
+    const bloqueada = await postConsultaPro(reqCtx("http://x/api/consultas-pro", { headers: ip1, body }));
+    expect(bloqueada.status).toBe(429);
+    const err = (await bloqueada.json()) as { error?: string };
+    expect(err.error).toBeTruthy();
+
+    // Otra IP no queda bloqueada por el cupo de ip1.
+    const otraIp = await postConsultaPro(
+      reqCtx("http://x/api/consultas-pro", { headers: { "x-forwarded-for": "203.0.113.11" }, body }),
+    );
+    expect(otraIp.status).toBe(201);
+  });
+
+  it("Planes.astro cablea el CTA de WhatsApp de Plan Pro con whatsappWithUtm('plan-pro')", () => {
+    const planes = readFileSync(resolve(process.cwd(), "src/components/sections/Planes.astro"), "utf8");
+    expect(planes).toContain('whatsappWithUtm("plan-pro")');
+    expect(planes).toContain('data-cta="plan-pro-whatsapp"');
   });
 
   it("Downgrade de Plus a Básico se bloquea si hay empleados activos", async () => {
