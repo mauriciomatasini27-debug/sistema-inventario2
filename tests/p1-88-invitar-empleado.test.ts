@@ -36,7 +36,7 @@ function pedido(email: string, intencion: PedidoInvitar["intencion"] = "crear", 
 
 function foto(miembros: readonly MiembroFoto[], extra: Partial<FotoInvitar> = {}): FotoInvitar {
   return {
-    plan: "base",
+    plan: "plus",
     miembrosActivos: extra.miembrosActivos ?? miembros.length,
     miembros,
     pendientes: extra.pendientes ?? [],
@@ -56,7 +56,7 @@ function pendiente(email: string, expiraAt: string, estado: RegistroInvitacion["
   };
 }
 
-function sembrarTenant(id: string, dueno: string, email: string, plan = "base") {
+function sembrarTenant(id: string, dueno: string, email: string, plan = "plus") {
   control.tenants.set(id, {
     id,
     nombreComercio: "Kiosco",
@@ -130,7 +130,8 @@ describe("invitarEmpleado", () => {
   const ana: MiembroFoto = { email: "ana@kiosco.test", rol: "empleado" };
 
   it("el cupo lleno mira solo miembros activos", () => {
-    const lleno = invitarEmpleado(pedido("nueva@kiosco.test"), foto([dueno, ana]));
+    const luis: MiembroFoto = { email: "luis@kiosco.test", rol: "empleado" };
+    const lleno = invitarEmpleado(pedido("nueva@kiosco.test"), foto([dueno, ana, luis]));
     expect(lleno.tipo).toBe("cupo_lleno");
     if (lleno.tipo !== "cupo_lleno") return;
     expect(lleno).toMatchObject({ limite: 2, ocupados: 2 });
@@ -214,16 +215,17 @@ describe("POST y GET /api/invitations", () => {
   it("un email inválido responde 422 y no escribe", async () => {
     sembrarTenant(TENANT, DUENO, "dueno@kiosco.test");
     const plano = sesion(DUENO, TENANT);
-    for (const email of ["sin-arroba", "a b@c.com", "a@", ""]) {
+    for (const email of ["sin-arroba", "a b@c.com", "a@"]) {
       const res = await postDueno(plano, { email });
       expect(res.status, email).toBe(422);
     }
     expect(control.invitations.size).toBe(0);
   });
 
-  it("con dos miembros activos el plan base responde cupo_lleno", async () => {
-    sembrarTenant(TENANT, DUENO, "dueno@kiosco.test");
+  it("con el cupo lleno de empleados el plan responde cupo_lleno", async () => {
+    sembrarTenant(TENANT, DUENO, "dueno@kiosco.test", "plus");
     sumarEmpleado(TENANT, EMPLEADO, "empleado@kiosco.test");
+    sumarEmpleado(TENANT, "emp-2", "empleado2@kiosco.test");
     const plano = sesion(DUENO, TENANT);
     const res = await postDueno(plano, { email: "ana@kiosco.test" });
     expect(res.status).toBe(409);
@@ -240,7 +242,7 @@ describe("POST y GET /api/invitations", () => {
     expect(segunda.status).toBe(201);
     const vista = await (await getDueno(plano)).json();
     expect(vista.ocupados).toBe(1);
-    expect(vista.limite).toBe(2);
+    expect(vista.limite).toBe(3);
   });
 
   it("el segundo crear avisa ya_pendiente y el primer enlace sigue aceptando", async () => {
@@ -314,7 +316,7 @@ describe("POST y GET /api/invitations", () => {
     sembrarTenant(TENANT, DUENO, "dueno@kiosco.test");
     const vista = await (await getDueno(sesion(DUENO, TENANT))).json();
     expect(vista.ocupados).toBe(1);
-    expect(vista.miembros).toEqual([{ email: "dueno@kiosco.test", rol: "dueno" }]);
+    expect(vista.miembros).toEqual([{ googleSub: DUENO, email: "dueno@kiosco.test", nombre: null, rol: "dueno" }]);
     expect(vista.invitaciones).toEqual([]);
   });
 

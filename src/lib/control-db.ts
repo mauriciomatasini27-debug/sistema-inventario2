@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getControlDb } from "./db.js";
+import { leerVarEntorno } from "./env.js";
 import { filaConTenant } from "./tenant-scope.js";
 import {
   authEvents,
@@ -224,10 +225,19 @@ function estadoInvitacion(valor: string): ControlInvitation["estado"] | null {
   return ESTADOS_INVITACION.has(valor) ? (valor as ControlInvitation["estado"]) : null;
 }
 
+export function controlDb() {
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) return null;
+  try {
+    return getControlDb();
+  } catch {
+    return null;
+  }
+}
+
 function hayPendienteVigente(tenantId: string, email: string, ahora: Date): boolean {
   const buscado = normalizarEmail(email);
   for (const inv of control.invitations.values()) {
-    if (inv.tenantId !== tenantId || normalizarEmail(inv.email) !== buscado) continue;
+    if (inv.tenantId !== tenantId || !inv.email || normalizarEmail(inv.email) !== buscado) continue;
     if (inv.estado === "pendiente" && new Date(inv.expiraAt).getTime() > ahora.getTime()) return true;
   }
   return false;
@@ -237,7 +247,11 @@ function hayPendienteVigente(tenantId: string, email: string, ahora: Date): bool
 // queda escrito: intentarControl no lanza y la memoria sigue siendo la fuente.
 export async function aplicarEfectoInvitacion(efecto: EfectoInvitacion): Promise<"ok" | "carrera"> {
   const ahora = new Date();
-  if (efecto.entrega === "nueva" && hayPendienteVigente(efecto.insertar.tenantId, efecto.insertar.email, ahora)) {
+  if (
+    efecto.entrega === "nueva" &&
+    efecto.insertar.email &&
+    hayPendienteVigente(efecto.insertar.tenantId, efecto.insertar.email, ahora)
+  ) {
     return "carrera";
   }
   for (const hash of efecto.cancelarHashes) {

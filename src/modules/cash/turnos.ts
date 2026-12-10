@@ -16,6 +16,9 @@ export interface Turno {
   estado: EstadoTurno;
   resolucionNota?: string | undefined;
   resueltoPor?: string | undefined;
+  abiertoPorSub?: string | null | undefined;
+  cerradoPorSub?: string | null | undefined;
+  pendienteCierreDueno?: boolean | undefined;
 }
 
 export interface ConciliarInput {

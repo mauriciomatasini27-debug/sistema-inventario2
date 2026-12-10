@@ -15,7 +15,8 @@ import { guardarEstadoTenant, suspenderPorAbuso, suspenderPorMora } from "./_sus
 import { reabrirCuenta } from "../../../lib/cierre-cuenta.js";
 import { emailDeOwnerPendiente } from "../../../modules/tenants/alta-admin.js";
 import { reintentarAprovisionamiento, resumenAprovisionamiento } from "../../../modules/tenants/provision-admin.js";
-import { limiteUsuariosDe } from "../../../modules/tenants/planes-admin.js";
+import { limiteEmpleadosDe, limiteUsuariosDe, planCatalogoDe } from "../../../modules/tenants/planes-admin.js";
+import { PRECIOS_MENSUALES_ARS } from "../../../modules/planes/catalogo.js";
 import { contarMiembrosActivos } from "../../../lib/control.js";
 
 export const prerender = false;
@@ -34,6 +35,16 @@ export const GET: APIRoute = async ({ request }) => {
   const ahora = new Date();
   let lista = [...control.tenants.values()].map((t) => {
     const uso = resumenUsoEnListadoTenants(t.id, t.plan, dia);
+    const sub = suscripciones.get(t.id);
+    const planId = planCatalogoDe(t.plan);
+    const cupoEmpleados = limiteEmpleadosDe(planId, sub?.cupoEmpleadosCustom ?? null);
+    const empleadosActivos = [...control.memberships.values()].filter(
+      (m) => m.tenantId === t.id && m.estado === "activo" && m.rol === "empleado",
+    ).length;
+    const precioMensualArs =
+      planId === "pro"
+        ? (sub?.precioMensualArsCustom ?? null)
+        : PRECIOS_MENSUALES_ARS[planId];
     return {
       id: t.id,
       nombre: t.nombreComercio,
@@ -46,8 +57,16 @@ export const GET: APIRoute = async ({ request }) => {
       aprovisionamiento: resumenAprovisionamiento(t.id, t.estado),
       uso_wa: uso.uso_wa,
       costo_alto: uso.costo_alto,
-      usuarios: { ocupados: contarMiembrosActivos(t.id), limite: limiteUsuariosDe(t.plan) },
-      suscripcion: resumenSuscripcionTenant(t, suscripciones.get(t.id), ahora),
+      usuarios: {
+        ocupados: contarMiembrosActivos(t.id),
+        limite: limiteUsuariosDe(planId, sub?.cupoEmpleadosCustom ?? null),
+      },
+      empleados: {
+        activos: empleadosActivos,
+        cupo: cupoEmpleados,
+      },
+      precio_mensual_ars: precioMensualArs,
+      suscripcion: resumenSuscripcionTenant(t, sub, ahora),
     };
   });
   if (estado) lista = lista.filter((t) => t.estado === estado);

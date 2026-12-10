@@ -66,8 +66,9 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     nombreComercio: t.nombreComercio,
     requestKey: t.requestKey,
   }));
+  const planInicial = b.plan === "plus" ? "plus" : "basico";
   const decision = decidirAlta({
-    solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: "demo", requestKey },
+    solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: planInicial, requestKey },
     existentes,
   });
   if (decision.accion === "reusar") {
@@ -79,7 +80,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
   if (leerVarEntorno("CONTROL_DATABASE_URL")) {
     const frias = await buscarAltasPorDueno(ctx.googleSub);
     const fria = decidirAlta({
-      solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: "demo", requestKey },
+      solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: planInicial, requestKey },
       existentes: frias,
     });
     if (fria.accion === "reusar") {
@@ -125,7 +126,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     nombreComercio: b.nombre_comercio.trim(),
     slug,
     estado: "aprovisionando",
-    plan: "demo",
+    plan: planInicial,
     moneda: "ARS",
     ownerGoogleSub: ctx.googleSub,
     esDemo: true,
@@ -139,7 +140,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     id,
     nombreComercio: b.nombre_comercio.trim(),
     slug,
-    plan: "demo",
+    plan: planInicial,
     moneda: "ARS",
     ownerGoogleSub: ctx.googleSub,
     esDemo: true,

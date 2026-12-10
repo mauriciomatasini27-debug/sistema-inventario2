@@ -40,7 +40,7 @@ export type EstadoTenant =
   | "error_aprovisionamiento"
   | "suspendido"
   | "baja";
-export type Plan = "demo" | "base" | "plus";
+export type Plan = "basico" | "plus" | "pro" | "demo" | "base";
 
 export interface Tenant {
   id: string;
@@ -65,7 +65,7 @@ export interface Membership {
 export interface Invitation {
   tokenHash: string;
   tenantId: string;
-  email: string;
+  email: string | null;
   rol: Rol;
   permisos: PermisosRegistro;
   estado: "pendiente" | "aceptada" | "vencida" | "cancelada";

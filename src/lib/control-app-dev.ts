@@ -256,7 +256,7 @@ export async function iniciarSesionInvitadoControlApp(emailCrudo: string): Promi
   }
   const buscado = normalizarEmail(email);
   const inv = [...control.invitations.values()].find(
-    (i) => i.estado === "pendiente" && normalizarEmail(i.email) === buscado,
+    (i) => i.estado === "pendiente" && i.email != null && normalizarEmail(i.email) === buscado,
   );
   if (!inv) {
     return Response.json({ error: "No hay una invitación pendiente para ese email." }, { status: 404 });

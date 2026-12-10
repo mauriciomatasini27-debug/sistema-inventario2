@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import {
   aplicarOverrideManualSuscripcion,
+  registrarPreapprovalAdmin,
   tieneSuscripcionMercadopagoActiva,
 } from "../../../../lib/admin-db.js";
 import { persistirPlanTenant, listarYSincronizarTenantsControl } from "../../../../lib/control-db.js";
@@ -10,18 +11,16 @@ import { control } from "../../../../lib/store.js";
 import { leerVarEntorno } from "../../../../lib/env.js";
 import {
   esPlanAdmin,
+  limiteEmpleadosDe,
   limiteUsuariosDe,
   planCatalogoDe,
 } from "../../../../modules/tenants/planes-admin.js";
+import { crearPreaprobacionSuscripcionMp } from "../../../../modules/planes/proveedor.js";
 import { auditar, exigirAdminMutante, leerJson } from "../_guard.js";
 
 export const prerender = false;
 
-// POST /api/admin/tenants/plan — cambia el plan del comercio.
-// No pide confirmo_id: no es una acción destructiva. Motivo es optativo.
-// Si el cupo de usuarios del plan nuevo queda por debajo de los miembros
-// actuales, se permite igual: no se echa a nadie, pero no se pueden invitar más.
-
+// P10-109 [tenant]: cambia el plan del comercio (basico, plus o pro a medida).
 export const POST: APIRoute = async ({ request }) => {
   const admin = await exigirAdminMutante(request);
   if (admin instanceof Response) return admin;
@@ -32,13 +31,27 @@ export const POST: APIRoute = async ({ request }) => {
       tenant_id: z.string().min(1),
       plan: z.string().min(1),
       motivo: z.string().max(280).optional(),
+      precio_mensual_ars_custom: z.number().int().positive().nullable().optional(),
+      cupo_empleados_custom: z.number().int().min(-1).nullable().optional(),
+      origen: z.enum(["manual", "mercadopago"]).optional(),
     })
     .safeParse(body);
   if (!parsed.success) return Response.json({ error: "Datos inválidos." }, { status: 422 });
   if (!esPlanAdmin(parsed.data.plan)) {
-    return Response.json({ error: "El plan es inválido. Usá demo, base o plus." }, { status: 422 });
+    return Response.json({ error: "El plan es inválido. Usá basico, plus o pro." }, { status: 422 });
   }
-  const plan = parsed.data.plan;
+  const plan = planCatalogoDe(parsed.data.plan);
+  const origen = parsed.data.origen ?? "manual";
+  const precioCustom = plan === "pro" ? (parsed.data.precio_mensual_ars_custom ?? null) : null;
+  const cupoCustom = plan === "pro" ? (parsed.data.cupo_empleados_custom ?? null) : null;
+
+  if (plan === "pro" && origen === "mercadopago" && (!precioCustom || precioCustom <= 0)) {
+    return Response.json(
+      { error: "Para cobrar Plan Pro por Mercado Pago indicá el precio mensual acordado en Pesos argentinos." },
+      { status: 422 },
+    );
+  }
+
   let t = control.tenants.get(parsed.data.tenant_id);
   if (!t) {
     await listarYSincronizarTenantsControl();
@@ -47,16 +60,48 @@ export const POST: APIRoute = async ({ request }) => {
   if (!t) return Response.json({ error: "Tenant desconocido." }, { status: 404 });
 
   const ocupados = contarMiembrosActivos(t.id);
-  const limiteNuevo = limiteUsuariosDe(plan);
+  const empleadosActivos = [...control.memberships.values()].filter(
+    (m) => m.tenantId === t.id && m.estado === "activo" && m.rol === "empleado",
+  ).length;
+  const limiteNuevo = limiteUsuariosDe(plan, cupoCustom);
+  const cupoEmpleadosNuevo = limiteEmpleadosDe(plan, cupoCustom);
   const usuarios = {
     ocupados,
     limite_anterior: limiteUsuariosDe(t.plan),
     limite_nuevo: limiteNuevo,
   };
-  const excede_cupo = ocupados > limiteNuevo;
+  const excede_cupo = cupoEmpleadosNuevo !== null && empleadosActivos > cupoEmpleadosNuevo;
 
-  if (t.plan === plan && !(await tieneSuscripcionMercadopagoActiva(t.id))) {
+  const tieneConfigCustom = plan === "pro" && (precioCustom !== null || cupoCustom !== null || origen === "mercadopago");
+  if (
+    planCatalogoDe(t.plan) === plan &&
+    !tieneConfigCustom &&
+    !(await tieneSuscripcionMercadopagoActiva(t.id))
+  ) {
     return Response.json({ tenant_id: t.id, plan, ya: true, usuarios, excede_cupo }, { status: 200 });
+  }
+
+  let mpInitPoint: string | null = null;
+  let mpPreapprovalId: string | null = null;
+  if (plan === "pro" && origen === "mercadopago" && precioCustom) {
+    const baseUrl = new URL(request.url).origin;
+    const ownerUser = t.ownerGoogleSub ? control.users.get(t.ownerGoogleSub) : undefined;
+    const mp = await crearPreaprobacionSuscripcionMp({
+      tenantId: t.id,
+      planId: "pro",
+      montoArs: precioCustom,
+      payerEmail: ownerUser?.email ?? "dueno@comercio.local",
+      backUrl: `${baseUrl}/panel/ajustes?seccion=plan`,
+    });
+    if (!mp.ok) {
+      return Response.json(
+        { error: "No se pudo generar el link de Mercado Pago para Plan Pro. Verificá las credenciales o usá cobro Manual." },
+        { status: 502 },
+      );
+    }
+    mpInitPoint = mp.initPoint;
+    mpPreapprovalId = mp.preapprovalId;
+    registrarPreapprovalAdmin(mp.preapprovalId, t.id, "pro");
   }
 
   const de = t.plan;
@@ -68,7 +113,13 @@ export const POST: APIRoute = async ({ request }) => {
   }
   let teniaMercadopagoActivo = false;
   try {
-    const resSub = await aplicarOverrideManualSuscripcion(t.id, planCatalogoDe(plan));
+    const resSub = await aplicarOverrideManualSuscripcion(t.id, plan, {
+      precioMensualArsCustom: precioCustom,
+      cupoEmpleadosCustom: cupoCustom,
+      origen,
+      ...(mpPreapprovalId !== null ? { proveedorRef: mpPreapprovalId } : {}),
+      mpInitPointPendiente: mpInitPoint,
+    });
     teniaMercadopagoActivo = resSub.teniaMercadopagoActivo;
   } catch (e) {
     console.warn("no se pudo sincronizar la suscripción al cambiar el plan", e instanceof Error ? e.message : e);
@@ -82,7 +133,7 @@ export const POST: APIRoute = async ({ request }) => {
           tenantId: t.id,
           de,
           a: plan,
-          origen: "manual",
+          origen,
           tenia_mercadopago_activo: teniaMercadopagoActivo,
           motivo,
         }
@@ -91,7 +142,7 @@ export const POST: APIRoute = async ({ request }) => {
           tenantId: t.id,
           de,
           a: plan,
-          origen: "manual",
+          origen,
           tenia_mercadopago_activo: teniaMercadopagoActivo,
         },
     admin.googleSub,
@@ -102,9 +153,13 @@ export const POST: APIRoute = async ({ request }) => {
       tenant_id: t.id,
       plan,
       de,
-      origen: "manual",
+      origen,
+      precio_mensual_ars_custom: precioCustom,
+      cupo_empleados_custom: cupoCustom,
+      mp_init_point: mpInitPoint,
       tenia_mercadopago_activo: teniaMercadopagoActivo,
       usuarios,
+      empleados: { activos: empleadosActivos, cupo: cupoEmpleadosNuevo },
       excede_cupo,
     },
     { status: 200 },

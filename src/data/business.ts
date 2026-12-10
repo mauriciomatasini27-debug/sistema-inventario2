@@ -1,3 +1,9 @@
+import { PRECIOS_MENSUALES_ARS } from "../modules/planes/catalogo.js";
+
+function formatearPrecioMensualArs(monto: number): string {
+  return `$${monto.toLocaleString("es-AR")}/mes`;
+}
+
 export type SectionVariant = "dark" | "linen" | "white";
 
 export interface Contacto {
@@ -46,8 +52,9 @@ export const business: Business = {
     {
       id: "basico",
       nombre: "Básico",
-      precioUnico: "Consultar",
+      precioUnico: formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico),
       features: [
+        "Solo Dueño (sin empleados adicionales).",
         "Inventario, caja y venta desde el celular.",
         "Alertas de stock por email.",
         "Consultas de stock por WhatsApp, hasta 100 al mes.",
@@ -56,13 +63,13 @@ export const business: Business = {
     {
       id: "plus",
       nombre: "Plus",
-      precioUnico: "Precio a confirmar",
+      precioUnico: formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus),
       destacado: true,
       features: [
+        "Hasta 2 empleados adicionales al Dueño.",
         "Todo lo de Básico, sin tope en las consultas de WhatsApp.",
         "Alertas de stock por WhatsApp.",
-        "Bot adaptado a tu rubro.",
-        "Asistente IA.",
+        "Bot adaptado a tu rubro y Asistente IA.",
       ],
     },
     {
@@ -71,8 +78,10 @@ export const business: Business = {
       precioUnico: "A medida",
       features: [
         "Todo lo de Plus.",
-        "Armado a medida de tu negocio.",
-        "Se cotiza aparte, según lo que necesites.",
+        "Cupo de empleados a medida (más de 2 o ilimitados).",
+        "Módulos de rubro avanzados (PyME / Fábrica / flujos a medida).",
+        "Mayor volumen de alertas y automatizaciones por WhatsApp.",
+        "Acompañamiento, configuración asistida y soporte prioritario.",
       ],
     },
   ],
@@ -297,8 +306,8 @@ export const landingBeats: readonly LandingBeat[] = [
     variant: "white",
     nav: "Planes",
     title: "Planes",
-    lead: "Elegí según cuánto querés usar WhatsApp, el bot y el asistente.",
-    nota: "Básico Consultar, Plus Precio a confirmar, Pro A medida.",
+    lead: "Elegí según tu equipo y cuánto querés usar WhatsApp, el bot y el asistente.",
+    nota: `Básico ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico)}, Plus ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus)}, Pro a medida según tu comercio.`,
     garantia: GARANTIA_BAJA,
     empezar: {
       title: "Cómo empezar",

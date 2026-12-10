@@ -2,13 +2,16 @@
 import Section from '../ui/Section.astro';
 import SectionHeading from '../ui/SectionHeading.astro';
 import Button from '../ui/Button.astro';
-import { business, ctaAltaLabel, type LandingBeat } from '../../data/business';
+import { business, contact, ctaAltaLabel, type LandingBeat } from '../../data/business';
 
 interface Props {
   beat: Extract<LandingBeat, { tipo: "oferta" }>;
 }
 
 const { beat } = Astro.props;
+const waProHref = `${contact.whatsapp}?text=${encodeURIComponent(
+  "Hola, quiero consultar por el Plan Pro a medida para mi comercio.",
+)}`;
 ---
 
 <Section variant={beat.variant} id={beat.id}>
@@ -49,10 +52,30 @@ const { beat } = Astro.props;
               <li>{feature}</li>
             ))}
           </ul>
-          <div class="mt-6">
-            <Button href={`/alta?plan=${plan.id}`} variant="primary">
-              {ctaAltaLabel}
-            </Button>
+          <div class="mt-6 flex flex-wrap gap-3">
+            {plan.id === "pro" ? (
+              <>
+                <button
+                  type="button"
+                  data-abrir-consulta-pro
+                  class="inline-flex items-center justify-center rounded-[var(--radius-button)] bg-trust-slate px-5 py-3 text-sm font-semibold text-star-white transition hover:opacity-90"
+                >
+                  Consultar Plan Pro
+                </button>
+                <a
+                  href={waProHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center justify-center rounded-[var(--radius-button)] border border-trust-slate/30 px-4 py-3 text-sm font-medium text-trust-slate transition hover:bg-trust-slate/5"
+                >
+                  Hablar por WhatsApp
+                </a>
+              </>
+            ) : (
+              <Button href={`/alta?plan=${plan.id}`} variant="primary">
+                {ctaAltaLabel}
+              </Button>
+            )}
           </div>
         </li>
       ))
@@ -60,4 +83,119 @@ const { beat } = Astro.props;
   </ul>
   <p class="mt-8 text-sm text-ash-gray">{beat.nota}</p>
   <p class="mt-2 text-sm text-ash-gray">{beat.garantia}</p>
+
+  <dialog
+    id="consulta-pro-dialog"
+    aria-labelledby="consulta-pro-titulo"
+    class="m-auto w-full max-w-lg rounded-[var(--radius-card)] bg-star-white p-6 text-ink-black shadow-2xl backdrop:bg-black/60"
+  >
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h3 id="consulta-pro-titulo" class="landing-card-title">Consultar por Plan Pro</h3>
+        <p class="mt-1 text-sm text-ash-gray">
+          Contanos cómo opera tu comercio y armamos un precio y cupo de empleados a medida.
+        </p>
+      </div>
+      <button
+        type="button"
+        data-cerrar-consulta-pro
+        aria-label="Cerrar"
+        class="rounded px-2 py-1 text-sm text-ash-gray hover:text-ink-black"
+      >
+        ✕
+      </button>
+    </div>
+    <form id="consulta-pro-form" class="mt-4 grid gap-3">
+      <label class="grid gap-1 text-sm font-medium">
+        Tu nombre
+        <input name="nombre" required maxlength="120" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. Martín López" />
+      </label>
+      <label class="grid gap-1 text-sm font-medium">
+        Nombre del comercio
+        <input name="comercio" required maxlength="120" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. Distribuidora Central" />
+      </label>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="grid gap-1 text-sm font-medium">
+          WhatsApp / Teléfono
+          <input name="telefono" maxlength="60" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. 11 5555-1234" />
+        </label>
+        <label class="grid gap-1 text-sm font-medium">
+          Email
+          <input name="email" type="email" maxlength="320" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="tu@correo.com" />
+        </label>
+      </div>
+      <label class="grid gap-1 text-sm font-medium">
+        ¿Qué necesitás? (empleados, sucursales, rubro, integraciones)
+        <textarea name="mensaje" required rows="3" maxlength="2000" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. Somos 5 empleados y 2 depósitos..."></textarea>
+      </label>
+      <p id="consulta-pro-estado" class="text-sm" role="status"></p>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <a
+          href={waProHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm font-medium text-trust-slate underline"
+        >
+          O escribinos directo por WhatsApp
+        </a>
+        <button
+          type="submit"
+          id="consulta-pro-enviar"
+          class="rounded-[var(--radius-button)] bg-trust-slate px-5 py-2.5 text-sm font-semibold text-star-white hover:opacity-90"
+        >
+          Enviar consulta
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <script is:inline>
+    (() => {
+      const dlg = document.getElementById("consulta-pro-dialog");
+      const form = document.getElementById("consulta-pro-form");
+      const estado = document.getElementById("consulta-pro-estado");
+      const enviar = document.getElementById("consulta-pro-enviar");
+      if (!(dlg instanceof HTMLDialogElement) || !(form instanceof HTMLFormElement)) return;
+      document.querySelectorAll("[data-abrir-consulta-pro]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (estado) estado.textContent = "";
+          dlg.showModal();
+        });
+      });
+      dlg.querySelectorAll("[data-cerrar-consulta-pro]").forEach((btn) => {
+        btn.addEventListener("click", () => dlg.close());
+      });
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const payload = {
+          nombre: String(fd.get("nombre") ?? ""),
+          comercio: String(fd.get("comercio") ?? ""),
+          telefono: String(fd.get("telefono") ?? ""),
+          email: String(fd.get("email") ?? ""),
+          mensaje: String(fd.get("mensaje") ?? ""),
+        };
+        if (enviar instanceof HTMLButtonElement) enviar.disabled = true;
+        if (estado) estado.textContent = "Enviando consulta…";
+        try {
+          const r = await fetch("/api/consultas-pro", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const j = await r.json().catch((err) => { console.warn("[consulta-pro] respuesta sin JSON", err); return {}; });
+          if (r.ok) {
+            form.reset();
+            if (estado) estado.textContent = "¡Listo! Recibimos tu consulta y te contactamos pronto.";
+          } else if (estado) {
+            estado.textContent = j.error || "No pudimos enviar la consulta. Probá por WhatsApp.";
+          }
+        } catch {
+          if (estado) estado.textContent = "Sin conexión. Podés escribirnos directo por WhatsApp.";
+        } finally {
+          if (enviar instanceof HTMLButtonElement) enviar.disabled = false;
+        }
+      });
+    })();
+  </script>
 </Section>

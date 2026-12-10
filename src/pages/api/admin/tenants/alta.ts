@@ -44,7 +44,7 @@ export const POST: APIRoute = async ({ request }) => {
     plan: v.plan,
     moneda: v.moneda,
     ownerGoogleSub,
-    esDemo: v.plan === "demo",
+    esDemo: false,
   });
   const database = nombreDatabase(id);
   control.databases.set(id, { tenantId: id, database, estado: "pendiente" });
@@ -60,7 +60,7 @@ export const POST: APIRoute = async ({ request }) => {
       slug,
       plan: v.plan,
       moneda: v.moneda,
-      esDemo: v.plan === "demo",
+      esDemo: false,
       jobId,
       database,
     })) && (await insertarInvitacionControl(inv.registro));

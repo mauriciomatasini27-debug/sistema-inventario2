@@ -167,6 +167,82 @@ const { tenantId, googleSub } = Astro.props;
           saltados.has(id) || paso.noAplica === true,
         );
         li.append(strong, meta);
+        if (id === "empleado" && paso.listo !== true && !saltados.has("empleado") && paso.noAplica !== true) {
+          const box = document.createElement("div");
+          box.style.marginTop = "6px";
+          box.style.display = "grid";
+          box.style.gap = "6px";
+          const btnInv = document.createElement("button");
+          btnInv.type = "button";
+          btnInv.className = "bienvenida-panel__secundario";
+          btnInv.textContent = "Generar link de invitación";
+          const linkWrap = document.createElement("div");
+          linkWrap.hidden = true;
+          linkWrap.style.display = "flex";
+          linkWrap.style.flexWrap = "wrap";
+          linkWrap.style.gap = "6px";
+          const linkInput = document.createElement("input");
+          linkInput.type = "text";
+          linkInput.readOnly = true;
+          linkInput.style.flex = "1";
+          linkInput.style.minWidth = "180px";
+          const btnCopiar = document.createElement("button");
+          btnCopiar.type = "button";
+          btnCopiar.className = "bienvenida-panel__secundario";
+          btnCopiar.textContent = "Copiar";
+          const btnWa = document.createElement("a");
+          btnWa.target = "_blank";
+          btnWa.rel = "noopener noreferrer";
+          btnWa.className = "bienvenida-panel__secundario";
+          btnWa.style.textDecoration = "none";
+          btnWa.style.display = "inline-flex";
+          btnWa.style.alignItems = "center";
+          btnWa.textContent = "WhatsApp";
+          btnCopiar.addEventListener("click", async () => {
+            if (!linkInput.value) return;
+            try {
+              await navigator.clipboard.writeText(linkInput.value);
+              btnCopiar.textContent = "Copiado";
+              setTimeout(() => { btnCopiar.textContent = "Copiar"; }, 1600);
+            } catch {
+              linkInput.select();
+            }
+          });
+          btnInv.addEventListener("click", async () => {
+            mostrarError("");
+            btnInv.disabled = true;
+            btnInv.textContent = "Generando…";
+            try {
+              const r = await fetch("/api/invitations", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ intencion: "crear" }),
+              });
+              const j = await r.json().catch((err) => { console.warn("[bienvenida] respuesta sin JSON", err); return {}; });
+              if (r.status === 401 && j.codigo === "reauth_requerida") {
+                window.location.href = "/api/auth/reauth?continuar=" + encodeURIComponent("/panel");
+                return;
+              }
+              if ((j.resultado === "creada" || j.resultado === "reenviada") && typeof j.link === "string") {
+                linkInput.value = j.link;
+                btnWa.href = "https://wa.me/?text=" + encodeURIComponent(`Sumate como empleado al comercio con este enlace: ${j.link}`);
+                linkWrap.hidden = false;
+                meta.textContent = "Enlace listo para compartir";
+              } else {
+                mostrarError(typeof j.error === "string" ? j.error : "No pudimos generar el enlace de invitación.");
+              }
+            } catch {
+              mostrarError("Sin conexión. Reintentá en un momento.");
+            } finally {
+              btnInv.disabled = false;
+              btnInv.textContent = "Generar link de invitación";
+            }
+          });
+          linkWrap.append(linkInput, btnCopiar, btnWa);
+          box.append(btnInv, linkWrap);
+          li.append(box);
+        }
         pasosEl.append(li);
       }
       if (sinEmpleadosBtn instanceof HTMLButtonElement) {

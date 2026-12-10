@@ -11,6 +11,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 import { tenants } from "./schema.js";
 
@@ -89,6 +90,9 @@ export const subscriptions = pgTable(
     planProgramado: text("plan_programado").references(() => plans.id, { onDelete: "set null" }),
     proveedor: text("proveedor").notNull().default("manual"),
     proveedorRef: text("proveedor_ref"),
+    precioMensualArsCustom: integer("precio_mensual_ars_custom"),
+    cupoEmpleadosCustom: integer("cupo_empleados_custom"),
+    mpInitPointPendiente: text("mp_init_point_pendiente"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -96,6 +100,22 @@ export const subscriptions = pgTable(
     uniqueIndex("subscriptions_tenant_activa_uq").on(t.tenantId).where(sql`"estado" = 'activa'`),
   ],
 );
+
+export const ESTADOS_CONSULTA_PRO = ["nueva", "contactada", "cerrada"] as const;
+export type EstadoConsultaPro = (typeof ESTADOS_CONSULTA_PRO)[number];
+
+export const proInquiries = pgTable("pro_inquiries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nombre: varchar("nombre", { length: 120 }).notNull(),
+  comercio: varchar("comercio", { length: 120 }).notNull(),
+  telefono: varchar("telefono", { length: 60 }),
+  email: varchar("email", { length: 320 }),
+  mensaje: text("mensaje").notNull(),
+  estado: text("estado").notNull().default("nueva"),
+  notasAdmin: text("notas_admin"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
 
 export const usageCounters = pgTable(
   "usage_counters",

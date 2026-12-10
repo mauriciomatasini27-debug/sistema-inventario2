@@ -18,7 +18,7 @@ export type ActoAdmin =
       readonly tenantId: string;
       readonly de: string;
       readonly a: string;
-      readonly origen: "manual";
+      readonly origen: "manual" | "mercadopago";
       readonly tenia_mercadopago_activo: boolean;
       readonly motivo?: string;
     }

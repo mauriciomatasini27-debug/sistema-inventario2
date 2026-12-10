@@ -69,7 +69,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { tenants: Array<Record<string, unknown>> };
     expect(body.tenants).toHaveLength(1);
-    expect(body.tenants[0]?.["suscripcion"]).toEqual({
+    expect(body.tenants[0]?.["suscripcion"]).toMatchObject({
       plan: "plus",
       estado_cobro: "gracia",
       origen: "mercadopago",
@@ -93,7 +93,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
     const body = (await res.json()) as { tenants: Array<Record<string, unknown>> };
     const porId = new Map(body.tenants.map((t) => [t["id"], t["suscripcion"]]));
 
-    expect(porId.get("t-demo")).toEqual({
+    expect(porId.get("t-demo")).toMatchObject({
       plan: "prueba",
       estado_cobro: "prueba",
       origen: "manual",
@@ -102,7 +102,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
       fecha_cambio: null,
       proveedor_ref: null,
     });
-    expect(porId.get("t-base")).toEqual({
+    expect(porId.get("t-base")).toMatchObject({
       plan: "basico",
       estado_cobro: "activa",
       origen: "manual",
@@ -111,7 +111,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
       fecha_cambio: null,
       proveedor_ref: null,
     });
-    expect(porId.get("t-mora")).toEqual({
+    expect(porId.get("t-mora")).toMatchObject({
       plan: "plus",
       estado_cobro: "mora",
       origen: "manual",

@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { postShiftSchema } from "../../../lib/validation.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { abrirTurno } from "../../../lib/repos/caja.js";
+import { resolverSesion } from "../../../lib/control.js";
 
 export const prerender = false;
 
@@ -17,6 +18,7 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = postShiftSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   const b = parsed.data;
+  const sesion = resolverSesion(request);
   let r: Awaited<ReturnType<typeof abrirTurno>>;
   try {
     r = await abrirTurno({
@@ -25,6 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
       turno: b.turno,
       entregadoPor: b.entregado_por,
       esperadoCentavos: BigInt(b.esperado_centavos),
+      abiertoPorSub: sesion?.googleSub ?? null,
     });
   } catch (e) {
     if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });

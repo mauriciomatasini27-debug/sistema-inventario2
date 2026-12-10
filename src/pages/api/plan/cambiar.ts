@@ -68,6 +68,23 @@ export const POST: APIRoute = async ({ request }) => {
       return Response.json({ efecto: "sin_cambio", plan_actual: activa.planId, plan_programado: null, fecha_cambio: null });
     }
 
+    if (destinoId === "basico") {
+      // P10-109 [tenant]: Plan Básico tiene Cupo de empleados 0; exigir quitar empleados antes de bajar.
+      const empleadosActivos = [...control.memberships.values()].filter(
+        (mem) => mem.tenantId === tenantId && mem.estado === "activo" && mem.rol === "empleado",
+      ).length;
+      if (empleadosActivos > 0) {
+        return Response.json(
+          {
+            error: "empleados_activos",
+            message: "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.",
+            empleados_activos: empleadosActivos,
+          },
+          { status: 409 },
+        );
+      }
+    }
+
     // PLAN-S3: el día sale de `desde` en fecha AR (ciclo de 30). El cobro se
     // pide antes de escribir: pendiente no toca esta suscripción ni la de otro tenant.
     const posicion = posicionProrrateo({ desde: activa.desde ?? null, ahora });

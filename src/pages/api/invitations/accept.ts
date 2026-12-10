@@ -6,6 +6,7 @@ import { leerInvitacionPorHash } from "../../../lib/control-db.js";
 import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
 import { crearSesion } from "../../../modules/auth/sesiones.js";
+import { leerCupoEmpleadosCustomAdmin } from "../../../lib/admin-db.js";
 
 export const prerender = false;
 
@@ -41,11 +42,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     (m) => m.tenantId === inv.tenantId && m.googleSub === ctx.googleSub && m.estado === "activo",
   );
   const miembros = contarMiembrosActivos(inv.tenantId);
+  const empleadosActivos = [...control.memberships.values()].filter(
+    (m) => m.tenantId === inv.tenantId && m.estado === "activo" && m.rol === "empleado",
+  ).length;
+  let cupoEmpleadosCustom: number | null = null;
+  try {
+    cupoEmpleadosCustom = await leerCupoEmpleadosCustomAdmin(inv.tenantId);
+  } catch {
+    cupoEmpleadosCustom = null;
+  }
   const d = decidirAceptacion({
     invitacion: {
       tokenHash: inv.tokenHash,
       tenantId: inv.tenantId,
-      email: inv.email,
+      email: inv.email ?? null,
       rol: inv.rol,
       permisos: inv.permisos,
       estado: inv.estado,
@@ -55,6 +65,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     emailVerificado: user.emailVerificado,
     ahora: new Date(),
     miembrosActivos: miembros,
+    empleadosActivos,
+    cupoEmpleadosCustom,
     plan: tenant.plan,
     yaEsMiembro: yaEs,
   });

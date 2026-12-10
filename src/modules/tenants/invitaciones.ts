@@ -1,24 +1,30 @@
 import { randomBytes, createHash } from "node:crypto";
 import { normalizarEmail } from "../auth/oidc.js";
+import { cupoEmpleadosEfectivo } from "../planes/catalogo.js";
 
 // Invitaciones P0, puro sin IO (AU6/AU7). La tx lógica la ejecuta el adaptador;
 // acá se decide cada transición para que sea testeable sin DB ni red.
 export const DIAS_VIGENCIA_INVITACION = 7;
 
-// Por qué Básico admite 2: límite del plan validado al invitar y al aceptar
-// (AU6.8). Demo hereda el mismo tope en el MVP.
+// P10-109 [tenant]: 1 Dueño + Cupo de empleados (Básico: 0, Plus: 2, Pro: ilimitado o a medida).
 export const LIMITE_USUARIOS_POR_PLAN: Record<string, number> = {
-  demo: 2,
-  base: 2,
-  plus: 10,
+  demo: 1,
+  base: 1,
+  basico: 1,
+  plus: 3,
+  pro: Number.MAX_SAFE_INTEGER,
 };
+
+export function cupoEmpleadosDe(plan: string | null | undefined, cupoCustom?: number | null): number | null {
+  return cupoEmpleadosEfectivo(plan, cupoCustom);
+}
 
 export type EstadoInvitacion = "pendiente" | "aceptada" | "vencida" | "cancelada";
 
 export interface RegistroInvitacion {
   tokenHash: string;
   tenantId: string;
-  email: string;
+  email: string | null;
   rol: "dueno" | "empleado";
   permisos: string[];
   estado: EstadoInvitacion;
@@ -33,7 +39,7 @@ export function hashToken(token: string): string {
 
 export function crearInvitacion(input: {
   tenantId: string;
-  email: string;
+  email?: string | null | undefined;
   rol: "dueno" | "empleado";
   permisos?: string[] | undefined;
   creadaPor?: string | undefined;
@@ -45,12 +51,13 @@ export function crearInvitacion(input: {
   // link puede reenviarse; con la tabla sola no se acepta nada (AU6.2).
   const tokenPlano = randomBytes(32).toString("base64url");
   const dias = input.diasVigencia ?? DIAS_VIGENCIA_INVITACION;
+  const emailNorm = input.email && input.email.trim() ? normalizarEmail(input.email) : null;
   return {
     tokenPlano,
     registro: {
       tokenHash: hashToken(tokenPlano),
       tenantId: input.tenantId,
-      email: normalizarEmail(input.email),
+      email: emailNorm,
       rol: input.rol,
       permisos: input.permisos ?? [],
       estado: "pendiente",
@@ -80,6 +87,8 @@ export function decidirAceptacion(input: {
   emailVerificado: boolean;
   ahora?: Date | undefined;
   miembrosActivos: number;
+  empleadosActivos?: number | undefined;
+  cupoEmpleadosCustom?: number | null | undefined;
   plan?: string | undefined;
   yaEsMiembro?: boolean | undefined;
 }): DecisionAceptacion {
@@ -91,13 +100,16 @@ export function decidirAceptacion(input: {
     return { acepta: false, motivo: "vencida" };
   }
   if (!input.emailVerificado) return { acepta: false, motivo: "no_verificado" };
-  // Por qué mensaje genérico en la ruta: no revelar datos del comercio (AU6.5).
-  if (normalizarEmail(input.emailSesion) !== normalizarEmail(inv.email)) {
+  // P10-109 [rol]: solo exige coincidencia de email cuando la invitación trae email explícito.
+  if (inv.email && normalizarEmail(input.emailSesion) !== normalizarEmail(inv.email)) {
     return { acepta: false, motivo: "email_distinto" };
   }
   if (input.yaEsMiembro) return { acepta: false, motivo: "miembro_duplicado" };
-  const limite = LIMITE_USUARIOS_POR_PLAN[input.plan ?? "base"] ?? 2;
-  if (input.miembrosActivos >= limite) return { acepta: false, motivo: "cupo_plan" };
+  const cupo = cupoEmpleadosEfectivo(input.plan ?? "basico", input.cupoEmpleadosCustom);
+  if (cupo !== null) {
+    const actuales = input.empleadosActivos !== undefined ? input.empleadosActivos : Math.max(0, input.miembrosActivos - 1);
+    if (actuales >= cupo) return { acepta: false, motivo: "cupo_plan" };
+  }
   return { acepta: true };
 }
 
