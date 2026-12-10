@@ -17,6 +17,21 @@ export interface ConsultaProRecord {
 
 const memoriaConsultasPro = new Map<string, ConsultaProRecord>();
 
+function filaAConsultaPro(row: typeof proInquiries.$inferSelect): ConsultaProRecord {
+  return {
+    id: row.id,
+    nombre: row.nombre,
+    comercio: row.comercio,
+    telefono: row.telefono ?? null,
+    email: row.email ?? null,
+    mensaje: row.mensaje,
+    estado: (row.estado as EstadoConsultaPro) ?? "nueva",
+    notasAdmin: row.notasAdmin ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
 export function limpiarConsultasProMemoria(): void {
   memoriaConsultasPro.clear();
 }
@@ -44,20 +59,7 @@ export async function crearConsultaPro(input: {
         updatedAt: ahora,
       })
       .returning();
-    if (row) {
-      return {
-        id: row.id,
-        nombre: row.nombre,
-        comercio: row.comercio,
-        telefono: row.telefono ?? null,
-        email: row.email ?? null,
-        mensaje: row.mensaje,
-        estado: (row.estado as EstadoConsultaPro) ?? "nueva",
-        notasAdmin: row.notasAdmin ?? null,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-      };
-    }
+    if (row) return filaAConsultaPro(row);
   }
   const rec: ConsultaProRecord = {
     id: crypto.randomUUID(),
@@ -83,18 +85,7 @@ export async function listarConsultasPro(): Promise<ConsultaProRecord[]> {
       .from(proInquiries)
       .orderBy(desc(proInquiries.createdAt))
       .limit(200);
-    return rows.map((row) => ({
-      id: row.id,
-      nombre: row.nombre,
-      comercio: row.comercio,
-      telefono: row.telefono ?? null,
-      email: row.email ?? null,
-      mensaje: row.mensaje,
-      estado: (row.estado as EstadoConsultaPro) ?? "nueva",
-      notasAdmin: row.notasAdmin ?? null,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    }));
+    return rows.map(filaAConsultaPro);
   }
   return [...memoriaConsultasPro.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
@@ -116,18 +107,7 @@ export async function actualizarConsultaPro(
       .where(eq(proInquiries.id, id))
       .returning();
     if (!row) return null;
-    return {
-      id: row.id,
-      nombre: row.nombre,
-      comercio: row.comercio,
-      telefono: row.telefono ?? null,
-      email: row.email ?? null,
-      mensaje: row.mensaje,
-      estado: (row.estado as EstadoConsultaPro) ?? "nueva",
-      notasAdmin: row.notasAdmin ?? null,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    return filaAConsultaPro(row);
   }
   const actual = memoriaConsultasPro.get(id);
   if (!actual) return null;
