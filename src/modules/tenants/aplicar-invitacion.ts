@@ -16,8 +16,7 @@ export async function aplicarAceptacionInvitacion(
   if (!control.invitations.has(actual.tokenHash)) {
     control.invitations.set(actual.tokenHash, actual);
   }
-  // P10-109 [tenants]: verificar y reservar estado antes de cualquier await para
-  // evitar doble aceptación en llamadas concurrentes dentro del mismo proceso.
+  // P10-109 [tenant]: reservar estado antes de cualquier await para evitar doble aceptación concurrente.
   if (actual.estado !== "pendiente") {
     return { ok: false, motivo: "usada" };
   }

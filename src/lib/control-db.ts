@@ -213,8 +213,7 @@ export type ResultadoAceptacionDb =
   | { ok: true; persistido: boolean }
   | { ok: false; motivo: "usada" | "cupo_plan" };
 
-// P10-109 [tenants]: consumo atómico de invitación + verificación de cupo dentro
-// de la misma transacción para evitar doble aceptación o exceso de cupo en carrera.
+// P10-109 [tenant]: consumo atómico de invitación y verificación de cupo en la misma transacción para evitar doble aceptación.
 export async function aceptarInvitacionAtomicaDb(params: {
   tokenHash: string;
   tenantId: string;
