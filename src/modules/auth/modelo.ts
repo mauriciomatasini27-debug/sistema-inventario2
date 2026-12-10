@@ -40,7 +40,7 @@ export type EstadoTenant =
   | "error_aprovisionamiento"
   | "suspendido"
   | "baja";
-export type Plan = "basico" | "plus" | "pro" | "demo" | "base";
+export type Plan = "basico" | "plus" | "pro";
 
 export interface Tenant {
   id: string;

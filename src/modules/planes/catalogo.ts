@@ -65,10 +65,10 @@ export function normalizarPlanId(valor: string | null | undefined): PlanId {
 
 export function cupoEmpleadosEfectivo(plan: string | null | undefined, cupoCustom?: number | null): number | null {
   const id = normalizarPlanId(plan);
-  if (id === "basico") return 0;
-  if (id === "plus") return 2;
-  if (cupoCustom === undefined || cupoCustom === null || cupoCustom < 0) return null;
-  return cupoCustom;
+  if (id === "pro" && cupoCustom !== undefined && cupoCustom !== null && cupoCustom >= 0) {
+    return cupoCustom;
+  }
+  return CUPO_EMPLEADOS_DEFAULT[id];
 }
 
 // TARIFA-META: la tarifa USD de WhatsApp/Meta no se publica ni se fija en el

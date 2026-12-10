@@ -15,10 +15,6 @@ export function limiteUsuariosDe(plan: string, cupoCustom?: number | null): numb
   return 1 + cupo;
 }
 
-export function limiteEmpleadosDe(plan: string, cupoCustom?: number | null): number | null {
-  return cupoEmpleadosEfectivo(plan, cupoCustom);
-}
-
 export function catalogoPlanesAdmin(): ReadonlyArray<{ id: PlanAdmin; limite: number }> {
   return PLANES_ADMIN.map((id) => ({ id, limite: LIMITE_USUARIOS_POR_PLAN[id] ?? 1 }));
 }

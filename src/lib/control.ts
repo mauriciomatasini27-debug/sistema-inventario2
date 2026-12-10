@@ -100,6 +100,14 @@ export function contarMiembrosActivos(tenantId: string): number {
   return n;
 }
 
+export function contarEmpleadosActivos(tenantId: string): number {
+  let n = 0;
+  for (const m of control.memberships.values()) {
+    if (m.tenantId === tenantId && m.estado === "activo" && m.rol === "empleado") n += 1;
+  }
+  return n;
+}
+
 // TB-165 [tenant]: el WhatsApp registrado para VINCULAR es del comercio y del
 // usuario; las rutas no necesitan conocer la colección del store.
 export function numeroWhatsappVinculado(tenantId: string, googleSub: string): string | null {

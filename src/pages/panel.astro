@@ -3,7 +3,7 @@ import PanelShell from "../components/panel/PanelShell.astro";
 import BienvenidaDialog from "../components/panel/BienvenidaDialog.astro";
 import GuiaEmpleado from "../components/panel/GuiaEmpleado.astro";
 import Icono from "../components/ui/Icono.astro";
-import { esDueno, membershipActiva, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
+import { contarEmpleadosActivos, esDueno, membershipActiva, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
 import { control } from "../lib/store.js";
 import { tenantDeRequest } from "../lib/tenant-context.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../lib/panel-modulos.js";
@@ -119,9 +119,7 @@ if (esDuenoDelComercio && tenantId) {
       }),
     );
     const cupoEmp = cupoEmpleadosEfectivo(tenant?.plan, activa?.cupoEmpleadosCustom ?? null);
-    const empActivos = [...control.memberships.values()].filter(
-      (m) => m.tenantId === tenantId && m.estado === "activo" && m.rol === "empleado",
-    ).length;
+    const empActivos = contarEmpleadosActivos(tenantId);
     mostrarTarjetaEmpleados = cupoEmp === null || cupoEmp > 0 || empActivos > 0;
     if (mostrarTarjetaEmpleados) {
       const turnos = await conTenant(tenantId, () => listarTurnosPendientes()).catch(() => []);

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
-import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
+import { contarEmpleadosActivos, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { cambioDePlan, planDe, type PlanId } from "../../../modules/planes/catalogo.js";
 import { fechaCambioDePlan, inicioDiaAR, posicionProrrateo } from "../../../modules/planes/ciclo.js";
@@ -70,9 +70,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     if (destinoId === "basico") {
       // P10-109 [tenant]: Plan Básico tiene Cupo de empleados 0; exigir quitar empleados antes de bajar.
-      const empleadosActivos = [...control.memberships.values()].filter(
-        (mem) => mem.tenantId === tenantId && mem.estado === "activo" && mem.rol === "empleado",
-      ).length;
+      const empleadosActivos = contarEmpleadosActivos(tenantId);
       if (empleadosActivos > 0) {
         return Response.json(
           {

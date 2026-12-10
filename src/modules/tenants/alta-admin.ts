@@ -2,6 +2,7 @@ import { normalizarEmail } from "../auth/oidc.js";
 import { parseEmailInvitacion } from "./invitar-empleado.js";
 import { crearInvitacion, type RegistroInvitacion } from "./invitaciones.js";
 import { slugDeNombre } from "./aprovisionar.js";
+import { normalizarPlanId } from "../planes/catalogo.js";
 
 export const PREFIJO_OWNER_PENDIENTE = "pendiente:";
 
@@ -49,8 +50,7 @@ export function validarAltaAdmin(body: Record<string, unknown>):
   ) {
     return { ok: false, error: "El plan es inválido. Usá basico, plus o pro." };
   }
-  const plan: "basico" | "plus" | "pro" =
-    planRaw === "plus" ? "plus" : planRaw === "pro" ? "pro" : "basico";
+  const plan = normalizarPlanId(planRaw);
   const moneda = body["moneda"] ?? "ARS";
   if (moneda !== "ARS") return { ok: false, error: "La moneda tiene que ser ARS." };
   const email = typeof body["email_dueno"] === "string" ? parseEmailInvitacion(body["email_dueno"]) : null;

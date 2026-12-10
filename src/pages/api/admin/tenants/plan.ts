@@ -6,15 +6,15 @@ import {
   tieneSuscripcionMercadopagoActiva,
 } from "../../../../lib/admin-db.js";
 import { persistirPlanTenant, listarYSincronizarTenantsControl } from "../../../../lib/control-db.js";
-import { contarMiembrosActivos } from "../../../../lib/control.js";
+import { contarEmpleadosActivos, contarMiembrosActivos } from "../../../../lib/control.js";
 import { control } from "../../../../lib/store.js";
 import { leerVarEntorno } from "../../../../lib/env.js";
 import {
   esPlanAdmin,
-  limiteEmpleadosDe,
   limiteUsuariosDe,
   planCatalogoDe,
 } from "../../../../modules/tenants/planes-admin.js";
+import { cupoEmpleadosEfectivo } from "../../../../modules/planes/catalogo.js";
 import { crearPreaprobacionSuscripcionMp } from "../../../../modules/planes/proveedor.js";
 import { auditar, exigirAdminMutante, leerJson } from "../_guard.js";
 
@@ -60,11 +60,9 @@ export const POST: APIRoute = async ({ request }) => {
   if (!t) return Response.json({ error: "Tenant desconocido." }, { status: 404 });
 
   const ocupados = contarMiembrosActivos(t.id);
-  const empleadosActivos = [...control.memberships.values()].filter(
-    (m) => m.tenantId === t.id && m.estado === "activo" && m.rol === "empleado",
-  ).length;
+  const empleadosActivos = contarEmpleadosActivos(t.id);
   const limiteNuevo = limiteUsuariosDe(plan, cupoCustom);
-  const cupoEmpleadosNuevo = limiteEmpleadosDe(plan, cupoCustom);
+  const cupoEmpleadosNuevo = cupoEmpleadosEfectivo(plan, cupoCustom);
   const usuarios = {
     ocupados,
     limite_anterior: limiteUsuariosDe(t.plan),
