@@ -1,11 +1,12 @@
 import type { APIRoute } from "astro";
 import { acceptInvitationSchema } from "../../../lib/validation.js";
 import { control } from "../../../lib/store.js";
-import { contarMiembrosActivos, jsonError, resolverSesion } from "../../../lib/control.js";
+import { contarEmpleadosActivos, contarMiembrosActivos, jsonError, resolverSesion } from "../../../lib/control.js";
 import { leerInvitacionPorHash } from "../../../lib/control-db.js";
 import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
 import { crearSesion } from "../../../modules/auth/sesiones.js";
+import { leerCupoEmpleadosCustomAdmin } from "../../../lib/admin-db.js";
 
 export const prerender = false;
 
@@ -41,11 +42,18 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     (m) => m.tenantId === inv.tenantId && m.googleSub === ctx.googleSub && m.estado === "activo",
   );
   const miembros = contarMiembrosActivos(inv.tenantId);
+  const empleadosActivos = contarEmpleadosActivos(inv.tenantId);
+  let cupoEmpleadosCustom: number | null = null;
+  try {
+    cupoEmpleadosCustom = await leerCupoEmpleadosCustomAdmin(inv.tenantId);
+  } catch {
+    cupoEmpleadosCustom = null;
+  }
   const d = decidirAceptacion({
     invitacion: {
       tokenHash: inv.tokenHash,
       tenantId: inv.tenantId,
-      email: inv.email,
+      email: inv.email ?? null,
       rol: inv.rol,
       permisos: inv.permisos,
       estado: inv.estado,
@@ -55,6 +63,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     emailVerificado: user.emailVerificado,
     ahora: new Date(),
     miembrosActivos: miembros,
+    empleadosActivos,
+    cupoEmpleadosCustom,
     plan: tenant.plan,
     yaEsMiembro: yaEs,
   });
@@ -80,6 +90,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
 
   const aceptada = await aplicarAceptacionInvitacion(inv, ctx.googleSub);
+  if (!aceptada.ok) {
+    if (aceptada.motivo === "usada") {
+      return jsonError("Esta invitación venció o ya fue usada. Pedile al dueño que te la reenvíe.", 410);
+    }
+    return jsonError("Este comercio llegó al límite de usuarios de su plan.", 403);
+  }
 
   // Rotación al cambiar de rol/tenant (AU8.5): la sesión vieja se revoca.
   const vieja = control.sessions.get(ctx.sesion.idHash);

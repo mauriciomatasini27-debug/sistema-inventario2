@@ -32,7 +32,7 @@ function comercio(id: string, sub: string) {
     nombreComercio: id,
     slug: id,
     estado: "activo",
-    plan: "demo",
+    plan: "plus",
     moneda: "ARS",
     ownerGoogleSub: sub,
     esDemo: false,

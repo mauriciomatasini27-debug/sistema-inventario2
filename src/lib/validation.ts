@@ -124,8 +124,8 @@ export const revocarRemotoSchema = z.object({
   motivo: z.string().max(280).default("revocado por el dueño"),
 });
 
-// Auth + Onboarding P0 (ADR-0001). Listas cerradas, mismo estilo que medios.
-export const planSchema = z.enum(["demo", "base", "plus"]);
+// P10-109 [tenant]: acepta basico/plus/pro y alias heredados base/demo (normalizados a basico).
+export const planSchema = z.enum(["basico", "plus", "pro", "demo", "base"]);
 
 export const tenantSchema = z.object({
   nombre_comercio: z.string().min(3, "el nombre del comercio debe tener al menos 3 letras").max(80),
@@ -441,6 +441,7 @@ export const altaAutoservicioSchema = z.object({
   rubro_detalle: z.string().max(80).optional().default(""),
   numero: z.string().max(32).optional().default(""),
   opt_in: z.boolean().default(false),
+  plan: z.enum(["basico", "plus"]).optional().default("basico"),
   request_key: z.string().min(1).max(128).optional(),
 });
 

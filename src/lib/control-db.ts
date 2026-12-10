@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getControlDb } from "./db.js";
+import { leerVarEntorno } from "./env.js";
 import { filaConTenant } from "./tenant-scope.js";
 import {
   authEvents,
@@ -19,7 +20,9 @@ import {
 } from "../db/schema.js";
 import { whatsappCodes } from "../db/schema-whatsapp.js";
 import { deviceSyncState, offlineGrants } from "../db/schema-sync.js";
+import { subscriptions } from "../db/schema-planes.js";
 import { normalizarEmail } from "../modules/auth/oidc.js";
+import { cupoEmpleadosEfectivo } from "../modules/planes/catalogo.js";
 import type { EfectoInvitacion } from "../modules/tenants/invitar-empleado.js";
 import type { RegistroInvitacion } from "../modules/tenants/invitaciones.js";
 import { control, type ControlInvitation, type ControlTenant } from "./store.js";
@@ -200,6 +203,99 @@ export function persistirInvitacionEstado(tokenHash: string, estado: string, ace
   );
 }
 
+class RechazoAceptacionTxError extends Error {
+  constructor(public readonly motivo: "usada" | "cupo_plan") {
+    super(motivo);
+  }
+}
+
+export type ResultadoAceptacionDb =
+  | { ok: true; persistido: boolean }
+  | { ok: false; motivo: "usada" | "cupo_plan" };
+
+// P10-109 [tenant]: consumo atómico de invitación y verificación de cupo en la misma transacción para evitar doble aceptación.
+export async function aceptarInvitacionAtomicaDb(params: {
+  tokenHash: string;
+  tenantId: string;
+  googleSub: string;
+  membershipId: string;
+  rol: "dueno" | "empleado";
+  permisos: string[];
+  planFallback?: string | undefined;
+  actualizarOwner?: boolean | undefined;
+}): Promise<ResultadoAceptacionDb> {
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) {
+    return { ok: true, persistido: false };
+  }
+  try {
+    await getControlDb().transaction(async (tx) => {
+      const [actualizada] = await tx
+        .update(invitations)
+        .set({ estado: "aceptada", aceptadaPor: params.googleSub })
+        .where(and(eq(invitations.tokenHash, params.tokenHash), eq(invitations.estado, "pendiente")))
+        .returning({ id: invitations.id });
+      if (!actualizada) {
+        throw new RechazoAceptacionTxError("usada");
+      }
+
+      if (params.rol === "empleado") {
+        const [tenantRow] = await tx
+          .select({ plan: tenants.plan })
+          .from(tenants)
+          .where(eq(tenants.id, params.tenantId))
+          .limit(1);
+        const [subRow] = await tx
+          .select({ cupoEmpleadosCustom: subscriptions.cupoEmpleadosCustom })
+          .from(subscriptions)
+          .where(and(eq(subscriptions.tenantId, params.tenantId), eq(subscriptions.estado, "activa")))
+          .limit(1);
+        const plan = tenantRow?.plan ?? params.planFallback ?? "basico";
+        const cupo = cupoEmpleadosEfectivo(plan, subRow?.cupoEmpleadosCustom ?? null);
+        if (cupo !== null) {
+          const empleados = await tx
+            .select({ id: memberships.id })
+            .from(memberships)
+            .where(
+              and(
+                eq(memberships.tenantId, params.tenantId),
+                eq(memberships.rol, "empleado"),
+                eq(memberships.estado, "activo"),
+              ),
+            );
+          if (empleados.length >= cupo) {
+            throw new RechazoAceptacionTxError("cupo_plan");
+          }
+        }
+      }
+
+      if (params.rol === "dueno" && params.actualizarOwner) {
+        await tx
+          .update(tenants)
+          .set({ ownerGoogleSub: params.googleSub })
+          .where(eq(tenants.id, params.tenantId));
+      }
+
+      await tx
+        .insert(memberships)
+        .values({
+          id: params.membershipId,
+          tenantId: params.tenantId,
+          googleSub: params.googleSub,
+          rol: params.rol,
+          permisos: params.permisos,
+          estado: "activo",
+        })
+        .onConflictDoNothing({ target: memberships.id });
+    });
+    return { ok: true, persistido: true };
+  } catch (err) {
+    if (err instanceof RechazoAceptacionTxError) {
+      return { ok: false, motivo: err.motivo };
+    }
+    return { ok: true, persistido: false };
+  }
+}
+
 export function insertarInvitacionControl(registro: RegistroInvitacion): Promise<boolean> {
   return intentarControl((db) =>
     db
@@ -224,10 +320,19 @@ function estadoInvitacion(valor: string): ControlInvitation["estado"] | null {
   return ESTADOS_INVITACION.has(valor) ? (valor as ControlInvitation["estado"]) : null;
 }
 
+export function controlDb() {
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) return null;
+  try {
+    return getControlDb();
+  } catch {
+    return null;
+  }
+}
+
 function hayPendienteVigente(tenantId: string, email: string, ahora: Date): boolean {
   const buscado = normalizarEmail(email);
   for (const inv of control.invitations.values()) {
-    if (inv.tenantId !== tenantId || normalizarEmail(inv.email) !== buscado) continue;
+    if (inv.tenantId !== tenantId || !inv.email || normalizarEmail(inv.email) !== buscado) continue;
     if (inv.estado === "pendiente" && new Date(inv.expiraAt).getTime() > ahora.getTime()) return true;
   }
   return false;
@@ -237,7 +342,11 @@ function hayPendienteVigente(tenantId: string, email: string, ahora: Date): bool
 // queda escrito: intentarControl no lanza y la memoria sigue siendo la fuente.
 export async function aplicarEfectoInvitacion(efecto: EfectoInvitacion): Promise<"ok" | "carrera"> {
   const ahora = new Date();
-  if (efecto.entrega === "nueva" && hayPendienteVigente(efecto.insertar.tenantId, efecto.insertar.email, ahora)) {
+  if (
+    efecto.entrega === "nueva" &&
+    efecto.insertar.email &&
+    hayPendienteVigente(efecto.insertar.tenantId, efecto.insertar.email, ahora)
+  ) {
     return "carrera";
   }
   for (const hash of efecto.cancelarHashes) {

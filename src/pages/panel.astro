@@ -3,7 +3,7 @@ import PanelShell from "../components/panel/PanelShell.astro";
 import BienvenidaDialog from "../components/panel/BienvenidaDialog.astro";
 import GuiaEmpleado from "../components/panel/GuiaEmpleado.astro";
 import Icono from "../components/ui/Icono.astro";
-import { esDueno, membershipActiva, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
+import { contarEmpleadosActivos, esDueno, membershipActiva, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
 import { control } from "../lib/store.js";
 import { tenantDeRequest } from "../lib/tenant-context.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../lib/panel-modulos.js";
@@ -12,6 +12,9 @@ import { datosCuentaBarra } from "../lib/panel-topbar.js";
 import { enmascararEmail } from "../modules/auth/auditoria.js";
 import { orientacionParaPanel } from "../modules/onboarding/orientacion-panel.js";
 import { leerCatalogo, leerSuscripcionActiva, planIncluye } from "../lib/repos/planes.js";
+import { cupoEmpleadosEfectivo } from "../modules/planes/catalogo.js";
+import { listarTurnosPendientes } from "../lib/repos/caja.js";
+import { conTenant } from "../lib/tenant-mode.js";
 import { fechaAR } from "../lib/fecha-ar.js";
 import { avisoPruebaPanel, estadoPrueba, type AvisoPruebaPanel } from "../lib/plan-panel.js";
 import {
@@ -102,6 +105,8 @@ const tarjetas = construirTarjetasInicio({
 });
 
 let avisoPrueba: AvisoPruebaPanel | null = null;
+let tarjetaEmpleadosPill: string | null = null;
+let mostrarTarjetaEmpleados = false;
 if (esDuenoDelComercio && tenantId) {
   try {
     const activa = await leerSuscripcionActiva(tenantId);
@@ -113,6 +118,17 @@ if (esDuenoDelComercio && tenantId) {
         hoy: fechaAR(),
       }),
     );
+    const cupoEmp = cupoEmpleadosEfectivo(tenant?.plan, activa?.cupoEmpleadosCustom ?? null);
+    const empActivos = contarEmpleadosActivos(tenantId);
+    mostrarTarjetaEmpleados = cupoEmp === null || cupoEmp > 0 || empActivos > 0;
+    if (mostrarTarjetaEmpleados) {
+      const turnos = await conTenant(tenantId, () => listarTurnosPendientes()).catch(() => []);
+      const enTurno = turnos.find((t) => !t.pendienteCierreDueno);
+      const cupoTxt = cupoEmp === null ? `${empActivos} emp.` : `${empActivos}/${cupoEmp}`;
+      tarjetaEmpleadosPill = enTurno
+        ? `En turno: ${enTurno.entregadoPor} · ${cupoTxt}`
+        : `${cupoTxt} empleados`;
+    }
   } catch (error) {
     console.warn("[panel] fallo al leer suscripcion para aviso de prueba:", error);
   }
@@ -160,6 +176,12 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
     >
       <span>{avisoPrueba.mensaje}</span>
       <a href={avisoPrueba.href} class="inicio-prueba-cta">{avisoPrueba.ctaTexto}</a>
+    </div>
+  )}
+
+  {!esDuenoDelComercio && enMora && (
+    <div id="inicio-mora-empleado" class="inicio-prueba-banner" role="status">
+      <span>La suscripción del comercio tiene un aviso pendiente. Consultá con el Dueño.</span>
     </div>
   )}
 
@@ -228,6 +250,24 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
         );
       })
     }
+    {mostrarTarjetaEmpleados && (
+      <a
+        href="/panel/ajustes?seccion=usuarios"
+        class="tarjeta-acceso"
+        data-tarjeta-id="panel-empleados"
+        data-estado="listo"
+      >
+        <span class="tarjeta-acceso__icono" aria-hidden="true">
+          <Icono nombre="users" tamano={24} />
+        </span>
+        <span class="tarjeta-acceso__titulo">Panel empleados</span>
+        {tarjetaEmpleadosPill && (
+          <span class="tarjeta-acceso__pill" data-tarjeta-pill data-tono="neutro">
+            <span data-tarjeta-pill-texto>{tarjetaEmpleadosPill}</span>
+          </span>
+        )}
+      </a>
+    )}
   </section>
 
   {guiaEmpleado.length > 0 && <GuiaEmpleado pasos={guiaEmpleado} />}

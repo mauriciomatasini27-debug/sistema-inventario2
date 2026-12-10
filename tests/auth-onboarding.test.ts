@@ -213,10 +213,10 @@ describe("invitaciones", () => {
     expect(tokenPlano).not.toBe(registro.tokenHash);
     expect(registro.tokenHash).toBe(hashToken(tokenPlano));
     expect(new Date(registro.expiraAt).getTime() - AHORA.getTime()).toBe(7 * 24 * 3600 * 1000);
-    const base = { invitacion: registro, emailSesion: "juan@gmail.com", emailVerificado: true, ahora: AHORA, miembrosActivos: 1, plan: "base", yaEsMiembro: false };
+    const base = { invitacion: registro, emailSesion: "juan@gmail.com", emailVerificado: true, ahora: AHORA, miembrosActivos: 1, empleadosActivos: 0, plan: "plus", yaEsMiembro: false };
     expect(decidirAceptacion({ ...base }).acepta).toBe(true);
     expect(decidirAceptacion({ ...base, emailSesion: "otro@gmail.com" }).motivo).toBe("email_distinto");
-    expect(decidirAceptacion({ ...base, miembrosActivos: 2 }).motivo).toBe("cupo_plan");
+    expect(decidirAceptacion({ ...base, miembrosActivos: 3, empleadosActivos: 2 }).motivo).toBe("cupo_plan");
     expect(decidirAceptacion({ ...base, yaEsMiembro: true }).motivo).toBe("miembro_duplicado");
     expect(decidirAceptacion({ ...base, emailSesion: "juan@gmail.com", invitacion: { ...registro, estado: "aceptada" } }).motivo).toBe("usada");
     expect(decidirAceptacion({ ...base, emailSesion: "juan@gmail.com", invitacion: cancelarInvitacion(registro) }).motivo).toBe("cancelada");
@@ -285,6 +285,7 @@ describe("rutas", () => {
 
   it("memberships: 201, duplicada 409, cross-tenant y tamper 403", async () => {
     tenantEnStore("t-1", "dueno-1");
+    control.tenants.get("t-1")!.plan = "plus";
     const planoDueno = sesionEnStore("dueno-1", "t-1");
     const cuerpo = { google_sub: "emp-1", rol: "empleado" };
     const req = (cookie: string) =>
@@ -314,6 +315,7 @@ describe("rutas", () => {
     // fijo hacía fallar el test desde el 2026-10-17T12:00Z.
     const ahoraRuta = new Date();
     tenantEnStore("t-1", "dueno-1");
+    control.tenants.get("t-1")!.plan = "plus";
     control.users.set("emp-1", { googleSub: "emp-1", email: "juan@gmail.com", emailVerificado: true });
     const { tokenPlano, registro } = crearInvitacion({ tenantId: "t-1", email: "juan@gmail.com", rol: "empleado", ahora: ahoraRuta });
     control.invitations.set(registro.tokenHash, { ...registro, estado: "pendiente" });

@@ -1,7 +1,7 @@
 import { PERMISOS_EMPLEADO_DEFAULT } from "../auth/modelo.js";
 import { normalizarEmail } from "../auth/oidc.js";
+import { cupoEmpleadosEfectivo } from "../planes/catalogo.js";
 import {
-  LIMITE_USUARIOS_POR_PLAN,
   crearInvitacion,
   reenviarInvitacion,
   type RegistroInvitacion,
@@ -16,7 +16,7 @@ export type IntencionInvitar = "crear" | "reenviar";
 
 export interface PedidoInvitar {
   readonly tenantId: string;
-  readonly email: EmailInvitacion;
+  readonly email?: EmailInvitacion | null;
   readonly creadaPor: string;
   readonly intencion: IntencionInvitar;
   readonly origen: string;
@@ -24,12 +24,15 @@ export interface PedidoInvitar {
 }
 
 export interface MiembroFoto {
+  readonly googleSub?: string;
   readonly email: string;
+  readonly nombre?: string | null;
   readonly rol: "dueno" | "empleado";
 }
 
 export interface FotoInvitar {
   readonly plan: string;
+  readonly cupoEmpleadosCustom?: number | null;
   readonly miembrosActivos: number;
   readonly miembros: readonly MiembroFoto[];
   readonly pendientes: readonly RegistroInvitacion[];
@@ -50,12 +53,15 @@ export type ResultadoInvitar =
   | { readonly tipo: "nada_que_reenviar" };
 
 export interface MiembroVista {
+  readonly googleSub?: string;
   readonly email: string;
+  readonly nombre?: string | null;
   readonly rol: "dueno" | "empleado";
 }
 
 export interface InvitacionVista {
-  readonly email: string;
+  readonly tokenHash: string;
+  readonly email: string | null;
   readonly estado: "pendiente" | "vencida";
   readonly expiraAt: string;
 }
@@ -63,6 +69,8 @@ export interface InvitacionVista {
 export interface VistaUsuarios {
   readonly limite: number;
   readonly ocupados: number;
+  readonly cupoEmpleados: number | null;
+  readonly empleadosActivos: number;
   readonly miembros: readonly MiembroVista[];
   readonly invitaciones: readonly InvitacionVista[];
 }
@@ -79,22 +87,25 @@ export function parseEmailInvitacion(raw: string): EmailInvitacion | null {
   return normal as EmailInvitacion;
 }
 
-function limiteDe(plan: string): number {
-  return LIMITE_USUARIOS_POR_PLAN[plan] ?? 2;
-}
-
-// P1-88: el asiento es la membership activa, el mismo corte que decidirAceptacion.
-// Una invitación pendiente no ocupa cupo.
-function cupoDe(foto: FotoInvitar): { limite: number; ocupados: number } {
-  return { limite: limiteDe(foto.plan), ocupados: foto.miembrosActivos };
+// P10-109 [tenant]: Cupo de empleados excluye al Dueño (Básico 0, Plus 2, Pro custom/ilimitado).
+function cupoDe(foto: FotoInvitar): {
+  cupoEmpleados: number | null;
+  empleadosActivos: number;
+  limite: number;
+  ocupados: number;
+} {
+  const cupoEmpleados = cupoEmpleadosEfectivo(foto.plan, foto.cupoEmpleadosCustom);
+  const empleadosActivos = foto.miembros.filter((m) => m.rol === "empleado").length;
+  const limite = cupoEmpleados === null ? Number.MAX_SAFE_INTEGER : 1 + cupoEmpleados;
+  return { cupoEmpleados, empleadosActivos, limite, ocupados: foto.miembrosActivos };
 }
 
 function esVigente(inv: RegistroInvitacion, ahora: Date): boolean {
   return inv.estado === "pendiente" && new Date(inv.expiraAt).getTime() > ahora.getTime();
 }
 
-function mismoEmail(inv: RegistroInvitacion, pedido: PedidoInvitar): boolean {
-  return inv.tenantId === pedido.tenantId && normalizarEmail(inv.email) === pedido.email;
+function mismoEmail(inv: RegistroInvitacion, email: EmailInvitacion, tenantId: string): boolean {
+  return inv.tenantId === tenantId && inv.email != null && normalizarEmail(inv.email) === email;
 }
 
 function linkDe(origen: string, tokenPlano: string): LinkInvitacion {
@@ -123,25 +134,31 @@ function efectoNuevo(
 }
 
 export function invitarEmpleado(pedido: PedidoInvitar, foto: FotoInvitar): ResultadoInvitar {
-  const emails = new Set(foto.miembros.map((m) => normalizarEmail(m.email)));
-  if (emails.has(pedido.email)) return { tipo: "ya_miembro" };
+  const cupo = cupoDe(foto);
+  const sinEmail = !pedido.email;
 
-  const delEmail = foto.pendientes.filter((inv) => mismoEmail(inv, pedido));
+  if (!sinEmail) {
+    const emails = new Set(foto.miembros.map((m) => normalizarEmail(m.email)));
+    if (emails.has(pedido.email!)) return { tipo: "ya_miembro" };
+  }
+
+  const delEmail = sinEmail
+    ? []
+    : foto.pendientes.filter((inv) => mismoEmail(inv, pedido.email!, pedido.tenantId));
   const vigentes = delEmail.filter((inv) => esVigente(inv, pedido.ahora));
-  if (pedido.intencion === "crear" && vigentes.length > 0) {
+  if (!sinEmail && pedido.intencion === "crear" && vigentes.length > 0) {
     const ultima = vigentes.reduce((a, b) => (a.expiraAt >= b.expiraAt ? a : b));
     return { tipo: "ya_pendiente", expiraAt: ultima.expiraAt };
   }
 
-  const cupo = cupoDe(foto);
-  if (pedido.intencion === "crear" && cupo.ocupados >= cupo.limite) {
-    return { tipo: "cupo_lleno", limite: cupo.limite, ocupados: cupo.ocupados };
+  if (pedido.intencion === "crear" && cupo.cupoEmpleados !== null && cupo.empleadosActivos >= cupo.cupoEmpleados) {
+    return { tipo: "cupo_lleno", limite: cupo.cupoEmpleados, ocupados: cupo.empleadosActivos };
   }
 
   if (pedido.intencion === "crear") {
     const creada = crearInvitacion({
       tenantId: pedido.tenantId,
-      email: pedido.email,
+      email: pedido.email ?? null,
       rol: "empleado",
       permisos: [...PERMISOS_EMPLEADO_DEFAULT],
       creadaPor: pedido.creadaPor,
@@ -172,6 +189,7 @@ export function proyectarUsuarios(foto: FotoInvitar, ahora: Date): VistaUsuarios
     if (inv.estado === "aceptada" || inv.estado === "cancelada") continue;
     if (inv.estado !== "pendiente" && inv.estado !== "vencida") continue;
     invitaciones.push({
+      tokenHash: inv.tokenHash,
       email: inv.email,
       estado: esVigente(inv, ahora) ? "pendiente" : "vencida",
       expiraAt: inv.expiraAt,
@@ -180,7 +198,14 @@ export function proyectarUsuarios(foto: FotoInvitar, ahora: Date): VistaUsuarios
   return {
     limite: cupo.limite,
     ocupados: cupo.ocupados,
-    miembros: foto.miembros.map((m) => ({ email: normalizarEmail(m.email), rol: m.rol })),
+    cupoEmpleados: cupo.cupoEmpleados,
+    empleadosActivos: cupo.empleadosActivos,
+    miembros: foto.miembros.map((m) => ({
+      ...(m.googleSub ? { googleSub: m.googleSub } : {}),
+      email: normalizarEmail(m.email),
+      ...(m.nombre !== undefined ? { nombre: m.nombre } : {}),
+      rol: m.rol,
+    })),
     invitaciones,
   };
 }

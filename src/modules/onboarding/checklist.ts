@@ -7,6 +7,7 @@ export interface DatosChecklist {
   invitaciones: number;
   whatsappVerificado: boolean;
   esEjemplo?: boolean | undefined;
+  permiteEmpleados?: boolean | undefined;
 }
 
 export const ID_CHECKLIST_EMPLEADO = "empleado" as const;
@@ -49,13 +50,16 @@ export function calcular_checklist(d: DatosChecklist): { pasos: PasoChecklist[];
       contador: null,
       listo: d.proveedores >= 1,
     },
-    {
+  ];
+  // P10-109 [tenant]: ocultar el paso de empleados en Plan Básico (Cupo de empleados 0).
+  if (d.permiteEmpleados !== false) {
+    pasos.push({
       id: ID_CHECKLIST_EMPLEADO,
       titulo: "Invitá a un empleado",
       contador: null,
       listo: d.invitaciones >= 1,
-    },
-  ];
+    });
+  }
   if (!d.whatsappVerificado) {
     pasos.unshift({
       id: "whatsapp",

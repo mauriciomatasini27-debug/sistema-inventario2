@@ -627,7 +627,14 @@ export type AbrirTurnoResultado =
 
 // Apertura de turno (C17): misma idempotencia por key que hoy, turno en
 // shift_handovers con DB viva. En multi sin base propaga.
-export async function abrirTurno(input: { key: string; fechaJornada: string; turno: string; entregadoPor: string; esperadoCentavos: bigint }): Promise<AbrirTurnoResultado> {
+export async function abrirTurno(input: {
+  key: string;
+  fechaJornada: string;
+  turno: string;
+  entregadoPor: string;
+  esperadoCentavos: bigint;
+  abiertoPorSub?: string | null;
+}): Promise<AbrirTurnoResultado> {
   const turnos = crearAlmacenTurnos();
   const shiftKeys = crearAlmacenShiftKeys();
   const db = dbVivaTenant();
@@ -656,6 +663,8 @@ export async function abrirTurno(input: { key: string; fechaJornada: string; tur
       entregadoPor: input.entregadoPor,
       esperadoCentavos: input.esperadoCentavos,
       estado: "pendiente",
+      ...(input.abiertoPorSub ? { abiertoPorSub: input.abiertoPorSub } : {}),
+      pendienteCierreDueno: false,
     };
     await db.insert(shiftHandovers).values(
       filaConTenant({
@@ -666,6 +675,8 @@ export async function abrirTurno(input: { key: string; fechaJornada: string; tur
         entregadoPor: turno.entregadoPor,
         esperadoCentavos: turno.esperadoCentavos,
         estado: "pendiente",
+        abiertoPorSub: input.abiertoPorSub ?? null,
+        pendienteCierreDueno: false,
       }),
     );
     turnos.guardar(turno.id, turno);
@@ -678,7 +689,14 @@ export async function abrirTurno(input: { key: string; fechaJornada: string; tur
 }
 
 function abrirTurnoMemoria(
-  input: { key: string; fechaJornada: string; turno: string; entregadoPor: string; esperadoCentavos: bigint },
+  input: {
+    key: string;
+    fechaJornada: string;
+    turno: string;
+    entregadoPor: string;
+    esperadoCentavos: bigint;
+    abiertoPorSub?: string | null;
+  },
   turnos: AlmacenVivo<Turno>,
   shiftKeys: AlmacenVivo<string>,
 ): AbrirTurnoResultado {
@@ -694,6 +712,8 @@ function abrirTurnoMemoria(
     entregadoPor: input.entregadoPor,
     esperadoCentavos: input.esperadoCentavos,
     estado: "pendiente",
+    ...(input.abiertoPorSub ? { abiertoPorSub: input.abiertoPorSub } : {}),
+    pendienteCierreDueno: false,
   };
   turnos.guardar(turno.id, turno);
   shiftKeys.guardar(input.key, turno.id);
@@ -713,7 +733,61 @@ function filaATurno(f: typeof shiftHandovers.$inferSelect): Turno {
     estado: f.estado as Turno["estado"],
     ...(f.resolucionNota !== null ? { resolucionNota: f.resolucionNota } : {}),
     ...(f.resueltoPor !== null ? { resueltoPor: f.resueltoPor } : {}),
+    ...(f.abiertoPorSub !== null ? { abiertoPorSub: f.abiertoPorSub } : {}),
+    ...(f.cerradoPorSub !== null ? { cerradoPorSub: f.cerradoPorSub } : {}),
+    pendienteCierreDueno: f.pendienteCierreDueno === true,
   };
+}
+
+export async function listarTurnosPendientes(): Promise<Turno[]> {
+  const turnos = crearAlmacenTurnos();
+  const db = dbVivaTenant();
+  if (!db) {
+    return [...turnos.comoMapaSoloLectura().values()].filter((t) => t.estado === "pendiente");
+  }
+  try {
+    const filas = await db
+      .select()
+      .from(shiftHandovers)
+      .where(dondeTenant(shiftHandovers.tenantId, eq(shiftHandovers.estado, "pendiente")));
+    return filas.map(filaATurno);
+  } catch {
+    return [...turnos.comoMapaSoloLectura().values()].filter((t) => t.estado === "pendiente");
+  }
+}
+
+export async function marcarTurnosPendientesCierreDueno(googleSub: string): Promise<number> {
+  const turnos = crearAlmacenTurnos();
+  let marcados = 0;
+  for (const [id, t] of turnos.comoMapaSoloLectura().entries()) {
+    if (t.estado === "pendiente" && t.abiertoPorSub === googleSub && !t.pendienteCierreDueno) {
+      turnos.guardar(id, { ...t, pendienteCierreDueno: true });
+      marcados += 1;
+    }
+  }
+  const db = dbVivaTenant();
+  if (db) {
+    try {
+      const updated = await db
+        .update(shiftHandovers)
+        .set({ pendienteCierreDueno: true })
+        .where(
+          dondeTenant(
+            shiftHandovers.tenantId,
+            and(
+              eq(shiftHandovers.estado, "pendiente"),
+              eq(shiftHandovers.abiertoPorSub, googleSub),
+              eq(shiftHandovers.pendienteCierreDueno, false),
+            ),
+          ),
+        )
+        .returning({ id: shiftHandovers.id });
+      return Math.max(marcados, updated.length);
+    } catch {
+      // Fallback al conteo en memoria si la DB no está disponible.
+    }
+  }
+  return marcados;
 }
 
 // Conciliacion a ciegas (C17): misma validacion que hoy sobre el turno del

@@ -36,7 +36,7 @@ import {
   type AdminOverrideMem,
 } from "./admin-store.js";
 import { fechaAR } from "./fecha-ar.js";
-import { crearAlmacenSuscripciones, crearAlmacenUsoPlanes, type SuscripcionPlanes } from "./repos/_almacen.js";
+import { crearAlmacenPreapprovalTenants, crearAlmacenSuscripciones, crearAlmacenUsoPlanes, type SuscripcionPlanes } from "./repos/_almacen.js";
 import { control, type ControlTenant } from "./store.js";
 import {
   estimarMargen,
@@ -552,6 +552,9 @@ export interface ResumenSuscripcionAdmin {
   readonly plan_programado: PlanId | null;
   readonly fecha_cambio: string | null;
   readonly proveedor_ref: string | null;
+  readonly precio_mensual_ars_custom: number | null;
+  readonly cupo_empleados_custom: number | null;
+  readonly mp_init_point_pendiente: string | null;
 }
 
 const PLANES_CATALOGO: ReadonlySet<string> = new Set<PlanId>(["basico", "plus", "pro"]);
@@ -596,6 +599,9 @@ export async function leerSuscripcionesAdminBatch(): Promise<Map<string, Suscrip
         estadoCobro: normalizarEstadoCobro(f.estadoCobro, estado),
         proximoCobro: f.proximoCobro ?? null,
         fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+        precioMensualArsCustom: f.precioMensualArsCustom ?? null,
+        cupoEmpleadosCustom: f.cupoEmpleadosCustom ?? null,
+        mpInitPointPendiente: f.mpInitPointPendiente ?? null,
       };
       guardarPreferida(sub);
     }
@@ -624,6 +630,9 @@ export function resumenSuscripcionTenant(
       plan_programado: null,
       fecha_cambio: null,
       proveedor_ref: null,
+      precio_mensual_ars_custom: null,
+      cupo_empleados_custom: null,
+      mp_init_point_pendiente: null,
     };
   }
   const planBase: PlanId = esPlanCatalogo(sub.planId) ? sub.planId : "basico";
@@ -650,6 +659,9 @@ export function resumenSuscripcionTenant(
     plan_programado: vigente.planProgramado,
     fecha_cambio: vigente.planProgramado && sub.hasta ? sub.hasta.toISOString() : null,
     proveedor_ref: sub.proveedorRef ?? null,
+    precio_mensual_ars_custom: sub.precioMensualArsCustom ?? null,
+    cupo_empleados_custom: sub.cupoEmpleadosCustom ?? null,
+    mp_init_point_pendiente: sub.mpInitPointPendiente ?? null,
   };
 }
 
@@ -679,6 +691,9 @@ async function buscarSuscripcionActivaAdmin(tenantId: string): Promise<Suscripci
         estadoCobro: normalizarEstadoCobro(f.estadoCobro, "activa"),
         proximoCobro: f.proximoCobro ?? null,
         fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+        precioMensualArsCustom: f.precioMensualArsCustom ?? null,
+        cupoEmpleadosCustom: f.cupoEmpleadosCustom ?? null,
+        mpInitPointPendiente: f.mpInitPointPendiente ?? null,
       };
     }
   } catch {
@@ -692,27 +707,102 @@ export async function tieneSuscripcionMercadopagoActiva(tenantId: string): Promi
   return activa?.proveedor === "mercadopago";
 }
 
+export async function leerCupoEmpleadosCustomAdmin(tenantId: string): Promise<number | null> {
+  const activa = await buscarSuscripcionActivaAdmin(tenantId);
+  return activa?.cupoEmpleadosCustom ?? null;
+}
+
+export function registrarPreapprovalAdmin(preapprovalId: string, tenantId: string, planId: PlanId): void {
+  crearAlmacenPreapprovalTenants().guardar(preapprovalId, { tenantId, planId });
+}
+
 export async function aplicarOverrideManualSuscripcion(
   tenantId: string,
   planId: PlanId,
+  opts?: {
+    readonly precioMensualArsCustom?: number | null;
+    readonly cupoEmpleadosCustom?: number | null;
+    readonly origen?: OrigenSuscripcion;
+    readonly proveedorRef?: string | null;
+    readonly mpInitPointPendiente?: string | null;
+  },
 ): Promise<{ readonly teniaMercadopagoActivo: boolean }> {
   const activa = await buscarSuscripcionActivaAdmin(tenantId);
-  if (!activa) return { teniaMercadopagoActivo: false };
-
   const mapa = crearAlmacenSuscripciones();
+  const origen: OrigenSuscripcion = opts?.origen ?? "manual";
+  const estadoCobro: EstadoCobroSuscripcion =
+    origen === "mercadopago" && opts?.mpInitPointPendiente ? "pendiente" : "activa";
+  const precioCustom = planId === "pro" ? (opts?.precioMensualArsCustom ?? null) : null;
+  const cupoCustom = planId === "pro" ? (opts?.cupoEmpleadosCustom ?? null) : null;
+  const mpLink = origen === "mercadopago" ? (opts?.mpInitPointPendiente ?? null) : null;
+
+  if (!activa) {
+    if (planId !== "pro" && !opts) return { teniaMercadopagoActivo: false };
+    const nuevaId = crypto.randomUUID();
+    const ahora = new Date();
+    const nueva: SuscripcionPlanes = {
+      id: nuevaId,
+      tenantId,
+      planId,
+      estado: "activa",
+      desde: ahora,
+      hasta: null,
+      planProgramado: null,
+      proveedor: origen,
+      proveedorRef: opts?.proveedorRef ?? null,
+      estadoCobro,
+      proximoCobro: null,
+      fechaPrimerRechazo: null,
+      precioMensualArsCustom: precioCustom,
+      cupoEmpleadosCustom: cupoCustom,
+      mpInitPointPendiente: mpLink,
+    };
+    mapa.guardar(nuevaId, nueva);
+    await intentarAdmin((db) =>
+      db.insert(subscriptions).values({
+        id: nuevaId,
+        tenantId,
+        planId,
+        estado: "activa",
+        estadoCobro,
+        desde: ahora,
+        proveedor: origen,
+        proveedorRef: opts?.proveedorRef ?? null,
+        precioMensualArsCustom: precioCustom,
+        cupoEmpleadosCustom: cupoCustom,
+        mpInitPointPendiente: mpLink,
+      }),
+    );
+    return { teniaMercadopagoActivo: false };
+  }
+
   const teniaMercadopagoActivo = activa.proveedor === "mercadopago";
+  const proveedorRef = opts?.proveedorRef !== undefined ? opts.proveedorRef : activa.proveedorRef ?? null;
   const actualizada: SuscripcionPlanes = {
     ...activa,
     planId,
     planProgramado: null,
-    proveedor: "manual",
-    estadoCobro: "activa",
+    proveedor: origen,
+    proveedorRef,
+    estadoCobro,
+    precioMensualArsCustom: precioCustom,
+    cupoEmpleadosCustom: cupoCustom,
+    mpInitPointPendiente: mpLink,
   };
   mapa.guardar(activa.id, actualizada);
   await intentarAdmin((db) =>
     db
       .update(subscriptions)
-      .set({ planId, planProgramado: null, proveedor: "manual", estadoCobro: "activa" })
+      .set({
+        planId,
+        planProgramado: null,
+        proveedor: origen,
+        proveedorRef,
+        estadoCobro,
+        precioMensualArsCustom: precioCustom,
+        cupoEmpleadosCustom: cupoCustom,
+        mpInitPointPendiente: mpLink,
+      })
       .where(and(eq(subscriptions.id, activa.id), eq(subscriptions.tenantId, tenantId))),
   );
   return { teniaMercadopagoActivo };

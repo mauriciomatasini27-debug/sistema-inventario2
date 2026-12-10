@@ -37,11 +37,14 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     }
   });
 
-  it("LP-S5: cero $ con Plus en Precio a confirmar y features sin $", () => {
-    const conPesos = business.planes.filter((p) => p.precioUnico.includes("$"));
-    expect(conPesos).toHaveLength(0);
-    const plus = business.planes.find((p) => p.nombre === "Plus");
-    expect(plus?.precioUnico).toBe("Precio a confirmar");
+  it("LP-S5: Básico y Plus publican precio en ARS, Pro queda A medida y features sin $", () => {
+    const basico = business.planes.find((p) => p.id === "basico");
+    const plus = business.planes.find((p) => p.id === "plus");
+    const pro = business.planes.find((p) => p.id === "pro");
+    expect(basico?.precioUnico).toContain("$");
+    expect(plus?.precioUnico).toContain("$");
+    expect(pro?.precioUnico).toBe("A medida");
+    expect(pro?.precioUnico).not.toContain("$");
     for (const plan of business.planes) {
       for (const f of plan.features) {
         expect(f, plan.nombre).not.toContain("$");
@@ -143,10 +146,10 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
 
 // PRD-LP-02 + ADR-0021: iteración contenido, 8 secciones intactas.
 describe("landing LP2 (ADR-0021)", () => {
-  it("LP2-S1: cada plan lista 3-4 features sin $ nuevos", () => {
+  it("LP2-S1: cada plan lista 3-5 features sin $ nuevos", () => {
     for (const plan of business.planes) {
       expect(plan.features.length).toBeGreaterThanOrEqual(3);
-      expect(plan.features.length).toBeLessThanOrEqual(4);
+      expect(plan.features.length).toBeLessThanOrEqual(5);
       for (const f of plan.features) {
         expect(f, plan.nombre).not.toContain("$");
       }
@@ -226,12 +229,12 @@ describe("landing Gaps B0 (ADR-0022)", () => {
     expect(contacto).toContain("en configuración");
   });
 
-  it("E13-R2/R3: precios sin montos publicados ni validez inventada, sin jerga SaaS", () => {
+  it("E13-R2/R3: precios de Básico y Plus desde catálogo, Pro a medida, sin jerga SaaS", () => {
     const oferta = beatPorId("planes");
     expect(oferta.title).not.toContain("SaaS");
-    expect(oferta.nota).toContain("Consultar");
-    expect(oferta.nota).toContain("Precio a confirmar");
-    expect(oferta.nota).toContain("A medida");
+    expect(oferta.nota).toContain("Básico");
+    expect(oferta.nota).toContain("Plus");
+    expect(oferta.nota).toContain("a medida");
     expect(oferta.nota).not.toContain("ARS");
     expect(oferta.nota).not.toMatch(/IVA/);
     expect(oferta.nota).not.toContain("20 días");

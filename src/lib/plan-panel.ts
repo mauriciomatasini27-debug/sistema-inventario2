@@ -97,6 +97,7 @@ export interface VistaPlan {
   readonly plan_programado_nombre: string | null;
   readonly fecha_cambio: FechaAR | null;
   readonly prueba: EstadoPrueba;
+  readonly mp_init_point_pendiente?: string;
 }
 
 // Día 1 del mes siguiente al de `hoy`, en el calendario civil de Argentina.
@@ -222,6 +223,7 @@ export function vistaPlan(entrada: {
   readonly fechaCambio?: FechaAR | null;
   readonly trialHasta?: string | Date | null;
   readonly tieneSuscripcionActiva?: boolean;
+  readonly mpInitPointPendiente?: string | null;
 }): VistaPlan {
   const plan =
     entrada.planId === null ? null : (entrada.catalogo.find((p) => p.id === entrada.planId) ?? null);
@@ -238,6 +240,10 @@ export function vistaPlan(entrada: {
     tieneSuscripcionActiva: entrada.tieneSuscripcionActiva ?? plan !== null,
     hoy: entrada.hoy,
   });
+  const mpInitPointPendiente =
+    typeof entrada.mpInitPointPendiente === "string" && entrada.mpInitPointPendiente.trim().length > 0
+      ? entrada.mpInitPointPendiente.trim()
+      : null;
   const otros_planes: PlanOtro[] = entrada.catalogo
     .filter((p) => p.id !== plan?.id)
     .map((p) => ({ id: p.id, nombre: p.nombre, precio_mensual_ars: p.precioMensualArs }));
@@ -271,6 +277,7 @@ export function vistaPlan(entrada: {
       plan_programado_nombre: planProgramadoNombre,
       fecha_cambio: fechaCambio,
       prueba,
+      ...(mpInitPointPendiente ? { mp_init_point_pendiente: mpInitPointPendiente } : {}),
     };
   }
 
@@ -292,6 +299,7 @@ export function vistaPlan(entrada: {
     plan_programado_nombre: planProgramadoNombre,
     fecha_cambio: fechaCambio,
     prueba,
+    ...(mpInitPointPendiente ? { mp_init_point_pendiente: mpInitPointPendiente } : {}),
   };
 }
 
@@ -337,6 +345,33 @@ export function mensajeErrorSuscripcionMp(error: unknown, status: number): strin
     return MENSAJES_ERROR_SUSCRIPCION[error]!;
   }
   return textoError(error, status);
+}
+
+export interface EnlaceErrorPlan {
+  readonly href: "/panel/ajustes?seccion=usuarios";
+  readonly texto: string;
+}
+
+export interface ErrorCambioPlan {
+  readonly mensaje: string;
+  readonly enlace?: EnlaceErrorPlan;
+}
+
+export function errorCambioPlan(cuerpo: Record<string, unknown>, status: number): ErrorCambioPlan {
+  if (status === 409 && cuerpo.error === "empleados_activos") {
+    const mensaje =
+      typeof cuerpo.message === "string" && cuerpo.message.trim().length > 0
+        ? cuerpo.message
+        : "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.";
+    return {
+      mensaje,
+      enlace: { href: "/panel/ajustes?seccion=usuarios", texto: "Ir a Panel empleados" },
+    };
+  }
+  if (status === 409 && cuerpo.error === "requiere_cobro") {
+    return { mensaje: "Subir de plan necesita el cobro, que todavía no está disponible." };
+  }
+  return { mensaje: textoError(cuerpo.error, status) };
 }
 
 export type TipoRetornoMp = "confirmando" | "pendiente" | "error";

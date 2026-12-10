@@ -68,8 +68,7 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       values (
         ${tenantId},
         'Integraciones',
-        ${`integraciones-${randomUUID().slice(0, 8)}`},
-        'demo',
+        ${`integraciones-${randomUUID().slice(0, 8)}`}, 'basico',
         'activo',
         ${googleSub}
       )
@@ -81,7 +80,7 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       nombreComercio: "Integraciones",
       slug: "integraciones",
       estado: "activo",
-      plan: "demo",
+      plan: "basico",
       moneda: "ARS",
       ownerGoogleSub: googleSub,
       esDemo: false,

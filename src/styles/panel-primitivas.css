@@ -121,7 +121,7 @@
 }
 
 .segmented-item {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 44px;
   min-height: 44px;
   display: inline-flex;
@@ -136,12 +136,13 @@
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   box-sizing: border-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   transition:
     background-color 120ms ease,
     color 120ms ease;

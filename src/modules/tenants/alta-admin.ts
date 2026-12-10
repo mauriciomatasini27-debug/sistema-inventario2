@@ -2,6 +2,7 @@ import { normalizarEmail } from "../auth/oidc.js";
 import { parseEmailInvitacion } from "./invitar-empleado.js";
 import { crearInvitacion, type RegistroInvitacion } from "./invitaciones.js";
 import { slugDeNombre } from "./aprovisionar.js";
+import { normalizarPlanId } from "../planes/catalogo.js";
 
 export const PREFIJO_OWNER_PENDIENTE = "pendiente:";
 
@@ -33,16 +34,23 @@ export function slugUnico(nombre: string, ocupados: Iterable<string>, pedido?: s
 }
 
 export function validarAltaAdmin(body: Record<string, unknown>):
-  | { ok: true; nombre: string; plan: "demo" | "base" | "plus"; moneda: "ARS"; email: string; slugPedido?: string }
+  | { ok: true; nombre: string; plan: "basico" | "plus" | "pro"; moneda: "ARS"; email: string; slugPedido?: string }
   | { ok: false; error: string } {
   const nombre = typeof body["nombre_comercio"] === "string" ? body["nombre_comercio"].trim() : "";
   if (nombre.length < 3 || nombre.length > 80) {
     return { ok: false, error: "El nombre del comercio debe tener entre 3 y 80 letras." };
   }
-  const plan = body["plan"];
-  if (plan !== "demo" && plan !== "base" && plan !== "plus") {
-    return { ok: false, error: "El plan es inválido. Usá demo, base o plus." };
+  const planRaw = body["plan"];
+  if (
+    planRaw !== "basico" &&
+    planRaw !== "plus" &&
+    planRaw !== "pro" &&
+    planRaw !== "demo" &&
+    planRaw !== "base"
+  ) {
+    return { ok: false, error: "El plan es inválido. Usá basico, plus o pro." };
   }
+  const plan = normalizarPlanId(planRaw);
   const moneda = body["moneda"] ?? "ARS";
   if (moneda !== "ARS") return { ok: false, error: "La moneda tiene que ser ARS." };
   const email = typeof body["email_dueno"] === "string" ? parseEmailInvitacion(body["email_dueno"]) : null;

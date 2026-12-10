@@ -69,7 +69,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { tenants: Array<Record<string, unknown>> };
     expect(body.tenants).toHaveLength(1);
-    expect(body.tenants[0]?.["suscripcion"]).toEqual({
+    expect(body.tenants[0]?.["suscripcion"]).toMatchObject({
       plan: "plus",
       estado_cobro: "gracia",
       origen: "mercadopago",
@@ -93,7 +93,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
     const body = (await res.json()) as { tenants: Array<Record<string, unknown>> };
     const porId = new Map(body.tenants.map((t) => [t["id"], t["suscripcion"]]));
 
-    expect(porId.get("t-demo")).toEqual({
+    expect(porId.get("t-demo")).toMatchObject({
       plan: "prueba",
       estado_cobro: "prueba",
       origen: "manual",
@@ -102,7 +102,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
       fecha_cambio: null,
       proveedor_ref: null,
     });
-    expect(porId.get("t-base")).toEqual({
+    expect(porId.get("t-base")).toMatchObject({
       plan: "basico",
       estado_cobro: "activa",
       origen: "manual",
@@ -111,7 +111,7 @@ describe("Ticket 10: GET /api/admin/tenants incluye suscripcion", () => {
       fecha_cambio: null,
       proveedor_ref: null,
     });
-    expect(porId.get("t-mora")).toEqual({
+    expect(porId.get("t-mora")).toMatchObject({
       plan: "plus",
       estado_cobro: "mora",
       origen: "manual",
@@ -288,5 +288,36 @@ describe("Ticket 10: POST /api/admin/tenants/plan override manual auditado", () 
       }),
     )) as Response;
     expect(rNoExiste.status).toBe(404);
+  });
+
+  it("Plan Pro usa null para cupo ilimitado y rechaza el centinela -1", async () => {
+    sembrarTenant("t-pro-null", { plan: "plus" });
+    const admin = adminSesion("admin-1");
+
+    const rBad = (await POSTPlan(
+      ctx("http://x/api/admin/tenants/plan", {
+        method: "POST",
+        body: { tenant_id: "t-pro-null", plan: "pro", cupo_empleados_custom: -1 },
+        headers: { cookie: `__Host-sesion=${admin}` },
+      }),
+    )) as Response;
+    expect(rBad.status).toBe(422);
+
+    const rOk = (await POSTPlan(
+      ctx("http://x/api/admin/tenants/plan", {
+        method: "POST",
+        body: {
+          tenant_id: "t-pro-null",
+          plan: "pro",
+          precio_mensual_ars_custom: 90000,
+          cupo_empleados_custom: null,
+        },
+        headers: { cookie: `__Host-sesion=${admin}` },
+      }),
+    )) as Response;
+    expect(rOk.status).toBe(200);
+    const body = (await rOk.json()) as Record<string, unknown>;
+    expect(body["cupo_empleados_custom"]).toBeNull();
+    expect(body["precio_mensual_ars_custom"]).toBe(90000);
   });
 });

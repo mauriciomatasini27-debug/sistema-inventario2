@@ -256,7 +256,7 @@ export async function iniciarSesionInvitadoControlApp(emailCrudo: string): Promi
   }
   const buscado = normalizarEmail(email);
   const inv = [...control.invitations.values()].find(
-    (i) => i.estado === "pendiente" && normalizarEmail(i.email) === buscado,
+    (i) => i.estado === "pendiente" && i.email != null && normalizarEmail(i.email) === buscado,
   );
   if (!inv) {
     return Response.json({ error: "No hay una invitación pendiente para ese email." }, { status: 404 });
@@ -290,6 +290,12 @@ export async function iniciarSesionInvitadoControlApp(emailCrudo: string): Promi
     return Response.json({ error: "No se pudo aceptar la invitación.", motivo: d.motivo }, { status: 409 });
   }
   const aceptada = await aplicarAceptacionInvitacion(inv, googleSub);
+  if (!aceptada.ok) {
+    return Response.json(
+      { error: "No se pudo aceptar la invitación.", motivo: aceptada.motivo },
+      { status: aceptada.motivo === "usada" ? 410 : 403 },
+    );
+  }
   const creada = crearSesion({ googleSub, tenantId: aceptada.tenantId });
   control.sessions.set(creada.registro.idHash, {
     idHash: creada.registro.idHash,

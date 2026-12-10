@@ -5,6 +5,7 @@ import AltaShell from "../components/alta/AltaShell.astro";
 <AltaShell tituloPagina="Crear mi comercio">
   <h1>Crear mi comercio</h1>
   <p class="hint">Sin contraseña ni tarjeta. Empezamos con lo mínimo para abrir tu comercio.</p>
+  <p class="hint" id="plan-elegido-banner" hidden></p>
   <form class="card" id="alta-form">
     <label for="nombre">Nombre del kiosco / comercio
       <input id="nombre" data-campo="nombre_comercio" placeholder="Kiosco La Esquina" autocomplete="organization" maxlength="60" />
@@ -40,6 +41,16 @@ import AltaShell from "../components/alta/AltaShell.astro";
     import { limpiarErrores, mostrarErrores } from "../lib/errores-campo-dom.js";
     const $ = (id) => document.getElementById(id);
     const KEY = "alta-form";
+    const planParam = new URLSearchParams(window.location.search).get("plan");
+    const planElegido = planParam === "plus" ? "plus" : "basico";
+    const planBanner = $("plan-elegido-banner");
+    if (planBanner) {
+      planBanner.textContent =
+        planElegido === "plus"
+          ? "Prueba de 14 días en Plan Plus (incluye hasta 2 empleados)."
+          : "Prueba de 14 días en Plan Básico (solo Dueño).";
+      planBanner.hidden = false;
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
       if (saved.nombre) $("nombre").value = saved.nombre;
@@ -82,6 +93,7 @@ import AltaShell from "../components/alta/AltaShell.astro";
         rubro_detalle: $("detalle").value,
         numero,
         opt_in: $("optin").checked,
+        plan: planElegido,
       };
       try {
         const r = await fetch("/api/onboarding/alta", {

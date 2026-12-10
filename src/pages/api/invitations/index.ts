@@ -1,10 +1,15 @@
 import type { APIRoute } from "astro";
 import { leerVarEntorno } from "../../../lib/env.js";
 import { contarMiembrosActivos, exigirReauthReciente, jsonError } from "../../../lib/control.js";
-import { aplicarEfectoInvitacion } from "../../../lib/control-db.js";
+import { aplicarEfectoInvitacion, controlDb } from "../../../lib/control-db.js";
 import { control } from "../../../lib/store.js";
 import { exigirDuenoDeRequest } from "../../../lib/tenant-context.js";
+import { conTenant } from "../../../lib/tenant-mode.js";
 import { normalizarEmail } from "../../../modules/auth/oidc.js";
+import { leerSuscripcionActiva } from "../../../lib/repos/planes.js";
+import { listarTurnosPendientes } from "../../../lib/repos/caja.js";
+import { invitations } from "../../../db/schema.js";
+import { and, eq } from "drizzle-orm";
 import {
   invitarEmpleado,
   parseEmailInvitacion,
@@ -19,14 +24,30 @@ import type { RegistroInvitacion } from "../../../modules/tenants/invitaciones.j
 
 export const prerender = false;
 
-function leerFoto(tenantId: string): FotoInvitar {
+async function leerCupoCustom(tenantId: string): Promise<number | null> {
+  try {
+    const sub = await leerSuscripcionActiva(tenantId);
+    return sub?.cupoEmpleadosCustom ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function leerFoto(tenantId: string): Promise<FotoInvitar> {
   const tenant = control.tenants.get(tenantId);
+  const cupoEmpleadosCustom = await leerCupoCustom(tenantId);
   const miembros: MiembroFoto[] = [];
   for (const m of control.memberships.values()) {
     if (m.tenantId !== tenantId || m.estado !== "activo") continue;
-    const email = control.users.get(m.googleSub)?.email;
+    const u = control.users.get(m.googleSub);
+    const email = u?.email;
     if (!email) continue;
-    miembros.push({ email: normalizarEmail(email), rol: m.rol });
+    miembros.push({
+      googleSub: m.googleSub,
+      email: normalizarEmail(email),
+      nombre: u?.nombre ?? null,
+      rol: m.rol,
+    });
   }
   const pendientes: RegistroInvitacion[] = [];
   for (const inv of control.invitations.values()) {
@@ -34,7 +55,7 @@ function leerFoto(tenantId: string): FotoInvitar {
     pendientes.push({
       tokenHash: inv.tokenHash,
       tenantId: inv.tenantId,
-      email: inv.email,
+      email: inv.email ?? null,
       rol: inv.rol,
       permisos: [...inv.permisos],
       estado: inv.estado,
@@ -44,7 +65,8 @@ function leerFoto(tenantId: string): FotoInvitar {
     });
   }
   return {
-    plan: tenant?.plan || "base",
+    plan: tenant?.plan || "basico",
+    cupoEmpleadosCustom,
     miembrosActivos: contarMiembrosActivos(tenantId),
     miembros,
     pendientes,
@@ -67,7 +89,8 @@ function responder(resultado: Exclude<ResultadoInvitar, { tipo: "lista" }>): Res
   }
 }
 
-async function avisarLink(para: string, link: string): Promise<"enviado" | "omitido"> {
+async function avisarLink(para: string | null, link: string): Promise<"enviado" | "omitido"> {
+  if (!para) return "omitido";
   const key = leerVarEntorno("RESEND_API_KEY");
   if (!key) return "omitido";
   const from = leerVarEntorno("EMAIL_FROM") || "Inventario <seguridad@local>";
@@ -115,16 +138,16 @@ function parseIntencion(raw: unknown): IntencionInvitar | null {
 }
 
 async function guardar(pedido: PedidoInvitar): Promise<Response> {
-  const primero = invitarEmpleado(pedido, leerFoto(pedido.tenantId));
+  const primero = invitarEmpleado(pedido, await leerFoto(pedido.tenantId));
   if (primero.tipo !== "lista") return responder(primero);
   if ((await aplicarEfectoInvitacion(primero.efecto)) === "ok") return responderGuardado(primero);
 
-  const segundo = invitarEmpleado(pedido, leerFoto(pedido.tenantId));
+  const segundo = invitarEmpleado(pedido, await leerFoto(pedido.tenantId));
   if (segundo.tipo !== "lista") return responder(segundo);
   if ((await aplicarEfectoInvitacion(segundo.efecto)) === "ok") return responderGuardado(segundo);
 
   // P1-88: un tercer lista no se guardó. No devolver un link cuyo hash no está.
-  const tercero = invitarEmpleado(pedido, leerFoto(pedido.tenantId));
+  const tercero = invitarEmpleado(pedido, await leerFoto(pedido.tenantId));
   if (tercero.tipo === "lista") return Response.json({ resultado: "ya_pendiente" }, { status: 200 });
   return responder(tercero);
 }
@@ -132,8 +155,39 @@ async function guardar(pedido: PedidoInvitar): Promise<Response> {
 export const GET: APIRoute = async ({ request }) => {
   const dueno = exigirDuenoDeRequest(request);
   if (!dueno.ok) return dueno.respuesta;
-  const vista = proyectarUsuarios(leerFoto(dueno.tenantId), new Date());
-  return Response.json(vista);
+  const foto = await leerFoto(dueno.tenantId);
+  const vista = proyectarUsuarios(foto, new Date());
+  let turnosActivos: Array<{
+    turno_id: string;
+    turno: string;
+    fecha_jornada: string;
+    entregado_por: string;
+    abierto_por_sub: string | null;
+    nombre_empleado: string | null;
+    pendiente_cierre_dueno: boolean;
+  }> = [];
+  try {
+    const pendientes = await conTenant(dueno.tenantId, () => listarTurnosPendientes());
+    turnosActivos = pendientes.map((t) => {
+      const u = t.abiertoPorSub ? control.users.get(t.abiertoPorSub) : undefined;
+      return {
+        turno_id: t.id,
+        turno: t.turno,
+        fecha_jornada: t.fechaJornada,
+        entregado_por: t.entregadoPor,
+        abierto_por_sub: t.abiertoPorSub ?? null,
+        nombre_empleado: u?.nombre ?? u?.email ?? t.entregadoPor,
+        pendiente_cierre_dueno: t.pendienteCierreDueno === true,
+      };
+    });
+  } catch {
+    turnosActivos = [];
+  }
+  return Response.json({
+    ...vista,
+    plan: foto.plan,
+    turnos_activos: turnosActivos,
+  });
 };
 
 export const POST: APIRoute = async ({ request }) => {
@@ -152,10 +206,17 @@ export const POST: APIRoute = async ({ request }) => {
     return jsonError("El cuerpo no es JSON válido.", 422);
   }
   const crudo = body as { email?: unknown; intencion?: unknown };
-  const email = typeof crudo.email === "string" ? parseEmailInvitacion(crudo.email) : null;
-  if (!email) return jsonError("El email no es válido.", 422);
   const intencion = parseIntencion(crudo.intencion);
   if (!intencion) return jsonError("La intención no es válida.", 422);
+
+  // P10-109 [rol]: email es opcional en crear para links únicos sin email previo.
+  let email: ReturnType<typeof parseEmailInvitacion> = null;
+  if (typeof crudo.email === "string" && crudo.email.trim() !== "") {
+    email = parseEmailInvitacion(crudo.email);
+    if (!email) return jsonError("El email no es válido.", 422);
+  } else if (intencion === "reenviar") {
+    return jsonError("El email no es válido.", 422);
+  }
 
   return guardar({
     tenantId: dueno.tenantId,
@@ -165,4 +226,37 @@ export const POST: APIRoute = async ({ request }) => {
     origen: new URL(request.url).origin,
     ahora: new Date(),
   });
+};
+
+export const DELETE: APIRoute = async ({ request }) => {
+  const dueno = exigirDuenoDeRequest(request);
+  if (!dueno.ok) return dueno.respuesta;
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("El cuerpo no es JSON válido.", 422);
+  }
+  const tokenHash =
+    body && typeof body === "object" && typeof (body as { token_hash?: unknown }).token_hash === "string"
+      ? (body as { token_hash: string }).token_hash.trim()
+      : "";
+  if (!tokenHash) return jsonError("Falta la invitación a cancelar.", 422);
+  const inv = control.invitations.get(tokenHash);
+  if (!inv || inv.tenantId !== dueno.tenantId) {
+    return jsonError("Invitación no encontrada.", 404);
+  }
+  inv.estado = "cancelada";
+  const db = controlDb();
+  if (db) {
+    try {
+      await db
+        .update(invitations)
+        .set({ estado: "cancelada" })
+        .where(and(eq(invitations.tokenHash, tokenHash), eq(invitations.tenantId, dueno.tenantId)));
+    } catch {
+      // Fallback al estado en memoria.
+    }
+  }
+  return Response.json({ ok: true });
 };

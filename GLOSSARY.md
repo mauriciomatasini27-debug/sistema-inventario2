@@ -118,6 +118,14 @@ _Avoid_: owner, admin, usuario dueño
 La persona que trabaja en un Tenant (Comercio) sin administrarlo. Tiene su propio tour y una checklist corta, y no recibe el diálogo de bienvenida ni el cuestionario del Dueño.
 _Avoid_: usuario, operador
 
+**Empleado en turno**:
+Empleado que tiene un turno de caja abierto en ese momento dentro del Tenant (Comercio). Si es quitado del comercio mientras está en turno, su acceso se revoca de inmediato y el turno queda pendiente de cierre por el Dueño.
+_Avoid_: operador activo, cajero online
+
+**Panel empleados**:
+Pantalla exclusiva del Dueño donde ve qué Empleado está en turno, administra sus Empleados activos (incluido quitarlos del comercio) y gestiona las Invitaciones de empleado dentro de su Cupo de empleados.
+_Avoid_: panel usuarios, gestión de usuarios, equipo
+
 ## Onboarding
 
 **Cuestionario de configuración**:
@@ -137,8 +145,20 @@ _Avoid_: espejo, respaldo en Google, backup
 ## Planes y suscripciones
 
 **Plan de suscripción**:
-Nivel mensual contratado por un Tenant (Comercio) — `Básico`, `Plus` o `Pro` — que define sus módulos habilitados, cupos y precio en Pesos argentinos.
+Nivel mensual contratado por un Tenant (Comercio) — `Básico`, `Plus` o `Pro` — que define sus módulos habilitados y cupos. `Básico` y `Plus` tienen precio mensual fijo en Pesos argentinos; `Pro` tiene precio y Cupo de empleados acordados a medida.
 _Avoid_: tier, paquete, plan base/demo
+
+**Cupo de empleados**:
+Cantidad máxima de Empleados activos permitidos simultáneamente en un Tenant (Comercio) según su Plan de suscripción (`0` en Básico, hasta `2` en Plus, y configurable a medida o ilimitado en Pro). El Dueño no consume cupo.
+_Avoid_: límite de usuarios, asientos, seats
+
+**Consulta Pro**:
+Solicitud comercial enviada desde la landing por un interesado en el Plan Pro para relevar necesidades y acordar precio y Cupo de empleados a medida desde el Panel admin.
+_Avoid_: lead, ticket de ventas, contacto pro
+
+**Invitación de empleado**:
+Enlace de un solo uso y con vencimiento generado por el Dueño dentro de su Cupo de empleados, que vincula al primer Empleado que ingresa con su cuenta de Google al Tenant (Comercio) sin requerir email previo.
+_Avoid_: invite por mail, link abierto permanente
 
 **Suscripción**:
 Vínculo comercial entre un Tenant (Comercio) y un Plan de suscripción, con su origen de cobro (Mercado Pago o Manual), ciclo mensual y posible cambio programado.

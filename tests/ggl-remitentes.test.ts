@@ -24,7 +24,7 @@ describe.skipIf(!hayPG)("GGL-REMITENTES pausar remitente", () => {
     sql = postgres(url, { max: 1 });
     const [t] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, plan)
-      values ('Remitentes', ${`rem-${randomUUID().slice(0, 8)}`}, 'demo')
+      values ('Remitentes', ${`rem-${randomUUID().slice(0, 8)}`}, 'basico')
       returning id
     `;
     if (!t) throw new Error("sin tenant");

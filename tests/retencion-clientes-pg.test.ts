@@ -48,7 +48,7 @@ describe.skipIf(!hayPG)("P10-90 retención de datos de clientes", () => {
   async function tenant(nombre: string, estado: string, extra: { esDemo?: boolean; trialHasta?: string } = {}) {
     const [f] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, estado, plan, es_demo, trial_hasta)
-      values (${nombre}, ${`ret-${randomUUID().slice(0, 8)}`}, ${estado}, 'base', ${extra.esDemo ?? false}, ${extra.trialHasta ?? null})
+      values (${nombre}, ${`ret-${randomUUID().slice(0, 8)}`}, ${estado}, 'basico', ${extra.esDemo ?? false}, ${extra.trialHasta ?? null})
       returning id
     `;
     if (!f) throw new Error("no se creó el tenant");
@@ -574,7 +574,7 @@ describe.skipIf(!hayPG)("P10-90 retención de datos de clientes", () => {
       nombreComercio: "Demo a purgar",
       slug: `ret-${id.slice(0, 8)}`,
       estado: "activo",
-      plan: "demo",
+      plan: "basico",
       moneda: "ARS",
       ownerGoogleSub: "sub-demo",
       esDemo: true,

@@ -10,6 +10,8 @@ import { crearAlmacenProductos, crearAlmacenSuppliers } from "../../../lib/repos
 import { calcularChecklist, leerOnboarding } from "../../../modules/onboarding/onboarding.js";
 import { tenantDelCuestionario } from "../../../modules/onboarding/acceso-tenant.js";
 import { pasos_para_rol } from "../../../modules/onboarding/tour.js";
+import { cupoEmpleadosEfectivo } from "../../../modules/planes/catalogo.js";
+import { leerSuscripcionActiva } from "../../../lib/repos/planes.js";
 
 export const prerender = false;
 
@@ -84,9 +86,19 @@ export const GET: APIRoute = async ({ request }) => {
     (l) => l.tenantId === tenantId && l.googleSub === ctx.googleSub && l.estado === "verificado",
   );
   const conteos = await conteosDelComercio(tenantId);
+  let cupoEmpleadosCustom: number | null = null;
+  try {
+    const sub = await leerSuscripcionActiva(tenantId);
+    cupoEmpleadosCustom = sub?.cupoEmpleadosCustom ?? null;
+  } catch {
+    cupoEmpleadosCustom = null;
+  }
+  const cupoEmpleados = cupoEmpleadosEfectivo(tenant?.plan, cupoEmpleadosCustom);
+  const permiteEmpleados = cupoEmpleados === null || cupoEmpleados > 0;
   const checklist = calcularChecklist(estado, {
     ...conteos,
     whatsappVerificado,
+    permiteEmpleados,
   });
   const ejemplo = [...control.ejemplos.values()].find((e) => e.tenantRealId === tenantId) ?? null;
   // TB-165 [tenant]: el cuestionario no re-pregunta estos datos; los expone completos.
@@ -97,6 +109,8 @@ export const GET: APIRoute = async ({ request }) => {
           nombre: tenant.nombreComercio,
           estado: tenant.estado,
           plan: tenant.plan,
+          permite_empleados: permiteEmpleados,
+          cupo_empleados: cupoEmpleados,
           rubro: tenant.rubro ?? null,
           whatsapp: numeroWhatsapp,
         }

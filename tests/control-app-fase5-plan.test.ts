@@ -57,7 +57,7 @@ describe("fase 5: cambio de plan desde el panel", () => {
     const viejo = sesion("admin-1", new Date(Date.now() - 6 * 60_000).toISOString());
     expect((await cambiar(viejo, { tenant_id: "t1", plan: "plus" })).status).toBe(401);
     const fresco = sesion("admin-1", new Date().toISOString());
-    expect((await cambiar(fresco, { tenant_id: "t1", plan: "pro" })).status).toBe(422);
+    expect((await cambiar(fresco, { tenant_id: "t1", plan: "inexistente" })).status).toBe(422);
     expect((await cambiar(fresco, { tenant_id: "no-existe", plan: "plus" })).status).toBe(404);
   });
 
@@ -74,7 +74,7 @@ describe("fase 5: cambio de plan desde el panel", () => {
     };
     const fila = lista.tenants.find((x) => x["id"] === "t1");
     expect(fila?.["plan"]).toBe("plus");
-    expect(fila?.["usuarios"]).toMatchObject({ ocupados: 1, limite: 10 });
+    expect(fila?.["usuarios"]).toMatchObject({ ocupados: 1, limite: 3 });
     const acto = adminStore.actos.find((a) => a.actoKind === "cambio_plan");
     expect(acto?.detalle).toMatchObject({ kind: "cambio_plan", tenantId: "t1", de: "base", a: "plus", motivo: "upgrade de prueba" });
   });
@@ -104,8 +104,8 @@ describe("fase 5: cambio de plan desde el panel", () => {
     expect(r.status).toBe(200);
     const body = (await r.json()) as { excede_cupo: boolean; usuarios: { ocupados: number; limite_nuevo: number } };
     expect(body.excede_cupo).toBe(true);
-    expect(body.usuarios).toMatchObject({ ocupados: 3, limite_nuevo: 2 });
-    expect(control.tenants.get("t1")?.plan).toBe("base");
+    expect(body.usuarios).toMatchObject({ ocupados: 3, limite_nuevo: 1 });
+    expect(control.tenants.get("t1")?.plan).toBe("basico");
     const email = parseEmailInvitacion("nuevo@x.test");
     expect(email).toBeTruthy();
     const intento = invitarEmpleado(
@@ -131,6 +131,6 @@ describe("fase 5: cambio de plan desde el panel", () => {
     const lista = (await ((await getTenants(ctx("http://x/api/admin/tenants", cookie(plano)))) as Response).json()) as {
       tenants: Array<Record<string, unknown>>;
     };
-    expect(lista.tenants.find((x) => x["id"] === "t1")?.["usuarios"]).toMatchObject({ ocupados: 2, limite: 2 });
+    expect(lista.tenants.find((x) => x["id"] === "t1")?.["usuarios"]).toMatchObject({ ocupados: 2, limite: 1 });
   });
 });

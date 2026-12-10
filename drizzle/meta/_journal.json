@@ -470,6 +470,13 @@
       "when": 1796601600000,
       "tag": "0066_planes_mp_estado_cobro",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796688000000,
+      "tag": "0067_planes_empleados_turnos",
+      "breakpoints": true
     }
   ]
 }

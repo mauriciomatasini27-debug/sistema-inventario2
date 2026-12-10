@@ -666,6 +666,9 @@ export interface SuscripcionPlanes {
   estadoCobro?: EstadoCobroSuscripcion | undefined;
   proximoCobro?: Date | null | undefined;
   fechaPrimerRechazo?: Date | null | undefined;
+  precioMensualArsCustom?: number | null | undefined;
+  cupoEmpleadosCustom?: number | null | undefined;
+  mpInitPointPendiente?: string | null | undefined;
 }
 
 const suscripcionesPlanes = new Map<string, SuscripcionPlanes>();

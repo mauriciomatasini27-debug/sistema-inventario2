@@ -53,8 +53,7 @@ describe.skipIf(!hayPG)("GGL-PANEL salud, desconexión e invalid_grant", () => {
       values (
         ${tenantId},
         'Panel Gmail',
-        ${`panel-${randomUUID().slice(0, 8)}`},
-        'demo',
+        ${`panel-${randomUUID().slice(0, 8)}`}, 'basico',
         'activo',
         ${googleSub}
       )
@@ -66,7 +65,7 @@ describe.skipIf(!hayPG)("GGL-PANEL salud, desconexión e invalid_grant", () => {
       nombreComercio: "Panel Gmail",
       slug: "panel-gmail",
       estado: "activo",
-      plan: "demo",
+      plan: "basico",
       moneda: "ARS",
       ownerGoogleSub: googleSub,
       esDemo: false,
@@ -210,7 +209,7 @@ describe.skipIf(!hayPG)("GGL-PANEL salud, desconexión e invalid_grant", () => {
     const otroTenant = randomUUID();
     await sql!`
       insert into tenants (id, nombre_comercio, slug, plan, estado, owner_google_sub)
-      values (${otroTenant}, 'Otro', ${`otro-${randomUUID().slice(0, 6)}`}, 'demo', 'activo', ${googleSub})
+      values (${otroTenant}, 'Otro', ${`otro-${randomUUID().slice(0, 6)}`}, 'basico', 'activo', ${googleSub})
     `;
     const otra = await guardarConexionGmail({
       tenantId: otroTenant,

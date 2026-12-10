@@ -1,38 +1,50 @@
 ---
 import HojaModal from "../../../components/ui/HojaModal.astro";
 ---
+  <section class="card" id="turno-activo-card">
+    <h2>Empleado en turno</h2>
+    <p class="estado" id="turno-activo-estado" role="status">Cargando…</p>
+    <ul class="lista" id="lista-turnos-activos"></ul>
+  </section>
+
   <section class="card" id="equipo">
-    <h2>Equipo</h2>
+    <h2>Panel empleados</h2>
     <p class="estado tnum" id="cupo" role="status">Cargando…</p>
-    <ul class="lista" id="miembros"></ul>
+    <ul class="lista lista-miembros" id="miembros"></ul>
   </section>
 
   <div class="usuarios-acciones">
-    <button type="button" id="abrir-invitar">+ Invitar</button>
-    <p id="cupo-lleno" class="estado" hidden>Cupo lleno. <a href="/panel/ajustes?seccion=plan">Ver planes</a></p>
+    <button type="button" id="abrir-invitar">+ Invitar empleado</button>
+    <p id="cupo-lleno" class="estado" hidden>Cupo lleno en tu plan. <a href="/panel/ajustes?seccion=plan">Ver planes</a></p>
   </div>
 
-  <HojaModal id="hoja-invitar" titulo="Invitar usuario">
+  <HojaModal id="hoja-invitar" titulo="Invitar empleado">
     <section class="card" id="invitar">
       <form id="form-invitar" class="usuarios-form">
-        <label>Email
-          <input id="email" name="email" type="email" autocomplete="email" required />
+        <p class="estado">
+          Generá un enlace de un solo uso (válido por 7 días) para mandárselo por WhatsApp. No necesitás saber su email.
+        </p>
+        <label>Email del empleado (opcional)
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="Opcional: si lo dejás vacío sirve para cualquier cuenta Google" />
         </label>
-        <button type="submit" id="enviar">Invitar</button>
+        <button type="submit" id="enviar">Generar link de invitación</button>
       </form>
       <p id="aviso-invitar" class="estado" role="status"></p>
       <div id="link-listo" class="usuarios-form" hidden>
         <label>Enlace de invitación
           <input id="link" type="text" readonly />
         </label>
-        <button type="button" id="copiar" class="btn-secundario">Copiar enlace</button>
+        <div class="usuarios-acciones" style="margin:0">
+          <button type="button" id="copiar" class="btn-secundario">Copiar enlace</button>
+          <a id="wa-invitar" class="btn-secundario" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a>
+        </div>
         <p id="aviso-correo" class="estado"></p>
       </div>
     </section>
   </HojaModal>
 
   <section class="card" id="pendientes">
-    <h2>Pendientes</h2>
+    <h2>Invitaciones pendientes</h2>
     <ul class="lista lista-pendientes" id="lista-pendientes"></ul>
     <p id="vacio-pendientes" class="estado" hidden>No hay invitaciones pendientes.</p>
   </section>
@@ -42,6 +54,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   .usuarios-form { display: flex; flex-direction: column; gap: 12px; }
   .usuarios-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
   .lista :global(li) { overflow-wrap: anywhere; margin-bottom: 6px; }
+  .lista-miembros :global(li),
   .lista-pendientes :global(li) {
     display: flex;
     flex-wrap: wrap;
@@ -57,9 +70,27 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   import { toast } from "sonner";
   import { conectarHojaModal } from "../../../lib/hoja-modal.js";
 
-  type Miembro = { email: string; rol: "dueno" | "empleado" };
-  type Invitacion = { email: string; estado: "pendiente" | "vencida"; expiraAt: string };
-  type Vista = { limite: number; ocupados: number; miembros: Miembro[]; invitaciones: Invitacion[] };
+  type Miembro = { googleSub?: string; email: string; nombre?: string | null; rol: "dueno" | "empleado" };
+  type Invitacion = { tokenHash: string; email: string | null; estado: "pendiente" | "vencida"; expiraAt: string };
+  type TurnoActivo = {
+    turno_id: string;
+    turno: string;
+    fecha_jornada: string;
+    entregado_por: string;
+    abierto_por_sub: string | null;
+    nombre_empleado: string | null;
+    pendiente_cierre_dueno: boolean;
+  };
+  type Vista = {
+    plan?: string;
+    limite: number;
+    ocupados: number;
+    cupoEmpleados: number | null;
+    empleadosActivos: number;
+    miembros: Miembro[];
+    invitaciones: Invitacion[];
+    turnos_activos?: TurnoActivo[];
+  };
   type Cuerpo = {
     resultado?: string;
     link?: string;
@@ -79,10 +110,15 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   const aviso = $("aviso-invitar");
   const linkListo = $("link-listo");
   const linkInput = $("link");
+  const waInvitar = $("wa-invitar");
   const avisoCorreo = $("aviso-correo");
   const form = $("form-invitar");
   const enviarBtn = $("enviar");
   const copiar = $("copiar");
+  const abrirInvitar = $("abrir-invitar");
+  const cupoLleno = $("cupo-lleno");
+  const turnoEstado = $("turno-activo-estado");
+  const listaTurnos = $("lista-turnos-activos");
 
   function fecha(iso: string): string {
     const d = new Date(iso);
@@ -90,13 +126,103 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     return d.toLocaleString("es-AR");
   }
 
+  async function quitarEmpleado(m: Miembro) {
+    if (!m.googleSub) return;
+    const ok = window.confirm(
+      `¿Quitar a ${m.nombre || m.email} del comercio? Perderá acceso de inmediato (su historial se conserva).`,
+    );
+    if (!ok) return;
+    const res = await fetch("/api/invitations/revocar-empleado", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ google_sub: m.googleSub }),
+    });
+    const j = await res.json().catch((err) => { console.warn("[panel-empleados] respuesta sin JSON", err); return {}; });
+    if (!res.ok) {
+      toast.error(j.error || "No se pudo quitar al empleado.");
+      return;
+    }
+    if (j.turnos_pendientes_cierre > 0) {
+      toast.success("Empleado quitado. Tenés un turno abierto pendiente de cierre en Caja.");
+    } else {
+      toast.success("Empleado quitado del comercio.");
+    }
+    await cargar();
+  }
+
+  async function cancelarInvitacion(tokenHash: string) {
+    const res = await fetch("/api/invitations", {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token_hash: tokenHash }),
+    });
+    if (!res.ok) {
+      toast.error("No se pudo cancelar la invitación.");
+      return;
+    }
+    toast.success("Invitación cancelada.");
+    await cargar();
+  }
+
   function pintar(vista: Vista) {
-    if (cupo) cupo.textContent = `${vista.ocupados} de ${vista.limite} usuarios`;
+    const turnos = vista.turnos_activos ?? [];
+    if (turnoEstado && listaTurnos) {
+      listaTurnos.replaceChildren();
+      if (!turnos.length) {
+        turnoEstado.textContent = "No hay ningún turno de caja abierto en este momento.";
+      } else {
+        turnoEstado.textContent = `${turnos.length} turno(s) abierto(s):`;
+        for (const t of turnos) {
+          const li = document.createElement("li");
+          const quien = t.nombre_empleado || t.entregado_por;
+          li.textContent = t.pendiente_cierre_dueno
+            ? `${quien} · Turno ${t.turno} (${t.fecha_jornada}) — Pendiente de cierre por el Dueño`
+            : `${quien} · Turno ${t.turno} (${t.fecha_jornada}) — En turno`;
+          if (t.pendiente_cierre_dueno) {
+            const a = document.createElement("a");
+            a.href = "/panel/caja";
+            a.textContent = " Cerrar en Caja";
+            li.append(a);
+          }
+          listaTurnos.append(li);
+        }
+      }
+    }
+
+    const cupoEmp = vista.cupoEmpleados;
+    const empActivos = vista.empleadosActivos ?? vista.miembros.filter((m) => m.rol === "empleado").length;
+    if (cupo) {
+      if (cupoEmp === 0) {
+        cupo.textContent = "Plan Básico: 0 empleados permitidos (solo Dueño).";
+      } else if (cupoEmp === null) {
+        cupo.textContent = `${empActivos} empleado(s) activo(s) · Cupo ilimitado (Plan Pro).`;
+      } else {
+        cupo.textContent = `${empActivos} de ${cupoEmp} empleados activos`;
+      }
+    }
+    const sinLugar = cupoEmp !== null && empActivos >= cupoEmp;
+    if (abrirInvitar instanceof HTMLButtonElement) abrirInvitar.disabled = sinLugar;
+    if (cupoLleno) cupoLleno.hidden = !sinLugar;
+
     if (miembros) {
       miembros.replaceChildren();
       for (const m of vista.miembros) {
         const li = document.createElement("li");
-        li.textContent = `${m.email} · ${m.rol === "dueno" ? "Dueño" : "Empleado"}`;
+        const span = document.createElement("span");
+        const label = m.nombre ? `${m.nombre} (${m.email})` : m.email;
+        const enTurno = Boolean(m.googleSub && turnos.some((t) => t.abierto_por_sub === m.googleSub && !t.pendiente_cierre_dueno));
+        span.textContent = `${label} · ${m.rol === "dueno" ? "Dueño" : "Empleado"}${enTurno ? " · En turno" : ""}`;
+        li.append(span);
+        if (m.rol === "empleado" && m.googleSub) {
+          const btnQuitar = document.createElement("button");
+          btnQuitar.type = "button";
+          btnQuitar.className = "btn-secundario";
+          btnQuitar.textContent = "Quitar del comercio";
+          btnQuitar.addEventListener("click", () => void quitarEmpleado(m));
+          li.append(btnQuitar);
+        }
         miembros.append(li);
       }
     }
@@ -108,15 +234,27 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       const li = document.createElement("li");
       const texto = document.createElement("span");
       texto.className = "tnum";
-      texto.textContent = `${inv.email} · vence ${fecha(inv.expiraAt)}`;
-      const boton = document.createElement("button");
-      boton.type = "button";
-      boton.className = "btn-secundario";
-      boton.textContent = "Reenviar";
-      boton.addEventListener("click", () => {
-        void enviar(inv.email, "reenviar");
-      });
-      li.append(texto, boton);
+      texto.textContent = `${inv.email ?? "Link de un solo uso"} · vence ${fecha(inv.expiraAt)}`;
+      const acciones = document.createElement("span");
+      acciones.style.display = "inline-flex";
+      acciones.style.gap = "8px";
+      if (inv.email) {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "btn-secundario";
+        boton.textContent = "Reenviar";
+        boton.addEventListener("click", () => {
+          void enviar(inv.email!, "reenviar");
+        });
+        acciones.append(boton);
+      }
+      const btnCancelar = document.createElement("button");
+      btnCancelar.type = "button";
+      btnCancelar.className = "btn-secundario";
+      btnCancelar.textContent = "Cancelar";
+      btnCancelar.addEventListener("click", () => void cancelarInvitacion(inv.tokenHash));
+      acciones.append(btnCancelar);
+      li.append(texto, acciones);
       lista.append(li);
     }
   }
@@ -138,9 +276,12 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     if (!(linkInput instanceof HTMLInputElement) || !linkListo) return;
     linkInput.value = link;
     linkListo.hidden = false;
+    if (waInvitar instanceof HTMLAnchorElement) {
+      waInvitar.href = "https://wa.me/?text=" + encodeURIComponent(`Sumate como empleado al comercio con este enlace: ${link}`);
+    }
     if (avisoCorreo) {
       avisoCorreo.textContent =
-        avisoMail === "enviado" ? "También mandamos el enlace por correo." : "No salió el correo. Este enlace alcanza.";
+        avisoMail === "enviado" ? "También mandamos el enlace por correo." : "Compartí este enlace por WhatsApp con tu empleado.";
     }
   }
 
@@ -151,7 +292,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       case "ya_miembro":
         return "Esa persona ya está en el equipo.";
       case "cupo_lleno":
-        return `El plan no tiene lugar. Ocupan ${cuerpo.ocupados ?? "?"} de ${cuerpo.limite ?? "?"}.`;
+        return `El plan no tiene lugar para más empleados (${cuerpo.ocupados ?? "?"} de ${cuerpo.limite ?? "?"}).`;
       case "nada_que_reenviar":
         return "No hay una invitación vigente para reenviar.";
       default:
@@ -163,11 +304,13 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     if (enviarBtn instanceof HTMLButtonElement) enviarBtn.disabled = true;
     if (aviso) aviso.textContent = "";
     try {
+      const payload: Record<string, string> = { intencion };
+      if (email.trim()) payload.email = email.trim();
       const res = await fetch("/api/invitations", {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, intencion }),
+        body: JSON.stringify(payload),
       });
       let cuerpo: Cuerpo = {};
       try {
@@ -185,13 +328,12 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       }
       if ((cuerpo.resultado === "creada" || cuerpo.resultado === "reenviada") && typeof cuerpo.link === "string") {
         mostrarLink(cuerpo.link, cuerpo.aviso);
-        if (aviso) aviso.textContent = cuerpo.resultado === "reenviada" ? "Listo. El enlace anterior ya no sirve." : "Listo.";
-        toast.success("Enlace listo para copiar");
+        if (aviso) aviso.textContent = cuerpo.resultado === "reenviada" ? "Listo. El enlace anterior ya no sirve." : "Enlace listo.";
+        toast.success("Enlace listo para compartir");
         await cargar();
         return;
       }
       if (linkListo && cuerpo.resultado !== "creada" && cuerpo.resultado !== "reenviada") linkListo.hidden = true;
-      const cupoLleno = $("cupo-lleno");
       if (cupoLleno) cupoLleno.hidden = cuerpo.resultado !== "cupo_lleno";
       if (aviso) aviso.textContent = textoResultado(cuerpo);
       if (!res.ok) toast.error(textoResultado(cuerpo));
@@ -205,8 +347,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     form.addEventListener("submit", (evento) => {
       evento.preventDefault();
       const email = form.querySelector("#email");
-      if (!(email instanceof HTMLInputElement)) return;
-      void enviar(email.value, "crear");
+      void enviar(email instanceof HTMLInputElement ? email.value : "", "crear");
     });
   }
 
@@ -226,11 +367,11 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   }
 
   const hojaInvitar = conectarHojaModal($("hoja-invitar") as HTMLDialogElement);
-  $("abrir-invitar")?.addEventListener("click", () => hojaInvitar.abrir());
+  abrirInvitar?.addEventListener("click", () => hojaInvitar.abrir());
   if (sessionStorage.getItem("panel-reauth-invitar") === "1") {
     sessionStorage.removeItem("panel-reauth-invitar");
     hojaInvitar.abrir();
-    if (aviso) aviso.textContent = "Identidad confirmada. Completá el email para invitar.";
+    if (aviso) aviso.textContent = "Identidad confirmada. Generá el link de invitación.";
   }
 
   void cargar();

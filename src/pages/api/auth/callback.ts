@@ -173,7 +173,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
   if (hashBuscado) await leerInvitacionPorHash(hashBuscado);
   const candidatas = [...control.invitations.values()].filter((c) => {
     if (hashBuscado) return c.tokenHash === hashBuscado;
-    return c.estado === "pendiente" && normalizarEmail(c.email) === email;
+    return c.estado === "pendiente" && c.email != null && normalizarEmail(c.email) === email;
   });
   for (const inv of candidatas) {
     const tenant = control.tenants.get(inv.tenantId);
@@ -203,6 +203,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
     });
     if (!d.acepta) continue;
     const aceptada = await aplicarAceptacionInvitacion(inv, identidad.sub);
+    if (!aceptada.ok) continue;
     tenantId = aceptada.tenantId;
     break;
   }

@@ -23,7 +23,7 @@ export const DIAS_PRUEBA_GRATIS = 14;
 export interface SolicitudAlta {
   ownerGoogleSub: string;
   nombreComercio: string;
-  plan: "demo" | "base" | "plus";
+  plan: "basico" | "plus" | "pro" | "demo" | "base";
   requestKey: string;
 }
 

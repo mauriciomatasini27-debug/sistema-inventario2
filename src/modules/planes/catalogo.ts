@@ -50,6 +50,27 @@ export const CUPOS_WHATSAPP_MENSUALES: Readonly<Record<PlanId, number>> = Object
   pro: 150,
 });
 
+// P10-109 [tenant]: Cupo de empleados excluye al Dueño; null = a medida/ilimitado en Pro.
+export const CUPO_EMPLEADOS_DEFAULT: Readonly<Record<PlanId, number | null>> = Object.freeze({
+  basico: 0,
+  plus: 2,
+  pro: null,
+});
+
+export function normalizarPlanId(valor: string | null | undefined): PlanId {
+  if (valor === "plus") return "plus";
+  if (valor === "pro") return "pro";
+  return "basico";
+}
+
+export function cupoEmpleadosEfectivo(plan: string | null | undefined, cupoCustom?: number | null): number | null {
+  const id = normalizarPlanId(plan);
+  if (id === "pro" && cupoCustom !== undefined && cupoCustom !== null && cupoCustom >= 0) {
+    return cupoCustom;
+  }
+  return CUPO_EMPLEADOS_DEFAULT[id];
+}
+
 // TARIFA-META: la tarifa USD de WhatsApp/Meta no se publica ni se fija en el
 // catálogo de planes (confirmar contra Meta; ver costos-por-cliente). Evita
 // hardcodear la tarifa Meta como verdad de producto mientras el catálogo sigue ejemplo.

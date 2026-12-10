@@ -41,12 +41,12 @@ describe.skipIf(!hayPG)("GGL-P240-FIX regresiones ingesta Gmail", () => {
     sql = postgres(url, { max: 1 });
     const [t1] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, plan)
-      values ('P240 A', ${`p240a-${randomUUID().slice(0, 8)}`}, 'demo')
+      values ('P240 A', ${`p240a-${randomUUID().slice(0, 8)}`}, 'basico')
       returning id
     `;
     const [t2] = await sql<{ id: string }[]>`
       insert into tenants (nombre_comercio, slug, plan)
-      values ('P240 B', ${`p240b-${randomUUID().slice(0, 8)}`}, 'demo')
+      values ('P240 B', ${`p240b-${randomUUID().slice(0, 8)}`}, 'basico')
       returning id
     `;
     if (!t1 || !t2) throw new Error("sin tenants");
@@ -200,7 +200,7 @@ describe.skipIf(!hayPG)("GGL-P240-FIX regresiones ingesta Gmail", () => {
     const otroTenant = randomUUID();
     await sql!`
       insert into tenants (id, nombre_comercio, slug, plan)
-      values (${otroTenant}, 'Labels', ${`lbl-${randomUUID().slice(0, 6)}`}, 'demo')
+      values (${otroTenant}, 'Labels', ${`lbl-${randomUUID().slice(0, 6)}`}, 'basico')
     `;
 
     const conexion = await guardarConexionGmail({

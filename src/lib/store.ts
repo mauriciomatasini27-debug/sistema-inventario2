@@ -506,7 +506,7 @@ export interface ControlMembership {
 export interface ControlInvitation {
   tokenHash: string;
   tenantId: string;
-  email: string;
+  email: string | null;
   rol: "dueno" | "empleado";
   permisos: string[];
   estado: "pendiente" | "aceptada" | "vencida" | "cancelada";

@@ -264,6 +264,9 @@ export interface Suscripcion {
   readonly proximoCobro?: Date | null;
   readonly fechaPrimerRechazo?: Date | null;
   readonly proveedorRef?: string | null;
+  readonly precioMensualArsCustom?: number | null;
+  readonly cupoEmpleadosCustom?: number | null;
+  readonly mpInitPointPendiente?: string | null;
 }
 
 export interface CrearSuscripcionArgs {

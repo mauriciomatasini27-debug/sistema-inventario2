@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { esRutaDatos } from "../../src/lib/tenant-context.js";
@@ -57,6 +57,9 @@ const EXCEPCIONES_CONTROL: ReadonlySet<string> = new Set([
   "/api/email/send",
   // GGL-S13: webhook Svix externo sin sesión; el comercio sale del HMAC del destino en control DB.
   "/api/email/inbound",
+  // P10-109: rutas de control de Panel empleados con exigirDuenoDeRequest que leen/marcan turnos activos via conTenant.
+  "/api/invitations",
+  "/api/invitations/revocar-empleado",
   // GGL-S13: job de sistema con X-Job-Secret por correrJob, igual que gmail-ingesta.
   "/api/jobs/email-inbound",
   "/api/jobs/alertas-stock",
@@ -110,9 +113,10 @@ describe("SEC2-S2 toda ruta de datos vive bajo un prefijo de PREFIJOS_DATOS", ()
   });
 
   it("las excepciones existen y usan datos de verdad", () => {
-    expect(EXCEPCIONES_CONTROL.size).toBe(32);
+    expect(EXCEPCIONES_CONTROL.size).toBe(34);
     for (const ruta of EXCEPCIONES_CONTROL) {
-      const archivo = `src/pages${ruta}.ts`;
+      const directo = `src/pages${ruta}.ts`;
+      const archivo = existsSync(directo) ? directo : `src/pages${ruta}/index.ts`;
       const src = readFileSync(archivo, "utf8");
       expect(USA_DATOS.test(src)).toBe(true);
       expect(esRutaDatos(ruta)).toBe(false);

@@ -70,7 +70,7 @@ describe.skipIf(!hayPG)("migración 0030 google", () => {
 
       const [tenant] = await sql<{ id: string }[]>`
         insert into tenants (nombre_comercio, slug, plan)
-        values ('Google 0030', ${`google-0030-${randomUUID().slice(0, 8)}`}, 'demo')
+        values ('Google 0030', ${`google-0030-${randomUUID().slice(0, 8)}`}, 'basico')
         returning id
       `;
       if (!tenant) throw new Error("no se creó el tenant de prueba");

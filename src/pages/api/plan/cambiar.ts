@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
-import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
+import { contarEmpleadosActivos, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { cambioDePlan, planDe, type PlanId } from "../../../modules/planes/catalogo.js";
 import { fechaCambioDePlan, inicioDiaAR, posicionProrrateo } from "../../../modules/planes/ciclo.js";
@@ -66,6 +66,21 @@ export const POST: APIRoute = async ({ request }) => {
         });
       }
       return Response.json({ efecto: "sin_cambio", plan_actual: activa.planId, plan_programado: null, fecha_cambio: null });
+    }
+
+    if (destinoId === "basico") {
+      // P10-109 [tenant]: Plan Básico tiene Cupo de empleados 0; exigir quitar empleados antes de bajar.
+      const empleadosActivos = contarEmpleadosActivos(tenantId);
+      if (empleadosActivos > 0) {
+        return Response.json(
+          {
+            error: "empleados_activos",
+            message: "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.",
+            empleados_activos: empleadosActivos,
+          },
+          { status: 409 },
+        );
+      }
     }
 
     // PLAN-S3: el día sale de `desde` en fecha AR (ciclo de 30). El cobro se
