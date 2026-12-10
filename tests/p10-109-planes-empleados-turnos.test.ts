@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { cupoEmpleadosEfectivo, normalizarPlanId } from "../src/modules/planes/catalogo.js";
 import { crearInvitacion, decidirAceptacion } from "../src/modules/tenants/invitaciones.js";
@@ -5,6 +6,7 @@ import { invitarEmpleado } from "../src/modules/tenants/invitar-empleado.js";
 import { calcular_checklist } from "../src/modules/onboarding/checklist.js";
 import { limpiarConsultasProMemoria, crearConsultaPro, listarConsultasPro, actualizarConsultaPro } from "../src/lib/consultas-pro.js";
 import { POST as postConsultaPro } from "../src/pages/api/consultas-pro.js";
+import { GET as getAdminConsultasPro, PATCH as patchAdminConsultasPro } from "../src/pages/api/admin/consultas-pro.js";
 import { POST as postRevocarEmpleado } from "../src/pages/api/invitations/revocar-empleado.js";
 import { POST as postCambiarPlan } from "../src/pages/api/plan/cambiar.js";
 import { control } from "../src/lib/store.js";
@@ -252,5 +254,79 @@ describe("P10-109: Cupo de empleados, planes, Consulta Pro, invitaciones sin ema
     const data = (await res.json()) as { error: string; empleados_activos: number };
     expect(data.error).toBe("empleados_activos");
     expect(data.empleados_activos).toBe(1);
+  });
+
+  it("Admin Consultas Pro: GET lista y PATCH actualiza estado y notas_admin (y admin.astro cablea notas_admin)", async () => {
+    const prevAllow = process.env.ADMIN_ALLOWLIST_SUBS;
+    process.env.ADMIN_ALLOWLIST_SUBS = "admin-pro-1";
+    try {
+      const creada = await crearConsultaPro({
+        nombre: "Sofía",
+        comercio: "Mayorista Norte",
+        telefono: "1144445555",
+        mensaje: "Queremos plan Pro para 8 sucursales",
+      });
+
+      const sesNoAdmin = crearSesion({ googleSub: "otro-sub", tenantId: null });
+      control.sessions.set(sesNoAdmin.registro.idHash, { ...sesNoAdmin.registro, lastSeenAt: new Date().toISOString() });
+      const res403 = await getAdminConsultasPro(
+        reqCtx("http://x/api/admin/consultas-pro", {
+          method: "GET",
+          headers: { cookie: `__Host-sesion=${sesNoAdmin.idPlano}` },
+        }),
+      );
+      expect(res403.status).toBe(403);
+
+      const ahoraIso = new Date().toISOString();
+      const sesAdmin = crearSesion({ googleSub: "admin-pro-1", tenantId: null });
+      control.sessions.set(sesAdmin.registro.idHash, {
+        ...sesAdmin.registro,
+        lastSeenAt: ahoraIso,
+        reauthAt: ahoraIso,
+      });
+      const cookieAdmin = `__Host-sesion=${sesAdmin.idPlano}`;
+
+      const resGet1 = await getAdminConsultasPro(
+        reqCtx("http://x/api/admin/consultas-pro", {
+          method: "GET",
+          headers: { cookie: cookieAdmin },
+        }),
+      );
+      expect(resGet1.status).toBe(200);
+      const data1 = (await resGet1.json()) as { consultas: Array<{ id: string; estado: string; notasAdmin: string | null }> };
+      expect(data1.consultas).toHaveLength(1);
+      expect(data1.consultas[0]?.id).toBe(creada.id);
+      expect(data1.consultas[0]?.notasAdmin).toBeNull();
+
+      const resPatch = await patchAdminConsultasPro(
+        reqCtx("http://x/api/admin/consultas-pro", {
+          method: "PATCH",
+          headers: { cookie: cookieAdmin },
+          body: { id: creada.id, estado: "contactada", notas_admin: "Llamar el martes con propuesta" },
+        }),
+      );
+      expect(resPatch.status).toBe(200);
+      const patchData = (await resPatch.json()) as { consulta: { id: string; estado: string; notasAdmin: string | null } };
+      expect(patchData.consulta.estado).toBe("contactada");
+      expect(patchData.consulta.notasAdmin).toBe("Llamar el martes con propuesta");
+
+      const resGet2 = await getAdminConsultasPro(
+        reqCtx("http://x/api/admin/consultas-pro", {
+          method: "GET",
+          headers: { cookie: cookieAdmin },
+        }),
+      );
+      expect(resGet2.status).toBe(200);
+      const data2 = (await resGet2.json()) as { consultas: Array<{ id: string; estado: string; notasAdmin: string | null }> };
+      expect(data2.consultas[0]?.estado).toBe("contactada");
+      expect(data2.consultas[0]?.notasAdmin).toBe("Llamar el martes con propuesta");
+
+      const adminAstro = readFileSync("src/pages/admin.astro", "utf8");
+      expect(adminAstro).toContain("notas_admin");
+      expect(adminAstro).toContain("data-consulta-notas");
+    } finally {
+      if (prevAllow === undefined) delete process.env.ADMIN_ALLOWLIST_SUBS;
+      else process.env.ADMIN_ALLOWLIST_SUBS = prevAllow;
+    }
   });
 });
