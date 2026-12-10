@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fechaAR } from "../src/lib/fecha-ar.js";
 import { PLANES_EJEMPLO } from "../src/modules/planes/catalogo.js";
@@ -7,6 +9,7 @@ import {
   ORDEN_FEATURES,
   accionPlanDestino,
   avisoPruebaPanel,
+  errorCambioPlan,
   estadoPrueba,
   estadoRetornoMp,
   formatearPrecioArs,
@@ -337,5 +340,51 @@ describe("plan-panel: estado de prueba gratis y avisos en /panel", () => {
         hasta: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe("plan-panel: errorCambioPlan y cableado de AjustesPlan", () => {
+  it("409 empleados_activos devuelve el mensaje del servidor y enlace a Panel empleados", () => {
+    const res = errorCambioPlan(
+      {
+        error: "empleados_activos",
+        message: "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.",
+        empleados_activos: 2,
+      },
+      409,
+    );
+    expect(res).toEqual({
+      mensaje: "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.",
+      enlace: {
+        href: "/panel/ajustes?seccion=usuarios",
+        texto: "Ir a Panel empleados",
+      },
+    });
+  });
+
+  it("409 empleados_activos sin message usa texto claro por defecto", () => {
+    const res = errorCambioPlan({ error: "empleados_activos" }, 409);
+    expect(res.mensaje).toContain("Panel empleados");
+    expect(res.enlace).toEqual({
+      href: "/panel/ajustes?seccion=usuarios",
+      texto: "Ir a Panel empleados",
+    });
+  });
+
+  it("409 requiere_cobro y otros errores no agregan enlace a Panel empleados", () => {
+    expect(errorCambioPlan({ error: "requiere_cobro" }, 409)).toEqual({
+      mensaje: "Subir de plan necesita el cobro, que todavía no está disponible.",
+    });
+    expect(errorCambioPlan({ error: "sin_suscripcion" }, 409)).toEqual({
+      mensaje: "sin_suscripcion",
+    });
+  });
+
+  it("AjustesPlan.astro usa errorCambioPlan y renderiza el enlace en fijarEstadoAccion", () => {
+    const astro = readFileSync(resolve(process.cwd(), "src/pages/panel/_secciones/AjustesPlan.astro"), "utf8");
+    expect(astro).toContain("errorCambioPlan");
+    expect(astro).toContain("document.createElement(\"a\")");
+    expect(astro).toContain("a.href = enlace.href");
+    expect(astro).toContain("a.textContent = enlace.texto");
   });
 });

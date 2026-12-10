@@ -89,6 +89,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   .medidor-texto, .medidor-explicacion { font-variant-numeric: tabular-nums; font-size: 14px; }
   .medidor-explicacion { color: var(--tema-texto-suave); }
   .medidor-explicacion.es-error { color: var(--estado-peligro); }
+  .medidor-explicacion a { color: inherit; font-weight: 500; text-decoration: underline; }
   .plan-acciones-rapidas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .plan-botones { display: flex; flex-wrap: wrap; gap: 8px; }
   .lista :global(li) { margin-bottom: 6px; }
@@ -104,6 +105,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   import { toast } from "sonner";
   import {
     accionPlanDestino,
+    errorCambioPlan,
     estadoRetornoMp,
     formatearPrecioArs,
     mensajeErrorSuscripcionMp,
@@ -245,12 +247,20 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     el.hidden = false;
   }
 
-  function fijarEstadoAccion(mensaje, esError) {
+  function fijarEstadoAccion(mensaje: string, esError: boolean, enlace?: { href: string; texto: string }) {
     for (const id of ["plan-accion-estado", "plan-hoja-estado"]) {
       const el = $(id);
       if (!el) continue;
       el.classList.toggle("es-error", Boolean(esError));
-      el.textContent = mensaje;
+      el.textContent = "";
+      if (mensaje) el.append(document.createTextNode(mensaje));
+      if (enlace) {
+        if (mensaje) el.append(document.createTextNode(" "));
+        const a = document.createElement("a");
+        a.href = enlace.href;
+        a.textContent = enlace.texto;
+        el.append(a);
+      }
     }
   }
 
@@ -357,12 +367,9 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       return {};
     });
     if (!r.ok) {
-      const mensaje =
-        r.status === 409 && v.error === "requiere_cobro"
-          ? "Subir de plan necesita el cobro, que todavía no está disponible."
-          : textoError(v.error, r.status);
+      const { mensaje, enlace } = errorCambioPlan(v, r.status);
       toast.error(mensaje);
-      fijarEstadoAccion(mensaje, true);
+      fijarEstadoAccion(mensaje, true, enlace);
       bloquearBotones(false);
       return;
     }

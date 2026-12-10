@@ -339,6 +339,33 @@ export function mensajeErrorSuscripcionMp(error: unknown, status: number): strin
   return textoError(error, status);
 }
 
+export interface EnlaceErrorPlan {
+  readonly href: "/panel/ajustes?seccion=usuarios";
+  readonly texto: string;
+}
+
+export interface ErrorCambioPlan {
+  readonly mensaje: string;
+  readonly enlace?: EnlaceErrorPlan;
+}
+
+export function errorCambioPlan(cuerpo: Record<string, unknown>, status: number): ErrorCambioPlan {
+  if (status === 409 && cuerpo.error === "empleados_activos") {
+    const mensaje =
+      typeof cuerpo.message === "string" && cuerpo.message.trim().length > 0
+        ? cuerpo.message
+        : "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.";
+    return {
+      mensaje,
+      enlace: { href: "/panel/ajustes?seccion=usuarios", texto: "Ir a Panel empleados" },
+    };
+  }
+  if (status === 409 && cuerpo.error === "requiere_cobro") {
+    return { mensaje: "Subir de plan necesita el cobro, que todavía no está disponible." };
+  }
+  return { mensaje: textoError(cuerpo.error, status) };
+}
+
 export type TipoRetornoMp = "confirmando" | "pendiente" | "error";
 
 export interface EstadoRetornoMp {
