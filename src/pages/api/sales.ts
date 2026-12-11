@@ -12,6 +12,7 @@ import {
 import { BaseNoDisponible } from "../../lib/server-db.js";
 import { asegurarDoc, buscarDocPorKey } from "../../lib/repos/fiscal.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
+import { facturacionArcaHabilitada } from "../../lib/fiscal-gate.js";
 import { resolverSesion } from "../../lib/control.js";
 import { registrar_venta } from "../../modules/sales/registro_venta.js";
 import { descuentoSpecDesdePayload } from "../../modules/sales/descuentos.js";
@@ -120,6 +121,14 @@ export const POST: APIRoute = async ({ request }) => {
   // fiscal → 1 tx → espejo memoria. Sin DB (tests/build) resuelve por
   // memoria como antes. La puerta fiscal corre pre-apply para que un 422
   // fiscal no escriba nada (mismo orden histórico).
+  // P10-110 [fiscal]: sin Plan Pro activo la venta sigue pero no inicia comprobantes ARCA.
+  let arcaHabilitada: boolean;
+  try {
+    arcaHabilitada = (await facturacionArcaHabilitada()) === true;
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    throw e;
+  }
   const emisor = b.fiscal_emisor_condicion ?? "monotributo";
   const etapa = b.fiscal_emisor_etapa ?? 1;
   let reg: Awaited<ReturnType<typeof registrar_venta>>;
@@ -141,6 +150,7 @@ export const POST: APIRoute = async ({ request }) => {
     ...(ses?.googleSub ? { creadoPor: ses.googleSub } : {}),
     clientOccurredAt: b.client_occurred_at,
     gateFiscal: (total) => {
+      if (!arcaHabilitada) return { ok: true as const };
       const receptor = resolver_receptor({
         totalCentavos: total,
         offline: b.offline,
@@ -263,7 +273,9 @@ export const POST: APIRoute = async ({ request }) => {
   // PERS2-S26: fiscal doc idempotente por idempotency_key en el repo fiscal
   // (pre-check + onConflictDoNothing, carrera → existente). Espejo memoria
   // tras el insert; sin DB queda en memoria como antes.
-  if (!receptor.ok || claseNullOffline) {
+  if (!arcaHabilitada) {
+    // P10-110 [fiscal]: comercio fuera de Plan Pro, sin documento fiscal ni espera de datos.
+  } else if (!receptor.ok || claseNullOffline) {
     const fkey = `sale:${saleId}:espera`;
     if (!(await buscarDocPorKey(fkey))) {
       await asegurarDoc({
