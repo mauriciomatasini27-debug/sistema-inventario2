@@ -6,6 +6,12 @@ import { exigirDuenoDeRequest } from "../../lib/tenant-context.js";
 import AjustesPlan from "./_secciones/AjustesPlan.astro";
 import AjustesUsuarios from "./_secciones/AjustesUsuarios.astro";
 import AjustesArca from "./_secciones/AjustesArca.astro";
+import AjustesArcaPaseAPro from "./_secciones/AjustesArcaPaseAPro.astro";
+import { planIncluye, leerCatalogo, leerSuscripcionActiva } from "../../lib/repos/planes.js";
+import { ofertaPaseArca } from "../../lib/panel-upsell.js";
+import { conTenant } from "../../lib/tenant-mode.js";
+import { control } from "../../lib/store.js";
+import { business } from "../../data/business.js";
 
 export const prerender = false;
 
@@ -20,6 +26,23 @@ if (!acceso.ok) {
 const pedida = Astro.url.searchParams.get("seccion");
 const seccion = pedida === "usuarios" || pedida === "arca" ? pedida : "plan";
 const harness = import.meta.env.DEV && Astro.url.searchParams.get("data") === "worst" ? "worst" : null;
+
+// P10-110 [fiscal]: fuera de Plan Pro activo, ARCA muestra la oferta de pase.
+let ofertaArca: ReturnType<typeof ofertaPaseArca> | null = null;
+if (seccion === "arca") {
+  const tenantId = acceso.tenantId;
+  ofertaArca = await conTenant(tenantId, async () => {
+    const inclusion = await planIncluye(tenantId, "facturacion_arca");
+    if (inclusion.incluida) return null;
+    const activa = await leerSuscripcionActiva(tenantId);
+    const plan = (await leerCatalogo()).find((p) => p.id === activa?.planId);
+    return ofertaPaseArca({
+      comercio: control.tenants.get(tenantId)?.nombreComercio ?? "mi comercio",
+      planActual: plan?.nombre ?? null,
+      whatsapp: business.contacto.wa,
+    });
+  });
+}
 
 const segmentos = [
   { valor: "plan", etiqueta: "Plan", href: "/panel/ajustes?seccion=plan", activo: seccion === "plan" },
@@ -40,7 +63,7 @@ const subtitulo = SUBTITULO_POR_SECCION[seccion];
   <TituloColapsable titulo="Ajustes" subtitulo={subtitulo} tituloCompacto="Ajustes" />
   <div class="ajustes-contenido" data-harness={harness}>
     <SegmentedControl etiquetaAria="Secciones de ajustes" items={segmentos} valorActivo={seccion} />
-    {seccion === "usuarios" ? <AjustesUsuarios /> : seccion === "arca" ? <AjustesArca /> : <AjustesPlan />}
+    {seccion === "usuarios" ? <AjustesUsuarios /> : seccion === "arca" ? (ofertaArca ? <AjustesArcaPaseAPro oferta={ofertaArca} /> : <AjustesArca />) : <AjustesPlan />}
   </div>
 </PanelShell>
 

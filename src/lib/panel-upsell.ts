@@ -250,3 +250,28 @@ export function upsellDeRespuestaAsistente(valor: unknown): PantallaUpsell | nul
   if (fila["incluido"] !== false) return null;
   return esPantallaUpsell(fila["upsell"]) ? fila["upsell"] : null;
 }
+
+// P10-110 [fiscal]: la Facturación ARCA es exclusiva del Plan Pro. Fuera de Pro
+// activo, Ajustes → ARCA ofrece el pase por WhatsApp en vez de la delegación.
+export interface OfertaPaseArca {
+  readonly titulo: string;
+  readonly texto: string;
+  readonly whatsappHref: string;
+  readonly planHref: string;
+}
+
+export function ofertaPaseArca(args: {
+  readonly comercio: string;
+  readonly planActual: string | null;
+  readonly whatsapp: string;
+}): OfertaPaseArca {
+  const plan = args.planActual ?? "sin plan activo";
+  const mensaje = `Hola Inventario — quiero integrar la Facturación ARCA y pasarme a Plan Pro. Comercio: ${args.comercio}. Plan actual: ${plan}.`;
+  return {
+    titulo: "Facturación ARCA es del Plan Pro",
+    texto:
+      "Tu plan actual no incluye la Facturación ARCA. Escribinos y te pasamos a Plan Pro para integrarla.",
+    whatsappHref: `${args.whatsapp}?text=${encodeURIComponent(mensaje)}`,
+    planHref: "/panel/ajustes?seccion=plan",
+  };
+}
