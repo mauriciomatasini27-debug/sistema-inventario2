@@ -310,7 +310,7 @@ export const ENTRADAS_MAS: readonly EntradaMas[] = Object.freeze([
   { id: "configuracion", label: "Configuración", href: "/panel/productos?seccion=precios&sub=reglas", grupo: "ajustes", soloDueno: true },
   // P1-88: Más → Ajustes → Usuarios. Sin indice: no se esconde si el plan no carga.
   { id: "usuarios", label: "Usuarios", href: "/panel/ajustes?seccion=usuarios", grupo: "ajustes", soloDueno: true },
-  { id: "fiscal", label: "Facturación ARCA", href: "/panel/ajustes?seccion=arca", grupo: "ajustes" },
+  { id: "fiscal", label: "Facturación ARCA", href: "/panel/ajustes?seccion=arca", grupo: "ajustes", soloDueno: true },
   {
     id: "problemas-sugerencias",
     label: "Problemas y sugerencias",

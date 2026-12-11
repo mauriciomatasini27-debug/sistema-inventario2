@@ -17,6 +17,7 @@ export const ORDEN_FEATURES: ReadonlyArray<Feature> = [
   "alertas_whatsapp",
   "bot_rubro",
   "asistente_ia",
+  "facturacion_arca",
 ];
 
 export const ETIQUETAS_FEATURE: Readonly<Record<Feature, string>> = {
@@ -26,6 +27,7 @@ export const ETIQUETAS_FEATURE: Readonly<Record<Feature, string>> = {
   alertas_whatsapp: "Alertas de stock por WhatsApp",
   bot_rubro: "Bot adaptado a tu rubro",
   asistente_ia: "Asistente IA",
+  facturacion_arca: "Facturación ARCA",
 };
 
 // El cupo de WhatsApp del plan es el de la feature del bot: las consultas del
