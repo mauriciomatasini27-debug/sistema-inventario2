@@ -3,6 +3,7 @@ import { z } from "zod";
 import { guardarWizardEstado, leerWizard } from "../../../lib/repos/fiscal.js";
 import { esModoMulti, tenantActual } from "../../../lib/tenant-mode.js";
 import { confirmar_delegacion, enriquecer_vista_wizard, wizard_inicial } from "../../../modules/fiscal/wizard.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
@@ -15,6 +16,8 @@ const flexible = z.object({ tenant_id: z.string().min(1).max(128).optional(), cu
 // aprovisionamiento (control.jobs es solo provision). Clave estable ante
 // reintento; sin DB resuelve igual con la clave derivada.
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();

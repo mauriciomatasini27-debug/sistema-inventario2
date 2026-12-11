@@ -12,6 +12,7 @@ import {
 } from "../../../../modules/fiscal/wizard.js";
 import { probar_delegacion } from "../../../../modules/fiscal/wsfe.js";
 import { esModoMulti, tenantActual } from "../../../../lib/tenant-mode.js";
+import { exigirFacturacionArca } from "../../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
@@ -26,6 +27,8 @@ const schema = z.object({
 
 // POST /api/fiscal/delegacion/proveedor-completo — Control Plane marca la tarea y corre la prueba técnica (FE-S5).
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();

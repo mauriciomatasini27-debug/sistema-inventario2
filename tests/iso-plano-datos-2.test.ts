@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Estos tests miden aislamiento por tenant, no planes: el gate de Plan Pro (P10-110)
+// tiene su propio contrato en p10-110-arca-gate.test.ts.
+vi.mock("../src/lib/fiscal-gate.js", () => ({ exigirFacturacionArca: async () => null }));
 import { ctx } from "./helpers/ctx.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";

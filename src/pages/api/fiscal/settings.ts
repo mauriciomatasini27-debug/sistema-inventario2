@@ -13,6 +13,7 @@ import { BaseNoDisponible, intentarLeer, intentarPersistir } from "../../../lib/
 import { exigirReauthReciente, resolverSesion } from "../../../lib/control.js";
 import { exigirDuenoDeRequest, tenantDeRequest, type TenantResuelto } from "../../../lib/tenant-context.js";
 import { fiscalSettings } from "../../../db/schema-fiscal.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
@@ -31,6 +32,8 @@ const settingsSchema = z.object({
 // FE-S3: CUIT, condición IVA y punto de venta se versionan en memoria.
 // El índice único por tenant (ADR-0074) deja una sola fila vigente.
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   const dueno = exigirDuenoDeRequest(request);
   if (!dueno.ok) return dueno.respuesta;
   const reauth = exigirReauthReciente(dueno.ctx);
