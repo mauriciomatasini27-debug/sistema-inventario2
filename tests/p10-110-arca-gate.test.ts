@@ -36,6 +36,8 @@ function pedido(url: string, metodo: "GET" | "POST") {
   return metodo === "GET" ? ctx(url, { method: "GET" }) : ctx(url, { method: "POST", body: {} });
 }
 
+const emitir = POSTEmitir as Handler;
+
 describe("P10-110: gate de Plan Pro en la API fiscal (multi-tenant)", () => {
   beforeEach(() => {
     delete process.env.TENANT_DATABASE_URL;
@@ -64,12 +66,12 @@ describe("P10-110: gate de Plan Pro en la API fiscal (multi-tenant)", () => {
   }
 
   it("multi sin base viva responde 503 y no deja pasar", async () => {
-    const res = await conModoTenant(MULTI_SIN_BASE, () => conTenant("t-x", async () => POSTEmitir(pedido("/api/fiscal/emitir", "POST") as never)));
+    const res = await conModoTenant(MULTI_SIN_BASE, () => conTenant("t-x", async () => emitir(pedido("/api/fiscal/emitir", "POST"))));
     expect(res.status).toBe(503);
   });
 
   it("sin comercio resuelto en multi falla cerrado", async () => {
-    const res = await conModoTenant(MULTI, async () => POSTEmitir(pedido("/api/fiscal/emitir", "POST") as never));
+    const res = await conModoTenant(MULTI, async () => emitir(pedido("/api/fiscal/emitir", "POST")));
     expect(res.status).toBe(403);
   });
 });
@@ -77,7 +79,7 @@ describe("P10-110: gate de Plan Pro en la API fiscal (multi-tenant)", () => {
 describe("P10-110: single-tenant sin planes no se bloquea", () => {
   it("fuera de multi/shared el gate no aplica", async () => {
     delete process.env.TENANT_MODE;
-    const res = await POSTEmitir(pedido("/api/fiscal/emitir", "POST") as never);
+    const res = await emitir(pedido("/api/fiscal/emitir", "POST"));
     const cuerpo = (await res.json()) as { codigo?: string };
     expect(cuerpo.codigo).not.toBe("plan_requerido");
   });
