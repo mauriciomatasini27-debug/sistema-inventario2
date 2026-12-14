@@ -46,6 +46,9 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const catalogo = await leerCatalogo();
     const plan = planDe(catalogo, parsed.data.plan);
+    if (plan.id === "pro") {
+      return jsonError("El Plan Pro es a medida y requiere evaluación previa.", 403);
+    }
     const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
     const r = await solicitarSuscripcionPlan({
       tenantId,

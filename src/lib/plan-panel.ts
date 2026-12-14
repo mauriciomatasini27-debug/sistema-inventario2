@@ -248,8 +248,9 @@ export function vistaPlan(entrada: {
     typeof entrada.mpInitPointPendiente === "string" && entrada.mpInitPointPendiente.trim().length > 0
       ? entrada.mpInitPointPendiente.trim()
       : null;
+  const enPrueba = entrada.estadoCobro === "prueba";
   const otros_planes: PlanOtro[] = entrada.catalogo
-    .filter((p) => p.id !== plan?.id)
+    .filter((p) => p.id !== "pro" && (enPrueba || p.id !== plan?.id))
     .map((p) => ({ id: p.id, nombre: p.nombre, precio_mensual_ars: p.precioMensualArs }));
   const features: FeatureVista[] = ORDEN_FEATURES.map((clave) => ({
     clave,
@@ -329,7 +330,7 @@ export function accionPlanDestino(entrada: {
   readonly destino: PlanOtro;
 }): AccionPlanDestino {
   const precio = `${formatearPrecioArs(entrada.destino.precio_mensual_ars)}/mes`;
-  if (entrada.planActualId === null || entrada.precioActualArs === null) {
+  if (entrada.planActualId === null || entrada.precioActualArs === null || entrada.destino.id === entrada.planActualId) {
     return { tipo: "suscribir", etiqueta: `Suscribirse a ${entrada.destino.nombre} (${precio})` };
   }
   if (entrada.destino.precio_mensual_ars > entrada.precioActualArs) {

@@ -341,6 +341,10 @@ export function billingProviderActual(): BillingProvider {
   return billingActual;
 }
 
+export function tieneBillingProviderPersonalizado(): boolean {
+  return billingActual !== billingPorDefecto;
+}
+
 export function usarBillingProvider(provider: BillingProvider): void {
   billingActual = provider;
 }

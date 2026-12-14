@@ -117,6 +117,20 @@ export const proInquiries = pgTable("pro_inquiries", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const landingContacts = pgTable("landing_contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nombre: varchar("nombre", { length: 120 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  mensaje: text("mensaje").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const newsletterSubscriptions = pgTable("newsletter_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const usageCounters = pgTable(
   "usage_counters",
   {

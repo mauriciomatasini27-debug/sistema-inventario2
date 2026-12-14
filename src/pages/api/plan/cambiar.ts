@@ -5,8 +5,14 @@ import { contarEmpleadosActivos, jsonError, membershipActiva, resolverSesion, ty
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { cambioDePlan, planDe, type PlanId } from "../../../modules/planes/catalogo.js";
 import { fechaCambioDePlan, inicioDiaAR, posicionProrrateo } from "../../../modules/planes/ciclo.js";
-import { billingProviderActual } from "../../../modules/planes/proveedor.js";
-import { aplicarUpgradeInmediato, leerCatalogo, leerSuscripcionActiva, programarCambioPlan } from "../../../lib/repos/planes.js";
+import { billingProviderActual, tieneBillingProviderPersonalizado } from "../../../modules/planes/proveedor.js";
+import {
+  aplicarUpgradeInmediato,
+  leerCatalogo,
+  leerSuscripcionActiva,
+  programarCambioPlan,
+  solicitarSuscripcionPlan,
+} from "../../../lib/repos/planes.js";
 
 export const prerender = false;
 
@@ -26,7 +32,13 @@ function tenantDeSesion(ctx: ContextoAuth): string | null {
 
 const cambiarSchema = z.object({ plan: z.string().min(1, "Plan requerido." ) });
 
-export const POST: APIRoute = async ({ request }) => {
+export interface DepsPostPlanCambiar {
+  readonly solicitarSuscripcion?: typeof solicitarSuscripcionPlan | undefined;
+}
+
+export function crearPostPlanCambiar(deps?: DepsPostPlanCambiar): APIRoute {
+  const solicitarSuscripcion = deps?.solicitarSuscripcion ?? solicitarSuscripcionPlan;
+  return async ({ request }) => {
   const ctx = resolverSesion(request);
   if (!ctx) return jsonError("Iniciá sesión con Google para continuar.", 403);
   const tenantId = tenantDeSesion(ctx);
@@ -50,6 +62,9 @@ export const POST: APIRoute = async ({ request }) => {
       destinoId = planDe(catalogo, parsed.data.plan).id;
     } catch {
       return jsonError(`Plan desconocido: ${parsed.data.plan}.`, 422);
+    }
+    if (destinoId === "pro") {
+      return jsonError("El Plan Pro es a medida y requiere evaluación previa.", 403);
     }
     const activa = await leerSuscripcionActiva(tenantId);
     if (!activa) return jsonError("sin_suscripcion", 409);
@@ -94,36 +109,73 @@ export const POST: APIRoute = async ({ request }) => {
       diasCiclo: posicion.diasCiclo,
     });
     if (efecto.efecto === "inmediato") {
-      const cobro = await billingProviderActual().cobrarProrrateo({
-        tenantId,
-        suscripcionId: activa.id,
-        planDestino: destinoId,
-        montoCentavos: efecto.montoProrrateoCentavos,
-      });
-      if (cobro.estado !== "confirmado") return jsonError("requiere_cobro", 409);
-      await aplicarUpgradeInmediato({ tenantId, suscripcionId: activa.id, planId: destinoId });
-      control.events.push({
-        tenantId,
-        tipo: "plan_upgrade",
-        actor: ctx.googleSub,
-        detalle: {
-          plan_anterior: activa.planId,
+      if (tieneBillingProviderPersonalizado()) {
+        const cobro = await billingProviderActual().cobrarProrrateo({
+          tenantId,
+          suscripcionId: activa.id,
+          planDestino: destinoId,
+          montoCentavos: efecto.montoProrrateoCentavos,
+        });
+        if (cobro.estado !== "confirmado") return jsonError("requiere_cobro", 409);
+        await aplicarUpgradeInmediato({ tenantId, suscripcionId: activa.id, planId: destinoId });
+        control.events.push({
+          tenantId,
+          tipo: "plan_upgrade",
+          actor: ctx.googleSub,
+          detalle: {
+            plan_anterior: activa.planId,
+            plan_actual: destinoId,
+            cobro: "confirmado",
+            monto_prorrateo_centavos: efecto.montoProrrateoCentavos.toString(),
+            referencia: cobro.referencia,
+          },
+          creadoEn: ahora.toISOString(),
+        });
+        return Response.json({
+          efecto: "inmediato",
           plan_actual: destinoId,
+          plan_programado: null,
+          fecha_cambio: null,
           cobro: "confirmado",
           monto_prorrateo_centavos: efecto.montoProrrateoCentavos.toString(),
           referencia: cobro.referencia,
+        });
+      }
+
+      const payerEmail = control.users.get(ctx.googleSub)?.email ?? "";
+      if (!payerEmail) return jsonError("Falta el email del Dueño para el cobro.", 422);
+      const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
+      const mp = await solicitarSuscripcion({
+        tenantId,
+        planId: destinoId,
+        payerEmail,
+        backUrl,
+      });
+      if (!mp.ok) {
+        const status = mp.motivo === "sin_credenciales" ? 503 : 502;
+        return jsonError(mp.motivo === "sin_credenciales" ? "mp_sin_credenciales" : "mp_no_disponible", status);
+      }
+      control.events.push({
+        tenantId,
+        tipo: "plan_upgrade_iniciado",
+        actor: ctx.googleSub,
+        detalle: {
+          plan_anterior: activa.planId,
+          plan_destino: destinoId,
+          preapproval_id: mp.preapprovalId,
         },
         creadoEn: ahora.toISOString(),
       });
-      return Response.json({
-        efecto: "inmediato",
-        plan_actual: destinoId,
-        plan_programado: null,
-        fecha_cambio: null,
-        cobro: "confirmado",
-        monto_prorrateo_centavos: efecto.montoProrrateoCentavos.toString(),
-        referencia: cobro.referencia,
-      });
+      return Response.json(
+        {
+          efecto: "requiere_checkout",
+          plan_actual: activa.planId,
+          plan_destino: destinoId,
+          preapproval_id: mp.preapprovalId,
+          init_point: mp.initPoint,
+        },
+        { status: 201 },
+      );
     }
     if (efecto.efecto !== "fin_de_ciclo") return jsonError("requiere_cobro", 409);
 
@@ -151,4 +203,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
     throw e;
   }
-};
+  };
+}
+
+export const POST: APIRoute = crearPostPlanCambiar();

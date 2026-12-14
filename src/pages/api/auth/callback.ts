@@ -8,7 +8,7 @@ import {
 import { crearSesion } from "../../../modules/auth/sesiones.js";
 import { esAdminAllowlist, leerAllowlist } from "../../../modules/admin/guard.js";
 import { MENSAJE_LOGIN_SUSPENDIDO, MENSAJE_LOGIN_SUSPENDIDO_NEUTRO } from "../../../modules/auth/mensaje-ingreso.js";
-import { destinoLogin } from "../../../modules/auth/destino-login.js";
+import { destinoLogin, esNextPermitido } from "../../../modules/auth/destino-login.js";
 import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
 import { control } from "../../../lib/store.js";
@@ -87,9 +87,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
   const verifier = leerCookie(header, "__Host-oauth-pkce");
   const nonceCookie = leerCookie(header, "__Host-oauth-nonce");
   const inviteCookie = leerCookie(header, "__Host-oauth-invite") ?? undefined;
-  const nextCookieRaw = leerCookie(header, "__Host-oauth-next");
-  const nextCookie =
-    nextCookieRaw && ["/panel", "/admin", "/"].includes(nextCookieRaw) ? nextCookieRaw : undefined;
+  const nextCookie = esNextPermitido(leerCookie(header, "__Host-oauth-next")) ?? undefined;
   const enMapa = state ? control.pendingAuth.get(state) : undefined;
   // P1-23: cookies son la fuente durable (Vercel multi-instancia). El Map
   // sigue como caché monoproceso; si no está, armamos el pendiente desde cookies.

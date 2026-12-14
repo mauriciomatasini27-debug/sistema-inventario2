@@ -13,10 +13,21 @@ export interface DestinoLogin {
   recorrido: RecorridoPostLogin;
 }
 
-const NEXT_PERMITIDOS: readonly string[] = ["/panel", "/admin", "/"];
+const NEXT_PERMITIDOS: readonly string[] = [
+  "/panel",
+  "/admin",
+  "/",
+  "/alta",
+  "/alta?plan=basico",
+  "/alta?plan=plus",
+];
+
+export function esNextPermitido(next: string | null | undefined): string | null {
+  return next && NEXT_PERMITIDOS.includes(next) ? next : null;
+}
 
 export function destinoLogin(datos: DatosDestinoLogin): DestinoLogin {
-  const nextOk = datos.next && NEXT_PERMITIDOS.includes(datos.next) ? datos.next : null;
+  const nextOk = esNextPermitido(datos.next);
   if (nextOk) {
     // P1-70 [tenant]: next=/panel sin comercio deriva al alta tras validar next.
     if (nextOk === "/panel" && !datos.tenantId) {
@@ -24,7 +35,7 @@ export function destinoLogin(datos: DatosDestinoLogin): DestinoLogin {
     }
     const recorrido: RecorridoPostLogin =
       nextOk === "/admin" ? "admin"
-      : !datos.tenantId ? "alta"
+      : !datos.tenantId || nextOk.startsWith("/alta") ? "alta"
       : datos.rol === "empleado" ? "empleado"
       : "dueno";
     return { url: nextOk, recorrido };

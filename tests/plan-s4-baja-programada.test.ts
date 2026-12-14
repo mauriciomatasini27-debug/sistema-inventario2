@@ -18,7 +18,12 @@ import {
 } from "../src/lib/repos/planes.js";
 import { fechaCambioDePlan, finDeCicloMensual, inicioDiaAR, planVigenteDe } from "../src/modules/planes/ciclo.js";
 import { fechaAR } from "../src/lib/fecha-ar.js";
-import { actualizarMontoPreaprobacionMp } from "../src/modules/planes/proveedor.js";
+import {
+  actualizarMontoPreaprobacionMp,
+  BillingProviderFalso,
+  reiniciarBillingProvider,
+  usarBillingProvider,
+} from "../src/modules/planes/proveedor.js";
 import { GET as getPlan } from "../src/pages/api/plan/resumen.js";
 import { POST as postCambiar } from "../src/pages/api/plan/cambiar.js";
 
@@ -189,14 +194,16 @@ describe("PLAN-S4 POST /api/plan/cambiar (memoria)", () => {
 
   it("subir de plan responde 409 requiere_cobro sin tocar la suscripción", async () => {
     comercio();
-    await crearProveedorCobro().crearSuscripcion({ tenantId: "t-1", planId: "plus" });
+    usarBillingProvider(new BillingProviderFalso());
+    await crearProveedorCobro().crearSuscripcion({ tenantId: "t-1", planId: "basico" });
     const plano = sesion("g-1", "t-1");
-    const r = await pedirCambiar(plano, { plan: "pro" });
+    const r = await pedirCambiar(plano, { plan: "plus" });
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ error: "requiere_cobro" });
     const sub = await leerSuscripcionActiva("t-1");
-    expect(sub?.planId).toBe("plus");
+    expect(sub?.planId).toBe("basico");
     expect(sub?.planProgramado ?? null).toBeNull();
+    reiniciarBillingProvider();
   });
 
   it("Dueño en Plus pide Básico: 200 fin_de_ciclo con la fecha y el plan vigente no cambia", async () => {

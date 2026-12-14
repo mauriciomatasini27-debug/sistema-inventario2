@@ -477,6 +477,13 @@
       "when": 1796688000000,
       "tag": "0067_planes_empleados_turnos",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797033600000,
+      "tag": "0068_landing_contacto_newsletter",
+      "breakpoints": true
     }
   ]
 }

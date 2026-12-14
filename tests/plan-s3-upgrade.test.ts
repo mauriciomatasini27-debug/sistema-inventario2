@@ -318,7 +318,7 @@ describe("PLAN-S3 POST /api/plan/cambiar con BillingProvider falso", () => {
 
   it("un upgrade confirmado cancela la baja programada para que no vuelva a regir", async () => {
     comercio("t-1", "g-1");
-    const creada = await crearProveedorCobro().crearSuscripcion({ tenantId: "t-1", planId: "plus" });
+    const creada = await crearProveedorCobro().crearSuscripcion({ tenantId: "t-1", planId: "basico" });
     await programarCambioPlan({
       tenantId: "t-1",
       suscripcionId: creada.id,
@@ -329,12 +329,12 @@ describe("PLAN-S3 POST /api/plan/cambiar con BillingProvider falso", () => {
     fake.fijarConfirmacion(true);
     usarBillingProvider(fake);
 
-    const r = await pedirCambiar(sesion("g-1", "t-1"), { plan: "pro" });
+    const r = await pedirCambiar(sesion("g-1", "t-1"), { plan: "plus" });
 
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ efecto: "inmediato", plan_actual: "pro", cobro: "confirmado" });
+    expect(await r.json()).toMatchObject({ efecto: "inmediato", plan_actual: "plus", cobro: "confirmado" });
     const sub = await leerSuscripcionActiva("t-1");
-    expect(sub?.planId).toBe("pro");
+    expect(sub?.planId).toBe("plus");
     expect(sub?.planProgramado ?? null).toBeNull();
   });
 

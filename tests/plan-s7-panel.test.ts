@@ -122,7 +122,6 @@ describe("PLAN-S7 núcleo: renovación, cupo de WhatsApp y planes", () => {
     expect(v.renovacion).toBe("2026-11-18");
     expect(v.otros_planes).toEqual([
       { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
-      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
     ]);
   });
 
@@ -167,7 +166,7 @@ describe("PLAN-S7 núcleo: renovación, cupo de WhatsApp y planes", () => {
     const v = vista(null, 0);
     expect(v.whatsapp.incluido).toBe(false);
     expect(v.whatsapp.explicacion).toContain("Sin plan activo");
-    expect(v.otros_planes.map((p) => p.id)).toEqual(["basico", "plus", "pro"]);
+    expect(v.otros_planes.map((p) => p.id)).toEqual(["basico", "plus"]);
   });
 });
 
@@ -217,7 +216,6 @@ describe("PLAN-S7 GET /api/plan/resumen: solo Dueño y cupos", () => {
     });
     expect(body.otros_planes).toEqual([
       { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
-      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
     ]);
   });
 

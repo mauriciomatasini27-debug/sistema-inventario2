@@ -27,7 +27,7 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     expect(business.marca).toBe("Inventario");
     expect(business.heroTitulo).toBe("Stock en tiempo real");
     expect(business.heroSubtitulo).toContain("1 almacén");
-    expect(business.heroSubtitulo).toContain("2 cajas");
+    expect(business.heroSubtitulo).toContain("1 caja");
     expect(business.contacto.formspreeIdEnv).toBe("PUBLIC_FORMSPREE_FORM_ID");
     expect(business.contacto.wa).toMatch(/^https:\/\/wa\.me\//);
     expect(business.contacto.email).toContain("@");
@@ -134,10 +134,9 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     );
   });
 
-  it("LP-S6: Contacto usa Formspree con redirect /?enviado=1#contacto y fallback mailto", () => {
+  it("LP-S6: Contacto usa backend propio /api/contacto con redirect /?enviado=1#contacto y fallback mailto", () => {
     const contacto = src("components/sections/Contacto.astro");
-    expect(contacto).toContain("PUBLIC_FORMSPREE_FORM_ID");
-    expect(contacto).toContain("https://formspree.io/f/${formId}");
+    expect(contacto).toContain("/api/contacto");
     expect(contacto).toContain("/?enviado=1#contacto");
     expect(contacto).toContain("mailto:");
     expect(contacto).toContain("_gotcha");
@@ -178,7 +177,7 @@ describe("landing LP2 (ADR-0021)", () => {
 
   it("LP2-S5: newsletter como segundo form con redirect propio", () => {
     const contacto = src("components/sections/Contacto.astro");
-    expect(contacto).toContain("PUBLIC_NEWSLETTER_FORM_ID");
+    expect(contacto).toContain("/api/newsletter");
     expect(contacto).toContain("/?newsletter=1#contacto");
     expect(contacto).toContain("newsletter-email");
   });
@@ -392,7 +391,7 @@ describe("landing Gaps E4+E5+E7 (ADR-0022)", () => {
 
   it("E5: la oferta muestra la baja libre", () => {
     expect(beatPorId("planes").garantia).toBe(
-      "Sin permanencia, cancelás cuando quieras, tus datos quedan.",
+      "Sin permanencia, cancelás cuando quieras; conservás tus datos hasta 90 días tras el cierre.",
     );
     expect(src("components/sections/Planes.astro")).toContain("beat.garantia");
     expect(beatPorId("planes").empezar.title).toBe("Cómo empezar");

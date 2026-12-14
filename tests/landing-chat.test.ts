@@ -50,7 +50,7 @@ describe("landing-chat PRD-LP-04 (solo datos de ejemplo)", () => {
     expect(planes.texto).toContain("Plus");
     const faq = responderLanding("¿Mis datos?");
     expect(faq.fuente).toBe("faq");
-    expect(faq.texto).toContain("te llevás tu información");
+    expect(faq.texto).toContain("90 días");
     expect(responderLanding("¿sirve para mi almacén?").texto.toLowerCase()).toContain("mostrador");
   });
 
