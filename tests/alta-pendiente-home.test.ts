@@ -26,7 +26,7 @@ function destinoDe(respuesta: Response, base: string): string | null {
 // P1-27: dev() en el proceso de vitest responde "Cannot GET /".
 // Un proceso aparte entrega el 302 de la home.
 function arrancarHome(puerto: number): ChildProcess {
-  const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "development" };
+  const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "development", ASTRO_TELEMETRY_DISABLED: "1" };
   delete env.VITEST;
   delete env.VITEST_POOL_ID;
   return spawn(
