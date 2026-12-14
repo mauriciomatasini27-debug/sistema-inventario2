@@ -28,6 +28,6 @@ export const POST: APIRoute = async ({ request }) => {
       if (!r) return Response.json({ omitido: "sin_base" }, { status: 200 });
       return Response.json(r, { status: 200 });
     },
-    { incluirCerrados: true },
+    { incluirCerrados: true, incluirPruebaVencida: true },
   );
 };

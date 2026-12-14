@@ -5,6 +5,9 @@ import { ejecutar_job_lunes, type Enviador } from "../../../jobs/whatsapp-resume
 import { fechaAR } from "../../../lib/fecha-ar.js";
 import { comercios_con_bot, enviar_texto_wa } from "../../../jobs/whatsapp-adaptador.js";
 import { PLANTILLA_RESUMEN_SEMANAL, type SnapshotLunes, type TiendaLunes } from "../../../modules/whatsapp/resumen-semanal.js";
+import { tenantEnPruebaVencida } from "../../../lib/jobs-tenant.js";
+import { conTenant } from "../../../lib/tenant-mode.js";
+import { BaseNoDisponible } from "../../../lib/server-db.js";
 
 export const prerender = false;
 
@@ -29,6 +32,12 @@ export const POST: APIRoute = async ({ request }) => {
     if (snapshot.lunesFecha !== hoy) continue;
     const c = porTenant.get(snapshot.tenantId);
     if (!c) continue;
+    try {
+      if (await conTenant(c.tenantId, () => tenantEnPruebaVencida(c.tenantId))) continue;
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) continue;
+      throw e;
+    }
     const r = await ejecutar_job_lunes(recordados, sender, {
       comercio: {
         tenantId: c.tenantId,

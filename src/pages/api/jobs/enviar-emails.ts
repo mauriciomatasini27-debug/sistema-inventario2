@@ -10,11 +10,15 @@ export const prerender = false;
 // Sin RESEND_API_KEY y EMAIL_FROM responde "sin_proveedor" y no toca la cola.
 // No está agendado: el cron vive fuera y pega a este endpoint.
 export const POST: APIRoute = async ({ request }) => {
-  return correrJob(request, async () => {
-    const proveedor = proveedorEmailDesdeEnv();
-    if (!proveedor) return Response.json({ omitido: "sin_proveedor" }, { status: 200 });
-    const r = await enviarEmailsDelComercio(proveedor, new Date());
-    if (!r) return Response.json({ omitido: "sin_base" }, { status: 200 });
-    return Response.json(r, { status: 200 });
-  });
+  return correrJob(
+    request,
+    async () => {
+      const proveedor = proveedorEmailDesdeEnv();
+      if (!proveedor) return Response.json({ omitido: "sin_proveedor" }, { status: 200 });
+      const r = await enviarEmailsDelComercio(proveedor, new Date());
+      if (!r) return Response.json({ omitido: "sin_base" }, { status: 200 });
+      return Response.json(r, { status: 200 });
+    },
+    { incluirPruebaVencida: true },
+  );
 };
