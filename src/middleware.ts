@@ -6,14 +6,46 @@ import { rehidratarSesion } from "./lib/rehidratar-sesion.js";
 import { rehidratarUsuario } from "./lib/rehidratar-usuario.js";
 import {
   esRutaRegularizacion,
+  esRutaWebOperativa,
   gateJob,
   gateTenantDatos,
   respuestaPruebaVencida,
+  respuestaPruebaVencidaWeb,
+  tenantDeRequest,
 } from "./lib/tenant-context.js";
 import { conTenant } from "./lib/tenant-mode.js";
 import { BaseNoDisponible } from "./lib/server-db.js";
 import { leerSuscripcionActiva } from "./lib/repos/planes.js";
 import { esPruebaVencida } from "./modules/planes/prueba.js";
+import type { EstadoCobroSuscripcion } from "./db/schema-planes.js";
+
+async function correrConTenant(tenantId: string, fn: () => Promise<Response>): Promise<Response> {
+  try {
+    return await conTenant(tenantId, fn);
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) {
+      return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    }
+    throw e;
+  }
+}
+
+async function evaluarPruebaEnTenant(
+  tenantId: string,
+  construirRespuesta: (estadoCobro: EstadoCobroSuscripcion | null | undefined) => Response | null,
+  next: () => Promise<Response>,
+): Promise<Response> {
+  const tenant = control.tenants.get(tenantId);
+  if (!tenant || !esPruebaVencida({ esDemo: tenant.esDemo, trialHasta: tenant.trialHasta, estadoCobro: null })) {
+    return next();
+  }
+  return correrConTenant(tenantId, async () => {
+    // PRD-PLAN-01 [tenant]: en arranque en frío la suscripción viene de la base del tenant.
+    const activa = await leerSuscripcionActiva(tenantId);
+    const resp = construirRespuesta(activa?.estadoCobro ?? null);
+    return resp ?? next();
+  });
+}
 
 // Valida sesión + membership activa por request contra control (AU7.3).
 // Solo cubre rutas Auth/tenants/invitations: las de Slice-0 (sales, cash, sync)
@@ -29,14 +61,7 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
     if (!trabajo.ok) return trabajo.respuesta;
     // SEC4-S3: el fan-out envuelve por tenant en la ruta; acá se deja pasar.
     if ("tenantIds" in trabajo) return next();
-    try {
-      return await conTenant(trabajo.tenantId, () => next());
-    } catch (e) {
-      if (e instanceof BaseNoDisponible) {
-        return Response.json({ error: "base_no_disponible" }, { status: 503 });
-      }
-      throw e;
-    }
+    return correrConTenant(trabajo.tenantId, () => next());
   }
 
   // P1-23: primero la sesión desde la base (cookie → hash → fila), después
@@ -65,24 +90,27 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
     if (!gate.ok) return gate.respuesta;
     // PERS2-S2: en multi la base no disponible del tenant no cae a memoria;
     // el error central llega acá y la ruta responde 503 base_no_disponible.
-    try {
-      return await conTenant(gate.tenantId, async () => {
-        // PRD-PLAN-01 [tenant]: en arranque en frío la suscripción viene de la base del tenant.
-        if (!esRutaRegularizacion(path)) {
-          const tenant = control.tenants.get(gate.tenantId);
-          if (tenant && esPruebaVencida({ esDemo: tenant.esDemo, trialHasta: tenant.trialHasta, estadoCobro: null })) {
-            const activa = await leerSuscripcionActiva(gate.tenantId);
-            const respPrueba = respuestaPruebaVencida(request, gate.tenantId, activa?.estadoCobro ?? null);
-            if (respPrueba) return respPrueba;
-          }
+    return correrConTenant(gate.tenantId, async () => {
+      if (!esRutaRegularizacion(path)) {
+        const tenant = control.tenants.get(gate.tenantId);
+        if (tenant && esPruebaVencida({ esDemo: tenant.esDemo, trialHasta: tenant.trialHasta, estadoCobro: null })) {
+          const activa = await leerSuscripcionActiva(gate.tenantId);
+          const respPrueba = respuestaPruebaVencida(request, gate.tenantId, activa?.estadoCobro ?? null);
+          if (respPrueba) return respPrueba;
         }
-        return next();
-      });
-    } catch (e) {
-      if (e instanceof BaseNoDisponible) {
-        return Response.json({ error: "base_no_disponible" }, { status: 503 });
       }
-      throw e;
+      return next();
+    });
+  }
+
+  if (esRutaWebOperativa(path)) {
+    const tenantWeb = tenantDeRequest(request);
+    if (tenantWeb.ok) {
+      return evaluarPruebaEnTenant(
+        tenantWeb.tenantId,
+        (estadoCobro) => respuestaPruebaVencidaWeb(request, url, tenantWeb.tenantId, estadoCobro),
+        next,
+      );
     }
   }
 
