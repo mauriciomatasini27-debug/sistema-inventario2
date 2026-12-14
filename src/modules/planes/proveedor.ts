@@ -276,6 +276,7 @@ export interface CrearSuscripcionArgs {
   readonly estadoCobro?: EstadoCobroSuscripcion;
   readonly proximoCobro?: Date | null;
   readonly proveedorRef?: string | null;
+  readonly mpInitPointPendiente?: string | null;
 }
 
 export interface ProveedorCobro {

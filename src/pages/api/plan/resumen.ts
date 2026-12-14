@@ -60,7 +60,8 @@ export const GET: APIRoute = async ({ request }) => {
         planProgramado,
         fechaCambio: planProgramado !== null && activa?.hasta ? fechaAR(activa.hasta) : null,
         trialHasta: tenant?.trialHasta ?? null,
-        tieneSuscripcionActiva: activa !== null && activa.estadoCobro !== "prueba",
+        esDemo: tenant?.esDemo ?? false,
+        estadoCobro: activa?.estadoCobro ?? null,
         mpInitPointPendiente:
           activa?.estadoCobro === "pendiente" ? (activa.mpInitPointPendiente ?? null) : null,
       }),

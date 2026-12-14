@@ -1,6 +1,8 @@
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../modules/ia/asistente.js";
+import type { EstadoCobroSuscripcion } from "../db/schema-planes.js";
 import type { Catalogo, Feature, PlanEjemplo, PlanId } from "../modules/planes/catalogo.js";
-import { fechaAR, parseFechaAR, type FechaAR } from "./fecha-ar.js";
+import { evaluarPrueba, type EstadoPrueba } from "../modules/planes/prueba.js";
+import type { FechaAR } from "./fecha-ar.js";
 import { textoError } from "./panel-modulos.js";
 
 // DASH-S8 (PRD-DASH-01, ADR-0045): núcleo puro de la pantalla /panel/plan. Sin
@@ -68,12 +70,7 @@ export interface PlanOtro {
   readonly precio_mensual_ars: number;
 }
 
-export interface EstadoPrueba {
-  readonly en_prueba: boolean;
-  readonly dias_restantes: number;
-  readonly prueba_vencida: boolean;
-  readonly hasta: FechaAR | null;
-}
+export type { EstadoPrueba };
 
 export interface AvisoPruebaPanel {
   readonly tipo: "activa" | "vencida";
@@ -222,6 +219,8 @@ export function vistaPlan(entrada: {
   readonly planProgramado?: PlanId | null;
   readonly fechaCambio?: FechaAR | null;
   readonly trialHasta?: string | Date | null;
+  readonly esDemo?: boolean;
+  readonly estadoCobro?: EstadoCobroSuscripcion | null;
   readonly tieneSuscripcionActiva?: boolean;
   readonly mpInitPointPendiente?: string | null;
 }): VistaPlan {
@@ -236,8 +235,11 @@ export function vistaPlan(entrada: {
   const renovacion = entrada.renovacion ?? null;
   const whatsapp = medidorWhatsapp(plan, entrada.mensajesWhatsappMes ?? 0, reinicia_el);
   const prueba = estadoPrueba({
+    esDemo: entrada.esDemo,
     trialHasta: entrada.trialHasta ?? null,
-    tieneSuscripcionActiva: entrada.tieneSuscripcionActiva ?? plan !== null,
+    ...(entrada.estadoCobro !== undefined
+      ? { estadoCobro: entrada.estadoCobro }
+      : { tieneSuscripcionActiva: entrada.tieneSuscripcionActiva ?? plan !== null }),
     hoy: entrada.hoy,
   });
   const mpInitPointPendiente =
@@ -419,38 +421,25 @@ export function estadoRetornoMp(search: string): EstadoRetornoMp | null {
   };
 }
 
-const DIA_MS_AR = 86_400_000;
-
-function aFechaArOpcional(valor: string | Date | null | undefined): FechaAR | null {
-  if (!valor) return null;
-  if (valor instanceof Date) {
-    return Number.isNaN(valor.getTime()) ? null : fechaAR(valor);
-  }
-  const directa = parseFechaAR(valor);
-  if (directa) return directa;
-  const ms = Date.parse(valor);
-  return Number.isNaN(ms) ? null : fechaAR(ms);
-}
-
 export function estadoPrueba(entrada: {
+  readonly esDemo?: boolean | undefined;
   readonly trialHasta: string | Date | null | undefined;
-  readonly tieneSuscripcionActiva: boolean;
+  readonly estadoCobro?: EstadoCobroSuscripcion | null | undefined;
+  readonly tieneSuscripcionActiva?: boolean | undefined;
   readonly hoy: FechaAR;
 }): EstadoPrueba {
-  if (entrada.tieneSuscripcionActiva) {
-    return { en_prueba: false, dias_restantes: 0, prueba_vencida: false, hasta: null };
+  let estadoCobro: EstadoCobroSuscripcion | null;
+  if (entrada.estadoCobro !== undefined) {
+    estadoCobro = entrada.estadoCobro;
+  } else {
+    estadoCobro = entrada.tieneSuscripcionActiva ? "activa" : null;
   }
-  const hasta = aFechaArOpcional(entrada.trialHasta);
-  if (!hasta) {
-    return { en_prueba: false, dias_restantes: 0, prueba_vencida: false, hasta: null };
-  }
-  const diffDias = Math.round(
-    (Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${entrada.hoy}T00:00:00Z`)) / DIA_MS_AR,
-  );
-  if (diffDias < 0) {
-    return { en_prueba: false, dias_restantes: 0, prueba_vencida: true, hasta };
-  }
-  return { en_prueba: true, dias_restantes: diffDias, prueba_vencida: false, hasta };
+  return evaluarPrueba({
+    esDemo: entrada.esDemo,
+    trialHasta: entrada.trialHasta,
+    estadoCobro,
+    hoy: entrada.hoy,
+  });
 }
 
 export function avisoPruebaPanel(prueba: EstadoPrueba): AvisoPruebaPanel | null {

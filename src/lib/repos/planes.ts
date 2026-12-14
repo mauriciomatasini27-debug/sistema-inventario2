@@ -905,6 +905,7 @@ function crearEnMemoria(args: CrearSuscripcionArgs): Suscripcion {
     proximoCobro: args.proximoCobro ?? null,
     fechaPrimerRechazo: null,
     proveedorRef: args.proveedorRef ?? null,
+    ...(args.mpInitPointPendiente != null ? { mpInitPointPendiente: args.mpInitPointPendiente } : {}),
   };
   mapa.guardar(sub.id, suscripcionAMemoria(sub));
   return sub;
@@ -1070,6 +1071,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
               estadoCobro,
               proximoCobro,
               fechaPrimerRechazo: null,
+              mpInitPointPendiente: args.mpInitPointPendiente ?? null,
             });
           } else {
             await tx.execute(sql`
@@ -1100,6 +1102,7 @@ export class ProveedorCobroDb implements ProveedorCobro {
         proximoCobro,
         fechaPrimerRechazo: null,
         proveedorRef,
+        ...(args.mpInitPointPendiente != null ? { mpInitPointPendiente: args.mpInitPointPendiente } : {}),
       };
       crearAlmacenSuscripciones().guardar(id, suscripcionAMemoria(sub));
       return sub;
