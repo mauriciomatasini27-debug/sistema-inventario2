@@ -24,6 +24,14 @@ export type ActoAdmin =
     }
   | { readonly kind: "tenant_reactivado"; readonly tenantId: string }
   | { readonly kind: "tenant_reabierto"; readonly tenantId: string }
+  | {
+      readonly kind: "prueba_extendida";
+      readonly tenantId: string;
+      readonly fechaAnterior: string | null;
+      readonly nuevaFecha: string;
+      readonly dias: number;
+      readonly motivo: string;
+    }
   | { readonly kind: "rollout_reintentado"; readonly tenantId: string }
   | { readonly kind: "regularizacion_asentada"; readonly tenantId: string; readonly ledgerEntryId: string }
   | { readonly kind: "cobro_asentado"; readonly tenantId: string; readonly ledgerEntryId: string }

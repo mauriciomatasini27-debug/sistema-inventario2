@@ -245,6 +245,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <button type="button" class="btn" data-abrir="suspender_abuso">Suspender por abuso</button>
         <button type="button" class="btn" data-abrir="reactivar">Reactivar</button>
         <button type="button" class="btn" data-abrir="reabrir" id="btn-reabrir" hidden>Reabrir comercio</button>
+        <button type="button" class="btn" data-abrir="extender_prueba" id="btn-extender-prueba">Extender prueba</button>
         <button type="button" class="btn" data-abrir="reintentar_provision" id="btn-reintentar-prov" hidden>Reintentar aprovisionamiento</button>
         <button type="button" class="btn" data-abrir="cobro">Registrar cobro</button>
       </div>
@@ -261,6 +262,13 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <label>Medio <input name="medio" placeholder="transferencia" required /></label>
         <label>Referencia <input name="referencia" required /></label>
         <button type="submit" class="btn llama">Asentar cobro</button>
+        <button type="button" class="btn" data-cancelar>Cancelar</button>
+      </form>
+      <form class="confirm" id="form-extender-prueba" hidden>
+        <div class="mini">Extender prueba gratis (días a sumar)</div>
+        <label>Días a sumar (1 a 90) <input name="dias" type="number" min="1" max="90" step="1" value="7" required /></label>
+        <label>Motivo <textarea name="motivo" maxlength="280" required></textarea></label>
+        <button type="submit" class="btn llama">Extender prueba</button>
         <button type="button" class="btn" data-cancelar>Cancelar</button>
       </form>
       <h2>Módulos</h2>
@@ -289,9 +297,10 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
     <script>
       import { fechaAR } from "../lib/fecha-ar.js";
       import { marcarCargaLista } from "../lib/panel-dashboard.js";
-      import { clasificarCubetaMoraVista, diasAtrasoDesdeVencimiento } from "../modules/admin/mora-vista.js";
       import {
         badgeEstadoCobro,
+        contarEstadosAdmin,
+        estadoComercioAdmin,
         etiquetaOrigenSuscripcion,
         etiquetaPlanSuscripcion,
         formatearCambioProgramado,
@@ -337,25 +346,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       function hoy() { return fechaAR(); }
 
       function textoEstado(t) {
-        const prov = t.aprovisionamiento?.estado;
-        if (t.estado === "aprovisionando" || prov === "aprovisionando") {
-          return { label: "Aprovisionando", cls: "pend" };
-        }
-        if (t.estado === "error_aprovisionamiento" || prov === "error") {
-          return { label: "Error de aprovisionamiento", cls: "peligro" };
-        }
-        if (t.estado === "baja") return { label: "Cerrado", cls: "peligro" };
-        const dias = diasAtrasoDesdeVencimiento(t.vencimiento, hoy());
-        if (t.estado === "suspendido") {
-          if (t.suspension_tipo === "abuso") return { label: "Suspendido · abuso", cls: "peligro" };
-          if (t.suspension_tipo === "mora") return { label: "Suspendido · mora", cls: "peligro" };
-          return { label: "Suspendido", cls: "peligro" };
-        }
-        const cubeta = clasificarCubetaMoraVista(t, hoy());
-        if (cubeta === "en_gracia") return { label: `En gracia · ${dias} días`, cls: "warn" };
-        if (cubeta === "por_suspender") return { label: `Por suspender · ${dias} días`, cls: "pend" };
-        if (prov === "listo" && t.aprovisionamiento?.con_job) return { label: "Listo", cls: "ok" };
-        return { label: "Activo", cls: "ok" };
+        return estadoComercioAdmin(t, hoy());
       }
 
       function filtrados() {
@@ -369,18 +360,13 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             t.plan,
             etiquetaPlanSuscripcion(t.suscripcion?.plan ?? t.plan),
             badgeEstadoCobro(t.suscripcion).label,
+            textoEstado(t).label,
           ].some((v) => (v ?? "").toLowerCase().includes(q)),
         );
       }
 
       function pintarContadores() {
-        const h = hoy();
-        let activos = 0, gracia = 0, suspendidos = 0;
-        for (const t of tenants) {
-          if (t.estado === "suspendido") suspendidos += 1;
-          else if (clasificarCubetaMoraVista(t, h) === "en_gracia") gracia += 1;
-          else if (t.estado === "activo") activos += 1;
-        }
+        const { activos, gracia, suspendidos } = contarEstadosAdmin(tenants, hoy());
         $("n-activos").textContent = String(activos);
         $("n-gracia").textContent = String(gracia);
         $("n-suspendidos").textContent = String(suspendidos);
@@ -423,7 +409,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
                   <li><button type="button" data-ver>Ver detalle</button></li>
                   ${t.estado === "baja"
                     ? '<li><button type="button" data-abrir="reabrir">Reabrir comercio</button></li>'
-                    : `<li><button type="button" data-abrir="suspender">Suspender por mora</button></li>
+                    : `${!t.es_demo ? '<li><button type="button" data-abrir="extender_prueba">Extender prueba</button></li>' : ""}
+                  <li><button type="button" data-abrir="suspender">Suspender por mora</button></li>
                   <li><button type="button" data-abrir="suspender_abuso">Suspender por abuso</button></li>
                   <li><button type="button" data-abrir="reactivar">Reactivar</button></li>
                   ${t.estado === "error_aprovisionamiento" || t.aprovisionamiento?.estado === "error" ? '<li><button type="button" data-abrir="reintentar_provision">Reintentar aprovisionamiento</button></li>' : ""}`}
@@ -531,18 +518,28 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       function ocultarForms() {
         $("form-accion").hidden = true;
         $("form-cobro").hidden = true;
+        $("form-extender-prueba").hidden = true;
         accionPendiente = null;
       }
 
       function mostrarForm(accion) {
         if (accion === "cobro") {
           $("form-accion").hidden = true;
+          $("form-extender-prueba").hidden = true;
           $("form-cobro").hidden = false;
           $("form-cobro").reset();
           return;
         }
+        if (accion === "extender_prueba") {
+          $("form-accion").hidden = true;
+          $("form-cobro").hidden = true;
+          $("form-extender-prueba").hidden = false;
+          $("form-extender-prueba").reset();
+          return;
+        }
         accionPendiente = accion;
         $("form-cobro").hidden = true;
+        $("form-extender-prueba").hidden = true;
         const form = $("form-accion");
         form.hidden = false;
         form.reset();
@@ -563,6 +560,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         const esBaja = t.estado === "baja";
         $("detalle-nombre").textContent = t.nombre || t.slug || t.id;
         $("btn-reabrir").hidden = !esBaja;
+        const btnExtender = $("btn-extender-prueba");
+        if (btnExtender) btnExtender.hidden = esBaja || Boolean(t.es_demo);
         for (const btn of document.querySelectorAll('#tenant-detalle [data-abrir="suspender"], #tenant-detalle [data-abrir="suspender_abuso"], #tenant-detalle [data-abrir="reactivar"]')) {
           btn.hidden = esBaja;
         }
@@ -788,6 +787,36 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         await cargarAudit();
       });
 
+      $("form-extender-prueba").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (!abierto) return;
+        const fd = new FormData(ev.currentTarget);
+        const dias = Number(fd.get("dias"));
+        const motivo = String(fd.get("motivo") ?? "").trim();
+        if (!Number.isInteger(dias) || dias < 1 || dias > 90) {
+          $("detalle-estado").textContent = "Indicá entre 1 y 90 días.";
+          return;
+        }
+        if (!motivo) {
+          $("detalle-estado").textContent = "El motivo es obligatorio.";
+          return;
+        }
+        const r = await fetch("/api/admin/tenants/extender-prueba", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tenant_id: abierto.id, dias, motivo }),
+        });
+        if (!r.ok) {
+          $("detalle-estado").textContent = await errorDe(r, "No se pudo extender la prueba.");
+          return;
+        }
+        const data = await r.json();
+        $("detalle-estado").textContent = `Prueba extendida hasta ${data.nueva_fecha}.`;
+        ocultarForms();
+        await cargarTenants();
+        await cargarAudit();
+      });
+
       $("form-flag").addEventListener("submit", async (ev) => {
         ev.preventDefault();
         if (!abierto) return;
@@ -802,7 +831,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         }
       });
 
-      for (const form of [$("form-accion"), $("form-cobro")]) {
+      for (const form of [$("form-accion"), $("form-cobro"), $("form-extender-prueba")]) {
         form.querySelector("[data-cancelar]").addEventListener("click", () => ocultarForms());
       }
       for (const btn of document.querySelectorAll("[data-abrir]")) {

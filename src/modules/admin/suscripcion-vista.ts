@@ -1,5 +1,12 @@
 import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../../db/schema-planes.js";
 import type { PlanSuscripcionAdmin, ResumenSuscripcionAdmin } from "../../lib/admin-db.js";
+import type { FechaAR } from "../../lib/fecha-ar.js";
+import { evaluarPrueba } from "../planes/prueba.js";
+import {
+  clasificarCubetaMoraVista,
+  diasAtrasoDesdeVencimiento,
+  type TenantAdminListado,
+} from "./mora-vista.js";
 
 export type ClaseBadgeCobro = "ok" | "pend" | "warn" | "peligro" | "neutro";
 
@@ -74,4 +81,114 @@ export function formatearCambioProgramado(
   if (!sub?.plan_programado) return null;
   const plan = etiquetaPlanSuscripcion(sub.plan_programado);
   return sub.fecha_cambio ? `Cambia a ${plan} el ${sub.fecha_cambio.slice(0, 10)}` : `Cambia a ${plan}`;
+}
+
+export interface TenantEstadoVistaInput {
+  readonly id?: string;
+  readonly nombre?: string | null;
+  readonly slug?: string | null;
+  readonly estado: string;
+  readonly vencimiento: string | null;
+  readonly suspension_tipo?: string | null | undefined;
+  readonly es_demo?: boolean | undefined;
+  readonly prueba_vencida?: boolean | undefined;
+  readonly aprovisionamiento?: { readonly estado?: string; readonly con_job?: boolean } | null | undefined;
+  readonly suscripcion?: Pick<ResumenSuscripcionAdmin, "estado_cobro"> | null | undefined;
+}
+
+export interface ConteosEstadosAdmin {
+  readonly activos: number;
+  readonly gracia: number;
+  readonly suspendidos: number;
+  readonly pruebaVencida: number;
+}
+
+// PRD-PLAN-01 [tenant]: fuente única de verdad para el estado visual en /admin; separa Prueba vencida de mora.
+export function esTenantEnPruebaVencidaVista(t: TenantEstadoVistaInput, hoy: FechaAR): boolean {
+  if (t.estado !== "activo") return false;
+  if (t.suscripcion?.estado_cobro === "mora" || t.suscripcion?.estado_cobro === "cancelada") {
+    return false;
+  }
+  if (t.prueba_vencida === true) return true;
+  return evaluarPrueba({
+    esDemo: t.es_demo,
+    trialHasta: t.vencimiento,
+    estadoCobro: t.suscripcion?.estado_cobro ?? null,
+    hoy,
+  }).prueba_vencida;
+}
+
+const SUSPENSION_BADGE: Readonly<Record<string, BadgeCobro>> = {
+  abuso: { label: "Suspendido · abuso", cls: "peligro" },
+  mora: { label: "Suspendido · mora", cls: "peligro" },
+};
+
+function aTenantAdminListado(t: TenantEstadoVistaInput): TenantAdminListado {
+  return {
+    id: t.id ?? "",
+    nombre: t.nombre ?? null,
+    slug: t.slug ?? null,
+    estado: t.estado,
+    vencimiento: t.vencimiento,
+  };
+}
+
+export function estadoComercioAdmin(t: TenantEstadoVistaInput, hoy: FechaAR): BadgeCobro {
+  const prov = t.aprovisionamiento?.estado;
+  if (t.estado === "aprovisionando" || prov === "aprovisionando") {
+    return { label: "Aprovisionando", cls: "pend" };
+  }
+  if (t.estado === "error_aprovisionamiento" || prov === "error") {
+    return { label: "Error de aprovisionamiento", cls: "peligro" };
+  }
+  if (t.estado === "baja") return { label: "Cerrado", cls: "peligro" };
+  if (t.estado === "suspendido") {
+    return (t.suspension_tipo ? SUSPENSION_BADGE[t.suspension_tipo] : undefined) ?? {
+      label: "Suspendido",
+      cls: "peligro",
+    };
+  }
+  if (esTenantEnPruebaVencidaVista(t, hoy)) {
+    return { label: "Prueba vencida", cls: "warn" };
+  }
+  if (t.suscripcion?.estado_cobro === "activa") {
+    if (prov === "listo" && t.aprovisionamiento?.con_job) return { label: "Listo", cls: "ok" };
+    return { label: "Activo", cls: "ok" };
+  }
+  const cubeta = clasificarCubetaMoraVista(aTenantAdminListado(t), hoy);
+  const dias = diasAtrasoDesdeVencimiento(t.vencimiento, hoy);
+  if (cubeta === "en_gracia") return { label: `En gracia · ${dias} días`, cls: "warn" };
+  if (cubeta === "por_suspender") return { label: `Por suspender · ${dias} días`, cls: "pend" };
+  if (prov === "listo" && t.aprovisionamiento?.con_job) return { label: "Listo", cls: "ok" };
+  return { label: "Activo", cls: "ok" };
+}
+
+export function contarEstadosAdmin(
+  tenants: readonly TenantEstadoVistaInput[],
+  hoy: FechaAR,
+): ConteosEstadosAdmin {
+  let activos = 0;
+  let gracia = 0;
+  let suspendidos = 0;
+  let pruebaVencida = 0;
+  for (const t of tenants) {
+    if (t.estado === "suspendido") {
+      suspendidos += 1;
+      continue;
+    }
+    if (esTenantEnPruebaVencidaVista(t, hoy)) {
+      pruebaVencida += 1;
+      continue;
+    }
+    if (t.suscripcion?.estado_cobro === "activa") {
+      if (t.estado === "activo") activos += 1;
+      continue;
+    }
+    if (clasificarCubetaMoraVista(aTenantAdminListado(t), hoy) === "en_gracia") {
+      gracia += 1;
+    } else if (t.estado === "activo") {
+      activos += 1;
+    }
+  }
+  return { activos, gracia, suspendidos, pruebaVencida };
 }
