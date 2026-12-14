@@ -18,6 +18,7 @@ const TODO: Record<Feature, boolean> = {
   alertas_whatsapp: true,
   bot_rubro: true,
   asistente_ia: true,
+  facturacion_arca: true,
 };
 
 const CORE = [

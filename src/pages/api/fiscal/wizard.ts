@@ -11,6 +11,7 @@ import {
   wizard_resumir,
   type ModoPrimeraFactura,
 } from "../../../modules/fiscal/wizard.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 const E5 = "No tenés permiso para ver este comercio.";
 
@@ -35,6 +36,8 @@ export const prerender = false;
 // Wizard fiscal pasos 0-6 con pausa (FE-S4). Tenant en body (slice homo).
 // PERS2-S9: el repo fiscal lee y guarda fiscal_wizard del tenant.
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();
@@ -71,6 +74,8 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const GET: APIRoute = async ({ url }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   const pedido = url.searchParams.get("tenant_id");
   if (!esModoMulti()) {
     const tenantId = pedido ?? tenantActual() ?? tenantPorDefecto();

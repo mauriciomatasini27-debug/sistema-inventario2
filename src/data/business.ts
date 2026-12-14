@@ -77,10 +77,10 @@ export const business: Business = {
       nombre: "Pro",
       precioUnico: "A medida",
       features: [
-        "Todo lo de Plus.",
-        "Cupo de empleados a medida (más de 2 o ilimitados).",
+        "Todo lo de Plus, con cupo de empleados a medida (más de 2 o ilimitados).",
         "Módulos de rubro avanzados (PyME / Fábrica / flujos a medida).",
         "Mayor volumen de alertas y automatizaciones por WhatsApp.",
+        "Facturación electrónica con ARCA.",
         "Acompañamiento, configuración asistida y soporte prioritario.",
       ],
     },
@@ -368,7 +368,7 @@ export const landingBeats: readonly LandingBeat[] = [
     title: "Facturar tranquilo, con tu contador",
     lead: "Probamos todo en ambiente de prueba, nunca en tu caja real.",
     detail:
-      "Sin la firma de tu contador, nada sale en vivo. La facturación se coordina con tu contador por fuera.",
+      "Sin la firma de tu contador, nada sale en vivo. La Facturación ARCA viene incluida solo en el Plan Pro: si elegís Básico o Plus y la querés integrar, escribinos y te pasamos a Plan Pro.",
   },
   {
     tipo: "publico",

@@ -20,6 +20,7 @@ import { taDurablePara } from "../../../lib/repos/fiscal-control.js";
 import {
   type FiscalProvider,
 } from "../../../modules/fiscal/fiscal.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
@@ -92,6 +93,8 @@ function aRespuesta(salida: EmisionDurable): Response {
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();

@@ -18,7 +18,8 @@ export type Feature =
   | "bot_consulta"
   | "alertas_whatsapp"
   | "bot_rubro"
-  | "asistente_ia";
+  | "asistente_ia"
+  | "facturacion_arca";
 
 export interface PlanCatalogo {
   readonly id: PlanId;
@@ -109,6 +110,7 @@ const SIN_CUPO: Readonly<Record<Feature, number | null>> = Object.freeze({
   alertas_whatsapp: null,
   bot_rubro: null,
   asistente_ia: null,
+  facturacion_arca: null,
 });
 
 export const PLANES_EJEMPLO: Catalogo = Object.freeze([
@@ -116,7 +118,7 @@ export const PLANES_EJEMPLO: Catalogo = Object.freeze([
     "basico",
     "Básico",
     15,
-    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: false, bot_rubro: false, asistente_ia: false },
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: false, bot_rubro: false, asistente_ia: false, facturacion_arca: false },
     { ...SIN_CUPO, bot_consulta: 100 },
     [],
   ),
@@ -124,7 +126,7 @@ export const PLANES_EJEMPLO: Catalogo = Object.freeze([
     "plus",
     "Plus",
     35,
-    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true },
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true, facturacion_arca: false },
     { ...SIN_CUPO },
     ["quiosco"],
   ),
@@ -132,7 +134,7 @@ export const PLANES_EJEMPLO: Catalogo = Object.freeze([
     "pro",
     "Pro",
     59,
-    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true },
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true, facturacion_arca: true },
     { ...SIN_CUPO },
     ["quiosco", "pyme", "fabrica"],
   ),
@@ -143,7 +145,7 @@ export const PLANES_ARS: Catalogo = Object.freeze([
     "basico",
     "Básico",
     15,
-    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: false, bot_rubro: false, asistente_ia: false },
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: false, bot_rubro: false, asistente_ia: false, facturacion_arca: false },
     { ...SIN_CUPO, bot_consulta: CUPOS_WHATSAPP_MENSUALES.basico },
     [],
     false,
@@ -152,7 +154,7 @@ export const PLANES_ARS: Catalogo = Object.freeze([
     "plus",
     "Plus",
     35,
-    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true },
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true, facturacion_arca: false },
     { ...SIN_CUPO, bot_consulta: CUPOS_WHATSAPP_MENSUALES.plus },
     ["quiosco"],
     false,
@@ -161,7 +163,7 @@ export const PLANES_ARS: Catalogo = Object.freeze([
     "pro",
     "Pro",
     59,
-    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true },
+    { nucleo: true, alertas_email: true, bot_consulta: true, alertas_whatsapp: true, bot_rubro: true, asistente_ia: true, facturacion_arca: true },
     { ...SIN_CUPO, bot_consulta: CUPOS_WHATSAPP_MENSUALES.pro },
     ["quiosco", "pyme", "fabrica"],
     false,

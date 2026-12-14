@@ -3,6 +3,7 @@ import { z } from "zod";
 import { guardarWizardEstado, leerWizard } from "../../../../lib/repos/fiscal.js";
 import { enriquecer_vista_wizard, revocar_delegacion_en_comercio, wizard_inicial } from "../../../../modules/fiscal/wizard.js";
 import { esModoMulti, tenantActual } from "../../../../lib/tenant-mode.js";
+import { exigirFacturacionArca } from "../../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
@@ -12,6 +13,8 @@ const schema = z.object({ tenant_id: z.string().min(1).max(128).optional() });
 
 // POST /api/fiscal/delegacion/revocada — revocación detectada en ARCA (FE-S6): pausa cola + aviso.
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();

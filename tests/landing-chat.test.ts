@@ -146,3 +146,22 @@ describe("landing-chat PRD-LP-04 (solo datos de ejemplo)", () => {
   });
 });
 
+
+describe("P10-110: chat público y Facturación ARCA", () => {
+  it("responde qué incluye la Facturación ARCA: solo Plan Pro y pase desde Básico o Plus", () => {
+    for (const pregunta of ["¿Incluye facturación con ARCA?", "como integro la facturacion arca", "Tienen factura electronica?"]) {
+      const r = responderLanding(pregunta);
+      expect(r.fuente, pregunta).toBe("planes");
+      expect(r.deriva, pregunta).toBe(false);
+      expect(r.texto, pregunta).toContain("Plan Pro");
+      expect(r.texto, pregunta).toContain("Básico");
+      expect(r.texto, pregunta).toContain("Plus");
+    }
+  });
+
+  it("sigue bloqueando consultas de datos internos aunque mencionen facturación", () => {
+    for (const pregunta of ["cuanto cobre de facturacion ayer", "ventas del tenant con facturacion"]) {
+      expect(responderLanding(pregunta).fuente, pregunta).toBe("inyeccion");
+    }
+  });
+});

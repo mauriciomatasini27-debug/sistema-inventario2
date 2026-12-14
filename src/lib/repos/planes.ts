@@ -88,6 +88,7 @@ const FEATURES_MODULOS_PAGO: ReadonlySet<Feature> = new Set([
   "alertas_whatsapp",
   "bot_rubro",
   "asistente_ia",
+  "facturacion_arca",
 ]);
 
 export type ActualizadorPreaprobacionMp = (args: {
@@ -843,6 +844,13 @@ export async function planIncluye(tenantId: string, feature: Feature): Promise<I
     feature !== "nucleo" &&
     FEATURES_MODULOS_PAGO.has(feature) &&
     modulosPagosEnMora(activa, Date.now())
+  ) {
+    return { incluida: false, cupo: null, planId: plan.id };
+  }
+  // P10-110 [fiscal]: la Facturación ARCA no se regala durante la prueba de 14 días ni con cobro cancelado.
+  if (
+    feature === "facturacion_arca" &&
+    (activa.estadoCobro === "prueba" || activa.estadoCobro === "cancelada")
   ) {
     return { incluida: false, cupo: null, planId: plan.id };
   }

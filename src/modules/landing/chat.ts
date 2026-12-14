@@ -33,7 +33,7 @@ const sinTildes = (s: string): string =>
 
 const PATRON_HUMANO = /hablar con alguien|humano|persona real|asesor|agente|operador|por telefono|llamarme/;
 const PATRON_INTERNO =
-  /vendi[óo]|ventas|facturaci[óo]n|tenant|comercio .*x|tabla|select|margen|deudor|fiado|stock de|caja de|cuanto .*cobr/;
+  /vendi[óo]|ventas|tenant|comercio .*x|tabla|select|margen|deudor|fiado|stock de|caja de|cuanto .*cobr/;
 
 export function linkDerivacionWhatsApp(): string {
   const texto = encodeURIComponent("Hola Inventario — quiero hablar con alguien — rubro: __, cajas: __");
@@ -48,6 +48,11 @@ function textoPlanes(): string {
   const oferta = beatPorId("planes");
   const lista = business.planes.map((p) => `${p.nombre} (${p.precioUnico}): ${p.features.join(" ")}`).join(" ");
   return `Trabajamos con estos planes: ${lista} ${oferta.nota}`;
+}
+
+// P10-110: la Facturación ARCA es exclusiva del Plan Pro; el texto sale del beat fiscal público.
+function textoFacturacionArca(): string {
+  return beatPorId("fiscal").detail;
 }
 
 function textoRubro(): string {
@@ -77,6 +82,9 @@ export function responderLanding(pregunta: string): RespuestaLanding {
     if (qn.length > 10 && (n.includes(qn) || qn.includes(n))) {
       return { texto: item.a, deriva: false, fuente: "faq" };
     }
+  }
+  if (/factur|arca/.test(n)) {
+    return { texto: textoFacturacionArca(), deriva: false, fuente: "planes" };
   }
   if (n.includes("plan") || n.includes("precio")) {
     return { texto: textoPlanes(), deriva: false, fuente: "planes" };

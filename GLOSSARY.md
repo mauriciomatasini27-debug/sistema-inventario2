@@ -134,6 +134,10 @@ _Avoid_: wizard, onboarding
 
 ## Comprobantes
 
+**Facturación ARCA**:
+Emisión de comprobantes fiscales electrónicos (facturas, notas de crédito y notas de débito con CAE) ante ARCA mediante delegación fiscal del Tenant (Comercio). Es distinta de las facturas de servicios (luz, gas, internet) y de las facturas de proveedor.
+_Avoid_: facturación AFIP, facturas (a secas), módulo fiscal
+
 **Original**:
 El archivo de un comprobante (factura, ticket o foto) tal como lo guarda la app en su propio almacenamiento. Es la fuente de verdad del comprobante y no depende de ningún servicio externo.
 _Avoid_: archivo fuente, adjunto, espejo

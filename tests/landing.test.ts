@@ -533,4 +533,21 @@ describe("landing LP3 (ADR-0030)", () => {
     expect(estado).toMatch(/\$\("despues"\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.href\s*=\s*"\/panel"/);
     expect(estado).not.toMatch(/\$\("despues"\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.href\s*=\s*"\/"/);
   });
+
+  it("P10-110: Plan Pro incluye Facturación ARCA y el beat fiscal aclara exclusividad y pase", () => {
+    const basico = business.planes.find((p) => p.id === "basico");
+    const plus = business.planes.find((p) => p.id === "plus");
+    const pro = business.planes.find((p) => p.id === "pro");
+
+    expect(pro?.features).toContain("Facturación electrónica con ARCA.");
+    expect(basico?.features.join(" ")).not.toMatch(/ARCA/i);
+    expect(plus?.features.join(" ")).not.toMatch(/ARCA/i);
+
+    const fiscal = beatPorId("fiscal");
+    const textoFiscal = `${fiscal.lead} ${fiscal.detail}`;
+    expect(textoFiscal).toContain("Facturación ARCA");
+    expect(textoFiscal).toContain("Plan Pro");
+    expect(textoFiscal).toContain("Básico");
+    expect(textoFiscal).toContain("Plus");
+  });
 });

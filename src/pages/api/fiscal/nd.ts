@@ -10,6 +10,7 @@ import {
   buscarNdPrevio,
   hayCobroParaVenta,
 } from "../../../lib/repos/fiscal.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
@@ -18,6 +19,8 @@ export const prerender = false;
 // idempotencia real: la clave repetida responde 409 aunque la memoria esté
 // fría. La factura y el cobro se leen en unión (memoria caliente + DB fría).
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   const key = request.headers.get("Idempotency-Key") ?? "";
   if (!key) return Response.json({ error: "falta Idempotency-Key" }, { status: 422 });
   const rol = request.headers.get("X-Rol") ?? "dueno";

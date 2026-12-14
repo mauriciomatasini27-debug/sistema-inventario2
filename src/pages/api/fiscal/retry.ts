@@ -4,11 +4,14 @@ import {
   buscarFiscalDocPorId,
   reencolarDoc,
 } from "../../../lib/repos/fiscal.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
 // espejo memoria; sin base queda en memoria como antes.
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();

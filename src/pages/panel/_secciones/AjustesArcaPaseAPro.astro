@@ -1,0 +1,21 @@
+---
+import type { OfertaPaseArca } from "../../../lib/panel-upsell.js";
+
+interface Props {
+  oferta: OfertaPaseArca;
+}
+const { oferta } = Astro.props;
+---
+<section class="card card-ember card-ember--ambar" id="arca-pase-pro">
+  <h2>{oferta.titulo}</h2>
+  <p class="nota">{oferta.texto}</p>
+  <div class="botones">
+    <a class="btn-primario" href={oferta.whatsappHref} target="_blank" rel="noopener">Pasarme a Plan Pro por WhatsApp</a>
+    <a class="btn-secundario" href={oferta.planHref}>Ver mi plan</a>
+  </div>
+</section>
+
+<style>
+  .nota { color: var(--tema-texto-suave); font-size: 14px; }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+</style>

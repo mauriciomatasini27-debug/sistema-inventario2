@@ -4,12 +4,15 @@ import { crear_padron_stub_homo } from "../../../modules/fiscal/padron.js";
 import { intentarPersistir } from "../../../lib/server-db.js";
 import { fiscalCustomers } from "../../../db/schema-fiscal.js";
 import { filaConTenant } from "../../../lib/tenant-scope.js";
+import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
 // GET /api/fiscal/customers?cuit= — Etapa 3: declarado + padrón (stub homo).
 // Prod usa ws_sr_constancia_inscripcion/a13; acá stub + tabla declarado.
 export const GET: APIRoute = async ({ url }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   const cuit = (url.searchParams.get("cuit") ?? "").replace(/\D/g, "");
   if (!cuit) return Response.json({ error: "falta cuit" }, { status: 422 });
   const padron = crear_padron_stub_homo();
@@ -19,6 +22,8 @@ export const GET: APIRoute = async ({ url }) => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
+  const sinPlan = await exigirFacturacionArca();
+  if (sinPlan) return sinPlan;
   let body: unknown;
   try {
     body = await request.json();
