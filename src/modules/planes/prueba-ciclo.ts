@@ -34,25 +34,43 @@ const DESPLAZAMIENTO_POR_HITO: Readonly<Record<HitoAvisoPrueba, number>> = {
   d_mas_23: 24,
 };
 
+// PRD-PLAN-01 [tenant]: trialHasta es el día 14; 30 días post-vencimiento corresponden a trialHasta + 31 (día 45).
+const DESPLAZAMIENTO_BAJA_PRUEBA = 31;
+
 const HITOS_ORDENADOS: readonly HitoAvisoPrueba[] = ["d_menos_3", "vencimiento", "d_mas_23"];
 
 function escaparHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-export function hitoAvisoPrueba(entrada: EntradaHitoPrueba): EvaluacionHitoPrueba | null {
+function esCandidatoCicloPrueba(entrada: EntradaHitoPrueba): { hasta: FechaAR; hoy: FechaAR } | null {
   if (entrada.esDemo || entrada.estado === "baja" || suscripcionHabilitaComercio(entrada.estadoCobro)) {
     return null;
   }
   const hasta = aFechaArOpcional(entrada.trialHasta);
   if (!hasta) return null;
   const hoy = entrada.hoy ?? fechaAR(entrada.ahora);
+  return { hasta, hoy };
+}
+
+export function hitoAvisoPrueba(entrada: EntradaHitoPrueba): EvaluacionHitoPrueba | null {
+  const ctx = esCandidatoCicloPrueba(entrada);
+  if (!ctx) return null;
   for (const hito of HITOS_ORDENADOS) {
-    if (sumarDiasAR(hasta, DESPLAZAMIENTO_POR_HITO[hito]) === hoy) {
-      return { hito, trialHasta: hasta };
+    if (sumarDiasAR(ctx.hasta, DESPLAZAMIENTO_POR_HITO[hito]) === ctx.hoy) {
+      return { hito, trialHasta: ctx.hasta };
     }
   }
   return null;
+}
+
+export function correspondeBajaPorPruebaVencida(entrada: EntradaHitoPrueba): { readonly trialHasta: FechaAR } | null {
+  const ctx = esCandidatoCicloPrueba(entrada);
+  if (!ctx) return null;
+  if (ctx.hoy < sumarDiasAR(ctx.hasta, DESPLAZAMIENTO_BAJA_PRUEBA)) {
+    return null;
+  }
+  return { trialHasta: ctx.hasta };
 }
 
 interface PlantillaHito {
@@ -112,6 +130,37 @@ export function construirAvisoPrueba(args: {
       comercio: args.nombreComercio,
       hito: args.hito,
       trial_hasta: args.trialHasta,
+    },
+  };
+}
+
+export function construirAvisoBajaPrueba(args: {
+  readonly tenantId: string;
+  readonly nombreComercio: string;
+  readonly trialHasta: FechaAR;
+  readonly cerradaEl: FechaAR;
+  readonly borradoDesde: FechaAR;
+}): AvisoPruebaEmail {
+  const asunto = `Cierre automático de ${args.nombreComercio} por prueba vencida`;
+  const comercioEsc = escaparHtml(args.nombreComercio);
+  const cuerpoHtml =
+    `<p>Tu comercio <strong>${comercioEsc}</strong> pasó a baja automática el <strong>${args.cerradaEl}</strong> al cumplirse 30 días desde el vencimiento de la prueba gratuita (${args.trialHasta}).</p>` +
+    `<p>Conservamos tus datos durante <strong>90 días</strong> (hasta el <strong>${args.borradoDesde}</strong>) antes del borrado definitivo.</p>`;
+  const cuerpoTexto =
+    `Tu comercio ${args.nombreComercio} pasó a baja automática el ${args.cerradaEl} al cumplirse 30 días desde el vencimiento de la prueba gratuita (${args.trialHasta}). ` +
+    `Conservamos tus datos durante 90 días (hasta el ${args.borradoDesde}) antes del borrado definitivo.`;
+  return {
+    key: `prueba-ciclo:${args.tenantId}:baja:${args.trialHasta}`,
+    plantilla: "prueba_vencida_baja_v1",
+    asunto,
+    html: documento_papel(asunto, `${cuerpoHtml}${pie_links()}`),
+    texto: cuerpoTexto,
+    vars: {
+      comercio: args.nombreComercio,
+      trial_hasta: args.trialHasta,
+      cerrada_el: args.cerradaEl,
+      borrado_desde: args.borradoDesde,
+      dias_retencion: "90",
     },
   };
 }
