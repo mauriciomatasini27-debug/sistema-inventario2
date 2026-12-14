@@ -17,6 +17,7 @@ import { emailDeOwnerPendiente } from "../../../modules/tenants/alta-admin.js";
 import { reintentarAprovisionamiento, resumenAprovisionamiento } from "../../../modules/tenants/provision-admin.js";
 import { limiteUsuariosDe, planCatalogoDe } from "../../../modules/tenants/planes-admin.js";
 import { cupoEmpleadosEfectivo, PRECIOS_MENSUALES_ARS } from "../../../modules/planes/catalogo.js";
+import { esPruebaVencida } from "../../../modules/planes/prueba.js";
 import { contarEmpleadosActivos, contarMiembrosActivos } from "../../../lib/control.js";
 
 export const prerender = false;
@@ -49,7 +50,16 @@ export const GET: APIRoute = async ({ request }) => {
       slug: t.slug,
       estado: t.estado,
       plan: t.plan,
+      es_demo: t.esDemo,
       vencimiento: (t as { trialHasta?: string }).trialHasta ?? null,
+      prueba_vencida:
+        t.estado === "activo" &&
+        esPruebaVencida({
+          esDemo: t.esDemo,
+          trialHasta: t.trialHasta,
+          estadoCobro: sub?.estadoCobro ?? null,
+          ahora,
+        }),
       suspension_tipo: t.suspensionTipo ?? null,
       email_dueno_pendiente: emailPendienteDueno(t.id, t.ownerGoogleSub),
       aprovisionamiento: resumenAprovisionamiento(t.id, t.estado),

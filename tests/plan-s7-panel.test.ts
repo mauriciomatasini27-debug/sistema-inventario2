@@ -317,4 +317,77 @@ describe("PLAN-S7 GET /api/plan/resumen: solo Dueño y cupos", () => {
       hasta: null,
     });
   });
+
+  it("con suscripción pendiente y trialHasta vencido mantiene prueba_vencida true y conserva el link de MP", async () => {
+    comercio();
+    control.tenants.get("t-1")!.trialHasta = "2026-10-10T15:00:00.000Z";
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-1",
+      planId: "plus",
+      origen: "mercadopago",
+      estadoCobro: "pendiente",
+      mpInitPointPendiente: "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id=pend-1",
+    });
+
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      prueba: { en_prueba: boolean; dias_restantes: number; prueba_vencida: boolean; hasta: string | null };
+      mp_init_point_pendiente?: string;
+    };
+    expect(body.prueba).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: true,
+      hasta: "2026-10-10",
+    });
+    expect(body.mp_init_point_pendiente).toBe(
+      "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id=pend-1",
+    );
+  });
+
+  it("con suscripción en gracia evita prueba_vencida", async () => {
+    comercio();
+    control.tenants.get("t-1")!.trialHasta = "2026-10-10T15:00:00.000Z";
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId: "t-1",
+      planId: "plus",
+      origen: "mercadopago",
+      estadoCobro: "gracia",
+    });
+
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      prueba: { en_prueba: boolean; dias_restantes: number; prueba_vencida: boolean; hasta: string | null };
+    };
+    expect(body.prueba).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: null,
+    });
+  });
+
+  it("con comercio esDemo y trialHasta vencido nunca marca prueba_vencida", async () => {
+    comercio();
+    const t = control.tenants.get("t-1")!;
+    t.esDemo = true;
+    t.trialHasta = "2026-10-10T15:00:00.000Z";
+
+    const plano = sesion("g-1", "t-1");
+    const r = await pedir(plano);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      prueba: { en_prueba: boolean; dias_restantes: number; prueba_vencida: boolean; hasta: string | null };
+    };
+    expect(body.prueba).toEqual({
+      en_prueba: false,
+      dias_restantes: 0,
+      prueba_vencida: false,
+      hasta: null,
+    });
+  });
 });

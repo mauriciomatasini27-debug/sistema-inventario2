@@ -66,7 +66,13 @@ import { enrutar } from "../../../modules/whatsapp/router.js";
 import { preguntar_asistente_bot, reconoce_pregunta_ia } from "../../../modules/whatsapp/asistente.js";
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../../../modules/ia/asistente.js";
 import { ProveedorLLMFake, crear_proveedor_llm_desde_env } from "../../../modules/ia/proveedor.js";
-import { evaluarCupoConsultaBot, planIncluye } from "../../../lib/repos/planes.js";
+import { evaluarCupoConsultaBot, leerSuscripcionActiva, planIncluye } from "../../../lib/repos/planes.js";
+import { esPruebaVencida } from "../../../modules/planes/prueba.js";
+import {
+  MENSAJE_PRUEBA_VENCIDA_DUENO,
+  MENSAJE_PRUEBA_VENCIDA_EMPLEADO,
+  RUTA_PUERTA_PAGO,
+} from "../../../lib/tenant-context.js";
 import { mesAR } from "../../../lib/fecha-ar.js";
 import { describir_cuenta } from "../../../modules/email/eventos-seguridad.js";
 import { encolar_email_simple } from "../../../jobs/whatsapp-adaptador.js";
@@ -1051,6 +1057,29 @@ export const POST: APIRoute = async ({ request }) => {
   if (!r.ok) {
     const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto: RESPUESTA_NO_VINCULADO, cred });
     return Response.json({ ok: true, accion: "consulta", respuesta: RESPUESTA_NO_VINCULADO, enviado });
+  }
+  const tenantResuelto = control.tenants.get(r.tenantId);
+  const entradaPrueba = tenantResuelto
+    ? { esDemo: tenantResuelto.esDemo, trialHasta: tenantResuelto.trialHasta, ahora: ahoraMs }
+    : null;
+  if (entradaPrueba && esPruebaVencida({ ...entradaPrueba, estadoCobro: null })) {
+    let estadoCobro = null;
+    try {
+      const activa = await conTenant(r.tenantId, () => leerSuscripcionActiva(r.tenantId));
+      estadoCobro = activa?.estadoCobro ?? null;
+    } catch (e) {
+      if (!(e instanceof BaseNoDisponible)) throw e;
+      console.warn("[whatsapp] sin base para evaluar prueba vencida", e);
+    }
+    if (esPruebaVencida({ ...entradaPrueba, estadoCobro })) {
+      // PRD-PLAN-01 [rol]: al Empleado se le devuelve un mensaje neutro sin mención a cobros.
+      const texto =
+        r.rol === "empleado"
+          ? MENSAJE_PRUEBA_VENCIDA_EMPLEADO
+          : `${MENSAJE_PRUEBA_VENCIDA_DUENO} Entrá a ${RUTA_PUERTA_PAGO} para suscribirte y reactivar al instante.`;
+      const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto, cred });
+      return Response.json({ ok: true, accion: "prueba_vencida", respuesta: texto, enviado });
+    }
   }
   const cmd = parsear_comando_aviso(msg.texto);
   if (cmd.kind === "baja") {

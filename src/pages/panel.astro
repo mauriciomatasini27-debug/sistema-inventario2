@@ -113,8 +113,9 @@ if (esDuenoDelComercio && tenantId) {
     const tenant = control.tenants.get(tenantId);
     avisoPrueba = avisoPruebaPanel(
       estadoPrueba({
+        esDemo: tenant?.esDemo ?? false,
         trialHasta: tenant?.trialHasta ?? null,
-        tieneSuscripcionActiva: activa !== null && activa.estadoCobro !== "prueba",
+        estadoCobro: activa?.estadoCobro ?? null,
         hoy: fechaAR(),
       }),
     );

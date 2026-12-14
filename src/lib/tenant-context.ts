@@ -2,6 +2,9 @@ import { control } from "./store.js";
 import { leerVarEntorno } from "./env.js";
 import { esDueno, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "./control.js";
 import { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto } from "./tenant.js";
+import { crearAlmacenSuscripciones } from "./repos/_almacen.js";
+import { esPruebaVencida } from "../modules/planes/prueba.js";
+import type { EstadoCobroSuscripcion } from "../db/schema-planes.js";
 
 export { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto };
 
@@ -99,26 +102,184 @@ const METODOS_ESCRITURA: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", 
 // suspendido lo necesita para pagar.
 const PREFIJOS_REGULARIZACION = ["/api/billing", "/api/plan"];
 
-function esRutaRegularizacion(path: string): boolean {
+export function esRutaRegularizacion(path: string): boolean {
   return PREFIJOS_REGULARIZACION.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+export interface OpcionesGateTenantDatos {
+  readonly diferirPruebaVencida?: boolean;
+}
+
+function esEmpleadoEnTenant(request: Request, tenantId: string): boolean {
+  const ctx = resolverSesion(request);
+  return Boolean(ctx && membershipActiva(tenantId, ctx.googleSub)?.rol === "empleado");
+}
+
+function estadoCobroActivoEnMemoria(tenantId: string): EstadoCobroSuscripcion | null {
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    if (s.tenantId === tenantId && s.estado === "activa") {
+      return s.estadoCobro ?? "activa";
+    }
+  }
+  return null;
+}
+
+export const RUTA_PUERTA_PAGO = "/panel/ajustes?seccion=plan";
+
+export function esRutaWebOperativa(path: string): boolean {
+  return path === "/panel" || path.startsWith("/panel/") || path === "/venta" || path.startsWith("/venta/");
+}
+
+export function esPuertaPagoWeb(url: URL): boolean {
+  return url.pathname === "/panel/ajustes" && url.searchParams.get("seccion") === "plan";
+}
+
+function estaEnPruebaVencida(
+  tenantId: string,
+  estadoCobro: EstadoCobroSuscripcion | null | undefined,
+): boolean {
+  const tenant = control.tenants.get(tenantId);
+  if (!tenant) return false;
+  return esPruebaVencida({
+    esDemo: tenant.esDemo,
+    trialHasta: tenant.trialHasta,
+    estadoCobro,
+  });
+}
+
+// PRD-PLAN-01 [tenant]: en Prueba vencida se bloquean lecturas, escrituras y sync antes de tocar la base.
+export function respuestaPruebaVencida(
+  request: Request,
+  tenantId: string,
+  estadoCobro: EstadoCobroSuscripcion | null | undefined,
+): Response | null {
+  if (!estaEnPruebaVencida(tenantId, estadoCobro)) return null;
+  // PRD-PLAN-01 [rol]: al Empleado se le devuelve un mensaje neutro sin mención a cobros.
+  const mensaje = esEmpleadoEnTenant(request, tenantId)
+    ? MENSAJE_PRUEBA_VENCIDA_EMPLEADO
+    : MENSAJE_PRUEBA_VENCIDA_DUENO;
+  return jsonError(mensaje, 403);
+}
+
+function htmlPruebaVencidaEmpleado(): string {
+  return `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Acceso pausado</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: Canvas;
+        color: CanvasText;
+        box-sizing: border-box;
+      }
+      .pausa-card {
+        width: 100%;
+        max-width: 440px;
+        padding: 24px;
+        border: 1px solid color-mix(in srgb, CanvasText 16%, transparent);
+        border-radius: 16px;
+        display: grid;
+        gap: 12px;
+      }
+      .pausa-card h1 { margin: 0; font-size: 22px; font-weight: 600; }
+      .pausa-card p { margin: 0; font-size: 15px; line-height: 1.5; opacity: 0.85; }
+      .pausa-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+      .pausa-btn {
+        min-height: 44px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, CanvasText 24%, transparent);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="pausa-card" role="status">
+      <h1>Acceso pausado</h1>
+      <p>${MENSAJE_PRUEBA_VENCIDA_EMPLEADO}</p>
+      <div class="pausa-acciones">
+        <a class="pausa-btn" href="/panel">Volver a intentar</a>
+        <button type="button" class="pausa-btn" id="pausa-cerrar-sesion">Cerrar sesión</button>
+      </div>
+    </main>
+    <script>
+      document.getElementById("pausa-cerrar-sesion")?.addEventListener("click", async () => {
+        try {
+          await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+        } finally {
+          window.location.href = "/";
+        }
+      });
+    </script>
+  </body>
+</html>`;
+}
+
+// PRD-PLAN-01 [rol]: en Prueba vencida el Dueño va a la puerta de pago y evita bucles en ?seccion=plan.
+export function respuestaPruebaVencidaWeb(
+  request: Request,
+  url: URL,
+  tenantId: string,
+  estadoCobro: EstadoCobroSuscripcion | null | undefined,
+): Response | null {
+  if (!estaEnPruebaVencida(tenantId, estadoCobro)) return null;
+  // PRD-PLAN-01 [rol]: el Empleado recibe vista neutra sin acceso a /panel/ajustes ni mención a cobros.
+  if (esEmpleadoEnTenant(request, tenantId)) {
+    return new Response(htmlPruebaVencidaEmpleado(), {
+      status: 403,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  if (esPuertaPagoWeb(url)) return null;
+  return new Response(null, {
+    status: 302,
+    headers: { Location: RUTA_PUERTA_PAGO, "Cache-Control": "no-store" },
+  });
 }
 
 // Por qué null fuera de datos: el middleware conserva su comportamiento para
 // el resto de rutas; en single resuelve como hoy (tenant por defecto).
 // CP-S7: suspendido queda en solo lectura. Lee igual (conserva datos), pero
 // cualquier escritura del plano de datos corta 403 antes de tocar la base.
-export function gateTenantDatos(request: Request, path: string): TenantResuelto | null {
+export function gateTenantDatos(
+  request: Request,
+  path: string,
+  opciones?: OpcionesGateTenantDatos,
+): TenantResuelto | null {
   if (!esRutaDatos(path)) return null;
   const t = tenantDeRequest(request);
   if (!t.ok) return t;
-  if (!METODOS_ESCRITURA.has(request.method)) return t;
   if (esRutaRegularizacion(path)) return t;
+  if (!opciones?.diferirPruebaVencida) {
+    const respPrueba = respuestaPruebaVencida(request, t.tenantId, estadoCobroActivoEnMemoria(t.tenantId));
+    if (respPrueba) return { ok: false, respuesta: respPrueba };
+  }
+  if (!METODOS_ESCRITURA.has(request.method)) return t;
   const tenant = control.tenants.get(t.tenantId);
   if (tenant?.estado === "suspendido") {
-    const ctx = resolverSesion(request);
-    const esEmpleadoActual = Boolean(
-      ctx && membershipActiva(t.tenantId, ctx.googleSub)?.rol === "empleado",
-    );
+    const esEmpleadoActual = esEmpleadoEnTenant(request, t.tenantId);
     // P10-109 [rol]: el Empleado nunca ve avisos de falta de pago ni cobro.
     const mensaje =
       tenant.suspensionTipo === "mora" && !esEmpleadoActual ? MENSAJE_SUSPENDIDO : MENSAJE_SUSPENDIDO_NEUTRO;
@@ -126,6 +287,12 @@ export function gateTenantDatos(request: Request, path: string): TenantResuelto 
   }
   return t;
 }
+
+export const MENSAJE_PRUEBA_VENCIDA_DUENO =
+  "Tu prueba gratis de 14 días venció. Suscribite para seguir usando el comercio.";
+
+export const MENSAJE_PRUEBA_VENCIDA_EMPLEADO =
+  "El acceso a este comercio está pausado. Consultá con el Dueño.";
 
 // Abuso o tipo desconocido (proceso reiniciado): texto neutro, sin "falta de pago".
 export const MENSAJE_SUSPENDIDO_NEUTRO =

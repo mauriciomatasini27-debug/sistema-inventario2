@@ -172,6 +172,10 @@ _Avoid_: preapproval, cuenta paga, membresía
 Situación de pago de una Suscripción (`prueba`, `pendiente`, `activa`, `gracia`, `mora`, `cancelada`) que determina si los módulos pagos están encendidos o pausados sin borrar datos.
 _Avoid_: billing status, estado MP, deuda
 
+**Prueba vencida**:
+Situación de un Tenant (Comercio) real cuya prueba gratuita de 14 días finalizó sin contar con una Suscripción paga vigente (activa o en gracia), quedando en puerta de pago hasta regularizar o recibir la baja automática tras 30 días. Es independiente del bloqueo por mora de una Suscripción ya emitida.
+_Avoid_: cuenta vencida, trial expired, suspendido por prueba
+
 **Panel admin**:
 Consola interna de gestión de la plataforma (`/admin`), accesible solo por el operador de la plataforma, que muestra el estado operativo y de suscripción de los comercios sin acceder a sus datos de negocio.
 _Avoid_: control-aps, backoffice, panel superadmin

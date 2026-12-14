@@ -8,7 +8,8 @@ import { fechaAR } from "./fecha-ar.js";
 import { control } from "./store.js";
 import { adminStore } from "./admin-store.js";
 import { persistirEventoVidaAdmin } from "./admin-db.js";
-import { persistirAuthEvent, persistirEstadoTenant, revocarSesionDb, revocarSesionesTenantDb } from "./control-db.js";
+import { persistirAuthEvent, persistirBotLink, persistirEstadoTenant, revocarSesionDb, revocarSesionesTenantDb } from "./control-db.js";
+import { rehidratarWhatsappComercio } from "./rehidratar-whatsapp.js";
 import { crearProveedorCobro, leerSuscripcionActiva } from "./repos/planes.js";
 import { encolarEnvio } from "./repos/email.js";
 import { cancelarPreaprobacionMercadoPago, type ResultadoCancelacionMp } from "../modules/planes/cancelar-mp.js";
@@ -45,6 +46,15 @@ export const depsCierreReales: DepsCierre = {
   cancelarMp: (preapprovalId) => cancelarPreaprobacionMercadoPago({ preapprovalId }),
 };
 
+export interface OpcionesEmailCierre {
+  readonly key: string;
+  readonly plantilla: string;
+  readonly asunto?: string | undefined;
+  readonly html?: string | undefined;
+  readonly texto?: string | undefined;
+  readonly vars: Record<string, string>;
+}
+
 export interface ResultadoCierre {
   readonly estadoAnterior: string;
   readonly mpCanceladas: string[];
@@ -52,9 +62,42 @@ export interface ResultadoCierre {
   readonly emailEncolado: boolean;
 }
 
+async function revocarVinculosWhatsappTenant(tenantId: string, ahora: Date): Promise<void> {
+  await rehidratarWhatsappComercio(tenantId);
+  const revocadoAt = ahora.toISOString();
+  for (const [numero, link] of control.botLinks.entries()) {
+    if (link.tenantId !== tenantId || link.estado === "revocado") continue;
+    control.botLinks.set(numero, { ...link, estado: "revocado", revocadoAt });
+    await persistirBotLink({
+      tenantId: link.tenantId,
+      googleSub: link.googleSub,
+      numero,
+      estado: "revocado",
+      revocadoAt,
+    });
+  }
+}
+
+async function cancelarPreaprobacionBestEffort(
+  id: string,
+  deps: DepsCierre,
+  mpCanceladas: string[],
+  mpPendientes: string[],
+): Promise<void> {
+  try {
+    const r = await deps.cancelarMp(id);
+    (r.ok ? mpCanceladas : mpPendientes).push(id);
+  } catch {
+    mpPendientes.push(id);
+  }
+}
+
 export async function cerrarCuenta(args: {
   readonly tenantId: string;
   readonly googleSub: string;
+  readonly motivo?: string | undefined;
+  readonly idempotencyKey?: string | undefined;
+  readonly email?: OpcionesEmailCierre | undefined;
   readonly ahora?: Date | undefined;
   readonly deps?: DepsCierre | undefined;
 }): Promise<ResultadoCierre> {
@@ -63,9 +106,9 @@ export async function cerrarCuenta(args: {
   const t = control.tenants.get(args.tenantId);
   if (!t) throw new Error("tenant desconocido");
   const de = t.estado;
+  const motivo = args.motivo ?? "cierre_por_dueno";
 
-  // P10-91 (1) corte de acceso: el middleware rechaza todo comercio que no esté activo
-  // o suspendido, y las sesiones del comercio quedan revocadas.
+  // PRD-PLAN-01 [tenant]: al cerrar se revocan también los vínculos de WhatsApp del comercio.
   t.estado = "baja";
   control.tenants.set(t.id, t);
   await persistirEstadoTenant(t.id, "baja");
@@ -74,9 +117,9 @@ export async function cerrarCuenta(args: {
     tenantId: t.id,
     deEstado: de,
     aEstado: "baja",
-    motivo: "cierre_por_dueno",
+    motivo,
     actor: args.googleSub,
-    idempotencyKey: `cierre-dueno:${t.id}:${ahora.toISOString()}`,
+    idempotencyKey: args.idempotencyKey ?? `cierre-dueno:${t.id}:${ahora.toISOString()}`,
     creadoEn: ahora.toISOString(),
   };
   adminStore.eventosVida.push(evento);
@@ -88,24 +131,31 @@ export async function cerrarCuenta(args: {
     void revocarSesionDb(s.idHash, "cuenta_cerrada");
   }
   await revocarSesionesTenantDb(t.id, "cuenta_cerrada");
+  await revocarVinculosWhatsappTenant(t.id, ahora);
 
   // P10-91 (2) Mercado Pago: cancela sin devolución. Si MP falla, la cuenta igual
   // queda cerrada y la preaprobación sale como pendiente para soporte.
   const mpCanceladas: string[] = [];
   const mpPendientes: string[] = [];
+  const vistas = new Set<string>();
   for (const id of await deps.listarPreaprobaciones(t.id)) {
-    const r = await deps.cancelarMp(id);
-    (r.ok ? mpCanceladas : mpPendientes).push(id);
+    vistas.add(id);
+    await cancelarPreaprobacionBestEffort(id, deps, mpCanceladas, mpPendientes);
   }
   try {
     const sub = await leerSuscripcionActiva(t.id);
-    if (sub) await crearProveedorCobro().cancelar(sub.id);
+    if (sub) {
+      if (sub.origen === "mercadopago" && sub.estadoCobro === "pendiente" && sub.proveedorRef && !vistas.has(sub.proveedorRef)) {
+        await cancelarPreaprobacionBestEffort(sub.proveedorRef, deps, mpCanceladas, mpPendientes);
+      }
+      await crearProveedorCobro().cancelar(sub.id);
+    }
   } catch {
     // P10-91: sin suscripción local legible no hay nada que cancelar acá.
   }
 
   // P10-91 (3) registro y mail de cierre.
-  const detalle = { mp_canceladas: mpCanceladas.length, mp_pendientes: mpPendientes };
+  const detalle = { motivo, mp_canceladas: mpCanceladas.length, mp_pendientes: mpPendientes };
   control.events.push({ tenantId: t.id, tipo: "cuenta_cerrada", actor: args.googleSub, detalle, creadoEn: ahora.toISOString() });
   await persistirAuthEvent({ tenantId: t.id, tipo: "cuenta_cerrada", actor: args.googleSub, detalle });
   let emailEncolado = false;
@@ -113,14 +163,18 @@ export async function cerrarCuenta(args: {
   if (email) {
     try {
       const borrado = new Date(ahora.getTime() + DIAS_REAPERTURA * 86_400_000);
-      const r = await encolarEnvio({
-        key: `cuenta-cerrada:${t.id}:${ahora.toISOString()}`,
-        stream: "cuenta",
-        to: email,
-        plantilla: "cuenta_cerrada_v1",
-        vars: { comercio: t.nombreComercio, cerrada_el: fechaAR(ahora), borrado_desde: fechaAR(borrado) },
-        tenantId: t.id,
-      });
+      const r = await encolarEnvio(
+        args.email
+          ? { ...args.email, stream: "cuenta", to: email, tenantId: t.id }
+          : {
+              key: `cuenta-cerrada:${t.id}:${ahora.toISOString()}`,
+              stream: "cuenta",
+              to: email,
+              plantilla: "cuenta_cerrada_v1",
+              vars: { comercio: t.nombreComercio, cerrada_el: fechaAR(ahora), borrado_desde: fechaAR(borrado) },
+              tenantId: t.id,
+            },
+      );
       emailEncolado = r.ok;
     } catch {
       emailEncolado = false;
