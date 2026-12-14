@@ -18,7 +18,7 @@ export interface EntradaPrueba {
   readonly ahora?: Date | number | undefined;
 }
 
-function aFechaArOpcional(valor: string | Date | null | undefined): FechaAR | null {
+export function aFechaArOpcional(valor: string | Date | null | undefined): FechaAR | null {
   if (!valor) return null;
   if (valor instanceof Date) {
     return Number.isNaN(valor.getTime()) ? null : fechaAR(valor);

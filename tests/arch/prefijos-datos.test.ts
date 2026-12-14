@@ -87,6 +87,8 @@ const EXCEPCIONES_CONTROL: ReadonlySet<string> = new Set([
   // GGL-P0-HUECOS: renueva el watch si expira en <12h; ruta de control jobs/*
   // con X-Job-Secret por correrJob y tenant explícito, igual que gmail-poll.
   "/api/jobs/gmail-watch-renewer",
+  // PRD-PLAN-01: job diario de ciclo de vida de prueba con X-Job-Secret por correrJob.
+  "/api/jobs/prueba-vencida",
   "/api/admin/fiscal/certificados-vencimiento",
 ]);
 
@@ -113,7 +115,7 @@ describe("SEC2-S2 toda ruta de datos vive bajo un prefijo de PREFIJOS_DATOS", ()
   });
 
   it("las excepciones existen y usan datos de verdad", () => {
-    expect(EXCEPCIONES_CONTROL.size).toBe(34);
+    expect(EXCEPCIONES_CONTROL.size).toBe(35);
     for (const ruta of EXCEPCIONES_CONTROL) {
       const directo = `src/pages${ruta}.ts`;
       const archivo = existsSync(directo) ? directo : `src/pages${ruta}/index.ts`;
