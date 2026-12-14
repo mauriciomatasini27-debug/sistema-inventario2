@@ -2,6 +2,9 @@ import { control } from "./store.js";
 import { leerVarEntorno } from "./env.js";
 import { esDueno, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "./control.js";
 import { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto } from "./tenant.js";
+import { crearAlmacenSuscripciones } from "./repos/_almacen.js";
+import { esPruebaVencida } from "../modules/planes/prueba.js";
+import type { EstadoCobroSuscripcion } from "../db/schema-planes.js";
 
 export { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto };
 
@@ -99,26 +102,70 @@ const METODOS_ESCRITURA: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", 
 // suspendido lo necesita para pagar.
 const PREFIJOS_REGULARIZACION = ["/api/billing", "/api/plan"];
 
-function esRutaRegularizacion(path: string): boolean {
+export function esRutaRegularizacion(path: string): boolean {
   return PREFIJOS_REGULARIZACION.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+export interface OpcionesGateTenantDatos {
+  readonly diferirPruebaVencida?: boolean;
+}
+
+function esEmpleadoEnTenant(request: Request, tenantId: string): boolean {
+  const ctx = resolverSesion(request);
+  return Boolean(ctx && membershipActiva(tenantId, ctx.googleSub)?.rol === "empleado");
+}
+
+function estadoCobroActivoEnMemoria(tenantId: string): EstadoCobroSuscripcion | null {
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    if (s.tenantId === tenantId && s.estado === "activa") {
+      return s.estadoCobro ?? "activa";
+    }
+  }
+  return null;
+}
+
+// PRD-PLAN-01 [tenant]: en Prueba vencida se bloquean lecturas, escrituras y sync antes de tocar la base.
+export function respuestaPruebaVencida(
+  request: Request,
+  tenantId: string,
+  estadoCobro: EstadoCobroSuscripcion | null | undefined,
+): Response | null {
+  const tenant = control.tenants.get(tenantId);
+  if (!tenant) return null;
+  const vencida = esPruebaVencida({
+    esDemo: tenant.esDemo,
+    trialHasta: tenant.trialHasta,
+    estadoCobro,
+  });
+  if (!vencida) return null;
+  // PRD-PLAN-01 [rol]: al Empleado se le devuelve un mensaje neutro sin mención a cobros.
+  const mensaje = esEmpleadoEnTenant(request, tenantId)
+    ? MENSAJE_PRUEBA_VENCIDA_EMPLEADO
+    : MENSAJE_PRUEBA_VENCIDA_DUENO;
+  return jsonError(mensaje, 403);
 }
 
 // Por qué null fuera de datos: el middleware conserva su comportamiento para
 // el resto de rutas; en single resuelve como hoy (tenant por defecto).
 // CP-S7: suspendido queda en solo lectura. Lee igual (conserva datos), pero
 // cualquier escritura del plano de datos corta 403 antes de tocar la base.
-export function gateTenantDatos(request: Request, path: string): TenantResuelto | null {
+export function gateTenantDatos(
+  request: Request,
+  path: string,
+  opciones?: OpcionesGateTenantDatos,
+): TenantResuelto | null {
   if (!esRutaDatos(path)) return null;
   const t = tenantDeRequest(request);
   if (!t.ok) return t;
-  if (!METODOS_ESCRITURA.has(request.method)) return t;
   if (esRutaRegularizacion(path)) return t;
+  if (!opciones?.diferirPruebaVencida) {
+    const respPrueba = respuestaPruebaVencida(request, t.tenantId, estadoCobroActivoEnMemoria(t.tenantId));
+    if (respPrueba) return { ok: false, respuesta: respPrueba };
+  }
+  if (!METODOS_ESCRITURA.has(request.method)) return t;
   const tenant = control.tenants.get(t.tenantId);
   if (tenant?.estado === "suspendido") {
-    const ctx = resolverSesion(request);
-    const esEmpleadoActual = Boolean(
-      ctx && membershipActiva(t.tenantId, ctx.googleSub)?.rol === "empleado",
-    );
+    const esEmpleadoActual = esEmpleadoEnTenant(request, t.tenantId);
     // P10-109 [rol]: el Empleado nunca ve avisos de falta de pago ni cobro.
     const mensaje =
       tenant.suspensionTipo === "mora" && !esEmpleadoActual ? MENSAJE_SUSPENDIDO : MENSAJE_SUSPENDIDO_NEUTRO;
@@ -126,6 +173,12 @@ export function gateTenantDatos(request: Request, path: string): TenantResuelto 
   }
   return t;
 }
+
+export const MENSAJE_PRUEBA_VENCIDA_DUENO =
+  "Tu prueba gratis de 14 días venció. Suscribite para seguir usando el comercio.";
+
+export const MENSAJE_PRUEBA_VENCIDA_EMPLEADO =
+  "El acceso a este comercio está pausado. Consultá con el Dueño.";
 
 // Abuso o tipo desconocido (proceso reiniciado): texto neutro, sin "falta de pago".
 export const MENSAJE_SUSPENDIDO_NEUTRO =

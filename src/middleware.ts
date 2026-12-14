@@ -4,9 +4,16 @@ import { membershipActiva, resolverSesion } from "./lib/control.js";
 import { rehidratarMembresias } from "./lib/rehidratar-membresia.js";
 import { rehidratarSesion } from "./lib/rehidratar-sesion.js";
 import { rehidratarUsuario } from "./lib/rehidratar-usuario.js";
-import { gateJob, gateTenantDatos } from "./lib/tenant-context.js";
+import {
+  esRutaRegularizacion,
+  gateJob,
+  gateTenantDatos,
+  respuestaPruebaVencida,
+} from "./lib/tenant-context.js";
 import { conTenant } from "./lib/tenant-mode.js";
 import { BaseNoDisponible } from "./lib/server-db.js";
+import { leerSuscripcionActiva } from "./lib/repos/planes.js";
+import { esPruebaVencida } from "./modules/planes/prueba.js";
 
 // Valida sesión + membership activa por request contra control (AU7.3).
 // Solo cubre rutas Auth/tenants/invitations: las de Slice-0 (sales, cash, sync)
@@ -53,13 +60,24 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
 
   // Por qué el gate corre por request: fija el tenant una vez para todo el
   // plano de datos y corta 403 antes de tocar memoria o base (ADR-0051).
-  const gate = gateTenantDatos(request, path);
+  const gate = gateTenantDatos(request, path, { diferirPruebaVencida: true });
   if (gate) {
     if (!gate.ok) return gate.respuesta;
     // PERS2-S2: en multi la base no disponible del tenant no cae a memoria;
     // el error central llega acá y la ruta responde 503 base_no_disponible.
     try {
-      return await conTenant(gate.tenantId, () => next());
+      return await conTenant(gate.tenantId, async () => {
+        // PRD-PLAN-01 [tenant]: en arranque en frío la suscripción viene de la base del tenant.
+        if (!esRutaRegularizacion(path)) {
+          const tenant = control.tenants.get(gate.tenantId);
+          if (tenant && esPruebaVencida({ esDemo: tenant.esDemo, trialHasta: tenant.trialHasta, estadoCobro: null })) {
+            const activa = await leerSuscripcionActiva(gate.tenantId);
+            const respPrueba = respuestaPruebaVencida(request, gate.tenantId, activa?.estadoCobro ?? null);
+            if (respPrueba) return respPrueba;
+          }
+        }
+        return next();
+      });
     } catch (e) {
       if (e instanceof BaseNoDisponible) {
         return Response.json({ error: "base_no_disponible" }, { status: 503 });
