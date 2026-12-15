@@ -58,6 +58,9 @@ const inputClass =
           <input type="text" name="nombre" required minlength="2" placeholder="Nombre" autocomplete="name" class={inputClass} />
           <input type="email" name="email" required placeholder="Email" autocomplete="email" class={inputClass} />
           <textarea name="mensaje" id="contacto-mensaje" rows="4" required minlength="5" placeholder="Mensaje" class={inputClass}></textarea>
+          <p class="text-xs text-ash-gray">
+            Al enviar tu consulta aceptás los <a href="/terminos" class="underline hover:text-trust">Términos de servicio</a> y la <a href="/privacidad" class="underline hover:text-trust">Política de privacidad</a>.
+          </p>
           <button
             type="submit"
             data-submit
@@ -115,6 +118,9 @@ const inputClass =
             autocomplete="email"
             class={inputClass}
           />
+          <p class="text-xs text-ash-gray">
+            Al suscribirte aceptás los <a href="/terminos" class="underline hover:text-trust">Términos de servicio</a> y la <a href="/privacidad" class="underline hover:text-trust">Política de privacidad</a>. Podés darte de baja en cualquier momento escribiendo a nuestro email o WhatsApp.
+          </p>
           <button
             type="submit"
             data-submit

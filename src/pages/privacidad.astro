@@ -7,7 +7,7 @@ export const prerender = true;
 
 const titulo = 'Política de privacidad';
 const title = `${titulo} — ${business.marca}`;
-const description = `Cómo ${business.marca} trata los datos de tu cuenta, del comercio y del bot de WhatsApp.`;
+const description = `Cómo ${business.marca} trata los datos de tu cuenta, del comercio, de los formularios públicos, cookies y subprocesadores.`;
 const email = contact.email.trim() || '[COMPLETAR: email de contacto]';
 ---
 
@@ -16,7 +16,7 @@ const email = contact.email.trim() || '[COMPLETAR: email de contacto]';
     <Section variant="white" id="privacidad">
       <h1 class="landing-section-title text-core-cream">{titulo}</h1>
       <p class="landing-lead mt-4 max-w-3xl text-ash-gray">
-        Esta política explica qué datos tratamos, para qué los usamos y cómo podés pedir su eliminación.
+        Esta política explica qué datos tratamos en {business.marca}, con qué finalidad, qué subprocesadores intervienen, cómo funcionan las cookies y el almacenamiento local, y cómo podés ejercer tus derechos.
       </p>
 
       <h2 class="landing-card-title mt-10">Responsable del tratamiento</h2>
@@ -31,31 +31,65 @@ const email = contact.email.trim() || '[COMPLETAR: email de contacto]';
       <h2 class="landing-card-title mt-10">Datos que tratamos</h2>
       <h3 class="mt-6 font-semibold">En la aplicación</h3>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
-        Cuando ingresás con tu cuenta de Google, recibimos tu nombre, tu correo electrónico y el identificador de esa cuenta. También tratamos los datos del comercio que cargás para operar {business.marca}: productos, precios, stock, ventas, clientes y demás información que completes.
+        Cuando ingresás con tu cuenta de Google, recibimos tu nombre, tu correo electrónico y el identificador de esa cuenta. También tratamos los datos del comercio que cargás para operar {business.marca}: productos, precios, stock, ventas, clientes de fiado, proveedores, comprobantes (incluido su archivo Original), facturas de servicios recibidas por Ingesta Gmail o Ingesta por reenvío, y datos fiscales necesarios para Facturación ARCA en Plan Pro.
       </p>
       <h3 class="mt-6 font-semibold">En el bot de WhatsApp</h3>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
         El bot utiliza la WhatsApp Cloud API de Meta. Por ese canal tratamos el número de teléfono en formato E.164, el identificador de cada mensaje (<code>wamid</code>), el texto de los mensajes, las imágenes enviadas para OCR y los códigos de vinculación del número con el comercio.
       </p>
+      <h3 class="mt-6 font-semibold">En la landing y formularios públicos</h3>
+      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
+        Cuando usás el sitio público también podemos tratar los datos que enviás voluntariamente en los formularios de contacto (<code>/api/contacto</code>), suscripción a novedades (<code>/api/newsletter</code>, con baja en cualquier momento escribiendo a nuestro email o WhatsApp), solicitudes comerciales de Plan Pro (<code>/api/consultas-pro</code>) y mensajes al chat público (<code>/api/landing-chat</code>), además de parámetros de campaña UTM guardados en <code>sessionStorage</code>.
+      </p>
 
       <h2 class="landing-card-title mt-10">Finalidad</h2>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
-        Usamos estos datos para operar el inventario (caja, stock, compras y ventas), responder consultas de stock por WhatsApp y enviar avisos solo a quienes dieron su consentimiento previo (opt-in). Si querés dejar de recibir avisos, respondé <strong>BAJA</strong> o <strong>STOP</strong> al mensaje.
+        Usamos estos datos para operar el inventario (caja, stock, compras, ventas y facturación), responder consultas comerciales o de soporte, enviar novedades de newsletter a quienes se suscriben, responder consultas de stock por WhatsApp y enviar avisos solo a quienes dieron su consentimiento previo (opt-in). Si querés dejar de recibir avisos por WhatsApp, respondé <strong>BAJA</strong> o <strong>STOP</strong> al mensaje.
       </p>
 
-      <h2 class="landing-card-title mt-10">Proveedores</h2>
+      <h2 class="landing-card-title mt-10">Subprocesadores y transferencia internacional de datos</h2>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
-        Meta Platforms, Inc. y WhatsApp actúan como proveedores (encargados) que transmiten los mensajes según sus propios términos y políticas. Google es el proveedor de la cuenta con la que ingresás. Cada plataforma trata la información que le corresponde bajo sus propias condiciones.
+        Para prestar el servicio utilizamos los siguientes subprocesadores de infraestructura y servicios externos activos:
+      </p>
+      <ul class="mt-3 max-w-3xl list-disc space-y-2 pl-6 text-[length:var(--text-body-lg)]">
+        <li><strong>Vercel:</strong> alojamiento web y ejecución de la aplicación y APIs.</li>
+        <li><strong>Supabase / PostgreSQL:</strong> base de datos relacional del sistema.</li>
+        <li><strong>Cloudflare R2:</strong> almacenamiento de archivos de comprobantes (Original).</li>
+        <li><strong>Mercado Pago:</strong> procesamiento de pagos y suscripciones mensuales.</li>
+        <li><strong>Meta / WhatsApp Cloud API:</strong> envío y recepción de mensajes del bot y avisos por WhatsApp.</li>
+        <li><strong>Resend:</strong> envío de correos transaccionales, notificaciones y recepción de facturas de servicios por Ingesta por reenvío.</li>
+        <li><strong>Google:</strong> autenticación OAuth de acceso e Ingesta Gmail (vía Gmail API y Pub/Sub cuando el Dueño conecta esa función).</li>
+        <li><strong>OpenRouter / Groq:</strong> modelos de lenguaje (LLM) para el Asistente IA y el chat público de la landing.</li>
+        <li><strong>PaddleOCR:</strong> reconocimiento óptico de caracteres (OCR) sobre imágenes y comprobantes.</li>
+        <li><strong>ARCA:</strong> emisión y validación de comprobantes fiscales electrónicos en comercios con Plan Pro (Facturación ARCA).</li>
+      </ul>
+      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
+        Varios de estos proveedores operan infraestructura fuera de la República Argentina, por lo que puede existir <strong>transferencia internacional de datos</strong> conforme al art. 12 de la Ley 25.326 y su normativa reglamentaria, limitada a lo estrictamente necesario para ejecutar cada funcionalidad.
+      </p>
+
+      <h2 class="landing-card-title mt-10">Política de cookies y almacenamiento local (PWA / IndexedDB)</h2>
+      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
+        {business.marca} no utiliza cookies de publicidad ni seguimiento de terceros. Utilizamos únicamente almacenamiento técnico estrictamente necesario:
+      </p>
+      <ul class="mt-3 max-w-3xl list-disc space-y-2 pl-6 text-[length:var(--text-body-lg)]">
+        <li><strong>Cookies técnicas de sesión:</strong> cookies de autenticación protegidas con atributos <code>HttpOnly</code>, <code>Secure</code> y <code>SameSite=Lax</code> para mantener la sesión iniciada de forma segura.</li>
+        <li><strong>Almacenamiento local en el dispositivo:</strong> <code>localStorage</code> y <code>sessionStorage</code> para estado de interfaz, borradores de formularios y parámetros UTM de sesión; e <code>IndexedDB</code> junto al Service Worker (PWA) para operar ventas y catálogo sin conexión y sincronizar al recuperar red.</li>
+      </ul>
+      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
+        Si operás en dispositivos compartidos de mostrador, recomendá a tus Empleados cerrar sesión y cerrá siempre la tuya al finalizar el turno para evitar que otras personas accedan a datos locales en caché.
       </p>
 
       <h2 class="landing-card-title mt-10">Conservación</h2>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
-        Conservamos los datos mientras tu cuenta o el vínculo del número de WhatsApp estén activos. Si pedís la eliminación antes del cierre, se aplican los plazos de <a href="/eliminar-datos" class="text-trust underline hover:text-nebula-cyan">Eliminar datos</a>. Los mensajes transmitidos por WhatsApp también quedan sujetos a la retención de esa plataforma según sus políticas.
+        Conservamos los datos mientras tu cuenta, tu suscripción o el vínculo del número de WhatsApp estén activos. Si pedís la eliminación antes del cierre, se aplican los plazos de <a href="/eliminar-datos" class="text-trust underline hover:text-nebula-cyan">Eliminar datos</a>. Los mensajes transmitidos por WhatsApp también quedan sujetos a la retención de esa plataforma según sus políticas.
       </p>
 
-      <h2 class="landing-card-title mt-10">Cierre de la cuenta</h2>
+      <h2 class="landing-card-title mt-10">Cierre de la cuenta y baja automática por Prueba vencida</h2>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
-        Solo el dueño del comercio puede cerrar la cuenta, desde la sección Plan del panel, confirmando con su cuenta de Google y escribiendo el nombre del comercio. Al cerrarla se corta el acceso al instante para todos los usuarios del comercio y se cancela la suscripción de Mercado Pago, sin devolución de lo ya pagado. Durante los 90 días siguientes al cierre, soporte puede reabrir la cuenta.
+        El cierre del comercio puede producirse de dos maneras: de forma voluntaria por el Dueño desde la sección Plan del panel (confirmando con su cuenta de Google y escribiendo el nombre del comercio), o de forma automática por <strong>Prueba vencida</strong> al día 45 cuando finaliza la prueba gratuita de 14 días sin suscripción y transcurren 30 días sin regularizar el pago.
+      </p>
+      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
+        Al cerrarse el comercio se corta el acceso operativo y, si hubiera una suscripción de Mercado Pago activa, se cancela sin devolución de lo ya pagado. Durante los 90 días siguientes al cierre, soporte puede reabrir la cuenta a pedido del Dueño.
       </p>
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
         A los 90 días del cierre:
@@ -64,7 +98,7 @@ const email = contact.email.trim() || '[COMPLETAR: email de contacto]';
         <li>Anonimizamos a tus clientes de fiado (nombre, teléfono, DNI, notas y el motivo de cada movimiento) y a tus proveedores (reemplazamos el nombre por "Proveedor eliminado" y borramos email y teléfono; el CUIT se conserva porque figura en comprobantes). Los montos y saldos se conservan.</li>
         <li>Borramos los datos de WhatsApp del comercio (vínculos de números, sesiones, conversaciones con el bot y preferencias de avisos) y anonimizamos el número en el registro de uso.</li>
         <li>Borramos los datos de OCR, los borradores de facturas de proveedores que no se confirmaron, los contactos de proveedores, las cuentas y facturas de servicios del comercio, los avisos pendientes de envío y los reportes enviados a soporte.</li>
-        <li>Revocamos en Google el permiso de Gmail que hayas dado y borramos esa conexión y lo que se importó por ella.</li>
+        <li>Borramos en {business.marca} la conexión de Ingesta Gmail y los datos importados por ella. El permiso OAuth en Google no se revoca automáticamente en Google para no afectar otros comercios activos del mismo Dueño; podés revocarlo cuando quieras desde la configuración de seguridad de tu cuenta de Google.</li>
         <li>Quitamos el acceso del dueño y de los empleados a ese comercio. Si una persona no usa {business.marca} en otro comercio activo, borramos o anonimizamos su cuenta.</li>
         <li>Los registros de seguridad y de inicio de sesión se conservan, pero anonimizados.</li>
       </ul>
@@ -87,7 +121,7 @@ const email = contact.email.trim() || '[COMPLETAR: email de contacto]';
       <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">
         Si querés borrar tus datos, seguí los pasos de <a href="/eliminar-datos" class="text-trust underline hover:text-nebula-cyan">Eliminar datos</a>. La eliminación completa se realiza a pedido o, para todo el comercio, con el cierre de la cuenta.
       </p>
-      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">Vigencia: desde el 21 de noviembre de 2026.</p>
+      <p class="mt-3 max-w-3xl text-[length:var(--text-body-lg)]">Vigencia: desde el 15 de diciembre de 2026.</p>
 
       <h2 class="landing-card-title mt-10">Contacto</h2>
       <ul class="mt-3 max-w-3xl list-disc space-y-2 pl-6 text-[length:var(--text-body-lg)]">

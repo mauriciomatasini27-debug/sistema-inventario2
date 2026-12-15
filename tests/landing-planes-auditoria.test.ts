@@ -35,12 +35,11 @@ import { formatearResumenChecklist } from "../src/modules/landing/checklist.js";
 
 const src = (...p: string[]) => readFileSync(join(process.cwd(), "src", ...p), "utf8");
 
-describe("Ticket 01: Acceso Admin visible en mobile en la landing", () => {
-  it("SiteHeader expone el enlace Admin sin ocultar en mobile (sin clase hidden)", () => {
+describe("Q2: Acceso Admin oculto en el header público de la landing", () => {
+  it("SiteHeader no expone el enlace público Admin", () => {
     const header = src("components/ui/SiteHeader.astro");
-    const adminLink = header.match(/<a(?:(?!<a)[\s\S])*?href=\{accesos\.admin\.href\}[\s\S]*?<\/a>/)?.[0] ?? "";
-    expect(adminLink).toContain("accesos.admin.label");
-    expect(adminLink).not.toMatch(/\bhidden\b/);
+    expect(header).not.toContain("accesos.admin");
+    expect(header).not.toContain("/api/auth/login?next=/admin");
   });
 });
 
@@ -80,6 +79,64 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
     const faq = beatPorId("faq");
     const datosItem = faq.items.find((i) => i.q.includes("datos"));
     expect(datosItem?.a).toContain("90 días");
+  });
+
+  it("Q3/Q4/Q5: Plus aclara cupo IA 100/mes y rubro quiosco; planes y FAQ resumen Mercado Pago, Prueba vencida y alta autoservicio", () => {
+    const plus = business.planes.find((p) => p.id === "plus")!;
+    const plusTxt = plus.features.join(" ");
+    expect(plusTxt).toContain("100");
+    expect(plusTxt.toLowerCase()).toContain("quiosco");
+
+    const oferta = beatPorId("planes");
+    expect(oferta.nota).toContain("Mercado Pago");
+    expect(oferta.nota).toContain("Pesos argentinos");
+    expect(oferta.nota).toContain("día 15");
+    expect(oferta.nota).toContain("día 45");
+    expect(oferta.nota).toContain("90 días");
+
+    const migracion = beatPorId("migracion");
+    expect(migracion.lead).toContain("/alta");
+    expect(migracion.reglas.join(" ")).not.toContain("8 h de ajustes");
+
+    const despues = beatPorId("despues");
+    expect(despues.lead).not.toContain("10 días de fallas");
+
+    const faq = beatPorId("faq");
+    const altaItem = faq.items.find((i) => i.q.includes("alta"));
+    expect(altaItem?.a).toContain("/alta");
+    const pruebaItem = faq.items.find((i) => i.q.includes("prueba"));
+    expect(pruebaItem?.a).toContain("Mercado Pago");
+    expect(pruebaItem?.a).toContain("día 15");
+    expect(pruebaItem?.a).toContain("día 45");
+  });
+});
+
+describe("Q7: Avisos legales en /alta y formularios públicos", () => {
+  it("alta.astro, Contacto.astro (consulta y newsletter) y Planes.astro (Consulta Pro) enlazan /terminos y /privacidad", () => {
+    const alta = src("pages/alta.astro");
+    expect(alta).toContain('href="/terminos"');
+    expect(alta).toContain('href="/privacidad"');
+
+    const contacto = src("components/sections/Contacto.astro");
+    const contactoForm = contacto.slice(
+      contacto.indexOf('action="/api/contacto"'),
+      contacto.indexOf('action="/api/newsletter"'),
+    );
+    expect(contactoForm).toContain('href="/terminos"');
+    expect(contactoForm).toContain('href="/privacidad"');
+
+    const newsletterForm = contacto.slice(
+      contacto.indexOf('action="/api/newsletter"'),
+      contacto.indexOf('aria-label="Información legal"'),
+    );
+    expect(newsletterForm).toContain('href="/terminos"');
+    expect(newsletterForm).toContain('href="/privacidad"');
+    expect(newsletterForm.toLowerCase()).toMatch(/dar.*de baja|baja/);
+
+    const planes = src("components/sections/Planes.astro");
+    const modalPro = planes.slice(planes.indexOf('id="consulta-pro-form"'));
+    expect(modalPro).toContain('href="/terminos"');
+    expect(modalPro).toContain('href="/privacidad"');
   });
 });
 

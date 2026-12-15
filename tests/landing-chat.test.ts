@@ -32,9 +32,9 @@ describe("landing-chat PRD-LP-04 (solo datos de ejemplo)", () => {
   });
 
   it("feliz: responde FAQ desde datos públicos sin derivar", () => {
-    const r = responderLanding("¿Cuánto tarda la puesta en marcha?");
+    const r = responderLanding("¿Cuánto tarda el alta autoservicio?");
     expect(r.deriva).toBe(false);
-    expect(r.texto).toContain("venta real en el mostrador");
+    expect(r.texto).toContain("/alta");
   });
 
   it("feliz: cómo empezar y planes salen de los beats", () => {
@@ -130,6 +130,7 @@ describe("landing-chat PRD-LP-04 (solo datos de ejemplo)", () => {
     expect(widget).toContain("AVISO_LEY_25326");
     expect(widget).toContain("whatsappWithUtm");
     expect(widget).toContain("#contacto");
+    expect(widget).toContain("Hola, soy Modo, el asistente de ModoOps");
     expect(AVISO_LEY_25326).toContain("25.326");
     const layout = fuente("layouts/BaseLayout.astro");
     expect(layout).toContain("ChatLanding");
