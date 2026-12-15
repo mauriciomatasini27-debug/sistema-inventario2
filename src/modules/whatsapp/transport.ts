@@ -1,6 +1,7 @@
 import { descargar_media, enviar_whatsapp, marcar_leido, type FetchEnvio, type ResultadoEnvio } from "./cliente-cloud.js";
 import { construir_texto, type PayloadEnvio } from "./envio.js";
 import type { ImagenOcr } from "../ocr/imagen.js";
+import { textoOpcional, type AnuncioMetadatos } from "../ventas/prospecto.js";
 
 // Interfaz WhatsAppTransport (ADR-0042, PRD-BOT-02 BOT2-S5). Toda entrada y
 // salida del bot pasa por acá: el núcleo puro nunca importa adaptadores.
@@ -37,6 +38,19 @@ export interface WhatsAppTransport {
   estado(): EstadoTransporte;
 }
 
+interface ReferralCrudo {
+  readonly ctwa_clid?: string;
+  readonly source_url?: string;
+  readonly source_id?: string;
+  readonly source_type?: string;
+  readonly headline?: string;
+  readonly body?: string;
+  readonly media_type?: string;
+  readonly image_url?: string;
+  readonly video_url?: string;
+  readonly thumbnail_url?: string;
+}
+
 interface MensajeCrudo {
   readonly id?: string;
   readonly from?: string;
@@ -47,6 +61,7 @@ interface MensajeCrudo {
   readonly document?: { readonly id?: string; readonly mime_type?: string; readonly filename?: string };
   readonly interactive?: { readonly button_reply?: { readonly id?: string } };
   readonly button?: { readonly text?: string; readonly payload?: string };
+  readonly referral?: ReferralCrudo;
 }
 
 // Primer mensaje del webhook de la Cloud API (con o sin texto).
@@ -129,6 +144,32 @@ export function normalizarBotonEntrada(payload: unknown): MensajeBotonWA | null 
     timestampMs: msg.timestamp ? Number(msg.timestamp) * 1000 : Date.now(),
     botonId: id,
   };
+}
+
+export interface ReferralWA {
+  readonly ctwaClid: string | null;
+  readonly anuncioMetadatos: AnuncioMetadatos;
+}
+
+export function normalizarReferralEntrada(payload: unknown): ReferralWA | null {
+  const ref = mensajeCrudo(payload)?.referral;
+  if (!ref || typeof ref !== "object") return null;
+  const ctwaClid = textoOpcional(ref.ctwa_clid);
+  const anuncioMetadatos: AnuncioMetadatos = {
+    sourceUrl: textoOpcional(ref.source_url),
+    sourceId: textoOpcional(ref.source_id),
+    sourceType: textoOpcional(ref.source_type),
+    headline: textoOpcional(ref.headline),
+    body: textoOpcional(ref.body),
+    mediaType: textoOpcional(ref.media_type),
+    imageUrl: textoOpcional(ref.image_url),
+    videoUrl: textoOpcional(ref.video_url),
+    thumbnailUrl: textoOpcional(ref.thumbnail_url),
+  };
+  const tieneAlgunCampo =
+    ctwaClid !== null || Object.values(anuncioMetadatos).some((v) => v !== null);
+  if (!tieneAlgunCampo) return null;
+  return { ctwaClid, anuncioMetadatos };
 }
 
 export class TransporteFake implements WhatsAppTransport {
