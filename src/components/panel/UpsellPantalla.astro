@@ -29,7 +29,7 @@ const verPlanes = pantalla?.cta === "ver_planes";
   <p data-upsell-pantalla-actual>{pantalla?.planActualTexto ?? ""}</p>
   <p data-upsell-pantalla-modulo hidden={!pantalla?.planModuloTexto}>{pantalla?.planModuloTexto ?? ""}</p>
   <p class="upsell-pantalla-acciones">
-    <a data-upsell-pantalla-ver href="/panel/ajustes?seccion=plan" hidden={!verPlanes}>Ver planes</a>
+    <a data-upsell-pantalla-ver class="upsell-pantalla-cta" href="/panel/ajustes?seccion=plan" hidden={!verPlanes}>Ver planes</a>
     <span data-upsell-pantalla-empleado hidden={pantalla === null || verPlanes}>Pedile al Dueño que lo active</span>
   </p>
 </section>
@@ -43,13 +43,35 @@ const verPlanes = pantalla?.cta === "ver_planes";
   :global([data-modulo-cuerpo][hidden]) {
     display: none !important;
   }
+  .upsell-pantalla {
+    margin-bottom: 16px;
+  }
+  .upsell-pantalla h2 {
+    margin: 0 0 8px;
+  }
+  .upsell-pantalla p {
+    margin: 0;
+    line-height: 1.45;
+  }
+  .upsell-pantalla [data-upsell-pantalla-hace] {
+    margin-bottom: 10px;
+  }
+  .upsell-pantalla [data-upsell-pantalla-actual],
+  .upsell-pantalla [data-upsell-pantalla-modulo] {
+    font-size: 13px;
+    color: var(--tema-texto-suave);
+  }
+  .upsell-pantalla [data-upsell-pantalla-actual] + [data-upsell-pantalla-modulo] {
+    margin-top: 2px;
+  }
   .upsell-pantalla-acciones {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    margin-top: 14px;
   }
-  .upsell-pantalla a {
+  .upsell-pantalla a.upsell-pantalla-cta {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -60,11 +82,11 @@ const verPlanes = pantalla?.cta === "ver_planes";
     font-weight: 700;
     text-decoration: none;
   }
-  .upsell-pantalla a:hover {
+  .upsell-pantalla a.upsell-pantalla-cta:hover {
     background: var(--color-llama-hover);
     color: var(--color-void);
   }
-  .upsell-pantalla a:focus-visible {
+  .upsell-pantalla a.upsell-pantalla-cta:focus-visible {
     outline: 2px solid var(--color-llama);
     outline-offset: 2px;
   }
