@@ -1,0 +1,6 @@
+{
+  "tag": "0069_rls_drizzle_migrations",
+  "fecha": "2026-12-15",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-15. drizzle.__drizzle_migrations id=72, hash=c774a348e291b8933449070c99b32d1530556341aef798c45a7f689c763b2ea5, created_at=1797120000000; supabase_migrations.schema_migrations version=20261215003151 (0069_rls_drizzle_migrations). Verificado pg_class.relrowsecurity=true y relforcerowsecurity=false en drizzle.__drizzle_migrations sin nuevos avisos en Supabase Security Advisor."
+}
