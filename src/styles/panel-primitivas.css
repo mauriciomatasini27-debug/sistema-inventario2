@@ -417,3 +417,37 @@ a.fila-inset {
   background: var(--color-star-white);
   color: var(--color-void);
 }
+
+.hoja-acciones {
+  display: grid;
+  gap: 4px;
+}
+
+.hoja-accion {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--tema-texto);
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.hoja-accion:focus-visible {
+  outline: 2px solid var(--tema-acento);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hoja-accion:hover {
+    background: var(--tema-fila-hover);
+  }
+}
