@@ -777,7 +777,15 @@ async function seleccionarSuscripcionEnDb(
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function esUuid(valor: string): boolean {
+  return UUID_RE.test(valor);
+}
+
 async function seleccionarActivaEnDb(db: TenantDb, tenantId: string): Promise<Suscripcion | null> {
+  // P10-110 [tenant]: subscriptions.tenant_id es uuid; un slug no-UUID nunca existe en PG y evitaría 22P02 -> 503.
+  if (!esUuid(tenantId)) return null;
   return seleccionarSuscripcionEnDb(db, and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")));
 }
 

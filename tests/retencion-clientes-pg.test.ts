@@ -262,6 +262,8 @@ describe.skipIf(!hayPG)("P10-90 retención de datos de clientes", () => {
     process.env.TENANT_DATABASE_URL = url;
     delete process.env.TENANT_MODE;
     sql = postgres(url, { max: 1 });
+    // P10-90: la base privada persiste entre corridas de verify; limpiar filas previas evita O(N) acumulado y timeouts.
+    await sql`truncate table tenants, users, whatsapp_sessions, whatsapp_codes, service_accounts cascade`;
 
     ids.a91 = await tenant("Cerrado 91", "baja");
     ids.b89 = await tenant("Cerrado 89", "baja");

@@ -1,4 +1,8 @@
-import { describe, expect, it, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
+
+// Estos tests miden aislamiento de fiscal_settings por tenant en PG, no planes: el gate de Plan Pro (P10-110)
+// tiene su propio contrato en p10-110-arca-gate.test.ts.
+vi.mock("../src/lib/fiscal-gate.js", () => ({ exigirFacturacionArca: async () => null }));
 import { eq, sql } from "drizzle-orm";
 import { control, resetStore } from "../src/lib/store.js";
 import { conTenant, tenantPorDefecto } from "../src/lib/tenant-mode.js";
