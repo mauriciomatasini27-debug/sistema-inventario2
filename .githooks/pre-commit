@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+rama="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+if [ "$rama" = "main" ] && [ "${ALLOW_MAIN_COMMIT:-0}" != "1" ]; then
+  echo "pre-commit: bloqueado commit directo en 'main'. Creá una rama mauri/<tema> o usá ALLOW_MAIN_COMMIT=1." >&2
+  exit 1
+fi
+
+node scripts/check-comment-ids.mjs
+npm run check:arch

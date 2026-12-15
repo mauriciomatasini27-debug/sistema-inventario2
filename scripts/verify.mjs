@@ -4,6 +4,7 @@ import { dependenciasIncumplidas, maxWorkersVerify, planDePasos, resumir, textoR
 
 // RETRO-04: tope por defecto para que el gate sea reproducible; el env explícito gana.
 process.env.VITEST_MAX_WORKERS = String(maxWorkersVerify());
+process.env.ASTRO_TELEMETRY_DISABLED ??= "1";
 
 const args = process.argv.slice(2);
 const docsOnly = args.includes("--docs-only");
