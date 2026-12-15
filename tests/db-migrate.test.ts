@@ -138,6 +138,20 @@ describe("P1-69 db-migrate-lib", () => {
     expect(run.some((s) => s.includes('FUNCTION "auth_append_only_guard"'))).toBe(true);
   });
 
+  it("no saltea 0069_rls_drizzle_migrations aunque no exista tabla en public", () => {
+    const statements = splitStatements(
+      readFileSync("drizzle/0069_rls_drizzle_migrations.sql", "utf8"),
+    );
+    expect(statements).toHaveLength(1);
+    const { run, skip } = filtrarStatementsPorTablas({
+      statements,
+      tablasExistentes: [],
+    });
+    expect(skip).toEqual([]);
+    expect(run).toHaveLength(1);
+    expect(run[0]).toContain("ENABLE ROW LEVEL SECURITY");
+  });
+
   it("sslPostgresDesdeUrl: loopback sin SSL, remoto require", () => {
     expect(sslPostgresDesdeUrl("postgres://u:p@localhost/x")).toBe(false);
     expect(sslPostgresDesdeUrl("postgres://u:p@127.0.0.1:5432/x")).toBe(false);
@@ -191,6 +205,13 @@ describe.skipIf(!hayPG)("P1-69 db-migrate runner en Postgres", () => {
         `;
         expect(reg[0]?.inv).toBe("inventory_counts");
         expect(reg[0]?.pfr).toBe("platform_feedback_reports");
+        const rls = await db`
+          select c.relrowsecurity as rls_enabled
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'drizzle' and c.relname = '__drizzle_migrations'
+        `;
+        expect(rls[0]?.rls_enabled).toBe(true);
       } finally {
         await db.end();
       }
