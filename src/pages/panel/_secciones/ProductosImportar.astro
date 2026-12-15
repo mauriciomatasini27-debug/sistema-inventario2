@@ -1,59 +1,342 @@
 ---
 ---
-  <section class="card">
-    <h2>Importar stock desde CSV o Excel</h2>
-    <p class="estado">
-      Necesitás conexión para importar. La cantidad de cada fila se suma al stock actual; el precio se usa solo al crear
-      el producto.
-    </p>
-    <p><a class="imp-enlace" href="/api/stock/importar/plantilla.csv" data-astro-prefetch="false">Descargar plantilla CSV</a></p>
+  <section class="card imp-card">
+    <div class="imp-cabecera">
+      <div class="imp-cabecera-texto">
+        <h2>Importar stock desde CSV o Excel</h2>
+        <p class="imp-intro">
+          Necesitás conexión para importar. La cantidad de cada fila se suma al stock actual; el precio se usa solo al
+          crear el producto.
+        </p>
+      </div>
+      <a class="btn-secundario imp-plantilla" href="/api/stock/importar/plantilla.csv" data-astro-prefetch="false">
+        Descargar plantilla CSV
+      </a>
+    </div>
 
-    <form id="form-importar">
+    <form id="form-importar" novalidate>
       <div class="fila imp-fila">
-        <label>Archivo CSV o XLSX
+        <label for="archivo-importar">Archivo CSV o XLSX
           <input id="archivo-importar" data-campo="archivo" type="file" name="archivo" accept=".csv,.xlsx" required />
         </label>
         <button id="preview-importar" type="submit">Vista previa</button>
       </div>
-      <p class="estado">Hasta 2 MB, 1000 filas y 20 columnas. Las filas vacías y las que empiezan con # se ignoran.</p>
-      <div class="estado" id="estado-importar" role="status"></div>
+      <p class="imp-ayuda">Hasta 2 MB, 1.000 filas y 20 columnas. Las filas vacías y las que empiezan con <code>#</code> se ignoran.</p>
+      <div class="estado" id="estado-importar" role="status" aria-live="polite"></div>
     </form>
 
-    <div id="resumen-importar" hidden>
+    <div id="resumen-importar" class="imp-preview" hidden>
       <h3>Vista previa</h3>
-      <p class="estado" id="advertencia-importar" hidden></p>
-      <ul class="lista tnum" id="contadores-importar"></ul>
+      <p class="imp-aviso imp-aviso--aviso" id="advertencia-importar" hidden></p>
+      <ul class="imp-kpis tnum" id="contadores-importar"></ul>
     </div>
 
     <div id="tabla-importar" class="tabla-scroll" hidden></div>
 
-    <p>
+    <div class="imp-acciones-pie">
       <button id="confirmar-importar" type="button" hidden disabled>Confirmar y aplicar</button>
-    </p>
-    <div class="estado" id="resultado-importar" role="status"></div>
-    <p id="volver-stock" hidden><a class="imp-enlace" href="/panel/productos">Volver al stock</a></p>
+      <a id="volver-stock" class="btn-secundario imp-volver" href="/panel/productos" hidden>Volver al stock</a>
+    </div>
+    <div class="estado" id="resultado-importar" role="status" aria-live="polite"></div>
   </section>
 
 <style>
-  /* DS-S23-F11 [plataforma]: PanelShell fija .fila > label a flex 1 1 120px; 220px evita truncar el input file en 360px. */
-  :global(.panel-shell) .fila.imp-fila { align-items: flex-end; gap: 12px; }
-  :global(.panel-shell) .fila.imp-fila > label { flex: 1 1 220px; min-width: 0; }
-  :global(.panel-shell) .fila.imp-fila input[type="file"] { min-height: 44px; max-width: 100%; }
+  .imp-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 16px;
+  }
+  .imp-cabecera-texto {
+    flex: 1 1 280px;
+    min-width: 0;
+  }
+  .imp-cabecera-texto h2 {
+    margin: 0 0 6px;
+  }
+  .imp-intro {
+    margin: 0;
+    max-width: 62ch;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--tema-texto-suave);
+  }
+  .imp-plantilla,
+  .imp-volver {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  /* DS-S23-F11 [plataforma]: PanelShell fija .fila > label a flex 1 1 120px; 240px evita truncar el input file en 360px. */
+  :global(.panel-shell) .fila.imp-fila {
+    align-items: flex-end;
+    gap: 12px;
+  }
+  :global(.panel-shell) .fila.imp-fila > label {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  :global(.panel-shell) .fila.imp-fila input[type="file"] {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    max-width: 100%;
+    margin-top: 6px;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    border: 1px solid color-mix(in srgb, var(--tema-texto-suave) 35%, var(--tema-linea));
+    border-radius: 10px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  :global(.panel-shell) .fila.imp-fila input[type="file"]::file-selector-button {
+    min-height: 30px;
+    padding: 4px 12px;
+    margin-inline-end: 10px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 999px;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  @media (hover: hover) {
+    :global(.panel-shell) .fila.imp-fila input[type="file"]:hover {
+      border-color: var(--tema-texto-suave);
+    }
+    :global(.panel-shell) .fila.imp-fila input[type="file"]::file-selector-button:hover {
+      border-color: var(--tema-texto-suave);
+    }
+  }
+  .imp-ayuda {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--tema-texto-suave);
+  }
+  .imp-ayuda code {
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--tema-fondo);
+    border: 1px solid var(--tema-linea);
+  }
   #preview-importar,
-  #confirmar-importar { min-height: 44px; }
-  .imp-enlace { display: inline-flex; align-items: center; min-height: 44px; }
-  .tabla-scroll { overflow-x: auto; max-width: 100%; margin-top: 12px; }
-  #tabla-importar :global(table) { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #confirmar-importar {
+    min-height: 44px;
+    transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease;
+  }
+  #preview-importar:not(:disabled):active,
+  #confirmar-importar:not(:disabled):active,
+  .imp-plantilla:active,
+  .imp-volver:active {
+    transform: scale(0.96);
+  }
+  .imp-preview {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--tema-linea);
+  }
+  .imp-preview h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--tema-texto);
+  }
+  .imp-aviso {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .imp-aviso--aviso {
+    background: var(--estado-aviso-tint);
+    color: var(--estado-aviso);
+    border-inline-start: 3px solid var(--estado-aviso);
+  }
+  .imp-aviso--ok {
+    background: var(--estado-ok-tint);
+    color: var(--estado-ok);
+    border-inline-start: 3px solid var(--estado-ok);
+  }
+  .imp-aviso--peligro {
+    background: var(--estado-peligro-tint);
+    color: var(--estado-peligro);
+    border-inline-start: 3px solid var(--estado-peligro);
+  }
+  .imp-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px;
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+  }
+  .imp-kpis :global(.imp-kpi) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 10px;
+    background: var(--tema-fondo);
+  }
+  .imp-kpis :global(.imp-kpi--ok) {
+    border-color: color-mix(in srgb, var(--estado-ok) 35%, var(--tema-linea));
+  }
+  .imp-kpis :global(.imp-kpi--pendiente) {
+    border-color: color-mix(in srgb, var(--estado-pendiente) 35%, var(--tema-linea));
+  }
+  .imp-kpis :global(.imp-kpi--peligro) {
+    background: var(--estado-peligro-tint);
+    border-color: color-mix(in srgb, var(--estado-peligro) 40%, var(--tema-linea));
+  }
+  .imp-kpis :global(.imp-kpi-etiqueta) {
+    font-size: 12px;
+    color: var(--tema-texto-suave);
+  }
+  .imp-kpis :global(.imp-kpi--peligro .imp-kpi-etiqueta) {
+    color: var(--estado-peligro);
+  }
+  .imp-kpis :global(.imp-kpi-valor) {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--tema-texto);
+  }
+  .imp-kpis :global(.imp-kpi--ok .imp-kpi-valor) {
+    color: var(--estado-ok);
+  }
+  .imp-kpis :global(.imp-kpi--pendiente .imp-kpi-valor) {
+    color: var(--estado-pendiente);
+  }
+  .imp-kpis :global(.imp-kpi--peligro .imp-kpi-valor) {
+    color: var(--estado-peligro);
+  }
+  .tabla-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    margin-top: 14px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 12px;
+    background: var(--tema-superficie);
+  }
+  #tabla-importar :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  #tabla-importar :global(caption) {
+    caption-side: top;
+    text-align: start;
+    padding: 10px 12px 6px;
+    font-size: 12px;
+    color: var(--tema-texto-suave);
+  }
   #tabla-importar :global(th),
-  #tabla-importar :global(td) { padding: 8px; border-bottom: 1px solid var(--tema-linea); text-align: left; }
-  #tabla-importar :global(th) { color: var(--tema-texto-suave); font-weight: 600; white-space: nowrap; }
+  #tabla-importar :global(td) {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--tema-linea);
+    text-align: start;
+    vertical-align: middle;
+  }
+  #tabla-importar :global(th) {
+    color: var(--tema-texto-suave);
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--tema-fondo);
+  }
+  #tabla-importar :global(tbody tr:last-child td) {
+    border-bottom: 0;
+  }
+  @media (hover: hover) {
+    #tabla-importar :global(tbody tr:hover) {
+      background: var(--tema-fila-hover);
+    }
+  }
+  #tabla-importar :global(tr.imp-fila-error) {
+    background: color-mix(in srgb, var(--estado-peligro-tint) 55%, transparent);
+  }
+  #tabla-importar :global(.imp-sku) {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  #tabla-importar :global(.imp-num) {
+    text-align: end;
+  }
+  #tabla-importar :global(.imp-badge) {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  #tabla-importar :global(.imp-badge--ok) {
+    background: var(--estado-ok-tint);
+    color: var(--estado-ok);
+  }
+  #tabla-importar :global(.imp-badge--pendiente) {
+    background: var(--estado-pendiente-tint);
+    color: var(--estado-pendiente);
+  }
+  #tabla-importar :global(.imp-badge--peligro) {
+    background: var(--estado-peligro-tint);
+    color: var(--estado-peligro);
+  }
+  #tabla-importar :global(.imp-nota-tabla) {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--tema-texto-suave);
+    border-top: 1px solid var(--tema-linea);
+  }
   .tnum,
-  #tabla-importar :global(.tnum) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #tabla-importar :global(.tnum) {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .imp-acciones-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .imp-acciones-pie:empty {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.panel-shell) .fila.imp-fila input[type="file"]::file-selector-button,
+    #preview-importar,
+    #confirmar-importar {
+      transition: none;
+    }
+    #preview-importar:not(:disabled):active,
+    #confirmar-importar:not(:disabled):active,
+    .imp-plantilla:active,
+    .imp-volver:active {
+      transform: none;
+    }
+  }
 </style>
 
 <script>
   import { REQUERIDO, mensajeCampo } from "../../../lib/errores-campo.js";
   import { limpiarErrores, mostrarErrores } from "../../../lib/errores-campo-dom.js";
+  import { formatearPesos } from "../../../lib/pesos.js";
 
   type ErrorFila = { campo: string; codigo: string; mensaje: string };
   type FilaPreview =
@@ -119,28 +402,49 @@
     return "No se pudo completar la importación. Revisá el archivo.";
   };
 
+  type TonoAviso = "neutro" | "ok" | "aviso" | "peligro";
+
+  const fijarEstado = (el: HTMLElement, texto: string, tono: TonoAviso = "neutro") => {
+    el.textContent = texto;
+    el.className = tono === "neutro" ? "estado" : `imp-aviso imp-aviso--${tono}`;
+  };
+
   const limpiarPreview = () => {
     $("resumen-importar").hidden = true;
     $("tabla-importar").hidden = true;
     $("contadores-importar").textContent = "";
     $("tabla-importar").textContent = "";
+    previewBoton.classList.remove("btn-secundario");
   };
 
   const pintarContadores = (resumen: Resumen) => {
     const lista = $("contadores-importar");
     lista.textContent = "";
-    const filas: Array<[string, number]> = [
-      ["Filas leídas", resumen.total],
-      ["Válidas", resumen.validas],
-      ["Nuevas", resumen.nuevas],
-      ["Existentes", resumen.existentes],
-      ["Con error", resumen.con_error],
+    const kpis: Array<{ etiqueta: string; valor: number; tono?: "ok" | "pendiente" | "peligro" }> = [
+      { etiqueta: "Filas leídas", valor: resumen.total },
+      { etiqueta: "Válidas", valor: resumen.validas },
+      { etiqueta: "Nuevas", valor: resumen.nuevas, tono: resumen.nuevas > 0 ? "ok" : undefined },
+      { etiqueta: "Existentes", valor: resumen.existentes, tono: resumen.existentes > 0 ? "pendiente" : undefined },
+      { etiqueta: "Con error", valor: resumen.con_error, tono: resumen.con_error > 0 ? "peligro" : undefined },
     ];
-    filas.forEach(([etiqueta, valor]) => {
+    kpis.forEach(({ etiqueta, valor, tono }) => {
       const li = document.createElement("li");
-      li.textContent = `${etiqueta}: ${valor}`;
+      li.className = tono ? `imp-kpi imp-kpi--${tono}` : "imp-kpi";
+      const span = document.createElement("span");
+      span.className = "imp-kpi-etiqueta";
+      span.textContent = etiqueta;
+      const strong = document.createElement("strong");
+      strong.className = "imp-kpi-valor tnum";
+      strong.textContent = String(valor);
+      li.append(span, strong);
       lista.appendChild(li);
     });
+  };
+
+  const BADGE_ESTADO: Record<FilaPreview["estado"], { texto: string; clase: string }> = {
+    nueva: { texto: "Nueva", clase: "imp-badge imp-badge--ok" },
+    existente: { texto: "Existente", clase: "imp-badge imp-badge--pendiente" },
+    error: { texto: "Error", clase: "imp-badge imp-badge--peligro" },
   };
 
   const pintarTabla = (filas: FilaPreview[]) => {
@@ -149,17 +453,28 @@
     const tabla = document.createElement("table");
     const thead = document.createElement("thead");
     const filaTitulo = document.createElement("tr");
-    ["Fila", "Estado", "SKU", "Nombre", "Precio", "Cantidad", "Stock actual", "Stock resultante", "Errores"].forEach(
-      (titulo) => {
-        const th = document.createElement("th");
-        th.textContent = titulo;
-        filaTitulo.appendChild(th);
-      },
-    );
+    const columnas: Array<{ titulo: string; num?: boolean }> = [
+      { titulo: "Fila", num: true },
+      { titulo: "Estado" },
+      { titulo: "SKU" },
+      { titulo: "Nombre" },
+      { titulo: "Precio", num: true },
+      { titulo: "Cantidad", num: true },
+      { titulo: "Stock actual", num: true },
+      { titulo: "Stock resultante", num: true },
+      { titulo: "Errores" },
+    ];
+    columnas.forEach(({ titulo, num }) => {
+      const th = document.createElement("th");
+      if (num) th.className = "tnum imp-num";
+      th.textContent = titulo;
+      filaTitulo.appendChild(th);
+    });
     thead.appendChild(filaTitulo);
     const tbody = document.createElement("tbody");
     filas.slice(0, 30).forEach((fila) => {
       const tr = document.createElement("tr");
+      if (fila.estado === "error") tr.className = "imp-fila-error";
       const celdas =
         fila.estado === "error"
           ? [
@@ -178,7 +493,7 @@
               fila.estado,
               fila.sku,
               fila.nombre,
-              `$ ${(fila.precio_centavos / 100).toFixed(2)}`,
+              formatearPesos(fila.precio_centavos),
               String(fila.cantidad),
               String(fila.stock_actual),
               String(fila.stock_resultante),
@@ -186,8 +501,17 @@
             ];
       celdas.forEach((valor, idx) => {
         const td = document.createElement("td");
-        if (idx === 0 || (idx >= 4 && idx <= 7)) td.className = "tnum";
-        td.textContent = valor;
+        if (idx === 1) {
+          const badge = BADGE_ESTADO[fila.estado];
+          const span = document.createElement("span");
+          span.className = badge.clase;
+          span.textContent = badge.texto;
+          td.appendChild(span);
+        } else {
+          if (idx === 2) td.className = "imp-sku";
+          else if (idx === 0 || (idx >= 4 && idx <= 7)) td.className = "tnum imp-num";
+          td.textContent = valor;
+        }
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
@@ -197,7 +521,7 @@
     contenedor.appendChild(tabla);
     if (filas.length > 30) {
       const nota = document.createElement("p");
-      nota.className = "estado";
+      nota.className = "imp-nota-tabla";
       nota.textContent = `Se muestran las primeras 30 filas de ${filas.length}.`;
       contenedor.appendChild(nota);
     }
@@ -211,17 +535,19 @@
     const advertencia = $("advertencia-importar");
     advertencia.hidden = !preview.advertencia_codificacion;
     advertencia.textContent = preview.advertencia_codificacion
-      ? "El archivo no era UTF-8; se leyó como Windows-1252. Revisá las tildes antes de confirmar."
+      ? "Atención: el archivo no era UTF-8; se leyó como Windows-1252. Revisá las tildes antes de confirmar."
       : "";
     archivoActual = archivoInput.files?.[0] ?? null;
     shaActual = preview.archivo.sha256;
     keyPendiente = keyPendiente ?? crypto.randomUUID();
-    confirmarBoton.hidden = preview.resumen.validas === 0;
-    confirmarBoton.disabled = preview.resumen.validas === 0;
-    if (preview.resumen.validas === 0) {
-      estado.textContent = "No hay filas válidas para importar. Corregí el archivo y volvé a previsualizar.";
+    const sinValidas = preview.resumen.validas === 0;
+    confirmarBoton.hidden = sinValidas;
+    confirmarBoton.disabled = sinValidas;
+    previewBoton.classList.toggle("btn-secundario", !sinValidas);
+    if (sinValidas) {
+      fijarEstado(estado, "No hay filas válidas para importar. Corregí el archivo y volvé a previsualizar.", "aviso");
     } else {
-      estado.textContent = "Revisá la vista previa y confirmá.";
+      fijarEstado(estado, "Revisá la vista previa y confirmá.", "neutro");
     }
   };
 
@@ -232,28 +558,28 @@
     const archivo = archivoInput.files?.[0];
     if (!archivo) {
       mostrarErrores(form, { archivo: mensajeCampo("archivo", REQUERIDO) });
-      estado.textContent = "Elegí un archivo CSV o XLSX.";
+      fijarEstado(estado, "Elegí un archivo CSV o XLSX.", "aviso");
       return;
     }
     previewBoton.disabled = true;
     confirmarBoton.hidden = true;
     confirmarBoton.disabled = true;
-    resultado.textContent = "";
+    fijarEstado(resultado, "", "neutro");
     limpiarPreview();
-    estado.textContent = "Leyendo el archivo…";
+    fijarEstado(estado, "Leyendo el archivo…", "neutro");
     try {
       const fd = new FormData();
       fd.append("archivo", archivo);
       const r = await fetch("/api/stock/importar/preview", { method: "POST", body: fd });
       const cuerpo = (await r.json()) as Preview | ErrorResp;
       if (!r.ok) {
-        estado.textContent = mensaje(r.status, cuerpo as ErrorResp);
+        fijarEstado(estado, mensaje(r.status, cuerpo as ErrorResp), "peligro");
         return;
       }
       pintarPreview(cuerpo as Preview);
     } catch (error) {
       console.warn("[panel/stock/importar] vista previa", error);
-      estado.textContent = "Sin conexión con el servidor.";
+      fijarEstado(estado, "Sin conexión con el servidor.", "peligro");
     } finally {
       previewBoton.disabled = false;
     }
@@ -261,11 +587,11 @@
 
   confirmarBoton.addEventListener("click", async () => {
     if (!archivoActual || !shaActual || !keyPendiente) {
-      estado.textContent = "Volvé a previsualizar el archivo antes de confirmar.";
+      fijarEstado(estado, "Volvé a previsualizar el archivo antes de confirmar.", "aviso");
       return;
     }
     confirmarBoton.disabled = true;
-    resultado.textContent = "Importando…";
+    fijarEstado(resultado, "Importando…", "neutro");
     try {
       const fd = new FormData();
       fd.append("archivo", archivoActual);
@@ -277,23 +603,28 @@
       });
       const cuerpo = (await r.json()) as Confirmacion | ErrorResp;
       if (!r.ok) {
-        resultado.textContent = mensaje(r.status, cuerpo as ErrorResp);
+        fijarEstado(resultado, mensaje(r.status, cuerpo as ErrorResp), "peligro");
         confirmarBoton.disabled = false;
         return;
       }
       const confirmacion = cuerpo as Confirmacion;
-      resultado.textContent = confirmacion.reintento
-        ? `Ya se había importado; no se aplicó nada. Filas importadas: ${confirmacion.filas_importadas}.`
-        : `Importación aplicada: ${confirmacion.filas_importadas} filas (${confirmacion.filas_nuevas} nuevas, ${confirmacion.filas_existentes} existentes, ${confirmacion.filas_error} con error), ${confirmacion.movimientos} movimientos.`;
+      fijarEstado(
+        resultado,
+        confirmacion.reintento
+          ? `Ya se había importado; no se aplicó nada. Filas importadas: ${confirmacion.filas_importadas}.`
+          : `Importación aplicada: ${confirmacion.filas_importadas} filas (${confirmacion.filas_nuevas} nuevas, ${confirmacion.filas_existentes} existentes, ${confirmacion.filas_error} con error), ${confirmacion.movimientos} movimientos.`,
+        confirmacion.reintento ? "aviso" : "ok",
+      );
       confirmarBoton.hidden = true;
       confirmarBoton.disabled = true;
+      previewBoton.classList.remove("btn-secundario");
       archivoActual = null;
       shaActual = null;
       keyPendiente = null;
       $("volver-stock").hidden = false;
     } catch (error) {
       console.warn("[panel/stock/importar] confirmar", error);
-      resultado.textContent = "Sin conexión con el servidor.";
+      fijarEstado(resultado, "Sin conexión con el servidor.", "peligro");
       confirmarBoton.disabled = false;
     }
   });
