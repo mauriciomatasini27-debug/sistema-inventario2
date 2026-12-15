@@ -1,0 +1,6 @@
+{
+  "tag": "0068_landing_contacto_newsletter",
+  "fecha": "2026-12-15",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-15. drizzle.__drizzle_migrations id=71, hash=b3a1e424d9bcc4e55a24973dfbbf0bf9bcdfe2b9790a8e97d003dc313dc06f8d, created_at=1797033600000; supabase_migrations.schema_migrations version=20261215000454 (0068_landing_contacto_newsletter). Verificadas en public con RLS activo (rowsecurity=true) las tablas landing_contacts y newsletter_subscriptions (con UNIQUE newsletter_subscriptions_email_unique)."
+}
