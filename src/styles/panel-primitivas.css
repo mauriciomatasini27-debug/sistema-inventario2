@@ -155,6 +155,15 @@
   font-weight: 600;
 }
 
+:root[data-tema="oscuro"] .segmented-control {
+  background: var(--tema-fondo);
+}
+
+:root[data-tema="oscuro"] .segmented-item[aria-selected="true"],
+:root[data-tema="oscuro"] .segmented-item[aria-current="page"] {
+  background: var(--tema-linea);
+}
+
 .segmented-item:focus-visible {
   outline: 2px solid var(--tema-acento);
   outline-offset: 2px;

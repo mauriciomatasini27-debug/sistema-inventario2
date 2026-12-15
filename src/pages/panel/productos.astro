@@ -56,25 +56,35 @@ const subtitulo =
 
 <PanelShell titulo="Productos" ocultarTitulo activo="stock">
   <TituloColapsable titulo="Productos" subtitulo={subtitulo} tituloCompacto="Productos">
-    <button slot="acciones" type="button" id="productos-abrir-acciones" class="btn-secundario" aria-label="Más acciones" aria-haspopup="dialog" aria-controls="hoja-productos-acciones">···</button>
+    <button
+      slot="acciones"
+      type="button"
+      id="productos-abrir-acciones"
+      class="btn-secundario"
+      aria-label="Más acciones"
+      aria-haspopup="dialog"
+      aria-controls="hoja-productos-acciones"
+    ><span aria-hidden="true">···</span></button>
   </TituloColapsable>
-  <SegmentedControl etiquetaAria="Secciones de productos" items={segmentos} valorActivo={seccion} />
+  <div class="productos-contenido">
+    <SegmentedControl etiquetaAria="Secciones de productos" items={segmentos} valorActivo={seccion} />
 
-  {seccion === "alertas" ? (
-    <>
-      <TiraPills etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" || subAlertas === "historial" ? subAlertas : "umbrales"} />
-      {subAlertas === "destinatarios" ? <AlertasDestinatarios /> : subAlertas === "historial" ? <AlertasHistorial /> : <AlertasUmbrales />}
-    </>
-  ) : seccion === "precios" ? (
-    <>
-      <TiraPills etiquetaAria="Sub-secciones de precios" items={pillsPrecios} valorActivo={subPrecios === "reglas" ? "reglas" : "lista"} />
-      {subPrecios === "reglas" ? <ProductosPreciosReglas /> : <ProductosPrecios />}
-    </>
-  ) : accion === "importar" ? (
-    <ProductosImportar />
-  ) : (
-    <ProductosCatalogo />
-  )}
+    {seccion === "alertas" ? (
+      <>
+        <TiraPills etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" || subAlertas === "historial" ? subAlertas : "umbrales"} />
+        {subAlertas === "destinatarios" ? <AlertasDestinatarios /> : subAlertas === "historial" ? <AlertasHistorial /> : <AlertasUmbrales />}
+      </>
+    ) : seccion === "precios" ? (
+      <>
+        <TiraPills etiquetaAria="Sub-secciones de precios" items={pillsPrecios} valorActivo={subPrecios === "reglas" ? "reglas" : "lista"} />
+        {subPrecios === "reglas" ? <ProductosPreciosReglas /> : <ProductosPrecios />}
+      </>
+    ) : accion === "importar" ? (
+      <ProductosImportar />
+    ) : (
+      <ProductosCatalogo />
+    )}
+  </div>
 
   <HojaModal id="hoja-productos-acciones" titulo="Más acciones">
     <nav class="hoja-acciones" aria-label="Acciones secundarias de productos">
@@ -96,3 +106,14 @@ const subtitulo =
     document.getElementById("productos-abrir-acciones")?.addEventListener("click", () => hoja.abrir());
   }
 </script>
+
+<style>
+  .productos-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .productos-contenido :global(.grid.dos) {
+    margin-top: 0;
+  }
+</style>
