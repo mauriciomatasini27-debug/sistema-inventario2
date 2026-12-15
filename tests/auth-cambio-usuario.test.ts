@@ -49,7 +49,8 @@ describe("AU13 login con selector de cuenta", () => {
     expect(r.headers.get("Location")).toContain("/api/auth/hacia-google");
     expect(destinoDeCookies(setCookies(r))).toContain("prompt=select_account");
     const r2 = await getLogin(ctx("http://x/api/auth/login?prompt=consent"));
-    expect(destinoDeCookies(setCookies(r2))).not.toContain("prompt=");
+    expect(destinoDeCookies(setCookies(r2))).not.toContain("prompt=consent");
+    expect(destinoDeCookies(setCookies(r2))).toContain("prompt=select_account");
   });
 });
 

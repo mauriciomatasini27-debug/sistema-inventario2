@@ -52,9 +52,7 @@ export const GET: APIRoute = async ({ request }) => {
   }
   const url = new URL(request.url);
   const invitationToken = url.searchParams.get("invitation_token") ?? undefined;
-  // AU13.1: "Cambiar de usuario" vuelve acá con prompt=select_account para
-  // forzar el selector de cuentas. Solo se admite ese valor (allowlist).
-  const prompt = url.searchParams.get("prompt") === "select_account" ? "select_account" : undefined;
+  const prompt = "select_account";
   const { verifier, challenge } = generarPKCE();
   const state = nuevoState();
   const nonce = nuevoNonce();

@@ -8,19 +8,20 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   const idPlano = extraerSesionDeCookie(request.headers.get("cookie"));
   if (idPlano) {
-    const s = control.sessions.get(sha256Hex(idPlano));
+    const idHash = sha256Hex(idPlano);
+    const s = control.sessions.get(idHash);
     if (s && !s.revocadaAt) {
       s.revocadaAt = new Date().toISOString();
       s.motivo = "logout";
-      // P1-97 [plataforma]: sin revocar la fila, rehidratarSesion la revive en otra instancia de Vercel.
-      void revocarSesionDb(s.idHash, "logout");
       control.events.push({ tenantId: s.tenantId, tipo: "logout", actor: s.googleSub });
     }
+    await revocarSesionDb(idHash, "logout");
   }
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,
     headers: {
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
       "Set-Cookie": cookieBorrarSesion(),
     },
   });

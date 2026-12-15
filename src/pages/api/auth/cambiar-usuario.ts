@@ -14,12 +14,13 @@ export const POST: APIRoute = async ({ request }) => {
   const idPlano = extraerSesionDeCookie(request.headers.get("cookie"));
   const ahora = new Date().toISOString();
   if (idPlano) {
-    const s = control.sessions.get(sha256Hex(idPlano));
+    const idHash = sha256Hex(idPlano);
+    const s = control.sessions.get(idHash);
     if (s && !s.revocadaAt) {
       s.revocadaAt = ahora;
       s.motivo = "cambio_usuario";
-      void revocarSesionDb(s.idHash, "cambio_usuario");
     }
+    await revocarSesionDb(idHash, "cambio_usuario");
   }
   control.events.push({ tenantId: ctx.tenantId, tipo: "cambio_usuario", actor: ctx.googleSub, creadoEn: ahora });
   void persistirAuthEvent({ tenantId: ctx.tenantId, tipo: "cambio_usuario", actor: ctx.googleSub });
@@ -27,6 +28,7 @@ export const POST: APIRoute = async ({ request }) => {
     status: 200,
     headers: {
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
       "Set-Cookie": cookieBorrarSesion(),
     },
   });
