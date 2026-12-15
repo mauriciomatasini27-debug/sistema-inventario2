@@ -33,7 +33,7 @@ const decision = decidirInicioGmail({ email: emailDueno });
 const segmentos = segmentosServicios(esDuenoRol, seccion);
 ---
 
-<PanelShell ocultarTitulo>
+<PanelShell titulo="Servicios" ocultarTitulo>
   <TituloColapsable
     titulo="Servicios"
     subtitulo={seccion === "conexiones" ? "Gmail, remitentes y copia en Photos." : "Cuentas de servicio, vencimientos y pagos."}

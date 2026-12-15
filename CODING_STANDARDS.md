@@ -16,3 +16,8 @@ Estándares de juicio para `/code-review`. Las reglas mecánicas viven en `npm r
 ## Persistencia y seguridad
 - **Puertos de almacén:** los repositorios bajo `src/lib/repos/` acceden al respaldo en memoria a través de `src/lib/repos/_almacen.ts`, nunca importando `store` directo.
 - **Sin secretos en logs ni respuestas:** tokens, claves KMS y encabezados `Authorization` nunca se registran ni se devuelven al navegador.
+
+## UI y Panel (Tema Papel)
+- **Una acción primaria por vista:** el relleno naranja (`--color-star-glow`) corresponde únicamente al CTA o submit principal; acciones auxiliares, filtros y menús (`···`, `Escanear`, `Cerrar`, `Omitir`) usan `.btn-secundario`.
+- **Ritmo espacial por grupo:** `1rem` entre `SegmentedControl` y cards, `1rem` entre cards hermanas (colapsando wrappers `<p>` cuando su botón está `hidden`), y `12px` bajo encabezados, KPIs y textos guía.
+- **Datos numéricos, placeholders y scroll:** KPIs, precios y contadores llevan `.tnum`; los placeholders muestran un ejemplo corto de formato (nunca instrucciones que se trunquen en `360px`); toda tabla con `overflow-x: auto` expone un cue visual de borde scrollable y `:hover` acotado a `@media (hover: hover)`.

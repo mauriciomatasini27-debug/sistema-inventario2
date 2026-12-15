@@ -63,6 +63,8 @@ Convenciones y trampas que el código o la configuración no anuncian:
 - **Token de borde:** el token vigente es `var(--tema-linea)` (existe en `tokens-papel.css`; evitar tokens inventados como `--tema-borde`).
 - **`control-app captura --dir`:** pasá siempre una **ruta absoluta** (p. ej. `/home/mauri2791/sistema-inventario2/.agents/skills/control-app/artifacts/<AAAA-MM-DD>`). Una ruta relativa se resuelve bajo `.pstack-tmp/control-app/`.
 - **`CONTROL_APP_SIN_BASE=1`:** los endpoints respaldados por Postgres (como `/api/whatsapp/historial`) responden `503`; ocultá contenedores de tabla/lista vacíos en ese estado para no renderizar marcos vacíos.
+- **Caché CSS de Vite en re-capturas:** tras editar bloques `<style>` de archivos `.astro`, reiniciá el Astro dev de `control-app` antes de re-capturar `después` para evitar PNGs con estilos cacheados.
+- **Contratos de test antes de `verify`:** antes de correr `npm run verify`, ejecutá los specs de la pantalla (`npx vitest run tests/panel-tokens.test.ts tests/ds-s15-listas.test.ts tests/navegacion-nav-s3.test.ts` + el spec de la ruta). `TablaCatalogo.tsx` mantiene cero `transition:` en su `<style>` por rendimiento en listas de 1.000+ filas (`DS-S15`).
 
 ## Protocolo de Pasada 2 (craft profundo con modelo más potente)
 
@@ -86,6 +88,19 @@ Corré los checks base (`npm run check:ui`, `npm run check:contrast`), capturá 
 5. **Catálogo de componentes (`PRD-DS-04`):** si un patrón repetido se consolida en 3+ pantallas, documentalo como entrada `COMP-<NN>` en `docs/diseno/componentes/`.
 
 **Criterio de cierre:** tabla de hallazgos `P0–P3` donde cada fila tiene `file:line` confirmado leyendo el archivo actual y un fix concreto verificable.
+
+### Receta operativa para modelos económicos (referencia: `/panel/productos`)
+
+Al iniciar una nueva ruta en sesión fresca (`/clear`):
+
+1. Corré primero los guardrails deterministas (`npm run check:ui`, `npm run check:contrast`, `npx vitest run tests/panel-tokens.test.ts`) y corregí cualquier fallo mecánico que reporten.
+2. Revisá los 5 ejes de craft contra `CODING_STANDARDS.md` (`## UI y Panel (Tema Papel)`):
+   - **Jerarquía:** aplicá `.btn-secundario` a botones secundarios y overflows (`···`, `Cerrar`, `Omitir`, `Escanear`), reservando el naranja para el submit principal.
+   - **Ritmo espacial:** agregá `1rem` bajo `SegmentedControl`, `1rem` entre cards hermanas (`gap: 1rem` + `:has(> button[hidden]) { display: none; }` en `<p>` auxiliares) y `12px` bajo KPIs o textos guía.
+   - **Checkboxes:** envolvé checkboxes en `<label class="check-campo">` (`20×20px` inline, `min-height: 44px` en el `<label>`).
+   - **Tablas y datos:** `.tnum` en KPIs y chips numéricos; cue de scroll horizontal en contenedores `overflow-x: auto`; `:hover` dentro de `@media (hover: hover) and (pointer: fine)`; placeholders cortos de ejemplo.
+   - **Accesibilidad:** `titulo="..."` en `<PanelShell>`, `aria-label` en botones de solo símbolo y `:focus-visible` en controles inline.
+3. Re-capturá `2×2` (`360px` y `1280px`, claro/oscuro) reiniciando Astro si tocaste `<style>`, validá el spec de la pantalla y cerrá con una única corrida de `npm run verify`.
 
 ### Paso 3 — Pulido en lote y cierre
 

@@ -138,6 +138,16 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
         outline: 2px solid var(--tema-acento);
         outline-offset: 2px;
       }
+      @media (prefers-reduced-motion: no-preference) {
+        .panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.hoja-accion):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):not(.inicio-avatar-movil):not(.inicio-reintentar):not(.bienvenida-panel__primario):not(.bienvenida-panel__secundario):not(.codigo-inline-btn):not(.btn-secundario),
+        .panel-shell .btn-secundario {
+          transition: transform 150ms ease-out;
+        }
+        .panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.hoja-accion):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):not(.inicio-avatar-movil):not(.inicio-reintentar):not(.bienvenida-panel__primario):not(.bienvenida-panel__secundario):not(.codigo-inline-btn):not(.btn-secundario):not(:disabled):active,
+        .panel-shell .btn-secundario:not(:disabled):active {
+          transform: scale(0.96);
+        }
+      }
       .panel-shell .opciones button { border-radius: 12px; padding: 8px 12px; background: var(--tema-superficie); color: var(--tema-texto); font-weight: 500; border: 1px solid var(--tema-linea); }
       @media (hover: hover) and (pointer: fine) {
         .panel-shell button:not(.tema-toggle):not(.upsell-ahora):not(.asistente-abrir):not(.asistente-cerrar):not(.asistente-reintentar):not(#asistente-enviar):not(.modo-control):not(.fiado-fila):not(.panel-cuenta-switch):not(.nav-perfil-btn):not(.hoja-cerrar):not(.hoja-accion):not(.panel-buscar-inline):not(.panel-buscar-abrir):not(.cerrar-sesion--menu):not(.segmented-item):not(.pill-filtro):not(.fila-inset):not(.inicio-avatar-movil):not(.inicio-reintentar):not(.bienvenida-panel__primario):not(.bienvenida-panel__secundario):not(.codigo-inline-btn):not(.btn-secundario):hover { filter: brightness(0.92); }
@@ -200,7 +210,7 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
         --tema-fila-hover: color-mix(in srgb, var(--color-star-white) 6%, transparent);
         --tema-fila-seleccionada: color-mix(in srgb, var(--color-star-glow) 14%, transparent);
         --tema-borde-encabezado: var(--color-mid);
-        --tema-enfasis: var(--color-star-glow);
+        --tema-enfasis: var(--color-ember-ambar);
         --card: var(--color-charcoal);
         --borde: var(--color-mid);
         --linea: var(--color-mid);
