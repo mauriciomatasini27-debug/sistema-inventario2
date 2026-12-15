@@ -2,25 +2,104 @@
 import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
-  <section class="card">
+  <section class="card hist-card">
     <h2>Alertas enviadas</h2>
-    <div class="tabla-scroll">
+    <p class="hist-ayuda">Avisos de stock bajo enviados por WhatsApp o email. Podés armar un borrador de pedido desde cada alerta.</p>
+    <div class="tabla-scroll" id="hist-tabla-wrap" hidden>
       <table class="hist-tabla">
-        <thead><tr><th>Fecha</th><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Urgente</th><th>Canal</th><th>Estado</th><th></th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Fecha</th>
+            <th scope="col">Producto</th>
+            <th scope="col" class="num">Stock</th>
+            <th scope="col" class="num">Mínimo</th>
+            <th scope="col">Urgente</th>
+            <th scope="col">Canal</th>
+            <th scope="col">Estado</th>
+            <th scope="col"><span class="sr-only">Acción</span></th>
+          </tr>
+        </thead>
         <tbody id="hist-body"></tbody>
       </table>
     </div>
-    <div class="estado" id="estado-hist" role="status">Cargando…</div>
+    <div class="estado hist-estado" id="estado-hist" role="status" aria-live="polite">Cargando…</div>
   </section>
 
   <style is:global>
-    .tabla-scroll { overflow-x: auto; max-width: 100%; }
+    .hist-card { margin-top: 1rem; }
+    .hist-ayuda { margin: 0 0 12px; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; max-width: 60ch; }
+    .hist-card .tabla-scroll {
+      overflow-x: auto;
+      max-width: 100%;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--tema-linea);
+      border-radius: 10px;
+      background:
+        linear-gradient(to right, var(--tema-superficie) 30%, transparent),
+        linear-gradient(to right, transparent, var(--tema-superficie) 70%) 100% 0,
+        radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--tema-texto) 16%, transparent), transparent),
+        radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--tema-texto) 16%, transparent), transparent) 100% 0;
+      background-repeat: no-repeat;
+      background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
+      background-attachment: local, local, scroll, scroll;
+    }
+    .hist-tabla { width: 100%; border-collapse: collapse; }
+    .hist-tabla th, .hist-tabla td { padding: 10px 12px; vertical-align: middle; }
     .hist-tabla th { white-space: nowrap; }
-    .hist-tabla button { min-height: 44px; white-space: nowrap; }
+    .hist-tabla th.num, .hist-tabla td.num { text-align: right; white-space: nowrap; }
+    .hist-fecha { white-space: nowrap; }
+    .hist-prod { min-width: 11rem; }
+    .hist-prod-nombre { display: block; font-weight: 600; overflow-wrap: anywhere; }
+    .hist-prod-sku {
+      display: block;
+      margin-top: 2px;
+      color: var(--tema-texto-suave);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .hist-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .hist-badge--neutro {
+      border: 1px solid var(--tema-linea);
+      background: var(--tema-fondo);
+      color: var(--tema-texto-suave);
+      font-weight: 500;
+    }
+    .hist-armar { min-height: 44px; padding: 8px 14px; white-space: nowrap; }
+    .hist-armar:disabled { opacity: 0.6; cursor: not-allowed; }
+    .estado-fila { margin-top: 6px; font-size: 12px; color: var(--tema-texto-suave); max-width: 28ch; line-height: 1.4; }
+    .estado-fila:empty { display: none; }
+    .hist-estado:empty { display: none; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .hist-tabla tbody tr:hover {
+        background: color-mix(in srgb, var(--tema-texto) 4%, transparent);
+      }
+    }
   </style>
   </UpsellPantalla>
 
 <script>
+  import { confirmar } from "../../../lib/confirmar-dom.js";
+
   interface Fila {
     sku: string;
     nombre: string;
@@ -40,40 +119,90 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     if (estado === "enviado") return "Enviado";
     return estado && estado.length > 0 ? estado : "Enviado";
   }
+
+  const tablaWrap = document.getElementById("hist-tabla-wrap");
   const body = document.getElementById("hist-body");
   const estado = document.getElementById("estado-hist");
+
   async function cargar(): Promise<void> {
-    if (!body || !estado) return;
+    if (!body || !estado || !tablaWrap) return;
+    tablaWrap.hidden = true;
     try {
       const r = await fetch("/api/alertas/historial", { credentials: "same-origin" });
       const j = (await r.json()) as { alertas?: Fila[]; error?: string };
-      if (!r.ok) { estado.textContent = j.error ?? "No se pudo cargar el historial."; return; }
+      if (!r.ok) {
+        estado.textContent = j.error ?? "No se pudo cargar el historial.";
+        return;
+      }
       const filas = j.alertas ?? [];
+      if (filas.length === 0) {
+        body.replaceChildren();
+        estado.textContent = "Todavía no salió ninguna alerta.";
+        return;
+      }
       body.replaceChildren(...filas.map((f) => {
         const tr = document.createElement("tr");
-        [
-          f.fecha,
-          `${f.nombre} (${f.sku})`,
-          String(f.stock),
-          String(f.umbral),
-          f.urgente ? "Sí" : "No",
-          textoCanal(f.canal),
-          textoEstado(f.estado),
-        ].forEach((v, idx) => {
-          const td = document.createElement("td");
-          if (idx === 0 || idx === 2 || idx === 3) td.className = "tnum";
-          td.textContent = v;
-          tr.append(td);
-        });
+
+        const tdFecha = document.createElement("td");
+        tdFecha.className = "tnum hist-fecha";
+        tdFecha.textContent = f.fecha;
+
+        const tdProd = document.createElement("td");
+        tdProd.className = "hist-prod";
+        const nom = document.createElement("span");
+        nom.className = "hist-prod-nombre";
+        nom.textContent = f.nombre;
+        const sku = document.createElement("span");
+        sku.className = "hist-prod-sku";
+        sku.textContent = f.sku;
+        tdProd.append(nom, sku);
+
+        const tdStock = document.createElement("td");
+        tdStock.className = "tnum num";
+        tdStock.textContent = String(f.stock);
+
+        const tdUmbral = document.createElement("td");
+        tdUmbral.className = "tnum num";
+        tdUmbral.textContent = String(f.umbral);
+
+        const tdUrgente = document.createElement("td");
+        const badgeUrg = document.createElement("span");
+        badgeUrg.className = f.urgente ? "hist-badge estado-peligro" : "hist-badge hist-badge--neutro";
+        badgeUrg.textContent = f.urgente ? "Sí" : "No";
+        tdUrgente.append(badgeUrg);
+
+        const tdCanal = document.createElement("td");
+        const badgeCanal = document.createElement("span");
+        badgeCanal.className = "hist-badge hist-badge--neutro";
+        badgeCanal.textContent = textoCanal(f.canal);
+        tdCanal.append(badgeCanal);
+
+        const tdEstado = document.createElement("td");
+        const badgeEstado = document.createElement("span");
+        const estTexto = textoEstado(f.estado);
+        badgeEstado.className = estTexto === "Enviado" ? "hist-badge estado-ok" : "hist-badge hist-badge--neutro";
+        badgeEstado.textContent = estTexto;
+        tdEstado.append(badgeEstado);
+
         const tdAcc = document.createElement("td");
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.className = "btn-secundario hist-armar";
         btn.textContent = "Armar pedido";
+        btn.setAttribute("aria-label", `Armar pedido para ${f.nombre}`);
         const estadoFila = document.createElement("div");
         estadoFila.className = "estado-fila";
         estadoFila.setAttribute("role", "status");
+        estadoFila.setAttribute("aria-live", "polite");
         btn.addEventListener("click", async () => {
-          if (!confirm("¿Armás un borrador de pedido con este producto? No se envía nada al proveedor.")) return;
+          const ok = await confirmar({
+            titulo: "Armar borrador de pedido",
+            mensaje: "¿Armás un borrador de pedido con este producto? No se envía nada al proveedor.",
+            accion: "Armar pedido",
+          });
+          if (!ok) return;
+          btn.disabled = true;
+          btn.textContent = "Armando…";
           estadoFila.textContent = "Armando…";
           try {
             const pr = await fetch("/api/alertas/armar-pedido", {
@@ -97,13 +226,18 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
           } catch (e) {
             console.warn("[historial] armar pedido", e);
             estadoFila.textContent = "No se pudo armar el pedido.";
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Armar pedido";
           }
         });
         tdAcc.append(btn, estadoFila);
-        tr.append(tdAcc);
+
+        tr.append(tdFecha, tdProd, tdStock, tdUmbral, tdUrgente, tdCanal, tdEstado, tdAcc);
         return tr;
       }));
-      estado.textContent = filas.length === 0 ? "Todavía no salió ninguna alerta." : "";
+      tablaWrap.hidden = false;
+      estado.textContent = "";
     } catch (e) {
       console.warn("[historial] no se pudo cargar", e);
       estado.textContent = "No se pudo cargar el historial.";
