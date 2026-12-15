@@ -3,7 +3,14 @@ import { wizard_inicial } from "../src/modules/fiscal/wizard.js";
 import { randomUUID } from "node:crypto";
 import { ctx } from "./helpers/ctx.js";
 import { readFileSync } from "node:fs";
-import { describe, expect, it, beforeEach, beforeAll, afterAll } from "vitest";
+import { describe, expect, it, beforeEach, beforeAll, afterAll, vi } from "vitest";
+
+// Estos tests miden persistencia y aislamiento fiscal en PG, no planes: el gate de Plan Pro (P10-110)
+// tiene su propio contrato en p10-110-arca-gate.test.ts.
+vi.mock("../src/lib/fiscal-gate.js", () => ({
+  exigirFacturacionArca: async () => null,
+  facturacionArcaHabilitada: async () => true,
+}));
 import { eq } from "drizzle-orm";
 import { control, resetStore, store } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";

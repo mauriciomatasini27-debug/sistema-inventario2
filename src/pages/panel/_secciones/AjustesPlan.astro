@@ -69,6 +69,17 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
   <HojaModal id="hoja-plan-cambio" titulo="Cambiar plan">
     <div class="plan-botones" id="plan-botones"></div>
+    <div class="plan-pro-consulta" id="plan-pro-consulta">
+      <p class="nota">
+        ¿Necesitás <strong>Plan Pro</strong> a medida (más de 2 empleados, facturación ARCA o flujos avanzados)?
+        <a
+          href="https://wa.me/5493547532008?text=Hola%2C%20quiero%20consultar%20por%20el%20Plan%20Pro%20a%20medida"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Consultanos por WhatsApp</a>
+        o desde la <a href="/#contacto">sección de contacto</a>.
+      </p>
+    </div>
     <p class="medidor-explicacion" id="plan-hoja-estado" aria-live="polite"></p>
   </HojaModal>
 
@@ -349,6 +360,8 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       );
       cont.appendChild(boton);
     }
+    const proConsulta = $("plan-pro-consulta");
+    if (proConsulta) proConsulta.hidden = v.plan_id === "pro";
   }
 
   function bloquearBotones(bloqueado) {
@@ -423,6 +436,10 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       toast.error(mensaje);
       fijarEstadoAccion(mensaje, true, enlace);
       bloquearBotones(false);
+      return;
+    }
+    if (typeof v.init_point === "string" && v.init_point.length > 0) {
+      window.location.assign(v.init_point);
       return;
     }
     toast.success(v.efecto === "sin_cambio" ? "Cambio de plan cancelado." : "Cambio de plan programado.");

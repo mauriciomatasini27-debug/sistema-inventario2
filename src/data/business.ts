@@ -1,4 +1,4 @@
-import { PRECIOS_MENSUALES_ARS } from "../modules/planes/catalogo.js";
+import { CUPOS_WHATSAPP_MENSUALES, PRECIOS_MENSUALES_ARS } from "../modules/planes/catalogo.js";
 
 function formatearPrecioMensualArs(monto: number): string {
   return `$${monto.toLocaleString("es-AR")}/mes`;
@@ -38,7 +38,7 @@ export interface Business {
 export const business: Business = {
   marca: "Inventario",
   heroTitulo: "Stock en tiempo real",
-  heroSubtitulo: "1 almacén, 2 cajas y venta celular",
+  heroSubtitulo: "1 almacén, 1 caja y venta celular",
   contacto: {
     // E13-R1: teléfono y email reales 2026-10-12. wa de ejemplo con formato
     // móvil AR (549 + número). Confirmar que recibe WhatsApp antes del ship.
@@ -57,7 +57,7 @@ export const business: Business = {
         "Solo Dueño (sin empleados adicionales).",
         "Inventario, caja y venta desde el celular.",
         "Alertas de stock por email.",
-        "Consultas de stock por WhatsApp, hasta 100 al mes.",
+        "Sin consultas de stock por WhatsApp (disponibles en Plus y Pro).",
       ],
     },
     {
@@ -67,7 +67,7 @@ export const business: Business = {
       destacado: true,
       features: [
         "Hasta 2 empleados adicionales al Dueño.",
-        "Todo lo de Básico, sin tope en las consultas de WhatsApp.",
+        `Todo lo de Básico, más hasta ${CUPOS_WHATSAPP_MENSUALES.plus} consultas de WhatsApp al mes.`,
         "Alertas de stock por WhatsApp.",
         "Bot adaptado a tu rubro y Asistente IA.",
       ],
@@ -79,7 +79,7 @@ export const business: Business = {
       features: [
         "Todo lo de Plus, con cupo de empleados a medida (más de 2 o ilimitados).",
         "Módulos de rubro avanzados (PyME / Fábrica / flujos a medida).",
-        "Mayor volumen de alertas y automatizaciones por WhatsApp.",
+        `Hasta ${CUPOS_WHATSAPP_MENSUALES.pro} consultas de WhatsApp al mes, alertas y automatizaciones.`,
         "Facturación electrónica con ARCA.",
         "Acompañamiento, configuración asistida y soporte prioritario.",
       ],
@@ -106,7 +106,8 @@ export const ctaAltaLabel = "Probar 14 días" as const;
 
 export type NavLabel = "Cómo funciona" | "Planes" | "Preguntas" | "Contacto";
 
-const GARANTIA_BAJA = "Sin permanencia, cancelás cuando quieras, tus datos quedan." as const;
+const GARANTIA_BAJA =
+  "Sin permanencia, cancelás cuando quieras; conservás tus datos hasta 90 días tras el cierre." as const;
 
 export type LandingBeat =
   | {
@@ -279,7 +280,7 @@ export const landingBeats: readonly LandingBeat[] = [
       { hoy: "El fiado, en papelitos", con: "La cuenta de cada cliente queda anotada" },
     ],
     highlights: [
-      { title: "Punto de venta", detail: "2 cajas en el mismo local." },
+      { title: "Punto de venta", detail: "1 caja en el local, más cobro desde el celular." },
       { title: "Depósito único", detail: "1 almacén atado a cada venta." },
       { title: "Compras y contactos", detail: "Proveedores y reposición por mínimo." },
       { title: "Venta celular", detail: "Cobro desde el celular en vereda o reparto corto." },
@@ -316,12 +317,12 @@ export const landingBeats: readonly LandingBeat[] = [
         {
           step: "Paso 1",
           title: "Alta",
-          detail: "Abrís el comercio con tu lista, tus precios y tus cajas.",
+          detail: "Abrís el comercio con tu lista, tus precios y tu caja.",
         },
         {
           step: "Paso 2",
           title: "Prueba 14 días",
-          detail: "Vendés en ambiente de prueba, nunca en tu caja real.",
+          detail: "Probás 14 días gratis sobre tu comercio real, sin tarjeta.",
         },
         {
           step: "Paso 3",
@@ -379,7 +380,7 @@ export const landingBeats: readonly LandingBeat[] = [
     yesTitle: "Sí, si…",
     yes: [
       "Kiosco o almacén con mostrador y un solo local.",
-      "Equipo chico con 2 cajas como máximo.",
+      "Equipo chico con 1 caja principal y venta desde el celular.",
       "Querés caja, stock y compras en un solo sistema.",
       "Vendés en local y con celular en vereda o reparto corto.",
     ],
@@ -411,8 +412,8 @@ export const landingBeats: readonly LandingBeat[] = [
         a: "Cargamos tu lista base, precios y usuarios de caja, y probamos una venta real en el mostrador antes de entregar.",
       },
       {
-        q: "¿Puedo usar 2 cajas?",
-        a: "Sí, en el mismo local, con un solo depósito atado a cada venta.",
+        q: "¿Cuántas cajas puedo usar?",
+        a: "El sistema opera con 1 caja única por local, y además podés cobrar desde el celular sobre la misma caja.",
       },
       {
         q: "¿Vendo con el celular?",
@@ -428,7 +429,7 @@ export const landingBeats: readonly LandingBeat[] = [
       },
       {
         q: "¿Mis datos?",
-        a: "Tuyos: tu lista, depósito y clientes quedan en tu sistema. Si te vas, te llevás tu información.",
+        a: "Tuyos: tu lista, depósito y clientes quedan en tu sistema. Si cerrás la cuenta, conservamos tus datos hasta 90 días antes del borrado o anonimización.",
       },
       {
         q: "¿Y si no sigo?",

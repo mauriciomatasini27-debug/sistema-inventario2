@@ -18,7 +18,7 @@ const { beat } = Astro.props;
       beat.items.map((item) => (
         <li>
           <label class="galaxy-card flex cursor-pointer items-start gap-3 rounded-[var(--radius-card)] p-5">
-            <input type="checkbox" class="mt-1 h-5 w-5 shrink-0" />
+            <input type="checkbox" data-checklist-item={item} class="mt-1 h-5 w-5 shrink-0" />
             <span class="text-[length:var(--text-body-lg)]">{item}</span>
           </label>
         </li>
@@ -27,6 +27,29 @@ const { beat } = Astro.props;
   </ul>
   <p class="mt-6 max-w-2xl text-ash-gray">{beat.closing}</p>
   <div class="mt-6">
-    <Button href="#contacto" variant="primary">{beat.cta}</Button>
+    <Button href="#contacto" variant="primary" data-checklist-cta="true">{beat.cta}</Button>
   </div>
 </Section>
+
+<script>
+  import { formatearResumenChecklist } from '../../modules/landing/checklist';
+
+  const cta = document.querySelector('[data-checklist-cta]');
+  if (cta instanceof HTMLAnchorElement) {
+    cta.addEventListener('click', () => {
+      const inputs = Array.from(document.querySelectorAll('[data-checklist-item]')).filter(
+        (el): el is HTMLInputElement => el instanceof HTMLInputElement,
+      );
+      if (inputs.length === 0) return;
+      const items = inputs.map((el) => ({
+        label: el.dataset.checklistItem ?? '',
+        checked: el.checked,
+      }));
+      const textarea = document.getElementById('contacto-mensaje');
+      if (textarea instanceof HTMLTextAreaElement) {
+        textarea.value = formatearResumenChecklist(items);
+        setTimeout(() => textarea.focus({ preventScroll: true }), 150);
+      }
+    });
+  }
+</script>

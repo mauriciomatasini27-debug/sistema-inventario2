@@ -133,7 +133,6 @@ describe("Ticket 01: catálogo de planes en ARS y cupos WhatsApp", () => {
     for (const [plan, montoEsperado] of [
       ["basico", 20000],
       ["plus", 30000],
-      ["pro", 40000],
     ] as const) {
       const r = (await postSuscribir(
         ctx("http://x/api/plan/suscribir", {
@@ -164,7 +163,6 @@ describe("Ticket 01: catálogo de planes en ARS y cupos WhatsApp", () => {
     expect(bodySinPlan["otros_planes"]).toEqual([
       { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
       { id: "plus", nombre: "Plus", precio_mensual_ars: 30000 },
-      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
     ]);
 
     await crearProveedorCobro().crearSuscripcion({ tenantId: "t-1", planId: "plus" });
@@ -184,7 +182,6 @@ describe("Ticket 01: catálogo de planes en ARS y cupos WhatsApp", () => {
     });
     expect(bodyPlus["otros_planes"]).toEqual([
       { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
-      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
     ]);
   });
 });

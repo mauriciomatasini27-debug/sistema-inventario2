@@ -29,6 +29,8 @@ import {
   ORIGEN_PLANTILLA_RUBRO,
 } from "../../../modules/onboarding/ubicaciones-rubro.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
+import { crearProveedorCobro } from "../../../lib/repos/planes.js";
+import { conTenant } from "../../../lib/tenant-mode.js";
 import { notificarNuevoDueno as notificarNuevoDuenoDefault } from "../../../lib/notificador-operador.js";
 
 export const prerender = false;
@@ -129,7 +131,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     plan: planInicial,
     moneda: "ARS",
     ownerGoogleSub: ctx.googleSub,
-    esDemo: true,
+    esDemo: false,
     rubro: b.rubro,
     requestKey,
   });
@@ -143,7 +145,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     plan: planInicial,
     moneda: "ARS",
     ownerGoogleSub: ctx.googleSub,
-    esDemo: true,
+    esDemo: false,
     rubro: b.rubro,
     requestKey,
     database,
@@ -151,6 +153,26 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
   });
 
   const corrido = await ejecutarAprovisionamiento(jobId);
+  // Crea la suscripción inicial en estado de prueba con el plan elegido activo
+  // para que planIncluye() habilite sus features durante los 14 días.
+  try {
+    await conTenant(id, () =>
+      crearProveedorCobro().crearSuscripcion({
+        tenantId: id,
+        planId: planInicial,
+        origen: "manual",
+        estadoCobro: "prueba",
+      }),
+    );
+  } catch (e) {
+    control.events.push({
+      tenantId: id,
+      tipo: "alta_suscripcion_prueba_error",
+      actor: "sistema",
+      creadoEn: new Date().toISOString(),
+      detalle: { plan: planInicial, error: e instanceof Error ? e.message : String(e) },
+    });
+  }
   // BOT-S1: al terminar el alta se activan los módulos del bot del rubro.
   // En multi sin base alcanzable no tumba el alta de control (mismo criterio
   // que la siembra de ubicaciones).

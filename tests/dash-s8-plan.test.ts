@@ -107,7 +107,6 @@ describe("DASH-S8 GET /api/plan/resumen", () => {
     expect(body["otros_planes"]).toEqual([
       { id: "basico", nombre: "Básico", precio_mensual_ars: 20000 },
       { id: "plus", nombre: "Plus", precio_mensual_ars: 30000 },
-      { id: "pro", nombre: "Pro", precio_mensual_ars: 40000 },
     ]);
   });
 

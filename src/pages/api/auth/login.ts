@@ -6,6 +6,7 @@ import {
   nuevoNonce,
   nuevoState,
 } from "../../../modules/auth/oidc.js";
+import { esNextPermitido } from "../../../modules/auth/destino-login.js";
 import { control } from "../../../lib/store.js";
 import { jsonError } from "../../../lib/control.js";
 
@@ -57,8 +58,7 @@ export const GET: APIRoute = async ({ request }) => {
   const { verifier, challenge } = generarPKCE();
   const state = nuevoState();
   const nonce = nuevoNonce();
-  const nextRaw = url.searchParams.get("next") ?? undefined;
-  const next = nextRaw && ["/panel", "/admin", "/"].includes(nextRaw) ? nextRaw : undefined;
+  const next = esNextPermitido(url.searchParams.get("next")) ?? undefined;
   control.pendingAuth.set(state, { nonce, verifier, invitationToken, expiraEnMs: Date.now() + 10 * 60_000, ...(next ? { next } : {}) });
   // Por qué cookies y no query persistente: el state/nonce no deben quedar en
   // el historial ni en logs; se consumen en el callback y se borran.
