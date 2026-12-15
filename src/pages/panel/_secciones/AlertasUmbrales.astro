@@ -3,6 +3,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 // P1-45: desde umbrales el dueño abre el historial sin tipear la URL.
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
+  <div class="grid umb-grid">
   <section class="card">
     <h2>Edición masiva por categoría</h2>
     <div class="fila umb-masivo-fila">
@@ -15,7 +16,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       <label>Cantidad a reponer
         <input id="umb-sector-reorder" class="tnum" type="number" min="1" step="1" inputmode="numeric" placeholder="sin valor" disabled />
       </label>
-      <button id="umb-aplicar" type="button" disabled>Aplicar al sector</button>
+      <button id="umb-aplicar" type="button" class="btn-secundario" disabled>Aplicar al sector</button>
     </div>
     <div class="estado" id="umb-masivo" role="status">Cargando…</div>
   </section>
@@ -33,20 +34,88 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     </div>
     <div class="estado" id="umb-estado" role="status">Cargando…</div>
   </section>
+  </div>
 
   <style is:global>
-    /* DS-S23-F10 [plataforma]: 200px apila campos en 1 columna en 360px sin truncar placeholders */
-    .panel-shell .fila.umb-masivo-fila > label { flex: 1 1 200px; }
+    /* DS-S23-F10 [plataforma]: 2 columnas numéricas en móvil sin truncar placeholders ni apretar la tabla */
+    .panel-shell .fila.umb-masivo-fila {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: end;
+    }
+    .panel-shell .fila.umb-masivo-fila > label { flex: 1 1 200px; min-width: 0; }
+    .panel-shell .fila.umb-masivo-fila > label:first-child,
+    .panel-shell .fila.umb-masivo-fila > button {
+      grid-column: 1 / -1;
+      width: 100%;
+    }
+    @media (min-width: 640px) {
+      .panel-shell .fila.umb-masivo-fila {
+        grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(120px, 1fr)) auto;
+      }
+      .panel-shell .fila.umb-masivo-fila > label:first-child,
+      .panel-shell .fila.umb-masivo-fila > button {
+        grid-column: auto;
+        width: auto;
+      }
+    }
     .umb-masivo-fila input, .umb-masivo-fila select, .umb-masivo-fila button, .umb-acciones button { min-height: 44px; }
     .umb-scroll { overflow-x: auto; max-width: 100%; }
     .umb-tabla th { white-space: nowrap; }
     .umb-tabla td { vertical-align: top; }
-    .umb-nombre { font-weight: 600; }
+    .umb-sku { font-size: 12px; color: var(--tema-texto-suave); white-space: nowrap; }
+    .umb-nombre { font-weight: 600; overflow-wrap: anywhere; }
     .umb-sector { display: block; color: var(--tema-texto-suave); font-size: 12px; }
-    .umb-input { width: 100%; min-width: 76px; max-width: 110px; min-height: 44px; }
-    .umb-error { display: block; min-height: 14px; color: var(--estado-peligro); font-size: 12px; }
-    .umb-sugerido { display: block; color: var(--tema-texto-suave); font-size: 12px; }
-    .umb-acciones { margin-top: 12px; }
+    .umb-input { width: 100%; min-width: 76px; max-width: 110px; min-height: 44px; box-sizing: border-box; }
+    .umb-error { display: block; color: var(--estado-peligro); font-size: 12px; margin-top: 4px; }
+    .umb-error:empty { display: none; }
+    .umb-sugerido { display: block; color: var(--tema-texto-suave); font-size: 12px; margin-top: 4px; }
+    .umb-sugerido:empty { display: none; }
+    .umb-acciones { margin-top: 14px; }
+    .umb-acciones button { width: 100%; }
+    @media (min-width: 640px) {
+      .umb-acciones button { width: auto; }
+    }
+    @media (max-width: 639px) {
+      .umb-scroll { overflow-x: visible; }
+      .umb-tabla, .umb-tabla tbody { display: block; width: 100%; }
+      .umb-tabla thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .umb-tabla tbody tr {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 10px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--tema-linea);
+      }
+      .umb-tabla tbody tr:first-child { padding-top: 4px; }
+      .umb-tabla tbody tr:last-child { border-bottom: 0; padding-bottom: 4px; }
+      .umb-tabla td { border-bottom: 0; padding: 0; min-width: 0; }
+      .umb-tabla td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+      .umb-tabla td:first-child {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        white-space: normal;
+        word-break: break-all;
+      }
+      .umb-tabla td[data-campo] { grid-row: 3; }
+      .umb-tabla td[data-campo]::before {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 12px;
+        color: var(--tema-texto-suave);
+      }
+      .umb-tabla td[data-campo="min_stock"]::before { content: "Stock mínimo"; }
+      .umb-tabla td[data-campo="reorder_qty"]::before { content: "A reponer"; }
+      .umb-input { max-width: none; }
+    }
   </style>
   </UpsellPantalla>
 
@@ -140,6 +209,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     input.min = campo === "min_stock" ? "0" : "1";
     input.step = "1";
     input.inputMode = "numeric";
+    input.placeholder = "—";
     const b = borradores.get(p.sku);
     input.value = b ? (campo === "min_stock" ? b.min : b.reorder) : "";
     input.setAttribute("aria-label", (campo === "min_stock" ? "Stock mínimo de " : "Cantidad a reponer de ") + p.nombre);
@@ -169,7 +239,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       const tr = document.createElement("tr");
       tr.dataset.sku = p.sku;
       const tdSku = document.createElement("td");
-      tdSku.className = "tnum";
+      tdSku.className = "umb-sku tnum";
       tdSku.textContent = p.sku;
       const tdProd = document.createElement("td");
       const nombre = document.createElement("div");
