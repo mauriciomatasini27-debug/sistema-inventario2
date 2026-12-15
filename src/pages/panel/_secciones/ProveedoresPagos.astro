@@ -6,47 +6,50 @@ const medios = medioSchema.options;
 const dueno = esDueno ? "si" : "no";
 ---
 <div id="pagos-root" data-dueno={dueno}>
-  <section class="card">
+  <section class="card pagos-card">
     <h2>Órdenes de pago</h2>
-    <p class="estado">
+    <p class="pagos-ayuda">
       Las facturas de proveedor se siguen pagando desde{" "}
       <a href="/panel/proveedores">Proveedores</a>. Acá se operan órdenes de pago a
       beneficiarios (pagos sueltos y servicios), que también generan su egreso en caja.
     </p>
-    <div class="tabla-scroll">
-      <table>
+    <div class="tabla-scroll" id="pagos-tabla-wrap" hidden>
+      <table class="pagos-tabla">
         <thead>
           <tr>
-            <th>Número</th>
-            <th>Beneficiario</th>
-            <th>Concepto</th>
-            <th>Importe</th>
-            <th>Vence</th>
-            <th>Estado</th>
-            <th>Acciones</th>
+            <th scope="col">Número</th>
+            <th scope="col">Beneficiario</th>
+            <th scope="col">Concepto</th>
+            <th scope="col" class="num">Importe</th>
+            <th scope="col">Vence</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Acciones</th>
           </tr>
         </thead>
         <tbody id="pagos-body"></tbody>
       </table>
     </div>
-    <div class="estado" id="estado-pagos" role="status">Cargando…</div>
+    <div class="pagos-estado-fila">
+      <div class="estado pagos-estado" id="estado-pagos" role="status" aria-live="polite">Cargando…</div>
+      <button id="pagos-reintentar" class="btn-secundario" type="button" hidden>Reintentar</button>
+    </div>
   </section>
 
   {esDueno && (
-  <section class="card">
+  <section class="card pagos-card">
     <h2>Nueva orden</h2>
-    <form id="pago-form">
+    <form id="pago-form" class="pagos-form">
       <div class="fila">
         <label>Beneficiario
           <select id="pago-payee" data-campo="payee_id"></select>
         </label>
         <label>Concepto
-          <input id="pago-concepto" data-campo="concepto" type="text" maxlength="140" autocomplete="off" />
+          <input id="pago-concepto" data-campo="concepto" type="text" maxlength="140" placeholder="Ej. Limpieza o luz" autocomplete="off" />
         </label>
       </div>
       <div class="fila">
         <label>Importe en centavos
-          <input id="pago-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" />
+          <input id="pago-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" placeholder="150000" />
         </label>
         <label>Vence
           <input id="pago-vence" data-campo="vence_el_ms" type="datetime-local" />
@@ -65,33 +68,152 @@ const dueno = esDueno ? "si" : "no";
           </select>
         </label>
         <label>Link (opcional)
-          <input id="pago-link" data-campo="link_url" type="url" maxlength="512" autocomplete="off" />
+          <input id="pago-link" data-campo="link_url" type="url" maxlength="512" placeholder="https://..." autocomplete="off" />
         </label>
         <label>Referencia (opcional)
-          <input id="pago-referencia" data-campo="referencia" type="text" maxlength="64" autocomplete="off" />
+          <input id="pago-referencia" data-campo="referencia" type="text" maxlength="64" placeholder="CBU o comprobante" autocomplete="off" />
         </label>
       </div>
       <label>Nota (opcional)
-        <input id="pago-nota" data-campo="nota" type="text" maxlength="280" autocomplete="off" />
+        <input id="pago-nota" data-campo="nota" type="text" maxlength="280" placeholder="Detalle breve" autocomplete="off" />
       </label>
-      <button id="pago-enviar" type="submit">Preparar orden</button>
-      <div class="estado" id="estado-form" role="status">Elegí un beneficiario, el concepto, el importe y el vencimiento.</div>
+      <div class="pagos-form-acciones">
+        <button id="pago-enviar" type="submit">Preparar orden</button>
+        <div class="estado pagos-estado" id="estado-form" role="status" aria-live="polite">Elegí un beneficiario, el concepto, el importe y el vencimiento.</div>
+      </div>
     </form>
   </section>
   )}
+
+  <dialog id="pagos-cancelar-dialogo" class="pagos-dialogo" aria-labelledby="pagos-cancelar-titulo">
+    <form id="pagos-cancelar-form" method="dialog" class="pagos-dialogo-cuerpo">
+      <h3 id="pagos-cancelar-titulo">Cancelar orden</h3>
+      <p class="pagos-ayuda" id="pagos-cancelar-detalle"></p>
+      <label>Motivo de la cancelación
+        <input id="pagos-cancelar-motivo" type="text" maxlength="200" placeholder="Ej. Se cargó duplicada" autocomplete="off" />
+      </label>
+      <div class="estado pagos-estado es-error" id="pagos-cancelar-error" role="alert" hidden></div>
+      <div class="pagos-dialogo-acciones">
+        <button id="pagos-cancelar-volver" class="btn-secundario" type="button">Volver</button>
+        <button id="pagos-cancelar-confirmar" class="btn-secundario btn-peligro" type="submit">Confirmar cancelación</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 
-<style>
-  .estado { color: var(--tema-texto-suave); font-size: 14px; }
-  .es-error { color: var(--estado-peligro); font-weight: 600; }
-  .tabla-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--tema-linea); vertical-align: middle; }
-  .col-concepto { min-width: 140px; overflow-wrap: anywhere; }
-  .col-nowrap { white-space: nowrap; }
-  .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
-  .btn-peligro { color: var(--estado-peligro); border-color: var(--estado-peligro); }
-  #pagos-root :global(.fila > label) { flex: 1 1 200px; }
+<style is:global>
+  #pagos-root { display: flex; flex-direction: column; gap: 16px; }
+  .panel-shell .pagos-ayuda {
+    margin: 0 0 12px;
+    color: var(--tema-texto-suave);
+    font-size: 14px;
+    line-height: 1.5;
+    max-width: 62ch;
+  }
+  .panel-shell .pagos-estado-fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .panel-shell .pagos-estado-fila .pagos-estado { margin-top: 0; font-size: 13px; }
+  .panel-shell .pagos-estado.es-error { color: var(--estado-peligro); font-weight: 600; }
+  :root[data-tema="oscuro"] .tablero.panel-shell .pagos-estado.es-error { color: var(--color-peligro-oscuro); }
+  .panel-shell .pagos-card .tabla-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    border: 1px solid var(--tema-linea);
+    border-radius: 10px;
+    background:
+      linear-gradient(to right, var(--tema-superficie) 30%, transparent),
+      linear-gradient(to right, transparent, var(--tema-superficie) 70%) 100% 0,
+      radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--tema-texto) 16%, transparent), transparent),
+      radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--tema-texto) 16%, transparent), transparent) 100% 0;
+    background-repeat: no-repeat;
+    background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+  .panel-shell .pagos-tabla { width: 100%; border-collapse: collapse; }
+  .panel-shell .pagos-tabla th,
+  .panel-shell .pagos-tabla td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--tema-linea);
+    vertical-align: middle;
+  }
+  .panel-shell .pagos-tabla th {
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tema-texto-suave);
+  }
+  .panel-shell .pagos-tabla tbody tr:last-child td { border-bottom: 0; }
+  .panel-shell .pagos-tabla th.num,
+  .panel-shell .pagos-tabla td.num { text-align: right; white-space: nowrap; }
+  .panel-shell .pagos-tabla .col-concepto { min-width: 140px; overflow-wrap: anywhere; }
+  .panel-shell .pagos-tabla .col-nowrap { white-space: nowrap; }
+  .panel-shell .pagos-tabla .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+  .panel-shell .pagos-tabla .acciones button { min-height: 44px; white-space: nowrap; }
+  .panel-shell .pagos-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .panel-shell .pagos-badge--pendiente { background: var(--estado-pendiente-tint); color: var(--estado-pendiente); }
+  .panel-shell .pagos-badge--ok { background: var(--estado-ok-tint); color: var(--estado-ok); }
+  .panel-shell .pagos-badge--aviso { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
+  .panel-shell .pagos-badge--neutro {
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-fondo);
+    color: var(--tema-texto-suave);
+    font-weight: 500;
+  }
+  .panel-shell .pagos-form { display: flex; flex-direction: column; gap: 12px; }
+  .panel-shell #pagos-root .fila > label { flex: 1 1 200px; }
+  .panel-shell .pagos-form-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .panel-shell .pagos-form-acciones .pagos-estado { margin-top: 0; font-size: 13px; }
+  .panel-shell .btn-peligro { color: var(--estado-peligro); border-color: var(--estado-peligro); }
+  .panel-shell .pagos-dialogo {
+    margin: auto;
+    width: min(440px, calc(100vw - 24px));
+    padding: 18px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 16px;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+  }
+  .panel-shell .pagos-dialogo::backdrop { background: color-mix(in srgb, var(--color-void) 55%, transparent); }
+  .panel-shell .pagos-dialogo-cuerpo { display: flex; flex-direction: column; gap: 12px; }
+  .panel-shell .pagos-dialogo-cuerpo h3 { margin: 0; font-size: 18px; }
+  .panel-shell .pagos-dialogo-cuerpo .pagos-ayuda { margin: 0; }
+  .panel-shell .pagos-dialogo-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  @media (hover: hover) {
+    .panel-shell .pagos-tabla tbody tr:hover { background: color-mix(in srgb, var(--tema-acento) 4%, transparent); }
+    .panel-shell .btn-peligro:hover { border-color: var(--estado-peligro); background: var(--estado-peligro-tint); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .panel-shell .pagos-tabla .acciones button,
+    .panel-shell .pagos-form-acciones button {
+      transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .panel-shell .pagos-tabla .acciones button:active,
+    .panel-shell .pagos-form-acciones button:active {
+      transform: scale(0.98);
+    }
+  }
 </style>
 
 <script>
@@ -104,6 +226,13 @@ const dueno = esDueno ? "si" : "no";
   const moneda = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
   const fecha = (ms) => new Date(ms).toLocaleDateString("es-AR");
   const centavos = (valor) => moneda.format(Number(valor) / 100);
+
+  const BADGE_ESTADO = {
+    preparada: { clase: "pagos-badge--pendiente", texto: "Preparada" },
+    pagada: { clase: "pagos-badge--ok", texto: "Pagada" },
+    vencida: { clase: "pagos-badge--aviso", texto: "Vencida" },
+    cancelada: { clase: "pagos-badge--neutro", texto: "Cancelada" },
+  };
 
   let ordenes = [];
   let payees = new Map();
@@ -120,7 +249,7 @@ const dueno = esDueno ? "si" : "no";
     select.textContent = "";
     const vacia = document.createElement("option");
     vacia.value = "";
-    vacia.textContent = "Elegí un beneficiario";
+    vacia.textContent = payees.size === 0 ? "Sin beneficiarios cargados" : "Elegí un beneficiario";
     select.appendChild(vacia);
     [...payees.values()].forEach((p) => {
       const option = document.createElement("option");
@@ -132,6 +261,9 @@ const dueno = esDueno ? "si" : "no";
 
   function pintarOrdenes() {
     const tbody = $("pagos-body");
+    const tablaWrap = $("pagos-tabla-wrap");
+    const reintentar = $("pagos-reintentar");
+    if (reintentar) reintentar.hidden = true;
     tbody.textContent = "";
     for (const o of ordenes) {
       const fila = document.createElement("tr");
@@ -139,9 +271,8 @@ const dueno = esDueno ? "si" : "no";
         { texto: o.numero, clase: "tnum col-nowrap" },
         { texto: payees.get(o.payee_id)?.nombre ?? o.payee_id, clase: "" },
         { texto: o.concepto, clase: "col-concepto" },
-        { texto: centavos(o.monto_centavos), clase: "tnum col-nowrap" },
+        { texto: centavos(o.monto_centavos), clase: "tnum num" },
         { texto: fecha(o.vence_el_ms), clase: "tnum col-nowrap" },
-        { texto: o.estado, clase: "col-nowrap" },
       ];
       for (const { texto, clase } of celdas) {
         const td = document.createElement("td");
@@ -149,12 +280,22 @@ const dueno = esDueno ? "si" : "no";
         td.textContent = texto;
         fila.appendChild(td);
       }
+      const tdEstado = document.createElement("td");
+      tdEstado.className = "col-nowrap";
+      const badge = document.createElement("span");
+      const infoEstado = BADGE_ESTADO[o.estado] ?? { clase: "pagos-badge--neutro", texto: o.estado };
+      badge.className = "pagos-badge " + infoEstado.clase;
+      badge.textContent = infoEstado.texto;
+      tdEstado.appendChild(badge);
+      fila.appendChild(tdEstado);
+
       const acciones = document.createElement("td");
       acciones.className = "acciones";
       const esDuenoActual = document.getElementById("pagos-root")?.dataset.dueno === "si";
       if (esDuenoActual && (o.estado === "preparada" || o.estado === "vencida")) {
         const pagar = document.createElement("button");
         pagar.type = "button";
+        pagar.className = "btn-secundario";
         pagar.textContent = "Ya pagué";
         pagar.addEventListener("click", () => confirmarPago(o));
         const cancelar = document.createElement("button");
@@ -167,78 +308,156 @@ const dueno = esDueno ? "si" : "no";
       fila.appendChild(acciones);
       tbody.appendChild(fila);
     }
+    if (tablaWrap) tablaWrap.hidden = ordenes.length === 0;
     const estadoPagos = $("estado-pagos");
     estadoPagos.classList.remove("es-error");
     estadoPagos.textContent = ordenes.length === 0 ? "Todavía no hay órdenes de pago." : "";
   }
 
   async function cargar() {
-    const [rp, ro] = await Promise.all([fetch("/api/payees"), fetch("/api/payment-orders")]);
-    if (!rp.ok || !ro.ok) {
-      const estadoPagos = $("estado-pagos");
+    const root = $("pagos-root");
+    const tablaWrap = $("pagos-tabla-wrap");
+    const estadoPagos = $("estado-pagos");
+    const reintentar = $("pagos-reintentar");
+    if (root) root.setAttribute("aria-busy", "true");
+    if (reintentar) reintentar.hidden = true;
+    estadoPagos.classList.remove("es-error");
+    estadoPagos.textContent = "Cargando…";
+    try {
+      const [rp, ro] = await Promise.all([fetch("/api/payees"), fetch("/api/payment-orders")]);
+      if (!rp.ok || !ro.ok) {
+        if (tablaWrap) tablaWrap.hidden = true;
+        estadoPagos.classList.add("es-error");
+        estadoPagos.textContent = "No pudimos cargar los pagos.";
+        if (reintentar) reintentar.hidden = false;
+        if (!rp.ok) toast.error("No pudimos cargar los beneficiarios.");
+        if (!ro.ok) toast.error("No pudimos cargar las órdenes.");
+        return;
+      }
+      const jp = await rp.json();
+      const jo = await ro.json();
+      payees = new Map((jp.items ?? []).map((p) => [p.payee_id, p]));
+      ordenes = jo.items ?? [];
+      pintarPayees();
+      pintarOrdenes();
+    } catch {
+      if (tablaWrap) tablaWrap.hidden = true;
       estadoPagos.classList.add("es-error");
-      estadoPagos.textContent = "No pudimos cargar los pagos.";
-      if (!rp.ok) toast.error("No pudimos cargar los beneficiarios.");
-      if (!ro.ok) toast.error("No pudimos cargar las órdenes.");
-      return;
+      estadoPagos.textContent = "No pudimos conectarnos para cargar los pagos.";
+      if (reintentar) reintentar.hidden = false;
+    } finally {
+      if (root) root.removeAttribute("aria-busy");
     }
-    const jp = await rp.json();
-    const jo = await ro.json();
-    payees = new Map((jp.items ?? []).map((p) => [p.payee_id, p]));
-    ordenes = jo.items ?? [];
-    pintarPayees();
-    pintarOrdenes();
   }
+
+  $("pagos-reintentar")?.addEventListener("click", () => {
+    void cargar();
+  });
 
   async function confirmarPago(orden) {
     const ok = await confirmar({ titulo: "Confirmar pago", mensaje: "¿Marcar " + orden.numero + " como pagada y registrar el egreso?", accion: "Ya pagué" });
     if (!ok) return;
-    const res = await fetch("/api/payment-orders/confirm-paid", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({
-        order_id: orden.order_id,
-        version_esperada: orden.version,
-        monto_pagado_centavos: Number(orden.monto_centavos),
-        medio: orden.medio_sugerido,
-        actor: "panel-web",
-      }),
-    });
-    const data = await res.json().catch((error) => {
-      console.warn("[panel/pagos] confirmar pago sin JSON", res.status, error);
-      return {};
-    });
-    if (!res.ok) {
-      toast.error(textoError(data.error, res.status));
-      return;
+    try {
+      const res = await fetch("/api/payment-orders/confirm-paid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({
+          order_id: orden.order_id,
+          version_esperada: orden.version,
+          monto_pagado_centavos: Number(orden.monto_centavos),
+          medio: orden.medio_sugerido,
+          actor: "panel-web",
+        }),
+      });
+      const data = await res.json().catch((error) => {
+        console.warn("[panel/pagos] confirmar pago sin JSON", res.status, error);
+        return {};
+      });
+      if (!res.ok) {
+        toast.error(textoError(data.error, res.status));
+        return;
+      }
+      toast.success("Pago confirmado.");
+      await cargar();
+    } catch {
+      toast.error("No pudimos confirmar el pago.");
     }
-    toast.success("Pago confirmado.");
-    await cargar();
+  }
+
+  function pedirMotivoCancelacion(orden) {
+    const dialogo = $("pagos-cancelar-dialogo") as HTMLDialogElement | null;
+    const input = $("pagos-cancelar-motivo") as HTMLInputElement | null;
+    const detalle = $("pagos-cancelar-detalle");
+    const errorEl = $("pagos-cancelar-error");
+    const form = $("pagos-cancelar-form");
+    const volver = $("pagos-cancelar-volver");
+    if (!dialogo || typeof dialogo.showModal !== "function" || !input || !form || !volver || !errorEl) {
+      return Promise.resolve(window.prompt("Motivo de la cancelación"));
+    }
+    if (detalle) detalle.textContent = "Orden " + orden.numero + " · " + orden.concepto;
+    input.value = "";
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+
+    return new Promise((resolve) => {
+      let resultado: string | null = null;
+      const alEnviar = (ev: Event) => {
+        ev.preventDefault();
+        const motivo = input.value.trim();
+        if (!motivo) {
+          errorEl.textContent = "Indicá un motivo para cancelar la orden.";
+          errorEl.hidden = false;
+          input.focus();
+          return;
+        }
+        resultado = motivo;
+        dialogo.close();
+      };
+      const alVolver = () => {
+        resultado = null;
+        dialogo.close();
+      };
+      const alCerrar = () => {
+        form.removeEventListener("submit", alEnviar);
+        volver.removeEventListener("click", alVolver);
+        dialogo.removeEventListener("close", alCerrar);
+        resolve(resultado);
+      };
+      form.addEventListener("submit", alEnviar);
+      volver.addEventListener("click", alVolver);
+      dialogo.addEventListener("close", alCerrar);
+      dialogo.showModal();
+      input.focus();
+    });
   }
 
   async function cancelarOrden(orden) {
-    const motivo = window.prompt("Motivo de la cancelación");
+    const motivo = await pedirMotivoCancelacion(orden);
     if (!motivo || motivo.trim().length < 1) return;
-    const res = await fetch("/api/payment-orders/cancel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        order_id: orden.order_id,
-        version_esperada: orden.version,
-        motivo: motivo.trim(),
-        actor: "panel-web",
-      }),
-    });
-    const data = await res.json().catch((error) => {
-      console.warn("[panel/pagos] cancelar orden sin JSON", res.status, error);
-      return {};
-    });
-    if (!res.ok) {
-      toast.error(textoError(data.error, res.status));
-      return;
+    try {
+      const res = await fetch("/api/payment-orders/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: orden.order_id,
+          version_esperada: orden.version,
+          motivo: motivo.trim(),
+          actor: "panel-web",
+        }),
+      });
+      const data = await res.json().catch((error) => {
+        console.warn("[panel/pagos] cancelar orden sin JSON", res.status, error);
+        return {};
+      });
+      if (!res.ok) {
+        toast.error(textoError(data.error, res.status));
+        return;
+      }
+      toast.success("Orden cancelada.");
+      await cargar();
+    } catch {
+      toast.error("No pudimos cancelar la orden.");
     }
-    toast.success("Orden cancelada.");
-    await cargar();
   }
 
   $("pago-form")?.addEventListener("submit", async (evento) => {
@@ -302,6 +521,9 @@ const dueno = esDueno ? "si" : "no";
       estadoForm.textContent = "Orden preparada.";
       toast.success("Orden preparada.");
       await cargar();
+    } catch {
+      estadoForm.classList.add("es-error");
+      estadoForm.textContent = "No pudimos conectarnos para preparar la orden.";
     } finally {
       if (boton) boton.disabled = false;
     }
