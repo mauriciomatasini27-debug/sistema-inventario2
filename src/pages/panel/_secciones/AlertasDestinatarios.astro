@@ -2,21 +2,45 @@
 import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
-  <section class="card">
+  <section class="card dest-card">
+    <h2>Destinatarios de alertas</h2>
+    <p class="dest-ayuda">Elegí por qué canal y a qué hora recibís los avisos de stock bajo.</p>
     <div id="dest-lista" class="dest-lista"></div>
-    <div class="estado" id="dest-estado" role="status">Cargando…</div>
+    <div class="estado dest-estado" id="dest-estado" role="status">Cargando…</div>
   </section>
 
   <style is:global>
-    .dest-lista { display: grid; gap: 16px; }
-    .dest-fila { padding: 12px 0; border-bottom: 1px solid var(--tema-linea); }
-    .dest-nombre { font-weight: 600; }
-    .dest-rol { color: var(--tema-texto-suave); font-size: 12px; margin-left: 8px; }
-    .dest-grid { display: grid; gap: 8px; margin-top: 8px; max-width: 420px; }
+    .dest-card { margin-top: 1rem; }
+    .dest-ayuda { margin: 0 0 12px; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; }
+    .dest-lista { display: grid; gap: 0; }
+    .dest-fila { padding: 14px 0; border-bottom: 1px solid var(--tema-linea); }
+    .dest-fila:first-child { padding-top: 4px; }
+    .dest-fila:last-child { border-bottom: 0; padding-bottom: 4px; }
+    .dest-tit { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .dest-nombre { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+    .dest-rol {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--tema-linea);
+      background: var(--tema-fondo);
+      color: var(--tema-texto-suave);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    .dest-grid { display: grid; gap: 12px; margin-top: 12px; max-width: 420px; }
     .dest-grid label { display: grid; gap: 4px; }
-    .dest-grid input, .dest-grid select, .dest-fila button { min-height: 44px; }
-    .dest-fijo { color: var(--tema-texto-suave); font-size: 14px; }
-    .dest-explicacion { font-size: 14px; margin: 8px 0; }
+    .dest-grid input, .dest-grid select, .dest-fila button, .dest-vincular { min-height: 44px; }
+    .dest-guardar { width: 100%; }
+    @media (min-width: 640px) {
+      .dest-guardar { width: auto; justify-self: start; }
+    }
+    .dest-fijo { margin: 0; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; }
+    .dest-explicacion { font-size: 13px; line-height: 1.5; color: var(--tema-texto-suave); margin: 12px 0 8px; max-width: 56ch; }
+    .dest-vincular { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
+    .dest-estado:empty { display: none; }
   </style>
   </UpsellPantalla>
 
@@ -41,6 +65,14 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 
   const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
   const horasOp = horasMatutinas();
+
+  const NOMBRE_CANAL: Record<string, string> = {
+    whatsapp: "WhatsApp",
+    email: "Email",
+    ambos: "WhatsApp y email",
+  };
+
+  const nombreCanal = (c: string): string => NOMBRE_CANAL[c] ?? c;
 
   const setEstado = (t: string): void => {
     $("dest-estado").textContent = t;
@@ -69,6 +101,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       const bloque = document.createElement("div");
       bloque.className = "dest-fila";
       const tit = document.createElement("p");
+      tit.className = "dest-tit";
       const nom = document.createElement("span");
       nom.className = "dest-nombre";
       nom.textContent = f.nombre;
@@ -79,8 +112,12 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       bloque.appendChild(tit);
       if (f.fijo) {
         const p = document.createElement("p");
-        p.className = "dest-fijo tnum";
-        p.textContent = `Recibe por ${f.canales.join(" y ") || "ningún canal activo"}. Hora matutina ${f.avisoHora}.`;
+        p.className = "dest-fijo";
+        const canales = f.canales.map(nombreCanal).join(" y ") || "ningún canal activo";
+        const hora = document.createElement("span");
+        hora.className = "tnum";
+        hora.textContent = f.avisoHora;
+        p.append(`Recibe por ${canales}. Hora matutina `, hora, ".");
         bloque.appendChild(p);
       } else if (f.editable) {
         const grid = document.createElement("div");
@@ -94,7 +131,7 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
         for (const c of opciones) {
           const o = document.createElement("option");
           o.value = c;
-          o.textContent = c === "whatsapp" ? "WhatsApp" : c === "email" ? "Email" : "WhatsApp y email";
+          o.textContent = nombreCanal(c);
           if (f.canal === c || (!permitirWhatsapp && c === "email")) o.selected = true;
           selCanal.appendChild(o);
         }
@@ -119,10 +156,18 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
         pausa.appendChild(inpPausa);
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.className = "dest-guardar";
         btn.textContent = "Guardar";
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const pausado = inpPausa.value ? new Date(inpPausa.value).toISOString() : null;
-          void guardar({ canal: selCanal.value, aviso_hora: selHora.value, pausado_hasta: pausado });
+          btn.disabled = true;
+          btn.textContent = "Guardando…";
+          try {
+            await guardar({ canal: selCanal.value, aviso_hora: selHora.value, pausado_hasta: pausado });
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Guardar";
+          }
         });
         grid.append(canal, hora, pausa, btn);
         bloque.appendChild(grid);
@@ -131,18 +176,18 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
           ex.className = "dest-explicacion";
           ex.textContent = f.explicacion;
           bloque.appendChild(ex);
-          const vinc = document.createElement("button");
-          vinc.type = "button";
+          const vinc = document.createElement("a");
+          vinc.className = "btn-secundario dest-vincular";
+          vinc.href = "/panel/bot?seccion=configuracion";
           vinc.textContent = "Generar código de vinculación";
-          vinc.addEventListener("click", () => {
-            window.location.href = "/panel/bot?seccion=configuracion";
-          });
           bloque.appendChild(vinc);
         }
       } else {
         const p = document.createElement("p");
         p.className = "dest-fijo";
-        p.textContent = `Canal ${f.canal ?? ""}. Canales activos: ${f.canales.join(", ") || "ninguno"}.`;
+        const elegido = nombreCanal(f.canal ?? "") || "sin definir";
+        const activos = f.canales.map(nombreCanal).join(", ") || "ninguno";
+        p.textContent = `Canal elegido: ${elegido}. Activos: ${activos}.`;
         bloque.appendChild(p);
       }
       root.appendChild(bloque);
@@ -151,16 +196,20 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 
   const cargar = async (): Promise<void> => {
     setEstado("Cargando…");
-    const acceso = await leerAccesoUpsell("alertas_whatsapp");
-    const permitirWhatsapp = acceso.acceso !== "upsell";
-    const r = await fetch("/api/alertas/destinatarios", { credentials: "same-origin" });
-    if (!r.ok) {
+    try {
+      const acceso = await leerAccesoUpsell("alertas_whatsapp");
+      const permitirWhatsapp = acceso.acceso !== "upsell";
+      const r = await fetch("/api/alertas/destinatarios", { credentials: "same-origin" });
+      if (!r.ok) {
+        setEstado("No pudimos cargar destinatarios.");
+        return;
+      }
+      const j = (await r.json()) as { filas: FilaDest[] };
+      pintar(j.filas, permitirWhatsapp);
+      setEstado(j.filas.length === 0 ? "No hay destinatarios configurados." : "");
+    } catch {
       setEstado("No pudimos cargar destinatarios.");
-      return;
     }
-    const j = (await r.json()) as { filas: FilaDest[] };
-    pintar(j.filas, permitirWhatsapp);
-    setEstado(j.filas.length === 0 ? "No hay destinatarios configurados." : "");
   };
 
   void cargar();
