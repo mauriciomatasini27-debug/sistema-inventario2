@@ -46,8 +46,14 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
   </div>
 
 <style>
-  .atajo-config { margin: 0 0 16px; font-size: 14px; }
-  .atajo-config a { display: inline-flex; align-items: center; min-height: 44px; }
+  .atajo-config { margin: 0; font-size: 14px; }
+  .atajo-config a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .grid.dos > section.card { min-width: 0; }
   .preview-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
   .preview-acciones button { min-height: 44px; }
