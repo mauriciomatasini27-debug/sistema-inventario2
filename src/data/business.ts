@@ -1,3 +1,4 @@
+import { CUPO_ASISTENTE_POR_DEFECTO } from "../modules/ia/asistente.js";
 import { CUPOS_WHATSAPP_MENSUALES, PRECIOS_MENSUALES_ARS } from "../modules/planes/catalogo.js";
 
 function formatearPrecioMensualArs(monto: number): string {
@@ -10,8 +11,6 @@ export interface Contacto {
   telefono: string;
   email: string;
   wa: string;
-  formspreeIdEnv: "PUBLIC_FORMSPREE_FORM_ID";
-  newsletterFormIdEnv: "PUBLIC_NEWSLETTER_FORM_ID";
 }
 
 export interface Plan {
@@ -36,7 +35,7 @@ export interface Business {
 }
 
 export const business: Business = {
-  marca: "Inventario",
+  marca: "ModoOps",
   heroTitulo: "Stock en tiempo real",
   heroSubtitulo: "1 almacén, 1 caja y venta celular",
   contacto: {
@@ -45,8 +44,6 @@ export const business: Business = {
     telefono: "+54 3547 53-2008",
     email: "mauriciomatasini27@gmail.com",
     wa: "https://wa.me/5493547532008",
-    formspreeIdEnv: "PUBLIC_FORMSPREE_FORM_ID",
-    newsletterFormIdEnv: "PUBLIC_NEWSLETTER_FORM_ID",
   },
   planes: [
     {
@@ -69,7 +66,7 @@ export const business: Business = {
         "Hasta 2 empleados adicionales al Dueño.",
         `Todo lo de Básico, más hasta ${CUPOS_WHATSAPP_MENSUALES.plus} consultas de WhatsApp al mes.`,
         "Alertas de stock por WhatsApp.",
-        "Bot adaptado a tu rubro y Asistente IA.",
+        `Bot adaptado a tu rubro (quiosco) y Asistente IA (hasta ${CUPO_ASISTENTE_POR_DEFECTO} consultas/mes).`,
       ],
     },
     {
@@ -96,8 +93,6 @@ export const contact = {
   email: business.contacto.email,
   whatsapp: business.contacto.wa,
   whatsappLabel: business.contacto.telefono,
-  instagram: "https://instagram.com/inventario.kiosco",
-  instagramLabel: "@inventario.kiosco",
 } as const;
 
 export const ctaPrueba = { label: "Probar 14 días", href: "#planes" } as const;
@@ -271,7 +266,7 @@ export const landingBeats: readonly LandingBeat[] = [
     tipo: "contraste",
     id: "contraste",
     variant: "dark",
-    title: "Hoy vs con Inventario",
+    title: "Hoy vs con ModoOps",
     lead: "Lo mismo que hacés hoy, sin el doble trabajo.",
     rows: [
       { hoy: "La lista, en el cuaderno", con: "El precio sale del sistema" },
@@ -308,7 +303,7 @@ export const landingBeats: readonly LandingBeat[] = [
     nav: "Planes",
     title: "Planes",
     lead: "Elegí según tu equipo y cuánto querés usar WhatsApp, el bot y el asistente.",
-    nota: `Básico ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico)}, Plus ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus)}, Pro a medida según tu comercio.`,
+    nota: `Básico ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico)}, Plus ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus)}, Pro a medida según tu comercio. Suscripción mensual en Pesos argentinos por Mercado Pago. Al vencer la prueba de 14 días sin suscripción, el acceso se pausa al día 15 con 30 días para regularizar antes de la baja automática al día 45 (con 90 días de retención de datos).`,
     garantia: GARANTIA_BAJA,
     empezar: {
       title: "Cómo empezar",
@@ -352,14 +347,14 @@ export const landingBeats: readonly LandingBeat[] = [
     tipo: "nota",
     id: "migracion",
     variant: "white",
-    title: "Traé tu lista sin frenar la venta",
-    lead: "Un finde pasamos tu lista y tu depósito; al día siguiente vendés.",
-    detail: "Hasta 300 ítems, se valida en ambiente de prueba. Se cotiza aparte.",
+    title: "Empezás por tu cuenta o con migración asistida opcional",
+    lead: "Con el alta autoservicio en /alta cargás tu catálogo y empezás a probar 14 días en minutos. Si preferís delegar la carga inicial, podés contratar migración asistida aparte.",
+    detail: "La migración asistida (hasta 300 ítems, validada en prueba) y la capacitación dedicada son servicios opcionales que se cotizan aparte.",
     reglas: [
-      "Alcance cerrado por escrito: qué entra y qué queda fuera.",
-      "Hitos contra aceptación: se paga cuando funciona en prueba y en vivo.",
-      "Tu parte: lista, precios y accesos a tiempo.",
-      "8 h de ajustes y 6 h de capacitación incluidas; lo demás se cotiza aparte.",
+      "Alta autoservicio sin costo extra: creás tu comercio y cargás tu lista desde el panel.",
+      "Servicio opcional con alcance cerrado por escrito: qué entra y qué queda fuera.",
+      "Tu parte si contratás migración: lista, precios y accesos a tiempo.",
+      "Ajustes y capacitación asistida fuera del abono estándar se cotizan aparte.",
     ],
   },
   {
@@ -395,9 +390,9 @@ export const landingBeats: readonly LandingBeat[] = [
     tipo: "nota",
     id: "despues",
     variant: "linen",
-    title: "Después de salir en vivo",
-    lead: "Te acompañamos al salir + 10 días de fallas.",
-    detail: "El WhatsApp comercial no es soporte: después rigen las reglas de tu plan.",
+    title: "Durante la prueba y después de suscribirte",
+    lead: "Empezás con 14 días de prueba sobre tu comercio real, con guía paso a paso dentro del panel.",
+    detail: "El WhatsApp comercial no es soporte: la asistencia técnica y las mejoras opcionales se rigen por tu plan activo.",
   },
   {
     tipo: "faq",
@@ -408,8 +403,12 @@ export const landingBeats: readonly LandingBeat[] = [
     lead: "Puesta en marcha, cajas, celular y soporte — en claro.",
     items: [
       {
-        q: "¿Cuánto tarda la puesta en marcha?",
-        a: "Cargamos tu lista base, precios y usuarios de caja, y probamos una venta real en el mostrador antes de entregar.",
+        q: "¿Cuánto tarda el alta autoservicio?",
+        a: "El alta es autoservicio desde /alta: creás tu comercio con Google en minutos y probás 14 días gratis sin tarjeta. Si necesitás migración o capacitación asistida, se cotiza aparte.",
+      },
+      {
+        q: "¿Cómo se paga y qué pasa si vence la prueba?",
+        a: "La suscripción se cobra mensualmente en Pesos argentinos por Mercado Pago. Si termina la prueba de 14 días sin suscripción, el acceso se pausa al día 15 con 30 días para regularizar antes de la baja automática al día 45, conservando tus datos hasta 90 días.",
       },
       {
         q: "¿Cuántas cajas puedo usar?",
@@ -425,7 +424,7 @@ export const landingBeats: readonly LandingBeat[] = [
       },
       {
         q: "¿Qué incluye el soporte?",
-        a: "Ayuda por mensaje en horario comercial según tu plan; la puesta en marcha incluye acompañamiento.",
+        a: "Soporte por mensaje en horario comercial según tu plan; la configuración inicial es guiada desde el panel y la capacitación asistida se contrata aparte.",
       },
       {
         q: "¿Mis datos?",
@@ -473,7 +472,7 @@ export const accesos: Accesos = {
 export const footer = {
   contactLead: "Escribinos por formulario, email o WhatsApp.",
   newsletterLead: "Novedades de caja, stock y reposición — sin spam.",
-  copyright: `© ${new Date().getFullYear()} Inventario. Sistema de inventario para kioscos.`,
+  copyright: `© ${new Date().getFullYear()} ModoOps. Sistema de inventario para kioscos y mostrador.`,
 } as const;
 
 /** E13-R1: verdadero solo cuando el contacto real reemplaza los placeholders. */
@@ -488,11 +487,11 @@ export const contactConfigured = !(
  */
 export const seo = {
   site: "https://modoops.com.ar",
-  title: "Inventario — Stock en tiempo real",
+  title: "ModoOps — Stock en tiempo real",
   description:
     "Sistema de inventario para kioscos y mostrador: caja, depósito y venta celular en un solo lugar.",
   ogImage: "/images/og-inventario.png",
-  ogImageAlt: "Inventario — Stock en tiempo real",
+  ogImageAlt: "ModoOps — Stock en tiempo real",
   locale: "es_AR",
   twitterCard: "summary_large_image",
 } as const;
@@ -543,7 +542,7 @@ export function whatsappWithUtm(source: string): string {
     }
   }
   const text = encodeURIComponent(
-    `Hola Inventario — vengo de ${source}${utm ? ` (${utm})` : ""} — rubro: __, cajas: __`,
+    `Hola ModoOps — vengo de ${source}${utm ? ` (${utm})` : ""} — rubro: __, cajas: __`,
   );
   return `${contact.whatsapp}?text=${text}`;
 }

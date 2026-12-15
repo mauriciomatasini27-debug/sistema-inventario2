@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fechaAR } from "../src/lib/fecha-ar.js";
-import { PLANES_EJEMPLO } from "../src/modules/planes/catalogo.js";
+import { PLANES_ARS, PLANES_EJEMPLO } from "../src/modules/planes/catalogo.js";
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../src/modules/ia/asistente.js";
 import {
   ETIQUETAS_FEATURE,
@@ -407,5 +407,21 @@ describe("plan-panel: errorCambioPlan y cableado de AjustesPlan", () => {
     expect(astro).toContain("document.createElement(\"a\")");
     expect(astro).toContain("a.href = enlace.href");
     expect(astro).toContain("a.textContent = enlace.texto");
+  });
+
+  it("Básico en PLANES_ARS muestra WhatsApp como no incluido en medidor y features", () => {
+    const v = vistaPlan({
+      planId: "basico",
+      catalogo: PLANES_ARS,
+      consultasAsistenteMes: 0,
+      mensajesWhatsappMes: 0,
+      hoy,
+      estadoCobro: "activa",
+    });
+    expect(v.whatsapp.incluido).toBe(false);
+    expect(v.whatsapp.cupo).toBeNull();
+    expect(v.whatsapp.explicacion).toContain("no incluye WhatsApp");
+    const featWa = v.features.find((f) => f.clave === "bot_consulta");
+    expect(featWa?.incluida).toBe(false);
   });
 });

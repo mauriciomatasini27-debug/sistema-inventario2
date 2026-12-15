@@ -24,11 +24,12 @@ const src = (...p: string[]) => readFileSync(join(process.cwd(), "src", ...p), "
 // PRD-LP-01 + ADR-0010: landing Inventario, 8 secciones, fuente única, Formspree.
 describe("landing LP-S1/S7 (ADR-0010)", () => {
   it("LP-S2: business.ts respeta el contrato (marca, hero, contacto, planes)", () => {
-    expect(business.marca).toBe("Inventario");
+    expect(business.marca).toBe("ModoOps");
     expect(business.heroTitulo).toBe("Stock en tiempo real");
     expect(business.heroSubtitulo).toContain("1 almacén");
     expect(business.heroSubtitulo).toContain("1 caja");
-    expect(business.contacto.formspreeIdEnv).toBe("PUBLIC_FORMSPREE_FORM_ID");
+    expect("formspreeIdEnv" in business.contacto).toBe(false);
+    expect("newsletterFormIdEnv" in business.contacto).toBe(false);
     expect(business.contacto.wa).toMatch(/^https:\/\/wa\.me\//);
     expect(business.contacto.email).toContain("@");
     for (const plan of business.planes) {
@@ -239,10 +240,9 @@ describe("landing Gaps B0 (ADR-0022)", () => {
     expect(oferta.nota).not.toContain("20 días");
   });
 
-  it("E13-R5: error de formulario visible + doble env var documentada", () => {
+  it("E13-R5: error de formulario visible", () => {
     const contacto = src("components/sections/Contacto.astro");
     expect(contacto).toContain("err.removeAttribute('hidden')");
-    expect(business.contacto.newsletterFormIdEnv).toBe("PUBLIC_NEWSLETTER_FORM_ID");
   });
 });
 
@@ -497,7 +497,7 @@ describe("landing LP3 (ADR-0030)", () => {
     expect(navBlock).not.toContain("/admin");
   });
 
-  it("LP3-S1/S2: header con la prueba, Mi comercio y Admin fuera del nav", () => {
+  it("LP3-S1/S2: header con la prueba y Mi comercio fuera del nav (sin Admin público)", () => {
     const header = src("components/ui/SiteHeader.astro");
     expect(header).toContain("ctaPrueba.label");
     expect(header).toContain("ctaPrueba.href");
@@ -505,10 +505,10 @@ describe("landing LP3 (ADR-0030)", () => {
     const llama = header.match(/<a\s+href=\{ctaPrueba\.href\}[\s\S]*?>/)?.[0] ?? "";
     expect(llama).toContain("sg-flame-cta");
     expect(header).toContain("accesos.comercio");
-    expect(header).toContain("accesos.admin");
+    expect(header).not.toContain("accesos.admin");
     const afterNav = header.slice(header.indexOf("</nav>"));
     expect(afterNav).toContain("accesos.comercio");
-    expect(afterNav).toContain("accesos.admin");
+    expect(afterNav).not.toContain("accesos.admin");
     expect(afterNav).toContain("ctaPrueba");
   });
 

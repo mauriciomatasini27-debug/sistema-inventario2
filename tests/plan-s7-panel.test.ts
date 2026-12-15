@@ -219,7 +219,7 @@ describe("PLAN-S7 GET /api/plan/resumen: solo Dueño y cupos", () => {
     ]);
   });
 
-  it("con Básico el Dueño ve cupo 0 de WhatsApp y precio 20000 ARS", async () => {
+  it("con Básico el Dueño ve WhatsApp como no incluido y precio 20000 ARS", async () => {
     comercio();
     await crearProveedorCobro().crearSuscripcion({
       tenantId: "t-1",
@@ -232,13 +232,14 @@ describe("PLAN-S7 GET /api/plan/resumen: solo Dueño y cupos", () => {
     };
     expect(body.precio_mensual_ars).toBe(20000);
     expect(body.whatsapp).toMatchObject({
+      incluido: false,
       usado: 0,
-      cupo: 0,
-      restante: 0,
+      cupo: null,
+      restante: null,
       sin_techo: false,
-      agotado: true,
+      agotado: false,
     });
-    expect(String(body.whatsapp["explicacion"])).toContain("Llegaste al cupo de WhatsApp");
+    expect(String(body.whatsapp["explicacion"])).toContain("no incluye WhatsApp");
   });
 
   it("en período de prueba expone prueba activa, días restantes y no se mezcla con otro comercio", async () => {

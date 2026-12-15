@@ -153,6 +153,10 @@ export function medidorAsistente(entrada: {
   };
 }
 
+function featureIncluida(plan: PlanEjemplo | null, clave: Feature): boolean {
+  return plan !== null && plan.features[clave] === true && plan.cupos[clave] !== 0;
+}
+
 function medidorWhatsapp(plan: PlanEjemplo | null, mensajesMes: number, reinicia_el: FechaAR): MedidorWhatsapp {
   const usado = Math.max(0, Math.floor(mensajesMes));
   if (plan === null) {
@@ -168,7 +172,7 @@ function medidorWhatsapp(plan: PlanEjemplo | null, mensajesMes: number, reinicia
       explicacion: "Sin plan activo, WhatsApp no está disponible.",
     };
   }
-  if (plan.features[FEATURE_WHATSAPP] !== true) {
+  if (!featureIncluida(plan, FEATURE_WHATSAPP)) {
     return {
       incluido: false,
       usado,
@@ -255,10 +259,10 @@ export function vistaPlan(entrada: {
   const features: FeatureVista[] = ORDEN_FEATURES.map((clave) => ({
     clave,
     etiqueta: ETIQUETAS_FEATURE[clave],
-    incluida: plan?.features[clave] === true,
+    incluida: featureIncluida(plan, clave),
   }));
 
-  if (plan === null || plan.features.asistente_ia !== true) {
+  if (plan === null || !featureIncluida(plan, "asistente_ia")) {
     return {
       plan_id: plan?.id ?? null,
       nombre: plan?.nombre ?? "Sin plan activo",
