@@ -118,7 +118,7 @@ function CeldaCodigoProducto({
             autoFocus
             disabled={guardando}
             aria-label={`Código de producto para ${producto.nombre}`}
-            placeholder="Escaneá o escribí el código"
+            placeholder="Ej. 7790895000997"
             onChange={(e) => setBorrador(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
@@ -318,7 +318,19 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
       ) : null}
       </div>
       <style>{`
-        .tabla-catalogo-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .tabla-catalogo-scroll {
+          max-width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          background:
+            linear-gradient(to right, var(--tema-superficie) 30%, transparent),
+            linear-gradient(to right, transparent, var(--tema-superficie) 70%) 100% 0,
+            radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--tema-texto) 14%, transparent), transparent),
+            radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--tema-texto) 14%, transparent), transparent) 100% 0;
+          background-repeat: no-repeat;
+          background-size: 28px 100%, 28px 100%, 12px 100%, 12px 100%;
+          background-attachment: local, local, scroll, scroll;
+        }
         .tabla-catalogo { width: 100%; table-layout: auto; border-collapse: collapse; font-size: .875rem; }
         /* thead th / tbody td para ganarle a las reglas genéricas de tabla de PanelShell (13px, padding 8px 6px). */
         .tabla-catalogo thead th, .tabla-catalogo tbody td { font-size: .875rem; padding: .5rem .625rem; border-bottom: 1px solid var(--tema-linea); vertical-align: middle; }
@@ -337,12 +349,21 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         .tabla-catalogo .codigo-inline-input { width: 100%; min-width: 0; font: inherit; font-size: .8125rem; padding: .2rem .35rem; }
         .tabla-catalogo .codigo-inline-acciones { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .25rem; }
         .tabla-catalogo .codigo-inline-btn { font: inherit; font-size: .75rem; font-weight: 600; padding: .2rem .6rem; min-height: 30px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-acento); white-space: nowrap; cursor: pointer; }
+        .tabla-catalogo .codigo-inline-btn:focus-visible { outline: 2px solid var(--tema-acento); outline-offset: 2px; }
+        @media (hover: hover) and (pointer: fine) {
+          .tabla-catalogo .codigo-inline-btn:hover { border-color: var(--tema-acento); background: var(--tema-fila-hover); }
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          .tabla-catalogo .codigo-inline-btn:not(:disabled):active { transform: scale(0.96); }
+        }
         @media (pointer: coarse) {
           .tabla-catalogo .codigo-inline-btn { min-height: 44px; padding: .35rem .75rem; }
         }
         .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-peligro); }
         .tabla-catalogo tbody tr { background: transparent; }
-        .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
+        @media (hover: hover) and (pointer: fine) {
+          .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
+        }
         .tabla-catalogo tbody tr[data-seleccionada="true"] { background: var(--tema-fila-seleccionada); }
         .tabla-catalogo--stock, .tabla-catalogo--precios { min-width: 48rem; }
         @media (max-width: 899px) {

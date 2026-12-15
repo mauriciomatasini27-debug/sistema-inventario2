@@ -73,3 +73,32 @@ describe("panel: los tokens --color-* existen donde se usan", () => {
     expect(shell).not.toContain("--mo-");
   });
 });
+
+describe("panel: guardrails mecánicos de UI y accesibilidad", () => {
+  const leer = (f: string) => readFileSync(join(RAIZ, f), "utf8");
+
+  it("PanelShell en modo oscuro mantiene --tema-enfasis en ember-ambar (AA 7.89:1)", () => {
+    const shell = leer("src/components/panel/PanelShell.astro");
+    const oscuro = shell.slice(shell.indexOf(':root[data-tema="oscuro"] .tablero.panel-shell'));
+    expect(oscuro).toMatch(/--tema-enfasis:\s*var\(--color-ember-ambar\)/);
+    expect(oscuro).not.toMatch(/--tema-enfasis:\s*var\(--color-star-glow\)/);
+  });
+
+  it("toda pantalla del panel con <PanelShell> declara titulo para <title> (WCAG 2.4.2)", () => {
+    for (const f of walk("src/pages/panel")) {
+      const src = leer(f);
+      for (const m of src.matchAll(/<PanelShell\b[^>]*>/g)) {
+        expect(m[0], `${f} debe pasar titulo="..." a <PanelShell>`).toMatch(/\btitulo=/);
+      }
+    }
+  });
+
+  it("todo botón de overflow de solo símbolos (···) declara aria-label", () => {
+    for (const f of OBJETIVO) {
+      const src = leer(f);
+      for (const m of src.matchAll(/<button\b[^>]*>\s*···\s*<\/button>/g)) {
+        expect(m[0], `${f} botón ··· sin aria-label`).toMatch(/\baria-label=/);
+      }
+    }
+  });
+});

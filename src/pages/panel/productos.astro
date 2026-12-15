@@ -54,9 +54,9 @@ const subtitulo =
     : SUBTITULO_POR_SECCION[seccion];
 ---
 
-<PanelShell ocultarTitulo activo="stock">
+<PanelShell titulo="Productos" ocultarTitulo activo="stock">
   <TituloColapsable titulo="Productos" subtitulo={subtitulo} tituloCompacto="Productos">
-    <button slot="acciones" type="button" id="productos-abrir-acciones" aria-haspopup="dialog" aria-controls="hoja-productos-acciones">···</button>
+    <button slot="acciones" type="button" id="productos-abrir-acciones" class="btn-secundario" aria-label="Más acciones" aria-haspopup="dialog" aria-controls="hoja-productos-acciones">···</button>
   </TituloColapsable>
   <SegmentedControl etiquetaAria="Secciones de productos" items={segmentos} valorActivo={seccion} />
 

@@ -19,12 +19,17 @@ export function sanitizarEntorno(extra = {}) {
       delete env[clave];
     }
   }
+  const puertoPg = process.env.PG_LOCAL_PORT || "54329";
+  const urlLocal = `postgres://postgres@127.0.0.1:${puertoPg}/pers_tenant_a`;
+  const dbLocal = process.env.CONTROL_APP_SIN_BASE === "1" ? {} : { TENANT_DATABASE_URL: urlLocal, CONTROL_DATABASE_URL: urlLocal };
   return {
     ...env,
     CONTROL_APP_DEV: "1",
     NODE_ENV: "development",
-    DEFAULT_TENANT_ID: "control-app",
+    TENANT_MODE: "single",
+    DEFAULT_TENANT_ID: "00000000-0000-4000-8000-00000000c001",
     ASTRO_TELEMETRY_DISABLED: "1",
+    ...dbLocal,
     ...extra,
   };
 }

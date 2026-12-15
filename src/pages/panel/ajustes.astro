@@ -59,7 +59,7 @@ const SUBTITULO_POR_SECCION: Record<"plan" | "usuarios" | "arca", string> = {
 const subtitulo = SUBTITULO_POR_SECCION[seccion];
 ---
 
-<PanelShell ocultarTitulo>
+<PanelShell titulo="Ajustes" ocultarTitulo>
   <TituloColapsable titulo="Ajustes" subtitulo={subtitulo} tituloCompacto="Ajustes" />
   <div class="ajustes-contenido" data-harness={harness}>
     <SegmentedControl etiquetaAria="Secciones de ajustes" items={segmentos} valorActivo={seccion} />
