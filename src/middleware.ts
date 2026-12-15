@@ -7,6 +7,7 @@ import { rehidratarUsuario } from "./lib/rehidratar-usuario.js";
 import {
   esRutaRegularizacion,
   esRutaWebOperativa,
+  esSingle,
   gateJob,
   gateTenantDatos,
   respuestaPruebaVencida,
@@ -28,6 +29,19 @@ async function correrConTenant(tenantId: string, fn: () => Promise<Response>): P
     }
     throw e;
   }
+}
+
+function conNoStore(resp: Response): Response {
+  if ((resp.headers.get("cache-control") ?? "").toLowerCase().includes("no-store")) {
+    return resp;
+  }
+  const headers = new Headers(resp.headers);
+  headers.set("Cache-Control", "no-store");
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers,
+  });
 }
 
 async function evaluarPruebaEnTenant(
@@ -103,15 +117,31 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
     });
   }
 
-  if (esRutaWebOperativa(path)) {
-    const tenantWeb = tenantDeRequest(request);
-    if (tenantWeb.ok) {
-      return evaluarPruebaEnTenant(
-        tenantWeb.tenantId,
-        (estadoCobro) => respuestaPruebaVencidaWeb(request, url, tenantWeb.tenantId, estadoCobro),
-        next,
-      );
+  const esWebProtegida = esRutaWebOperativa(path) || path === "/alta/estado";
+  if (esWebProtegida) {
+    if (!esSingle() && !sesion) {
+      const destinoNext = path.startsWith("/alta") ? "/alta" : "/panel";
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `/api/auth/login?next=${encodeURIComponent(destinoNext)}`,
+          "Cache-Control": "no-store",
+        },
+      });
     }
+    if (esRutaWebOperativa(path)) {
+      const tenantWeb = tenantDeRequest(request);
+      if (tenantWeb.ok) {
+        return conNoStore(
+          await evaluarPruebaEnTenant(
+            tenantWeb.tenantId,
+            (estadoCobro) => respuestaPruebaVencidaWeb(request, url, tenantWeb.tenantId, estadoCobro),
+            next,
+          ),
+        );
+      }
+    }
+    return conNoStore(await next());
   }
 
   const protegida =

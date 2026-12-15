@@ -242,11 +242,10 @@ describe("PRD-PLAN-01: puerta de pago web y pantalla pausada en Prueba vencida",
     )) as Response;
     expect(resB.status).toBe(200);
 
-    // Rutas públicas o de auth/logout y requests sin sesión pasan sin bloqueo de prueba vencida
+    // Rutas públicas o de auth/logout pasan sin bloqueo de prueba vencida
     for (const [ruta, method, headers] of [
       ["/", "GET", { cookie: cookieDueno }],
       ["/api/auth/logout", "POST", { cookie: cookieDueno }],
-      ["/panel", "GET", {}],
     ] as const) {
       const resPub = (await onRequest(
         ctx(`http://x${ruta}`, { method, headers }),
@@ -254,6 +253,14 @@ describe("PRD-PLAN-01: puerta de pago web y pantalla pausada en Prueba vencida",
       )) as Response;
       expect(resPub.status, `ruta ${ruta}`).toBe(200);
     }
+
+    // Request sin sesión a /panel redirige a login (nunca a puerta de pago ni 200)
+    const resSinSesion = (await onRequest(
+      ctx("http://x/panel", { method: "GET" }),
+      nextOk,
+    )) as Response;
+    expect(resSinSesion.status).toBe(302);
+    expect(resSinSesion.headers.get("Location")).toBe("/api/auth/login?next=%2Fpanel");
 
     // Fallo de base al leer suscripción en arranque en frío devuelve 503
     vi.spyOn(planesRepo, "leerSuscripcionActiva").mockRejectedValueOnce(new BaseNoDisponible("db_caida"));

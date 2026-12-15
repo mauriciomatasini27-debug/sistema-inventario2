@@ -71,7 +71,7 @@ const waProHref = whatsappWithUtm("plan-pro");
                 </a>
               </>
             ) : (
-              <Button href={`/alta?plan=${plan.id}`} variant="primary">
+              <Button href={`/alta?plan=${plan.id}`} variant="primary" data-astro-prefetch="false">
                 {ctaAltaLabel}
               </Button>
             )}
