@@ -2,7 +2,6 @@
 import { medioSchema } from "../../lib/validation.js";
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
-import GrupoInset from "../../components/ui/GrupoInset.astro";
 import HojaModal from "../../components/ui/HojaModal.astro";
 import { resolverRolEfectivo } from "../../lib/control.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../../lib/panel-modulos.js";
@@ -11,7 +10,11 @@ const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
 const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 ---
 <PanelShell ocultarTitulo activo="caja">
-  <TituloColapsable titulo="Caja" subtitulo="Saldos, movimientos y vencimientos del comercio." tituloCompacto="Caja" />
+  <TituloColapsable titulo="Caja" subtitulo="Saldos, movimientos y vencimientos del comercio." tituloCompacto="Caja">
+    {navRol.rol === "dueno" && (
+      <button slot="acciones" type="button" id="caja-abrir-acciones" aria-haspopup="dialog" aria-controls="hoja-caja-acciones">···</button>
+    )}
+  </TituloColapsable>
   <div class="grid dos">
     <section class="card" id="saldo-caja" hidden={!verSaldo} aria-busy="true">
       <h2>Saldo de caja</h2>
@@ -128,14 +131,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 
   {navRol.rol === "dueno" && (
     <>
-  <GrupoInset id="caja-acciones" titulo="Acciones de caja">
-    <button class="fila-inset" type="button" id="abrir-retiro">Retiro a caja fuerte</button>
-    <button class="fila-inset" type="button" id="abrir-revertir">Revertir movimiento</button>
-    <button class="fila-inset" type="button" id="abrir-cierre">Cerrar jornada</button>
-    <button class="fila-inset" type="button" id="abrir-turno">Abrir turno</button>
-    <button class="fila-inset" type="button" id="abrir-conciliar">Conciliar turno</button>
-    <button class="fila-inset" type="button" id="abrir-resolver">Resolver disputa</button>
-  </GrupoInset>
+  <HojaModal id="hoja-caja-acciones" titulo="Más acciones">
+    <nav class="hoja-acciones" aria-label="Acciones secundarias de caja">
+      <button class="hoja-accion" type="button" id="abrir-retiro">Retiro a caja fuerte</button>
+      <button class="hoja-accion" type="button" id="abrir-revertir">Revertir movimiento</button>
+      <button class="hoja-accion" type="button" id="abrir-cierre">Cerrar jornada</button>
+      <button class="hoja-accion" type="button" id="abrir-turno">Abrir turno</button>
+      <button class="hoja-accion" type="button" id="abrir-conciliar">Conciliar turno</button>
+      <button class="hoja-accion" type="button" id="abrir-resolver">Resolver disputa</button>
+    </nav>
+  </HojaModal>
 
   <HojaModal id="hoja-retiro" titulo="Retiro a caja fuerte">
     <section class="card">
@@ -302,7 +307,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   import { conectarHojaModal } from "../../lib/hoja-modal.js";
 
   const $ = (id) => document.getElementById(id);
-  const esDueno = $("caja-acciones") !== null;
+  const esDueno = $("hoja-caja-acciones") !== null;
   const limpiar = (id) => { $(id)?.replaceChildren(); };
   const celdas = (textos) => {
     const tr = document.createElement("tr");
@@ -1101,6 +1106,12 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     }
   });
 
+  const dialogoAcciones = $("hoja-caja-acciones") as HTMLDialogElement | null;
+  const hojaAcciones = dialogoAcciones ? conectarHojaModal(dialogoAcciones) : null;
+  if (hojaAcciones) {
+    $("caja-abrir-acciones")?.addEventListener("click", () => hojaAcciones.abrir());
+  }
+
   const hojasCaja = [
     ["abrir-retiro", "hoja-retiro"],
     ["abrir-revertir", "hoja-revertir"],
@@ -1112,10 +1123,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     const dialogo = $(dialogoId);
     if (!dialogo) return [];
     const control = conectarHojaModal(dialogo as HTMLDialogElement);
-    $(botonId)?.addEventListener("click", () => control.abrir());
+    $(botonId)?.addEventListener("click", () => {
+      hojaAcciones?.cerrar("programatico");
+      control.abrir($("caja-abrir-acciones"));
+    });
     return [control];
   });
-  window.addEventListener("pagehide", () => hojasCaja.forEach((h) => h.destruir()), { once: true });
+  window.addEventListener("pagehide", () => {
+    hojaAcciones?.destruir();
+    hojasCaja.forEach((h) => h.destruir());
+  }, { once: true });
 
   void Promise.all([
     cargarBalance(),

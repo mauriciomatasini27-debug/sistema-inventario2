@@ -77,23 +77,15 @@ const subtitulo =
   )}
 
   <HojaModal id="hoja-productos-acciones" titulo="Más acciones">
-    <nav class="productos-acciones" aria-label="Acciones secundarias de productos">
-      <a href="/panel/productos?accion=importar">Importar stock</a>
-      <a href="/panel/productos?seccion=alertas&sub=umbrales">Umbrales de alerta</a>
-      <a href="/panel/productos?seccion=alertas&sub=destinatarios">Destinatarios de alertas</a>
-      <a href="/panel/productos?seccion=alertas&sub=historial">Historial de alertas</a>
-      {esDueno && <a href="/panel/productos?seccion=precios&sub=reglas">Reglas y recálculo</a>}
+    <nav class="hoja-acciones" aria-label="Acciones secundarias de productos">
+      <a class="hoja-accion" href="/panel/productos?accion=importar">Importar stock</a>
+      <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=umbrales">Umbrales de alerta</a>
+      <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=destinatarios">Destinatarios de alertas</a>
+      <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=historial">Historial de alertas</a>
+      {esDueno && <a class="hoja-accion" href="/panel/productos?seccion=precios&sub=reglas">Reglas y recálculo</a>}
     </nav>
   </HojaModal>
 </PanelShell>
-
-<style>
-  .productos-acciones { display: grid; gap: 4px; }
-  .productos-acciones a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 12px; color: var(--tema-texto); text-decoration: none; }
-  @media (hover: hover) and (pointer: fine) {
-    .productos-acciones a:hover { background: var(--tema-fila-hover); }
-  }
-</style>
 
 <script>
   import { conectarHojaModal } from "../../lib/hoja-modal.js";
