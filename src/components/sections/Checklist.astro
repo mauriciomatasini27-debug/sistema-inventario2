@@ -18,7 +18,7 @@ const { beat } = Astro.props;
       beat.items.map((item) => (
         <li>
           <label class="galaxy-card flex cursor-pointer items-start gap-3 rounded-[var(--radius-card)] p-5">
-            <input type="checkbox" data-checklist-item={item} class="mt-1 h-5 w-5 shrink-0" />
+            <input type="checkbox" data-checklist-item={item} class="mt-1 h-5 w-5 shrink-0 accent-star-glow" />
             <span class="text-[length:var(--text-body-lg)]">{item}</span>
           </label>
         </li>

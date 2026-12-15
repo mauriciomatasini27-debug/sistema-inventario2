@@ -76,6 +76,7 @@
   --spacing-section: 3.125rem;
   --spacing-element: 0.75rem;
   --motion-entrada: 240ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --radius-button: 5rem;
   --radius-card: 1.25rem;
   --width-content: 70rem;
@@ -84,6 +85,13 @@
 @layer base {
   html {
     scroll-behavior: auto;
+    scroll-padding-top: 7.5rem;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      scroll-padding-top: 5rem;
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -100,6 +108,8 @@
     background-color: var(--color-canvas);
     min-height: 100vh;
     min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   ::selection {
@@ -128,6 +138,7 @@
     line-height: 1.1;
     letter-spacing: -0.02em;
     font-weight: 600;
+    text-wrap: balance;
   }
 
   .landing-section-title {
@@ -135,6 +146,7 @@
     line-height: 1.2;
     letter-spacing: -0.015em;
     font-weight: 600;
+    text-wrap: balance;
   }
 
   .landing-card-title {
@@ -142,6 +154,7 @@
     line-height: 1.25;
     letter-spacing: -0.01em;
     font-weight: 600;
+    text-wrap: balance;
   }
 
   .landing-overline {
@@ -155,23 +168,33 @@
     font-size: var(--text-body-lg);
     line-height: 1.5;
     font-weight: 400;
+    text-wrap: pretty;
   }
 
   .galaxy-card {
     border: 1px solid var(--color-linen);
     background-color: var(--color-star-white);
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
   }
 
-  .galaxy-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(26, 26, 26, 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    a.galaxy-card,
+    label.galaxy-card,
+    details.galaxy-card {
+      transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+    }
+
+    a.galaxy-card:hover,
+    label.galaxy-card:hover,
+    details.galaxy-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(26, 26, 26, 0.08);
+    }
   }
 
   .reveal {
     opacity: 0;
-    transform: translateY(16px);
-    transition: opacity var(--motion-entrada) ease, transform var(--motion-entrada) ease;
+    transform: translateY(12px);
+    transition: opacity var(--motion-entrada) var(--ease-out), transform var(--motion-entrada) var(--ease-out);
   }
 
   .reveal.visible {
@@ -210,10 +233,11 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     box-shadow: var(--sombra-cta);
+    -webkit-tap-highlight-color: transparent;
     transition:
-      background-color 0.18s ease,
-      box-shadow 0.18s ease,
-      transform 0.18s ease;
+      background-color 150ms var(--ease-out),
+      box-shadow 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
   }
 
   .sg-flame-cta:hover {

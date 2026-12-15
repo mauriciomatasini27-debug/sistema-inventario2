@@ -34,14 +34,14 @@ const waProHref = whatsappWithUtm("plan-pro");
       business.planes.map((plan) => (
         <li
           class:list={[
-            "galaxy-card rounded-[var(--radius-card)] p-6",
-            plan.destacado && "border-2 border-trust-slate",
+            "galaxy-card flex flex-col rounded-[var(--radius-card)] p-6",
+            plan.destacado && "border-2 border-trust-slate shadow-sm ring-1 ring-trust-slate/15",
           ]}
         >
           <p class="landing-overline text-ash-gray">{plan.nombre}</p>
           <p class="landing-card-title mt-2 tnum">{plan.precioUnico}</p>
           {plan.destacado && (
-            <p class="mt-2 inline-block rounded-[var(--radius-button)] bg-trust-slate px-3 py-1 text-xs font-medium text-star-white">
+            <p class="mt-2 inline-block self-start rounded-[var(--radius-button)] bg-trust-slate px-3 py-1 text-xs font-medium text-star-white">
               Recomendado
             </p>
           )}
@@ -50,13 +50,13 @@ const waProHref = whatsappWithUtm("plan-pro");
               <li>{feature}</li>
             ))}
           </ul>
-          <div class="mt-6 flex flex-wrap gap-3">
+          <div class="mt-auto flex flex-wrap gap-3 pt-6">
             {plan.id === "pro" ? (
               <>
                 <button
                   type="button"
                   data-abrir-consulta-pro
-                  class="inline-flex items-center justify-center rounded-[var(--radius-button)] bg-trust-slate px-5 py-3 text-sm font-semibold text-star-white transition hover:opacity-90"
+                  class="inline-flex cursor-pointer items-center justify-center rounded-[var(--radius-button)] bg-trust-slate px-5 py-3 text-sm font-semibold text-star-white transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
                 >
                   Consultar Plan Pro
                 </button>
@@ -65,7 +65,7 @@ const waProHref = whatsappWithUtm("plan-pro");
                   target="_blank"
                   rel="noopener noreferrer"
                   data-cta="plan-pro-whatsapp"
-                  class="inline-flex items-center justify-center rounded-[var(--radius-button)] border border-trust-slate/30 px-4 py-3 text-sm font-medium text-trust-slate transition hover:bg-trust-slate/5"
+                  class="inline-flex items-center justify-center rounded-[var(--radius-button)] border border-trust-slate/30 px-4 py-3 text-sm font-medium text-trust-slate transition-[background-color,border-color,transform] duration-150 ease-out hover:border-trust-slate/60 hover:bg-trust-slate/5 active:scale-[0.96]"
                 >
                   Hablar por WhatsApp
                 </a>
@@ -86,7 +86,7 @@ const waProHref = whatsappWithUtm("plan-pro");
   <dialog
     id="consulta-pro-dialog"
     aria-labelledby="consulta-pro-titulo"
-    class="m-auto w-full max-w-lg rounded-[var(--radius-card)] bg-star-white p-6 text-ink-black shadow-2xl backdrop:bg-black/60"
+    class="m-auto w-full max-w-lg rounded-[var(--radius-card)] bg-star-white p-6 text-void shadow-2xl backdrop:bg-black/60"
   >
     <div class="flex items-start justify-between gap-4">
       <div>
@@ -99,7 +99,7 @@ const waProHref = whatsappWithUtm("plan-pro");
         type="button"
         data-cerrar-consulta-pro
         aria-label="Cerrar"
-        class="rounded px-2 py-1 text-sm text-ash-gray hover:text-ink-black"
+        class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm text-ash-gray transition-[color,background-color,transform] duration-150 ease-out hover:bg-linen hover:text-void active:scale-[0.96]"
       >
         ✕
       </button>
@@ -144,7 +144,7 @@ const waProHref = whatsappWithUtm("plan-pro");
         <button
           type="submit"
           id="consulta-pro-enviar"
-          class="rounded-[var(--radius-button)] bg-trust-slate px-5 py-2.5 text-sm font-semibold text-star-white hover:opacity-90"
+          class="cursor-pointer rounded-[var(--radius-button)] bg-trust-slate px-5 py-2.5 text-sm font-semibold text-star-white transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.96] disabled:opacity-60"
         >
           Enviar consulta
         </button>

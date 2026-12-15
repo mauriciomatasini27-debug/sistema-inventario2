@@ -20,7 +20,7 @@ const sent = Astro.url.searchParams.get('enviado') === '1';
 const newsletterSent = Astro.url.searchParams.get('newsletter') === '1';
 
 const inputClass =
-  'w-full rounded-[var(--radius-card)] border border-nebula-cyan/35 bg-space-mist px-4 py-3 text-void placeholder:text-ash-gray';
+  'w-full rounded-[var(--radius-card)] border border-nebula-cyan/35 bg-space-mist px-4 py-3 text-void placeholder:text-ash-gray transition-[border-color] duration-150 focus-visible:border-trust';
 ---
 
 <Section variant={beat.variant} id={beat.id}>
@@ -55,20 +55,29 @@ const inputClass =
         <form action="/api/contacto" method="POST" class="mt-6 grid gap-3" data-contact-form>
           <input type="hidden" name="_next" value={redirectUrl} />
           <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
-          <input type="text" name="nombre" required minlength="2" placeholder="Nombre" autocomplete="name" class={inputClass} />
-          <input type="email" name="email" required placeholder="Email" autocomplete="email" class={inputClass} />
-          <textarea name="mensaje" id="contacto-mensaje" rows="4" required minlength="5" placeholder="Mensaje" class={inputClass}></textarea>
+          <label class="grid gap-1 text-sm font-medium">
+            Nombre
+            <input type="text" name="nombre" required minlength="2" placeholder="Ej. Martín López" autocomplete="name" class={inputClass} />
+          </label>
+          <label class="grid gap-1 text-sm font-medium">
+            Email
+            <input type="email" name="email" required placeholder="tu@correo.com" autocomplete="email" class={inputClass} />
+          </label>
+          <label class="grid gap-1 text-sm font-medium">
+            Mensaje
+            <textarea name="mensaje" id="contacto-mensaje" rows="4" required minlength="5" placeholder="Contanos tu rubro y qué necesitás..." class={inputClass}></textarea>
+          </label>
           <p class="text-xs text-ash-gray">
             Al enviar tu consulta aceptás los <a href="/terminos" class="underline hover:text-trust">Términos de servicio</a> y la <a href="/privacidad" class="underline hover:text-trust">Política de privacidad</a>.
           </p>
           <button
             type="submit"
             data-submit
-            class="sg-flame-cta rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
+            class="sg-flame-cta cursor-pointer rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
           >
             Enviar consulta
           </button>
-          <p data-form-error hidden class="text-sm text-ash-gray" role="alert">
+          <p data-form-error hidden class="text-sm font-medium text-peligro" role="alert">
             No se pudo enviar. Revisá los campos o tu conexión e intentá de nuevo.
           </p>
         </form>
@@ -108,27 +117,29 @@ const inputClass =
         <form action="/api/newsletter" method="POST" class="mt-6 grid gap-3" data-contact-form>
           <input type="hidden" name="_next" value={newsletterRedirectUrl} />
           <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
-          <label class="sr-only" for="newsletter-email">Email</label>
-          <input
-            id="newsletter-email"
-            type="email"
-            name="email"
-            required
-            placeholder="tu@email.com"
-            autocomplete="email"
-            class={inputClass}
-          />
+          <label class="grid gap-1 text-sm font-medium" for="newsletter-email">
+            Email
+            <input
+              id="newsletter-email"
+              type="email"
+              name="email"
+              required
+              placeholder="tu@correo.com"
+              autocomplete="email"
+              class={inputClass}
+            />
+          </label>
           <p class="text-xs text-ash-gray">
             Al suscribirte aceptás los <a href="/terminos" class="underline hover:text-trust">Términos de servicio</a> y la <a href="/privacidad" class="underline hover:text-trust">Política de privacidad</a>. Podés darte de baja en cualquier momento escribiendo a nuestro email o WhatsApp.
           </p>
           <button
             type="submit"
             data-submit
-            class="sg-flame-cta rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
+            class="sg-flame-cta cursor-pointer rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
           >
             Suscribirme
           </button>
-          <p data-form-error hidden class="text-sm text-ash-gray" role="alert">
+          <p data-form-error hidden class="text-sm font-medium text-peligro" role="alert">
             No se pudo enviar. Revisá tu conexión e intentá de nuevo.
           </p>
         </form>
@@ -141,9 +152,9 @@ const inputClass =
     </div>
 
     <nav aria-label="Información legal" class="mt-12 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-canvas-white">
-      <a href="/privacidad" class="underline transition-colors hover:text-nebula-cyan">Privacidad</a>
-      <a href="/terminos" class="underline transition-colors hover:text-nebula-cyan">Términos</a>
-      <a href="/eliminar-datos" class="underline transition-colors hover:text-nebula-cyan">Eliminar datos</a>
+      <a href="/privacidad" class="inline-flex min-h-10 items-center underline transition-colors hover:text-nebula-cyan">Privacidad</a>
+      <a href="/terminos" class="inline-flex min-h-10 items-center underline transition-colors hover:text-nebula-cyan">Términos</a>
+      <a href="/eliminar-datos" class="inline-flex min-h-10 items-center underline transition-colors hover:text-nebula-cyan">Eliminar datos</a>
     </nav>
     <p class="mt-8 border-t border-nebula-cyan/15 pt-8 text-center text-xs text-canvas-white">
       {footer.copyright}
