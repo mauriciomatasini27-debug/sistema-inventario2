@@ -23,6 +23,15 @@ export async function obtenerProspectoPorPreapprovalId(preapprovalId: string): P
   return null;
 }
 
+export async function obtenerProspectoPorId(id: string): Promise<Prospecto | null> {
+  const limpio = id.trim();
+  if (!limpio) return null;
+  for (const prospecto of crearAlmacenProspectos().comoMapaSoloLectura().values()) {
+    if (prospecto.id === limpio) return prospecto;
+  }
+  return null;
+}
+
 export async function registrarOActualizarProspecto(opts: {
   readonly telefonoE164: string;
   readonly atribucion?: Partial<AtribucionProspecto>;
@@ -45,6 +54,7 @@ export async function registrarOActualizarProspecto(opts: {
       consultaProId: null,
       preapprovalId: null,
       preapprovalInitPoint: null,
+      tenantId: null,
       pasoBot: "inicio",
       demoVistaEn: null,
       primerContactoEn: ahoraIso,
@@ -68,6 +78,7 @@ export async function actualizarProspectoBot(opts: {
   readonly telefonoE164: string;
   readonly patch: ParcheProspectoBot;
   readonly ahoraMs?: number;
+  readonly preservarUltimoContacto?: boolean;
 }): Promise<Prospecto | null> {
   const telefono = normalizarNumeroE164Whatsapp(opts.telefonoE164);
   const almacen = crearAlmacenProspectos();
@@ -77,7 +88,7 @@ export async function actualizarProspectoBot(opts: {
   const actualizado: Prospecto = {
     ...existente,
     ...opts.patch,
-    ultimoContactoEn: ahoraIso,
+    ultimoContactoEn: opts.preservarUltimoContacto ? existente.ultimoContactoEn : ahoraIso,
   };
   almacen.guardar(telefono, actualizado);
   return actualizado;

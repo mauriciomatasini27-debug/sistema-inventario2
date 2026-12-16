@@ -1,5 +1,5 @@
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../modules/ia/asistente.js";
-import type { EstadoCobroSuscripcion } from "../db/schema-planes.js";
+import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../db/schema-planes.js";
 import type { Catalogo, Feature, PlanEjemplo, PlanId } from "../modules/planes/catalogo.js";
 import { evaluarPrueba, type EstadoPrueba } from "../modules/planes/prueba.js";
 import type { FechaAR } from "./fecha-ar.js";
@@ -432,6 +432,7 @@ export function estadoPrueba(entrada: {
   readonly esDemo?: boolean | undefined;
   readonly trialHasta: string | Date | null | undefined;
   readonly estadoCobro?: EstadoCobroSuscripcion | null | undefined;
+  readonly origen?: OrigenSuscripcion | null | undefined;
   readonly tieneSuscripcionActiva?: boolean | undefined;
   readonly hoy: FechaAR;
 }): EstadoPrueba {
@@ -445,6 +446,7 @@ export function estadoPrueba(entrada: {
     esDemo: entrada.esDemo,
     trialHasta: entrada.trialHasta,
     estadoCobro,
+    origen: entrada.origen,
     hoy: entrada.hoy,
   });
 }

@@ -60,6 +60,7 @@ export interface Prospecto extends AtribucionProspecto {
   readonly consultaProId: string | null;
   readonly preapprovalId: string | null;
   readonly preapprovalInitPoint: string | null;
+  readonly tenantId: string | null;
   readonly pasoBot: PasoBotVentas;
   readonly demoVistaEn: string | null;
   readonly primerContactoEn: string;
@@ -74,6 +75,7 @@ export interface ParcheProspectoBot {
   readonly consultaProId?: string | null;
   readonly preapprovalId?: string | null;
   readonly preapprovalInitPoint?: string | null;
+  readonly tenantId?: string | null;
   readonly pasoBot?: PasoBotVentas;
   readonly estado?: EstadoProspecto;
   readonly demoVistaEn?: string | null;

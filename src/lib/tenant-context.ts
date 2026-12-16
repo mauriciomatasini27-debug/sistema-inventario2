@@ -4,7 +4,11 @@ import { esDueno, jsonError, membershipActiva, resolverSesion, type ContextoAuth
 import { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto } from "./tenant.js";
 import { crearAlmacenSuscripciones } from "./repos/_almacen.js";
 import { esPruebaVencida } from "../modules/planes/prueba.js";
-import type { EstadoCobroSuscripcion } from "../db/schema-planes.js";
+import {
+  normalizarOrigen,
+  type EstadoCobroSuscripcion,
+  type OrigenSuscripcion,
+} from "../db/schema-planes.js";
 
 export { esModoAisladoPorTenant, esModoMulti, esModoShared, tenantPorDefecto };
 
@@ -115,13 +119,19 @@ function esEmpleadoEnTenant(request: Request, tenantId: string): boolean {
   return Boolean(ctx && membershipActiva(tenantId, ctx.googleSub)?.rol === "empleado");
 }
 
-function estadoCobroActivoEnMemoria(tenantId: string): EstadoCobroSuscripcion | null {
+function suscripcionActivaEnMemoria(tenantId: string): {
+  readonly estadoCobro: EstadoCobroSuscripcion | null;
+  readonly origen: OrigenSuscripcion | null;
+} {
   for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
     if (s.tenantId === tenantId && s.estado === "activa") {
-      return s.estadoCobro ?? "activa";
+      return {
+        estadoCobro: s.estadoCobro ?? "activa",
+        origen: s.proveedor ? normalizarOrigen(s.proveedor) : null,
+      };
     }
   }
-  return null;
+  return { estadoCobro: null, origen: null };
 }
 
 export const RUTA_PUERTA_PAGO = "/panel/ajustes?seccion=plan";
@@ -137,6 +147,7 @@ export function esPuertaPagoWeb(url: URL): boolean {
 function estaEnPruebaVencida(
   tenantId: string,
   estadoCobro: EstadoCobroSuscripcion | null | undefined,
+  origen?: OrigenSuscripcion | null | undefined,
 ): boolean {
   const tenant = control.tenants.get(tenantId);
   if (!tenant) return false;
@@ -144,6 +155,7 @@ function estaEnPruebaVencida(
     esDemo: tenant.esDemo,
     trialHasta: tenant.trialHasta,
     estadoCobro,
+    origen,
   });
 }
 
@@ -152,8 +164,9 @@ export function respuestaPruebaVencida(
   request: Request,
   tenantId: string,
   estadoCobro: EstadoCobroSuscripcion | null | undefined,
+  origen?: OrigenSuscripcion | null | undefined,
 ): Response | null {
-  if (!estaEnPruebaVencida(tenantId, estadoCobro)) return null;
+  if (!estaEnPruebaVencida(tenantId, estadoCobro, origen)) return null;
   // PRD-PLAN-01 [rol]: al Empleado se le devuelve un mensaje neutro sin mención a cobros.
   const mensaje = esEmpleadoEnTenant(request, tenantId)
     ? MENSAJE_PRUEBA_VENCIDA_EMPLEADO
@@ -240,8 +253,9 @@ export function respuestaPruebaVencidaWeb(
   url: URL,
   tenantId: string,
   estadoCobro: EstadoCobroSuscripcion | null | undefined,
+  origen?: OrigenSuscripcion | null | undefined,
 ): Response | null {
-  if (!estaEnPruebaVencida(tenantId, estadoCobro)) return null;
+  if (!estaEnPruebaVencida(tenantId, estadoCobro, origen)) return null;
   // PRD-PLAN-01 [rol]: el Empleado recibe vista neutra sin acceso a /panel/ajustes ni mención a cobros.
   if (esEmpleadoEnTenant(request, tenantId)) {
     return new Response(htmlPruebaVencidaEmpleado(), {
@@ -273,7 +287,8 @@ export function gateTenantDatos(
   if (!t.ok) return t;
   if (esRutaRegularizacion(path)) return t;
   if (!opciones?.diferirPruebaVencida) {
-    const respPrueba = respuestaPruebaVencida(request, t.tenantId, estadoCobroActivoEnMemoria(t.tenantId));
+    const subMem = suscripcionActivaEnMemoria(t.tenantId);
+    const respPrueba = respuestaPruebaVencida(request, t.tenantId, subMem.estadoCobro, subMem.origen);
     if (respPrueba) return { ok: false, respuesta: respPrueba };
   }
   if (!METODOS_ESCRITURA.has(request.method)) return t;
