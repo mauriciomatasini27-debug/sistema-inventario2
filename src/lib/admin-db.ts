@@ -36,7 +36,14 @@ import {
   type AdminOverrideMem,
 } from "./admin-store.js";
 import { fechaAR } from "./fecha-ar.js";
-import { crearAlmacenPreapprovalTenants, crearAlmacenSuscripciones, crearAlmacenUsoPlanes, type SuscripcionPlanes } from "./repos/_almacen.js";
+import {
+  crearAlmacenPreapprovalTenants,
+  crearAlmacenProspectos,
+  crearAlmacenSuscripciones,
+  crearAlmacenUsoPlanes,
+  type SuscripcionPlanes,
+} from "./repos/_almacen.js";
+import type { Prospecto } from "../modules/ventas/prospecto.js";
 import { control, type ControlTenant } from "./store.js";
 import {
   estimarMargen,
@@ -860,4 +867,8 @@ export async function leerUsoDiarioAdminBatch(dia?: string): Promise<Map<string,
     return new Map();
   }
   return salida;
+}
+
+export async function leerProspectosAdminBatch(): Promise<readonly Prospecto[]> {
+  return [...crearAlmacenProspectos().comoMapaSoloLectura().values()];
 }

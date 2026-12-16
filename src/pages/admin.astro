@@ -8,6 +8,12 @@ import CerrarSesion from "../components/ui/CerrarSesion.astro";
 import { resolverSesion } from "../lib/control.js";
 import { esAdminAllowlist, leerAllowlist } from "../modules/admin/guard.js";
 import { ADMIN_PESTANAS } from "../modules/admin/pestanas.js";
+import {
+  CANALES_ADQUISICION,
+  ETIQUETA_CANAL_ADQUISICION,
+  ETIQUETA_ESTADO_PROSPECTO,
+} from "../modules/admin/embudo.js";
+import { ESTADOS_PROSPECTO } from "../modules/ventas/prospecto.js";
 // PA1: la página solo existe para el sub del allowlist. Sin sesión o con otra
 // cuenta, 404 (no revela que hay panel); el ingreso va por /api/auth/login?next=/admin.
 const sesionAdmin = resolverSesion(Astro.request);
@@ -75,6 +81,9 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .tab-btn[aria-selected="true"] { background: var(--llama); color: var(--color-void); border-color: transparent; }
       .tab-panel[hidden] { display: none; }
       .tabla-scroll { overflow-x: auto; background: linear-gradient(to left, color-mix(in srgb, var(--tema-linea) 45%, transparent), transparent 14px) right center / 14px 100% no-repeat local, var(--card); }
+      .filtros-embudo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+      .filtros-embudo select, .filtros-embudo input { border: 1px solid var(--tema-linea); border-radius: 12px; padding: 8px 12px; font: inherit; background: var(--card); color: var(--tema-texto); min-height: 44px; }
+      .card + .card { margin-top: 1rem; }
       a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
       a.btn[hidden] { display: none; }
       .fondo { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-void) 40%, transparent); z-index: 20; }
@@ -241,25 +250,91 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       </div>
 
       <div id="panel-embudo" class="tab-panel" role="tabpanel" aria-labelledby="tab-embudo" hidden>
-      <section class="card" id="card-consultas-pro" style="overflow-x:auto">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
-          <h2 style="margin:0;flex:1">Consultas Plan Pro</h2>
-          <button type="button" class="btn" id="btn-refrescar-pro">Actualizar</button>
+        <div class="kpis" id="embudo-kpis" aria-busy="true">
+          <div class="bignum"><b id="embudo-etapa-nuevo" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Nuevos</small></div>
+          <div class="bignum"><b id="embudo-etapa-demo-vista" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Demo vista</small></div>
+          <div class="bignum"><b id="embudo-etapa-link-mp" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Link MP enviado</small></div>
+          <div class="bignum"><b id="embudo-etapa-prueba" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Prueba iniciada</small></div>
+          <div class="bignum"><b id="embudo-etapa-convertido" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Convertidos</small></div>
         </div>
-        <div id="consultas-pro-estado" class="mini" role="status" aria-live="polite"></div>
-        <table class="mov" id="consultas-pro-tabla">
-          <thead>
-            <tr>
-              <th>Comercio / Contacto</th>
-              <th>Mensaje</th>
-              <th>Estado</th>
-              <th>Notas internas</th>
-              <th>Fecha</th>
-            </tr>
-          </thead>
-          <tbody id="consultas-pro-body"></tbody>
-        </table>
-      </section>
+
+        <div class="filtros-embudo" id="embudo-filtros">
+          <select id="embudo-filtro-origen" aria-label="Filtrar por canal de origen">
+            <option value="">Todos los canales</option>
+            {CANALES_ADQUISICION.map((canal) => (
+              <option value={canal}>{ETIQUETA_CANAL_ADQUISICION[canal]}</option>
+            ))}
+          </select>
+          <input id="embudo-filtro-utm" type="search" placeholder="Ej. verano" aria-label="Filtrar por utm_source o utm_campaign" />
+          <select id="embudo-filtro-estado" aria-label="Filtrar por estado de prospecto">
+            <option value="">Todos los estados</option>
+            {ESTADOS_PROSPECTO.map((estado) => (
+              <option value={estado}>{ETIQUETA_ESTADO_PROSPECTO[estado]}</option>
+            ))}
+          </select>
+          <button type="button" class="btn" id="btn-refrescar-embudo">Actualizar</button>
+        </div>
+
+        <section class="card tabla-scroll" id="card-embudo-calientes">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+            <h2 style="margin:0;flex:1">Prospectos calientes</h2>
+          </div>
+          <div id="embudo-estado" class="mini" role="status" aria-live="polite" style="margin-bottom:12px"></div>
+          <table class="mov" id="embudo-calientes-tabla">
+            <thead>
+              <tr>
+                <th>Prospecto</th>
+                <th>Rubro</th>
+                <th>Estado</th>
+                <th>Origen</th>
+                <th>Última interacción</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="embudo-calientes-body"></tbody>
+          </table>
+          <div id="embudo-calientes-vacio" class="vacio" hidden>No hay prospectos calientes para los filtros seleccionados.</div>
+        </section>
+
+        <section class="card tabla-scroll" id="card-embudo-origenes">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+            <h2 style="margin:0;flex:1">Desglose por origen</h2>
+          </div>
+          <table class="mov" id="embudo-origenes-tabla">
+            <thead>
+              <tr>
+                <th>Canal</th>
+                <th>utm_source</th>
+                <th>utm_campaign</th>
+                <th>Prospectos</th>
+                <th>Comercios</th>
+                <th>Convertidos</th>
+              </tr>
+            </thead>
+            <tbody id="embudo-origenes-body"></tbody>
+          </table>
+          <div id="embudo-origenes-vacio" class="vacio" hidden>No hay datos de adquisición para los filtros seleccionados.</div>
+        </section>
+
+        <section class="card tabla-scroll" id="card-consultas-pro">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+            <h2 style="margin:0;flex:1">Consultas Plan Pro</h2>
+            <button type="button" class="btn" id="btn-refrescar-pro">Actualizar</button>
+          </div>
+          <div id="consultas-pro-estado" class="mini" role="status" aria-live="polite"></div>
+          <table class="mov" id="consultas-pro-tabla">
+            <thead>
+              <tr>
+                <th>Comercio / Contacto</th>
+                <th>Mensaje</th>
+                <th>Estado</th>
+                <th>Notas internas</th>
+                <th>Fecha</th>
+              </tr>
+            </thead>
+            <tbody id="consultas-pro-body"></tbody>
+          </table>
+        </section>
       </div>
 
       <div id="panel-salud" class="tab-panel" role="tabpanel" aria-labelledby="tab-salud" hidden>
@@ -376,6 +451,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         truncarProveedorRef,
       } from "../modules/admin/suscripcion-vista.js";
       import { normalizarPestanaAdmin, urlWhatsAppDueno } from "../modules/admin/pestanas.js";
+      import { ETIQUETA_CANAL_ADQUISICION, ETIQUETA_ESTADO_PROSPECTO } from "../modules/admin/embudo.js";
 
       // PA1.8: las acciones del panel piden reauth reciente. Ante 401
       // reauth_requerida se confirma con Google y se vuelve a /admin.
@@ -1270,7 +1346,97 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       }
       $("btn-refrescar-finanzas")?.addEventListener("click", () => void cargarFinanzas());
 
-      void Promise.all([cargarTenants(), cargarFinanzas(), cargarReportesBadge(), cargarConsultasPro()]);
+      const CLASE_ESTADO_CALIENTE = {
+        demo_vista: "pend",
+        link_mp_enviado: "warn",
+      };
+
+      async function cargarEmbudo() {
+        const kpis = $("embudo-kpis");
+        const calBody = $("embudo-calientes-body");
+        const calVacio = $("embudo-calientes-vacio");
+        const origBody = $("embudo-origenes-body");
+        const origVacio = $("embudo-origenes-vacio");
+        const est = $("embudo-estado");
+        const selOrigen = $("embudo-filtro-origen");
+        const inpUtm = $("embudo-filtro-utm");
+        const selEstado = $("embudo-filtro-estado");
+        if (!calBody || !origBody) return;
+        if (kpis) kpis.setAttribute("aria-busy", "true");
+        try {
+          const params = new URLSearchParams();
+          const utmVal = inpUtm instanceof HTMLInputElement ? inpUtm.value.trim() : "";
+          const canalVal = selOrigen instanceof HTMLSelectElement ? selOrigen.value.trim() : "";
+          const origenVal = utmVal || canalVal;
+          const estadoVal = selEstado instanceof HTMLSelectElement ? selEstado.value.trim() : "";
+          if (origenVal) params.set("origen", origenVal);
+          if (estadoVal) params.set("estado", estadoVal);
+          const qs = params.toString();
+          const r = await fetch(`/api/admin/embudo${qs ? `?${qs}` : ""}`);
+          if (!r.ok) throw new Error(await errorDe(r, "No se pudo cargar el embudo."));
+          const data = await r.json();
+          const etapas = data.etapas ?? {};
+          const setNum = (id, v) => {
+            const el = $(id);
+            if (el) el.textContent = String(Number(v ?? 0));
+          };
+          setNum("embudo-etapa-nuevo", etapas.nuevo);
+          setNum("embudo-etapa-demo-vista", etapas.demo_vista);
+          setNum("embudo-etapa-link-mp", etapas.link_mp_enviado);
+          setNum("embudo-etapa-prueba", etapas.prueba_iniciada);
+          setNum("embudo-etapa-convertido", etapas.convertido);
+
+          const calientes = Array.isArray(data.prospectos_calientes) ? data.prospectos_calientes : [];
+          calBody.replaceChildren();
+          if (calVacio) calVacio.hidden = calientes.length > 0;
+          for (const p of calientes) {
+            const tr = document.createElement("tr");
+            const badgeCls = CLASE_ESTADO_CALIENTE[p.estado] ?? "neutro";
+            const badgeLbl = ETIQUETA_ESTADO_PROSPECTO[p.estado] ?? p.estado;
+            const waHtml = p.whatsapp_url
+              ? `<a class="btn" href="${esc(p.whatsapp_url)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
+              : `<span class="mini">Sin WA</span>`;
+            tr.innerHTML = `
+              <td><strong>${esc(p.nombre ?? "Sin nombre")}</strong><div class="mini">${esc(p.telefono_e164 ?? "")}</div></td>
+              <td>${esc(p.rubro ?? "Sin rubro")}</td>
+              <td><span class="pill ${badgeCls}">${esc(badgeLbl)}</span></td>
+              <td>${esc(p.origen_etiqueta ?? "Directo")}</td>
+              <td class="tnum">${esc(p.tiempo_desde_ultima_interaccion ?? "")}</td>
+              <td>${waHtml}</td>`;
+            calBody.appendChild(tr);
+          }
+
+          const origenes = Array.isArray(data.por_origen) ? data.por_origen : [];
+          origBody.replaceChildren();
+          if (origVacio) origVacio.hidden = origenes.length > 0;
+          for (const o of origenes) {
+            const tr = document.createElement("tr");
+            const canalLbl = ETIQUETA_CANAL_ADQUISICION[o.canal] ?? o.canal;
+            tr.innerHTML = `
+              <td><strong>${esc(canalLbl)}</strong></td>
+              <td>${esc(o.utm_source ?? "—")}</td>
+              <td>${esc(o.utm_campaign ?? "—")}</td>
+              <td class="tnum">${esc(String(o.prospectos ?? 0))}</td>
+              <td class="tnum">${esc(String(o.comercios ?? 0))}</td>
+              <td class="tnum">${esc(String(o.por_etapa?.convertido ?? 0))}</td>`;
+            origBody.appendChild(tr);
+          }
+
+          if (est) {
+            est.textContent = `${Number(data.total_prospectos ?? 0)} prospecto(s) · ${Number(data.total_comercios ?? 0)} comercio(s)`;
+          }
+        } catch (e) {
+          if (est) est.textContent = e instanceof Error ? e.message : "Error al cargar el embudo.";
+        } finally {
+          if (kpis) kpis.setAttribute("aria-busy", "false");
+        }
+      }
+      $("btn-refrescar-embudo")?.addEventListener("click", () => void cargarEmbudo());
+      $("embudo-filtro-origen")?.addEventListener("change", () => void cargarEmbudo());
+      $("embudo-filtro-utm")?.addEventListener("change", () => void cargarEmbudo());
+      $("embudo-filtro-estado")?.addEventListener("change", () => void cargarEmbudo());
+
+      void Promise.all([cargarTenants(), cargarFinanzas(), cargarEmbudo(), cargarReportesBadge(), cargarConsultasPro()]);
     </script>
   </body>
 </html>
