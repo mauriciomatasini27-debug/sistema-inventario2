@@ -14,6 +14,15 @@ export async function obtenerProspectoPorTelefono(telefonoE164: string): Promise
   return crearAlmacenProspectos().obtener(telefono) ?? null;
 }
 
+export async function obtenerProspectoPorPreapprovalId(preapprovalId: string): Promise<Prospecto | null> {
+  const limpio = preapprovalId.trim();
+  if (!limpio) return null;
+  for (const prospecto of crearAlmacenProspectos().comoMapaSoloLectura().values()) {
+    if (prospecto.preapprovalId === limpio) return prospecto;
+  }
+  return null;
+}
+
 export async function registrarOActualizarProspecto(opts: {
   readonly telefonoE164: string;
   readonly atribucion?: Partial<AtribucionProspecto>;
@@ -34,6 +43,8 @@ export async function registrarOActualizarProspecto(opts: {
       planElegido: null,
       email: null,
       consultaProId: null,
+      preapprovalId: null,
+      preapprovalInitPoint: null,
       pasoBot: "inicio",
       demoVistaEn: null,
       primerContactoEn: ahoraIso,

@@ -158,7 +158,33 @@ export interface EntradaBotVentas {
   readonly ahoraIso: string;
 }
 
-export type EfectoBotVentas = { readonly tipo: "crear_consulta_pro" };
+export const DIAS_PRUEBA_GRATIS_MP = 14 as const;
+
+function planAutoservicioDe(planElegido: PlanId | null): "basico" | "plus" {
+  return planElegido === "plus" ? "plus" : "basico";
+}
+
+export type EfectoBotVentas =
+  | { readonly tipo: "crear_consulta_pro" }
+  | { readonly tipo: "crear_preapproval_mp"; readonly email: string; readonly planId: "basico" | "plus" };
+
+export function payloadLinkMercadoPago(args: {
+  readonly planNombre: string;
+  readonly initPoint: string;
+}): PayloadEnvio {
+  return construir_texto(
+    `¡Listo! Acá tenés tu enlace de Mercado Pago para activar el Plan ${args.planNombre} con ${DIAS_PRUEBA_GRATIS_MP} días sin cargo:\n${args.initPoint}\n\nPodés adherirte con dinero en cuenta de Mercado Pago o con tarjeta de débito.`,
+  );
+}
+
+export function payloadFalloMercadoPago(args: {
+  readonly planNombre: string;
+  readonly email: string;
+}): PayloadEnvio {
+  return construir_texto(
+    `Guardamos ${args.email} para tu Plan ${args.planNombre}, pero en este momento no pudimos generar el enlace de Mercado Pago. Por favor, escribinos nuevamente en unos minutos para reintentar.`,
+  );
+}
 
 export interface ResultadoBotVentas {
   readonly payload: PayloadEnvio;
@@ -276,24 +302,59 @@ const MANEJADORES_PASO: Record<PasoBotVentas, (input: EntradaBotVentas) => Resul
         etapa: "esperando_email",
       };
     }
-    const plan = planDe(resolverCatalogo(), input.prospecto.planElegido ?? "basico");
+    const planId = planAutoservicioDe(input.prospecto.planElegido);
+    const plan = planDe(resolverCatalogo(), planId);
     return {
       payload: construir_texto(
-        `¡Anotado! Guardamos ${email} para tu Plan ${plan.nombre}. En breve te enviamos el enlace para activar tus 14 días gratis.`,
+        `¡Anotado! Guardamos ${email} para tu Plan ${plan.nombre}. En breve te enviamos el enlace para activar tus ${DIAS_PRUEBA_GRATIS_MP} días gratis.`,
       ),
       patch: { email, pasoBot: "email_capturado" },
       etapa: "email_capturado",
+      efecto: { tipo: "crear_preapproval_mp", email, planId },
     };
   },
 
   email_capturado: (input) => {
-    const plan = planDe(resolverCatalogo(), input.prospecto.planElegido ?? "basico");
+    const planId = planAutoservicioDe(input.prospecto.planElegido);
+    const plan = planDe(resolverCatalogo(), planId);
+    const email = input.prospecto.email;
+    if (email && !input.prospecto.preapprovalId) {
+      return {
+        payload: construir_texto(
+          `Ya tenemos tu Plan ${plan.nombre} y tu email (${email}) listos para activar tu cuenta.`,
+        ),
+        patch: {},
+        etapa: "email_capturado",
+        efecto: { tipo: "crear_preapproval_mp", email, planId },
+      };
+    }
     return {
       payload: construir_texto(
-        `Ya tenemos tu Plan ${plan.nombre} y tu email (${input.prospecto.email ?? "registrado"}) listos para activar tu cuenta.`,
+        `Ya tenemos tu Plan ${plan.nombre} y tu email (${email ?? "registrado"}) listos para activar tu cuenta.`,
       ),
       patch: {},
       etapa: "email_capturado",
+    };
+  },
+
+  link_mp_enviado: (input) => {
+    const plan = planDe(resolverCatalogo(), input.prospecto.planElegido ?? "basico");
+    if (input.prospecto.preapprovalInitPoint) {
+      return {
+        payload: payloadLinkMercadoPago({
+          planNombre: plan.nombre,
+          initPoint: input.prospecto.preapprovalInitPoint,
+        }),
+        patch: {},
+        etapa: "link_mp_enviado",
+      };
+    }
+    return {
+      payload: construir_texto(
+        `Ya te enviamos el enlace de Mercado Pago para activar tu Plan ${plan.nombre} con 14 días sin cargo.`,
+      ),
+      patch: {},
+      etapa: "link_mp_enviado",
     };
   },
 

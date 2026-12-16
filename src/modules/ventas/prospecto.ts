@@ -19,6 +19,7 @@ export const PASOS_BOT_VENTAS = [
   "demo_completada",
   "esperando_email",
   "email_capturado",
+  "link_mp_enviado",
   "consulta_pro_enviada",
 ] as const;
 
@@ -57,6 +58,8 @@ export interface Prospecto extends AtribucionProspecto {
   readonly planElegido: PlanId | null;
   readonly email: string | null;
   readonly consultaProId: string | null;
+  readonly preapprovalId: string | null;
+  readonly preapprovalInitPoint: string | null;
   readonly pasoBot: PasoBotVentas;
   readonly demoVistaEn: string | null;
   readonly primerContactoEn: string;
@@ -69,6 +72,8 @@ export interface ParcheProspectoBot {
   readonly planElegido?: PlanId | null;
   readonly email?: string | null;
   readonly consultaProId?: string | null;
+  readonly preapprovalId?: string | null;
+  readonly preapprovalInitPoint?: string | null;
   readonly pasoBot?: PasoBotVentas;
   readonly estado?: EstadoProspecto;
   readonly demoVistaEn?: string | null;

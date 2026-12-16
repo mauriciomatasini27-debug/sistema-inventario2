@@ -63,23 +63,36 @@ export async function crearPreaprobacionMercadoPago(args: {
 export type EstadoPreapprovalMp = "authorized" | "paused" | "cancelled" | "pending";
 
 export interface CuerpoPreaprobacionMp {
-  readonly tenantId: string;
+  readonly tenantId?: string;
+  readonly externalReference?: string;
   readonly planId: PlanId;
   readonly montoArs: number;
   readonly payerEmail: string;
   readonly backUrl: string;
+  readonly freeTrialDays?: number;
 }
 
 export function cuerpoPreaprobacionMp(args: CuerpoPreaprobacionMp): Record<string, unknown> {
+  const externalReference = args.externalReference ?? args.tenantId;
+  if (!externalReference) throw new Error("tenantId o externalReference requerido");
+  const tienePrueba = typeof args.freeTrialDays === "number" && Number.isFinite(args.freeTrialDays) && args.freeTrialDays > 0;
   return {
     reason: `Plan ${args.planId}`,
-    external_reference: args.tenantId,
+    external_reference: externalReference,
     payer_email: args.payerEmail,
     auto_recurring: {
       frequency: 1,
       frequency_type: "months",
       transaction_amount: args.montoArs,
       currency_id: "ARS",
+      ...(tienePrueba
+        ? {
+            free_trial: {
+              frequency: Math.floor(args.freeTrialDays!),
+              frequency_type: "days",
+            },
+          }
+        : {}),
     },
     back_url: args.backUrl,
     status: "pending",

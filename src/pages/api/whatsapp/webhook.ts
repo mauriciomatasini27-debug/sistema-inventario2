@@ -54,7 +54,15 @@ import {
 } from "../../../modules/whatsapp/ocr-borrador.js";
 import { RESPUESTA_NO_VINCULADO, resolver_comercio } from "../../../modules/whatsapp/resolucion.js";
 import { actualizarProspectoBot, obtenerProspectoPorTelefono, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
-import { avanzarBotVentas, esBotonVentas } from "../../../modules/ventas/bot-ventas.js";
+import {
+  avanzarBotVentas,
+  DIAS_PRUEBA_GRATIS_MP,
+  esBotonVentas,
+  payloadFalloMercadoPago,
+  payloadLinkMercadoPago,
+} from "../../../modules/ventas/bot-ventas.js";
+import { planDe, resolverCatalogo } from "../../../modules/planes/catalogo.js";
+import { crearPreaprobacionSuscripcionMp } from "../../../modules/planes/proveedor.js";
 import { crearConsultaPro } from "../../../lib/consultas-pro.js";
 import { atender_alertas, emitir_contexto, redactarConsulta, redactarFicha, resolver_seleccion } from "../../../modules/whatsapp/servicio.js";
 import { crearTransporteCloud, marcarLeidoCloud, normalizarAdjuntoEntrada, normalizarBotonEntrada, normalizarEntrada, normalizarReferralEntrada, type ReferralWA, type ResultadoEnvioTransporte, type WhatsAppTransport } from "../../../modules/whatsapp/transport.js";
@@ -1101,6 +1109,45 @@ export const POST: APIRoute = async ({ request }) => {
           });
           return Response.json({ ok: true, accion: "ventas_bot", etapa: prospecto.pasoBot, enviado });
         }
+      }
+      if (paso.efecto?.tipo === "crear_preapproval_mp") {
+        await actualizarProspectoBot({
+          telefonoE164: msg.remitente,
+          patch: paso.patch,
+          ahoraMs,
+        });
+        const plan = planDe(resolverCatalogo(), paso.efecto.planId);
+        const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
+        const mp = await crearPreaprobacionSuscripcionMp({
+          externalReference: `prospecto:${prospecto.id}`,
+          planId: plan.id,
+          montoArs: plan.precioMensualArs,
+          payerEmail: paso.efecto.email,
+          backUrl,
+          freeTrialDays: DIAS_PRUEBA_GRATIS_MP,
+        });
+        if (!mp.ok) {
+          const enviado = await responderPayload(
+            { toE164: msg.remitente, wamidEntrante: msg.wamid, cred },
+            payloadFalloMercadoPago({ planNombre: plan.nombre, email: paso.efecto.email }),
+          );
+          return Response.json({ ok: true, accion: "ventas_bot", etapa: "email_capturado", enviado });
+        }
+        await actualizarProspectoBot({
+          telefonoE164: msg.remitente,
+          patch: {
+            estado: "link_mp_enviado",
+            pasoBot: "link_mp_enviado",
+            preapprovalId: mp.preapprovalId,
+            preapprovalInitPoint: mp.initPoint,
+          },
+          ahoraMs,
+        });
+        const enviado = await responderPayload(
+          { toE164: msg.remitente, wamidEntrante: msg.wamid, cred },
+          payloadLinkMercadoPago({ planNombre: plan.nombre, initPoint: mp.initPoint }),
+        );
+        return Response.json({ ok: true, accion: "ventas_bot", etapa: "link_mp_enviado", enviado });
       }
       await actualizarProspectoBot({
         telefonoE164: msg.remitente,
