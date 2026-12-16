@@ -54,6 +54,7 @@ import {
 } from "../../../modules/whatsapp/ocr-borrador.js";
 import { RESPUESTA_NO_VINCULADO, resolver_comercio } from "../../../modules/whatsapp/resolucion.js";
 import { actualizarProspectoBot, obtenerProspectoPorTelefono, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
+import { extraerAtribucionDeTextoWhatsapp } from "../../../modules/ventas/atribucion-web.js";
 import {
   avanzarBotVentas,
   DIAS_PRUEBA_GRATIS_MP,
@@ -1077,9 +1078,14 @@ export const POST: APIRoute = async ({ request }) => {
       (!msg.adjunto || prospectoExistente !== null) &&
       (!msg.boton || esBotonVentas(msg.boton));
     if (entraBotVentas) {
+      const atribucionTexto = extraerAtribucionDeTextoWhatsapp(msg.texto);
+      const atribucionEntrante =
+        msg.referral || atribucionTexto
+          ? { ...(atribucionTexto ?? {}), ...(msg.referral ?? {}) }
+          : undefined;
       const prospecto = await registrarOActualizarProspecto({
         telefonoE164: msg.remitente,
-        ...(msg.referral ? { atribucion: msg.referral } : {}),
+        ...(atribucionEntrante ? { atribucion: atribucionEntrante } : {}),
         ahoraMs,
       });
       const paso = avanzarBotVentas({

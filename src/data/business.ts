@@ -1,5 +1,10 @@
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../modules/ia/asistente.js";
 import { CUPOS_WHATSAPP_MENSUALES, PRECIOS_MENSUALES_ARS } from "../modules/planes/catalogo.js";
+import {
+  capturarAtribucionEnNavegador,
+  formatearAtribucionParaQuery,
+  parsearAtribucionDeQuery,
+} from "../modules/ventas/atribucion-web.js";
 
 function formatearPrecioMensualArs(monto: number): string {
   return `$${monto.toLocaleString("es-AR")}/mes`;
@@ -496,42 +501,24 @@ export const seo = {
   twitterCard: "summary_large_image",
 } as const;
 
-/** E9: tracking UTM en WhatsApp (modelo canónico, key propia). */
-const ALLOWED_UTM_KEYS = [
-  "utm_source",
-  "utm_medium",
-  "utm_campaign",
-  "utm_content",
-  "utm_term",
-  "gclid",
-  "fbclid",
-] as const;
-
+/** E9: tracking UTM en WhatsApp (modelo canónico, cookie 90d + fallback sessionStorage). */
 const UTM_STORAGE_KEY = "inventario_utm";
 
 export function parseUtm(search: string): string {
-  const raw = search.startsWith("?") ? search.slice(1) : search;
-  if (!raw) return "";
-  const params = new URLSearchParams(raw);
-  const filtered = new URLSearchParams();
-  for (const key of ALLOWED_UTM_KEYS) {
-    const v = params.get(key);
-    if (v !== null) filtered.set(key, v);
-  }
-  return filtered.toString();
+  return formatearAtribucionParaQuery(parsearAtribucionDeQuery(search));
 }
 
 export function whatsappWithUtm(source: string): string {
   let utm = "";
   if (typeof window !== "undefined") {
     try {
-      const raw = window.location.search;
-      const parsed = parseUtm(raw);
-      if (parsed) {
-        window.sessionStorage.setItem(UTM_STORAGE_KEY, parsed);
-        utm = parsed;
+      const atribucion = capturarAtribucionEnNavegador();
+      const desdeCookie = formatearAtribucionParaQuery(atribucion);
+      if (desdeCookie) {
+        utm = desdeCookie;
+        window.sessionStorage?.setItem(UTM_STORAGE_KEY, desdeCookie);
       } else {
-        utm = window.sessionStorage.getItem(UTM_STORAGE_KEY) || "";
+        utm = window.sessionStorage?.getItem(UTM_STORAGE_KEY) || "";
       }
     } catch {
       try {
