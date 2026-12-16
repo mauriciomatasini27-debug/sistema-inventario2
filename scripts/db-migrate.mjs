@@ -83,8 +83,9 @@ async function main() {
       });
 
       for (const stmt of run) {
-        const m = stmt.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"([^"]+)"/i);
-        if (m) tablas.add(m[1]);
+        for (const m of stmt.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_]*))/gi)) {
+          tablas.add(m[1] ?? m[2]);
+        }
       }
       console.log(`${entry.tag}: ok run=${run.length} skip=${skip.length}`);
     }

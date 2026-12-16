@@ -3,7 +3,7 @@
 // agrega copia durable cuando hay CONTROL_DATABASE_URL viva. Nunca lanza:
 // sin env/tabla/conexión el caller sigue con memoria.
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getControlDb } from "./db.js";
 import type { ActoAdmin } from "../modules/admin/actos.js";
 import {
@@ -919,9 +919,33 @@ export async function actualizarTelemetriaRetencion(
     ...(botsActivos !== undefined ? { botsActivos } : {}),
   });
 
-  if (ultimaActividadAt) {
+  const fechaPatch = patch.ultimaActividadAt ? new Date(patch.ultimaActividadAt) : null;
+  const fechaValida = fechaPatch && !Number.isNaN(fechaPatch.getTime()) ? fechaPatch : null;
+  const hayCambiosDb =
+    fechaValida !== null ||
+    cantidadExplicita !== undefined ||
+    (incremento !== undefined && incremento > 0) ||
+    botsExplicito !== undefined;
+
+  if (hayCambiosDb) {
     const tenant = control.tenants.get(tenantId);
     const salud = adminStore.health.get(tenantId);
+    const fechaInsert = ultimaActividadAt ? new Date(ultimaActividadAt) : null;
+    const setUpdate: Record<string, unknown> = { actualizadoEn: new Date() };
+    if (fechaValida) {
+      const fechaIso = fechaValida.toISOString();
+      setUpdate.ultimaActividadAt = sql`GREATEST(COALESCE(${tenantHealthSignals.ultimaActividadAt}, ${fechaIso}::timestamp), ${fechaIso}::timestamp)`;
+      setUpdate.ultimaSenalEn = sql`GREATEST(COALESCE(${tenantHealthSignals.ultimaSenalEn}, ${fechaIso}::timestamp), ${fechaIso}::timestamp)`;
+    }
+    if (cantidadExplicita !== undefined) {
+      setUpdate.cantidadProductos = cantidadExplicita;
+    } else if (incremento !== undefined && incremento > 0) {
+      setUpdate.cantidadProductos = sql`${tenantHealthSignals.cantidadProductos} + ${incremento}`;
+    }
+    if (botsExplicito !== undefined) {
+      setUpdate.botsActivos = botsExplicito;
+    }
+
     await intentarAdmin((db) =>
       db
         .insert(tenantHealthSignals)
@@ -932,14 +956,14 @@ export async function actualizarTelemetriaRetencion(
           ticketsHoy: salud?.ticketsHoy ?? 0,
           demosPurgadas: salud?.demosPurgadas ?? 0,
           cobrosCentavos: salud?.cobrosCentavos ?? 0n,
-          ultimaSenalEn: new Date(ultimaActividadAt),
+          ultimaSenalEn: fechaInsert,
+          ultimaActividadAt: fechaInsert,
+          cantidadProductos,
+          botsActivos: botsExplicito ?? botsActivos ?? 0,
         })
         .onConflictDoUpdate({
           target: tenantHealthSignals.tenantId,
-          set: {
-            ultimaSenalEn: new Date(ultimaActividadAt),
-            actualizadoEn: new Date(),
-          },
+          set: setUpdate,
         }),
     );
   }
@@ -950,16 +974,34 @@ export async function leerTelemetriaRetencionAdminBatch(
 ): Promise<Map<string, TelemetriaRetencionTenant>> {
   const salida = new Map<string, TelemetriaRetencionTenant>();
   const botsDb = new Map<string, number>();
-  const healthDb = new Map<string, string>();
+  const healthDb = new Map<
+    string,
+    { ultimaActividadAt: string | null; cantidadProductos: number; botsActivos: number }
+  >();
 
   try {
     const [filasHealth, filasBots] = await Promise.all([
-      getControlDb().select({ tenantId: tenantHealthSignals.tenantId, ultimaSenalEn: tenantHealthSignals.ultimaSenalEn }).from(tenantHealthSignals),
-      getControlDb().select({ tenantId: tenantBotModules.tenantId, activo: tenantBotModules.activo }).from(tenantBotModules),
+      getControlDb()
+        .select({
+          tenantId: tenantHealthSignals.tenantId,
+          ultimaSenalEn: tenantHealthSignals.ultimaSenalEn,
+          ultimaActividadAt: tenantHealthSignals.ultimaActividadAt,
+          cantidadProductos: tenantHealthSignals.cantidadProductos,
+          botsActivos: tenantHealthSignals.botsActivos,
+        })
+        .from(tenantHealthSignals),
+      getControlDb()
+        .select({ tenantId: tenantBotModules.tenantId, activo: tenantBotModules.activo })
+        .from(tenantBotModules),
     ]);
     for (const f of filasHealth) {
-      const iso = isoFecha(f.ultimaSenalEn);
-      if (typeof f.tenantId === "string" && iso) healthDb.set(f.tenantId, iso);
+      if (typeof f.tenantId !== "string") continue;
+      const ultimaActividadAt = isoMasReciente(isoFecha(f.ultimaActividadAt), isoFecha(f.ultimaSenalEn));
+      healthDb.set(f.tenantId, {
+        ultimaActividadAt,
+        cantidadProductos: Number.isFinite(f.cantidadProductos) ? Math.max(0, f.cantidadProductos) : 0,
+        botsActivos: Number.isFinite(f.botsActivos) ? Math.max(0, f.botsActivos) : 0,
+      });
     }
     for (const f of filasBots) {
       if (typeof f.tenantId !== "string") continue;
@@ -972,13 +1014,15 @@ export async function leerTelemetriaRetencionAdminBatch(
   const botsMem = crearAlmacenBotModulos();
   for (const tenantId of tenantIds) {
     const mem = adminStore.telemetriaRetencion.get(tenantId);
+    const dbRow = healthDb.get(tenantId);
     const modulosMem = botsMem.obtener(tenantId);
-    const botsActivos = mem?.botsActivos ?? modulosMem?.activos.length ?? botsDb.get(tenantId) ?? 0;
-    const ultimaActividadAt = isoMasReciente(mem?.ultimaActividadAt ?? null, healthDb.get(tenantId));
+    const botsActivos =
+      mem?.botsActivos ?? modulosMem?.activos.length ?? botsDb.get(tenantId) ?? dbRow?.botsActivos ?? 0;
+    const ultimaActividadAt = isoMasReciente(mem?.ultimaActividadAt ?? null, dbRow?.ultimaActividadAt ?? null);
     salida.set(tenantId, {
       tenantId,
       ultimaActividadAt,
-      cantidadProductos: mem?.cantidadProductos ?? 0,
+      cantidadProductos: mem?.cantidadProductos ?? dbRow?.cantidadProductos ?? 0,
       botsActivos,
     });
   }

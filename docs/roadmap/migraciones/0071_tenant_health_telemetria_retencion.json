@@ -1,0 +1,6 @@
+{
+  "tag": "0071_tenant_health_telemetria_retencion",
+  "fecha": "2026-12-16",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-16. drizzle.__drizzle_migrations id=74, hash=66ab17c93322551f8b5306f072dd126d7a0b5f9a8994296c9f15be87969536e1, created_at=1797292800000; supabase_migrations.schema_migrations version=20261216214155 (0071_tenant_health_telemetria_retencion). Verificado information_schema.columns: public.tenant_health_signals.ultima_actividad_at (timestamp without time zone, is_nullable=YES), cantidad_productos (integer, is_nullable=NO, default=0), bots_activos (integer, is_nullable=NO, default=0). Aplicada también en Postgres local pers_tenant_a y pers_tenant_b (journal=72, aplicadas=72)."
+}

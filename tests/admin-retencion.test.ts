@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import postgres from "postgres";
 import { ctx } from "./helpers/ctx.js";
+import { asegurarBasePrivada } from "./helpers/pg-privada.js";
 import { sesionEnStore } from "./helpers/sesion.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { adminStore, resetAdmin } from "../src/lib/admin-store.js";
@@ -358,6 +361,102 @@ describe("16: Telemetría agregada y bloque Retención en Panel admin", () => {
       ultimaActividadAt: "2026-12-16T14:00:00.000Z",
       cantidadProductos: 2,
       botsActivos: 3,
+    });
+  });
+});
+
+const PG_URL_A = process.env.PG_TEST_URL_A;
+
+describe.skipIf(!PG_URL_A)("16: persistencia durable de telemetría de retención en Postgres (0071)", () => {
+  let sql: ReturnType<typeof postgres> | null = null;
+  let dbUrl = "";
+
+  beforeAll(async () => {
+    dbUrl = await asegurarBasePrivada("admin_retencion_0071", PG_URL_A!);
+    sql = postgres(dbUrl, { max: 1 });
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+    delete process.env.TENANT_DATABASE_URL;
+    delete process.env.CONTROL_DATABASE_URL;
+  });
+
+  beforeEach(() => {
+    resetStore();
+    resetAdmin();
+    crearAlmacenBotModulos().mapaVivo().clear();
+    process.env.ADMIN_ALLOWLIST_SUBS = ADMIN_SUB;
+    process.env.TENANT_DATABASE_URL = dbUrl;
+    process.env.CONTROL_DATABASE_URL = dbUrl;
+  });
+
+  afterEach(() => {
+    delete process.env.TENANT_DATABASE_URL;
+    delete process.env.CONTROL_DATABASE_URL;
+  });
+
+  it("persiste ultima_actividad_at, cantidad_productos y bots_activos en tenant_health_signals y sobrevive vaciar adminStore", async () => {
+    if (!sql) throw new Error("sin cliente PG");
+    const tenantId = randomUUID();
+    control.tenants.set(tenantId, {
+      id: tenantId,
+      nombreComercio: "Kiosco Retención PG",
+      slug: `kiosco-ret-${tenantId.slice(0, 8)}`,
+      estado: "activo",
+      plan: "plus",
+      moneda: "ARS",
+      ownerGoogleSub: `sub-owner-${tenantId}`,
+      esDemo: false,
+      creadoEn: "2026-12-01T10:00:00.000Z",
+    });
+
+    await actualizarTelemetriaRetencion(tenantId, {
+      ultimaActividadAt: "2026-12-10T12:00:00.000Z",
+      cantidadProductos: 14,
+      botsActivos: 3,
+    });
+
+    // Un incremento posterior sin pasar botsActivos conserva bots_activos y suma a cantidad_productos en DB.
+    await actualizarTelemetriaRetencion(tenantId, {
+      ultimaActividadAt: "2026-12-10T13:30:00.000Z",
+      incrementarProductos: 2,
+    });
+
+    // Simular reinicio de proceso: vaciar por completo adminStore.
+    resetAdmin();
+    expect(adminStore.telemetriaRetencion.size).toBe(0);
+
+    const mapa = await leerTelemetriaRetencionAdminBatch([tenantId]);
+    expect(mapa.get(tenantId)).toEqual({
+      tenantId,
+      ultimaActividadAt: "2026-12-10T13:30:00.000Z",
+      cantidadProductos: 16,
+      botsActivos: 3,
+    });
+
+    const sid = sesionEnStore(ADMIN_SUB, null);
+    const res = await getAdminTenants(
+      ctx("http://x/api/admin/tenants", { headers: { cookie: `__Host-sesion=${sid}` } }),
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      tenants: Array<{
+        id: string;
+        retencion: {
+          ultima_actividad_at: string | null;
+          cantidad_productos: number;
+          bots_activos: number;
+          en_riesgo_inactividad: boolean;
+        };
+      }>;
+    };
+    const fila = data.tenants.find((t) => t.id === tenantId);
+    expect(fila?.retencion).toMatchObject({
+      ultima_actividad_at: "2026-12-10T13:30:00.000Z",
+      cantidad_productos: 16,
+      bots_activos: 3,
+      en_riesgo_inactividad: true,
     });
   });
 });
