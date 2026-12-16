@@ -3,6 +3,7 @@ import {
   aplicarAtribucionSinSobrescribir,
   atribucionVacia,
   type AtribucionProspecto,
+  type ParcheProspectoBot,
   type Prospecto,
 } from "../../modules/ventas/prospecto.js";
 import { normalizarNumeroE164Whatsapp } from "../rehidratar-whatsapp.js";
@@ -28,6 +29,10 @@ export async function registrarOActualizarProspecto(opts: {
       id: randomUUID(),
       telefonoE164: telefono,
       estado: "nuevo",
+      nombre: null,
+      rubro: null,
+      pasoBot: "inicio",
+      demoVistaEn: null,
       primerContactoEn: ahoraIso,
       ultimoContactoEn: ahoraIso,
       ...aplicarAtribucionSinSobrescribir(atribucionVacia(), opts.atribucion),
@@ -40,6 +45,25 @@ export async function registrarOActualizarProspecto(opts: {
     ...existente,
     ultimoContactoEn: ahoraIso,
     ...aplicarAtribucionSinSobrescribir(existente, opts.atribucion),
+  };
+  almacen.guardar(telefono, actualizado);
+  return actualizado;
+}
+
+export async function actualizarProspectoBot(opts: {
+  readonly telefonoE164: string;
+  readonly patch: ParcheProspectoBot;
+  readonly ahoraMs?: number;
+}): Promise<Prospecto | null> {
+  const telefono = normalizarNumeroE164Whatsapp(opts.telefonoE164);
+  const almacen = crearAlmacenProspectos();
+  const existente = almacen.obtener(telefono);
+  if (!existente) return null;
+  const ahoraIso = new Date(opts.ahoraMs ?? Date.now()).toISOString();
+  const actualizado: Prospecto = {
+    ...existente,
+    ...opts.patch,
+    ultimoContactoEn: ahoraIso,
   };
   almacen.guardar(telefono, actualizado);
   return actualizado;

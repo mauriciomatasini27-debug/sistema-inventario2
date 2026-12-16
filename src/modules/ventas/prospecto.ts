@@ -9,6 +9,16 @@ export const ESTADOS_PROSPECTO = [
 
 export type EstadoProspecto = (typeof ESTADOS_PROSPECTO)[number];
 
+export const PASOS_BOT_VENTAS = [
+  "inicio",
+  "esperando_nombre",
+  "esperando_rubro",
+  "esperando_demo_resumen",
+  "demo_completada",
+] as const;
+
+export type PasoBotVentas = (typeof PASOS_BOT_VENTAS)[number];
+
 export interface AnuncioMetadatos {
   readonly sourceUrl: string | null;
   readonly sourceId: string | null;
@@ -37,8 +47,20 @@ export interface Prospecto extends AtribucionProspecto {
   readonly id: string;
   readonly telefonoE164: string;
   readonly estado: EstadoProspecto;
+  readonly nombre: string | null;
+  readonly rubro: string | null;
+  readonly pasoBot: PasoBotVentas;
+  readonly demoVistaEn: string | null;
   readonly primerContactoEn: string;
   readonly ultimoContactoEn: string;
+}
+
+export interface ParcheProspectoBot {
+  readonly nombre?: string | null;
+  readonly rubro?: string | null;
+  readonly pasoBot?: PasoBotVentas;
+  readonly estado?: EstadoProspecto;
+  readonly demoVistaEn?: string | null;
 }
 
 export function textoOpcional(valor: unknown): string | null {
