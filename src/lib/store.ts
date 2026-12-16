@@ -457,6 +457,7 @@ export function resetStore() {
   control.proveedorCupo.clear();
   control.proveedorCupoAviso.clear();
   control.prospectos.clear();
+  control.conversionesOutbox.clear();
 }
 
 // Control Auth + Onboarding en memoria: mismo rol que `store` en Slice-0 —
@@ -601,6 +602,7 @@ export const control = {
   proveedorCupo: new Map<string, number[]>(),
   proveedorCupoAviso: new Map<string, true>(),
   prospectos: new Map<string, import("../modules/ventas/prospecto.js").Prospecto>(),
+  conversionesOutbox: new Map<string, import("../modules/ventas/outbox-conversiones.js").EventoOutboxConversion>(),
 };
 
 export function resetControl() {

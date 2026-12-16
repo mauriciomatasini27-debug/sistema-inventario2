@@ -32,6 +32,7 @@ import {
   enviarBienvenidaActivacionWa,
   provisionarProspectoPorPreapproval,
 } from "../ventas/provision-prospecto.js";
+import { registrarConversionStartTrialMp } from "../ventas/registrar-conversion-mp.js";
 
 export interface NotificadoresMp {
   readonly activar: typeof notificarSuscripcionActivaDefault;
@@ -241,6 +242,12 @@ export async function procesarPreapprovalMp(args: {
         pasoAActiva: false,
       };
     }
+    await registrarConversionStartTrialMp({
+      preapprovalId: args.preapprovalId,
+      tenantId: prov.tenantId,
+      prospecto,
+      planId: prov.planId,
+    });
     await enviarBienvenidaActivacionWa({
       prospecto,
       nombreComercio: prov.nombreComercio,
@@ -305,6 +312,12 @@ export async function procesarPreapprovalMp(args: {
     };
   }
   if (estado === "authorized") {
+    await registrarConversionStartTrialMp({
+      preapprovalId: args.preapprovalId,
+      tenantId: tenantResuelto,
+      prospecto,
+      planId: resultadoPreapproval.suscripcion?.planId ?? planDetectado ?? null,
+    });
     await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
       tenantId: tenantResuelto ?? "",
       preapprovalAnterior: resultadoPreapproval.preapprovalAnterior,

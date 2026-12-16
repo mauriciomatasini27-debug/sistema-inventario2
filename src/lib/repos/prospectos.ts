@@ -32,6 +32,15 @@ export async function obtenerProspectoPorId(id: string): Promise<Prospecto | nul
   return null;
 }
 
+export async function obtenerProspectoPorTenantId(tenantId: string): Promise<Prospecto | null> {
+  const limpio = tenantId.trim();
+  if (!limpio) return null;
+  for (const prospecto of crearAlmacenProspectos().comoMapaSoloLectura().values()) {
+    if (prospecto.tenantId === limpio) return prospecto;
+  }
+  return null;
+}
+
 export async function registrarOActualizarProspecto(opts: {
   readonly telefonoE164: string;
   readonly atribucion?: Partial<AtribucionProspecto>;
