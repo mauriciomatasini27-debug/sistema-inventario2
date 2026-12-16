@@ -30,6 +30,7 @@ import {
   normalizarEstadoPagoMp,
 } from "../../../../modules/planes/proveedor.js";
 import { reactivarTenantDeMora } from "../../../../modules/planes/estado-mora-tenant.js";
+import { registrarConversionPrimerCobroMp } from "../../../../modules/ventas/registrar-conversion-mp.js";
 import {
   cancelarPreapprovalAnteriorBestEffort,
   claveEventoMp,
@@ -101,6 +102,10 @@ function idEventoDesdeCuerpoMp(body: unknown): string | null {
 function respuestaMpNoDisponible(motivo: "sin_credenciales" | "red" | "http"): Response {
   const status = motivo === "sin_credenciales" ? 503 : 502;
   return Response.json({ error: "mp_no_disponible", motivo }, { status });
+}
+
+function montoArsValido(valor: unknown): number | null {
+  return typeof valor === "number" && Number.isFinite(valor) && valor > 0 ? valor : null;
 }
 
 async function procesarPreapproval(
@@ -185,6 +190,16 @@ async function procesarPagoAutorizado(
     tenantId,
   );
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
+  if (preapprovalId && estado === "aprobado") {
+    await registrarConversionPrimerCobroMp({
+      preapprovalId,
+      tenantId: tenantResuelto || undefined,
+      montoArs: montoArsValido(
+        consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount,
+      ),
+      planId: resultadoCobro?.planId ?? null,
+    });
+  }
   await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
     tenantId: tenantResuelto,
     preapprovalAnterior,
@@ -227,6 +242,12 @@ async function procesarPago(
   } else if (preapprovalId && estado === "aprobado") {
     const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
     resultadoCobro = aprobado.resultadoCobro;
+    await registrarConversionPrimerCobroMp({
+      preapprovalId,
+      tenantId: aprobado.tenantResuelto || undefined,
+      montoArs: montoArsValido(consulta.datos.transaction_amount),
+      planId: resultadoCobro?.planId ?? null,
+    });
     await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
       tenantId: aprobado.tenantResuelto,
       preapprovalAnterior: aprobado.preapprovalAnterior,
