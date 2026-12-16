@@ -2,6 +2,8 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { BaseNoDisponible } from "../../lib/server-db.js";
 import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
+import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
+import { tenantDeRequest } from "../../lib/tenant-context.js";
 import { leerCostosReferenciaPorSkus } from "../../lib/repos/precios.js";
 import { fichaProducto, MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
 import {
@@ -192,6 +194,14 @@ export const POST: APIRoute = async ({ request }) => {
     if (r.codigo === "UBICACION_DESCONOCIDA") return Response.json({ error: "ubicacion desconocida" }, { status: 422 });
     if (r.codigo === "UMBRAL_INVALIDO") return Response.json({ error: r.error }, { status: 422 });
     return Response.json({ error: r.codigo === "SKU_DUPLICADO" ? "sku duplicado" : "codigo duplicado" }, { status: 409 });
+  }
+  const tenantRes = tenantDeRequest(request);
+  const tenantId = ses?.tenantId ?? (tenantRes.ok ? tenantRes.tenantId : null);
+  if (tenantId) {
+    void actualizarTelemetriaRetencion(tenantId, {
+      incrementarProductos: 1,
+      ultimaActividadAt: new Date().toISOString(),
+    });
   }
   return Response.json(conCamposHttp(r.ficha), { status: 201 });
 };

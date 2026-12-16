@@ -76,6 +76,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .menu ul { position: absolute; right: 0; z-index: 3; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; min-width: 200px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
       .menu button, .menu a.menu-link { width: 100%; text-align: left; background: none; border: 0; font: inherit; padding: 10px 12px; min-height: 44px; border-radius: 8px; cursor: pointer; color: inherit; display: flex; align-items: center; text-decoration: none; }
       @media (hover: hover) { .menu button:hover, .menu a.menu-link:hover { background: var(--canvas); } }
+      .btn[aria-pressed="true"] { border-color: var(--estado-aviso); background: var(--estado-aviso-tint); color: var(--estado-aviso); }
       .tabs-admin { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; border-bottom: 1px solid var(--tema-linea); padding-bottom: 12px; }
       .tab-btn { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 999px; padding: 8px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
       .tab-btn[aria-selected="true"] { background: var(--llama); color: var(--color-void); border-color: transparent; }
@@ -198,11 +199,13 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <div class="bignum"><b id="n-activos" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Activos</small></div>
         <div class="bignum"><b id="n-gracia" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>En gracia</small></div>
         <div class="bignum"><b id="n-suspendidos" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Suspendidos</small></div>
+        <div class="bignum"><b id="n-riesgo-inactividad" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>En riesgo (+5d)</small></div>
       </div>
 
-      <section class="card" id="card-comercios" style="overflow-x:auto" aria-busy="true">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+      <section class="card tabla-scroll" id="card-comercios" aria-busy="true">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
           <h2 style="margin:0;flex:1">Comercios</h2>
+          <button type="button" class="btn" id="filtro-riesgo-inactividad" aria-pressed="false">Solo en riesgo (+5d)</button>
           <button type="button" class="btn llama" id="btn-nuevo">+ Nuevo comercio</button>
         </div>
         <form class="confirm" id="form-alta" hidden>
@@ -235,13 +238,16 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
               <th>Precio / mes</th>
               <th>Estado</th>
               <th>Vencimiento</th>
+              <th>Última actividad</th>
+              <th>Productos</th>
+              <th>Bots activos</th>
               <th>Costo alto</th>
               <th><span class="sr">Acciones</span></th>
             </tr>
           </thead>
           <tbody id="tenants-body">
             {[0, 1, 2].map(() => (
-              <tr aria-hidden="true"><td colspan="8"><i class="skel skel-linea"></i></td></tr>
+              <tr aria-hidden="true"><td colspan="11"><i class="skel skel-linea"></i></td></tr>
             ))}
           </tbody>
         </table>
@@ -487,6 +493,16 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       const vacio = $("tenants-vacio");
       const cajon = $("tenant-detalle");
       const fondo = $("fondo");
+      const filtroRiesgoBtn = $("filtro-riesgo-inactividad");
+      let soloRiesgoInactividad = false;
+
+      if (filtroRiesgoBtn) {
+        filtroRiesgoBtn.addEventListener("click", () => {
+          soloRiesgoInactividad = !soloRiesgoInactividad;
+          filtroRiesgoBtn.setAttribute("aria-pressed", soloRiesgoInactividad ? "true" : "false");
+          pintarTabla();
+        });
+      }
 
       function activarPestana(id) {
         const activa = normalizarPestanaAdmin(id);
@@ -510,9 +526,10 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
 
       function filtrados() {
         const q = (buscar.value || "").trim().toLowerCase();
-        if (!q) return tenants;
-        return tenants.filter((t) =>
-          [
+        return tenants.filter((t) => {
+          if (soloRiesgoInactividad && !t.retencion?.en_riesgo_inactividad) return false;
+          if (!q) return true;
+          return [
             t.nombre,
             t.slug,
             t.id,
@@ -520,16 +537,29 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             etiquetaPlanSuscripcion(t.suscripcion?.plan ?? t.plan),
             badgeEstadoCobro(t.suscripcion).label,
             textoEstado(t).label,
-          ].some((v) => (v ?? "").toLowerCase().includes(q)),
-        );
+          ].some((v) => (v ?? "").toLowerCase().includes(q));
+        });
       }
 
       function pintarContadores() {
         const { activos, gracia, suspendidos } = contarEstadosAdmin(tenants, hoy());
+        const enRiesgo = tenants.filter((t) => t.retencion?.en_riesgo_inactividad).length;
         $("n-activos").textContent = String(activos);
         $("n-gracia").textContent = String(gracia);
         $("n-suspendidos").textContent = String(suspendidos);
+        const riesgoEl = $("n-riesgo-inactividad");
+        if (riesgoEl) riesgoEl.textContent = String(enRiesgo);
         marcarCargaLista("kpis");
+      }
+
+      function formatoRetencionFila(ret) {
+        const r = ret || {};
+        return {
+          fechaAct: r.ultima_actividad_at ? r.ultima_actividad_at.slice(0, 10) : "Sin actividad",
+          badgeRiesgo: r.en_riesgo_inactividad ? '<span class="pill warn">En riesgo (+5d)</span>' : "",
+          productos: String(r.cantidad_productos ?? 0),
+          bots: String(r.bots_activos ?? 0),
+        };
       }
 
       function pintarTabla() {
@@ -551,6 +581,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           const empTexto = empCupo === null || empCupo === undefined ? `${empAct} / ilimitado` : `${empAct} / ${empCupo}`;
           const precioTexto = t.precio_mensual_ars ? `$${Number(t.precio_mensual_ars).toLocaleString("es-AR")}` : "A medida";
           const waUrlFila = urlWhatsAppDueno(t.telefono_whatsapp_e164);
+          const ret = formatoRetencionFila(t.retencion);
           const tr = document.createElement("tr");
           if (abierto && abierto.id === t.id) tr.classList.add("activa");
           tr.dataset.id = t.id;
@@ -561,6 +592,9 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             <td>${esc(precioTexto)}</td>
             <td><span class="pill ${est.cls}">${esc(est.label)}</span></td>
             <td>${esc(t.vencimiento ? t.vencimiento.slice(0, 10) : "—")}</td>
+            <td><span class="plan-celda"><span>${esc(ret.fechaAct)}</span>${ret.badgeRiesgo}</span></td>
+            <td class="tnum">${esc(ret.productos)}</td>
+            <td class="tnum">${esc(ret.bots)}</td>
             <td>${t.costo_alto ? "Sí" : "No"}</td>
             <td>
               <details class="menu">
@@ -627,6 +661,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           $("n-activos").textContent = "—";
           $("n-gracia").textContent = "—";
           $("n-suspendidos").textContent = "—";
+          const riesgoEl = $("n-riesgo-inactividad");
+          if (riesgoEl) riesgoEl.textContent = "—";
           marcarCargaLista("kpis");
           pintarTabla();
           errorLista.hidden = false;
@@ -764,6 +800,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         const empCupo = t.empleados?.cupo;
         const empTexto = empCupo === null || empCupo === undefined ? `${empAct} / ilimitado` : `${empAct} / ${empCupo}`;
         const precioTexto = t.precio_mensual_ars ? `$${Number(t.precio_mensual_ars).toLocaleString("es-AR")} / mes` : "A medida";
+        const retDet = formatoRetencionFila(t.retencion);
         $("detalle-datos").innerHTML = `
           <dt>ID</dt><dd>${esc(t.id)}</dd>
           <dt>Slug</dt><dd>${esc(t.slug || "—")}</dd>
@@ -778,6 +815,9 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           ${cambioProg ? `<dt>Cambio programado</dt><dd>${esc(cambioProg)}</dd>` : ""}
           ${refTruncada && sub?.proveedor_ref ? `<dt>Ref. proveedor</dt><dd><span class="ref-wrap"><code class="ref-code" title="${esc(sub.proveedor_ref)}">${esc(refTruncada)}</code><button type="button" class="btn-copiar" data-copiar="${esc(sub.proveedor_ref)}">Copiar</button></span></dd>` : ""}
           ${sub?.mp_init_point_pendiente ? `<dt>Link MP pendiente</dt><dd><span class="ref-wrap"><a href="${esc(sub.mp_init_point_pendiente)}" target="_blank" rel="noopener">Abrir</a><button type="button" class="btn-copiar" data-copiar="${esc(sub.mp_init_point_pendiente)}">Copiar</button></span></dd>` : ""}
+          <dt>Última actividad</dt><dd><span class="plan-celda"><span>${esc(retDet.fechaAct)}</span>${retDet.badgeRiesgo}</span></dd>
+          <dt>Productos cargados</dt><dd class="tnum">${esc(retDet.productos)}</dd>
+          <dt>Bots activos</dt><dd class="tnum">${esc(retDet.bots)}</dd>
           <dt>Costo alto</dt><dd>${t.costo_alto ? "Sí" : "No"}</dd>
           <dt>Aprovisionamiento</dt><dd>${esc(t.aprovisionamiento?.estado === "error" ? (t.aprovisionamiento.error || "Error") : (t.aprovisionamiento?.estado === "aprovisionando" ? "Aprovisionando" : "Listo"))}</dd>`;
         const sel = $("form-plan").querySelector('[name="plan"]');

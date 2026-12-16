@@ -14,6 +14,7 @@ import { asegurarDoc, buscarDocPorKey } from "../../lib/repos/fiscal.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
 import { facturacionArcaHabilitada } from "../../lib/fiscal-gate.js";
 import { resolverSesion } from "../../lib/control.js";
+import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { registrar_venta } from "../../modules/sales/registro_venta.js";
 import { descuentoSpecDesdePayload } from "../../modules/sales/descuentos.js";
 import type { TicketEmitido } from "../../modules/sales/vender_mostrador.js";
@@ -355,6 +356,11 @@ export const POST: APIRoute = async ({ request }) => {
       }, tenantId);
     }
     fiscal_estado = (await buscarDocPorKey(fkey))?.estado ?? "pendiente";
+  }
+  if (tenantId) {
+    void actualizarTelemetriaRetencion(tenantId, {
+      ultimaActividadAt: new Date().toISOString(),
+    });
   }
   return Response.json(
     {

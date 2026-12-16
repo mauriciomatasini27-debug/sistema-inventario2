@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import {
   leerSuscripcionesAdminBatch,
+  leerTelemetriaRetencionAdminBatch,
   resumenSuscripcionTenant,
   resumenUsoEnListadoTenants,
   sincronizarUsoDiarioDesdeContadores,
@@ -19,6 +20,7 @@ import { limiteUsuariosDe, planCatalogoDe } from "../../../modules/tenants/plane
 import { cupoEmpleadosEfectivo, PRECIOS_MENSUALES_ARS } from "../../../modules/planes/catalogo.js";
 import { esPruebaVencida } from "../../../modules/planes/prueba.js";
 import { contarEmpleadosActivos, contarMiembrosActivos } from "../../../lib/control.js";
+import { evaluarRetencionTenant } from "../../../modules/admin/retencion.js";
 
 export const prerender = false;
 
@@ -28,13 +30,17 @@ export const GET: APIRoute = async ({ request }) => {
   if (admin instanceof Response) return admin;
   const url = new URL(request.url);
   const estado = url.searchParams.get("estado") ?? "";
+  const riesgoInactividad = url.searchParams.get("riesgo_inactividad") ?? "";
+  const soloRiesgo = riesgoInactividad === "1" || riesgoInactividad === "true";
   const dia = fechaAR();
   // P1-87: sin este vuelco, un proceso frío con allowlist no lista los tenants de la DB.
   await listarYSincronizarTenantsControl();
   await sincronizarUsoDiarioDesdeContadores(dia);
-  const [suscripciones, telefonosDueno] = await Promise.all([
+  const tenantIds = [...control.tenants.keys()];
+  const [suscripciones, telefonosDueno, telemetriaRetencion] = await Promise.all([
     leerSuscripcionesAdminBatch(),
     leerTelefonosDuenoBatch(),
+    leerTelemetriaRetencionAdminBatch(tenantIds),
   ]);
   const ahora = new Date();
   let lista = [...control.tenants.values()].map((t) => {
@@ -79,9 +85,17 @@ export const GET: APIRoute = async ({ request }) => {
       precio_mensual_ars: precioMensualArs,
       telefono_whatsapp_e164: telefonosDueno.get(t.id) ?? null,
       suscripcion: resumenSuscripcionTenant(t, sub, ahora),
+      retencion: evaluarRetencionTenant({
+        estado: t.estado,
+        esDemo: t.esDemo,
+        creadoEn: t.creadoEn,
+        telemetria: telemetriaRetencion.get(t.id),
+        ahora,
+      }),
     };
   });
   if (estado) lista = lista.filter((t) => t.estado === estado);
+  if (soloRiesgo) lista = lista.filter((t) => t.retencion.en_riesgo_inactividad);
   return Response.json({ tenants: lista });
 };
 

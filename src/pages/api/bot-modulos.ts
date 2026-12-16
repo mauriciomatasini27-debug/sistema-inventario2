@@ -6,6 +6,7 @@ import { BaseNoDisponible } from "../../lib/server-db.js";
 import { planIncluye } from "../../lib/repos/planes.js";
 import { MODULOS_BOT, rubrosAvanzadosHabilitados } from "../../modules/bot/modulos-rubro.js";
 import { cambiarModuloBot, leerModulosBot } from "../../lib/repos/bot-modulos.js";
+import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { observarNivelBot } from "../../lib/repos/bot-turnos.js";
 
 export const prerender = false;
@@ -82,6 +83,10 @@ export const PATCH: APIRoute = async ({ request }) => {
     }
   }
   const activos = await cambiarModuloBot(tenantId, parsed.data.modulo, parsed.data.activo);
+  void actualizarTelemetriaRetencion(tenantId, {
+    botsActivos: activos.length,
+    ultimaActividadAt: new Date().toISOString(),
+  });
   control.events.push({
     tenantId,
     tipo: parsed.data.activo ? "bot_modulo_activado" : "bot_modulo_desactivado",
