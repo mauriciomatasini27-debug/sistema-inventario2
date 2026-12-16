@@ -456,6 +456,7 @@ type FilaTenantControl = {
   esDemo: boolean;
   rubro: string | null;
   trialHasta: Date | null;
+  createdAt?: Date | null;
 };
 
 // P1-87: la fila de DB pisa estado/plan/slug/nombre/trial/demo/rubro/dueño.
@@ -464,6 +465,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
   for (const f of filas) {
     const previo = control.tenants.get(f.id);
     const trial = f.trialHasta ? f.trialHasta.toISOString() : undefined;
+    const creadoEn = f.createdAt ? f.createdAt.toISOString() : undefined;
     const rubroOk = f.rubro ? rubroSchema.safeParse(f.rubro) : null;
     const desdeDb = {
       nombreComercio: f.nombreComercio,
@@ -474,6 +476,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
       ownerGoogleSub: f.ownerGoogleSub ?? "",
       ...(rubroOk?.success ? { rubro: rubroOk.data } : {}),
       ...(trial ? { trialHasta: trial } : {}),
+      ...(creadoEn ? { creadoEn } : {}),
     };
     if (!previo) {
       control.tenants.set(f.id, { id: f.id, moneda: f.moneda || "ARS", ...desdeDb });
@@ -503,6 +506,7 @@ export async function listarYSincronizarTenantsControl(): Promise<number> {
         esDemo: tenants.esDemo,
         rubro: tenants.rubro,
         trialHasta: tenants.trialHasta,
+        createdAt: tenants.createdAt,
       })
       .from(tenants),
   );

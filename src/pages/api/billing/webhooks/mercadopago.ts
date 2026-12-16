@@ -11,6 +11,9 @@ import {
   permiteBypassTestMpWebhook,
   verificarFirmaMpWebhook,
 } from "../../../../lib/mp-webhook-firma.js";
+import { persistirAsientoAdmin } from "../../../../lib/admin-db.js";
+import { adminStore } from "../../../../lib/admin-store.js";
+import { asentar_cobro } from "../../../../modules/admin/ledger.js";
 import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
@@ -120,6 +123,39 @@ async function procesarPreapproval(
   return Response.json({ tipo: "subscription_preapproval", id: r.preapprovalId, estado: r.estado });
 }
 
+async function registrarCobroAprobadoEnLedger(args: {
+  readonly tenantId: string;
+  readonly pagoId: string;
+  readonly monto: number | null | undefined;
+}): Promise<void> {
+  if (!args.tenantId || typeof args.monto !== "number" || !Number.isFinite(args.monto) || args.monto <= 0) {
+    return;
+  }
+  const montoCentavos = BigInt(Math.round(args.monto * 100));
+  if (montoCentavos <= 0n) return;
+  const r = asentar_cobro({
+    input: {
+      tenantId: args.tenantId,
+      montoCentavos,
+      medio: "mercadopago",
+      referenciaExterna: args.pagoId,
+      idempotencyKey: `mp:cobro:${args.pagoId}`,
+    },
+    creadoPor: "mercadopago:webhook",
+    vistos: new Set([...adminStore.asientos.values()].map((a) => a.idempotencyKey)),
+  });
+  if (!r.ok) return;
+  adminStore.asientos.set(r.asiento.id, { ...r.asiento });
+  void persistirAsientoAdmin({
+    tenantId: args.tenantId,
+    montoCentavos: r.asiento.montoCentavos,
+    medio: r.asiento.medio,
+    referenciaExterna: r.asiento.referenciaExterna,
+    idempotencyKey: r.asiento.idempotencyKey,
+    creadoPor: r.asiento.creadoPor,
+  });
+}
+
 async function procesarPagoAprobadoMp(args: {
   readonly preapprovalId: string;
   readonly tenantId: string | undefined;
@@ -185,13 +221,21 @@ async function procesarPagoAutorizado(
     tenantId,
   );
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
+  const montoNumero = consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount;
+  if (preapprovalId && estado === "aprobado") {
+    await registrarCobroAprobadoEnLedger({
+      tenantId: tenantResuelto,
+      pagoId,
+      monto: montoNumero,
+    });
+  }
   await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
     tenantId: tenantResuelto,
     preapprovalAnterior,
     preapprovalNuevo: preapprovalId,
   });
   const monto = formatearMontoMp(
-    consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount,
+    montoNumero,
     consulta.datos.payment?.currency_id ?? consulta.datos.currency_id,
   );
   await notificarSegunResultadoCobro(notificadores, resultadoCobro, preapprovalId || pagoId, monto);
@@ -227,6 +271,11 @@ async function procesarPago(
   } else if (preapprovalId && estado === "aprobado") {
     const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
     resultadoCobro = aprobado.resultadoCobro;
+    await registrarCobroAprobadoEnLedger({
+      tenantId: aprobado.tenantResuelto,
+      pagoId,
+      monto: consulta.datos.transaction_amount,
+    });
     await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
       tenantId: aprobado.tenantResuelto,
       preapprovalAnterior: aprobado.preapprovalAnterior,

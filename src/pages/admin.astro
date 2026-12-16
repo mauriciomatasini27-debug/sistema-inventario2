@@ -74,6 +74,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .tab-btn { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 999px; padding: 8px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
       .tab-btn[aria-selected="true"] { background: var(--llama); color: var(--color-void); border-color: transparent; }
       .tab-panel[hidden] { display: none; }
+      .tabla-scroll { overflow-x: auto; background: linear-gradient(to left, color-mix(in srgb, var(--tema-linea) 45%, transparent), transparent 14px) right center / 14px 100% no-repeat local, var(--card); }
       a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
       a.btn[hidden] { display: none; }
       .fondo { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-void) 40%, transparent); z-index: 20; }
@@ -155,9 +156,31 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       <div id="error-lista" class="aviso" role="alert" hidden></div>
 
       <div id="panel-finanzas" class="tab-panel" role="tabpanel" aria-labelledby="tab-finanzas" hidden>
-        <section class="card">
-          <h2>Finanzas</h2>
-          <p class="mini">MRR proyectado, cobro real mensual y estado de suscripciones.</p>
+        <div class="kpis" id="fin-kpis" aria-busy="true">
+          <div class="bignum"><b id="fin-mrr-proyectado" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>MRR proyectado</small></div>
+          <div class="bignum"><b id="fin-mrr-cobrado" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>MRR cobrado real (mes AR)</small></div>
+          <div class="bignum"><b id="fin-conv-30d" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Conversión 30d</small></div>
+          <div class="bignum"><b id="fin-conv-60d" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Conversión 60d</small></div>
+        </div>
+        <section class="card tabla-scroll" id="card-fin-rechazados">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+            <h2 style="margin:0;flex:1">Cola prioritaria de cobros rechazados</h2>
+            <button type="button" class="btn" id="btn-refrescar-finanzas">Actualizar</button>
+          </div>
+          <div id="fin-estado" class="mini" role="status" aria-live="polite" style="margin-bottom:12px"></div>
+          <table class="mov" id="fin-rechazados-tabla">
+            <thead>
+              <tr>
+                <th>Comercio</th>
+                <th>Estado</th>
+                <th>Motivo del rechazo</th>
+                <th>Días antes de baja</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="fin-rechazados-body"></tbody>
+          </table>
+          <div id="fin-rechazados-vacio" class="vacio" hidden>No hay comercios con cobros rechazados.</div>
         </section>
       </div>
 
@@ -1173,7 +1196,81 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       }
       $("btn-refrescar-pro")?.addEventListener("click", () => void cargarConsultasPro());
 
-      void Promise.all([cargarTenants(), cargarReportesBadge(), cargarConsultasPro()]);
+      async function cargarFinanzas() {
+        const kpis = $("fin-kpis");
+        const tbody = $("fin-rechazados-body");
+        const vacioFin = $("fin-rechazados-vacio");
+        const est = $("fin-estado");
+        if (!tbody) return;
+        if (kpis) kpis.setAttribute("aria-busy", "true");
+        try {
+          const r = await fetch("/api/admin/finanzas");
+          if (!r.ok) throw new Error(await errorDe(r, "No se pudieron cargar las finanzas."));
+          const data = await r.json();
+          const fmtArs = (n) => `$${Number(n ?? 0).toLocaleString("es-AR")}`;
+          const fmtConv = (el, c) => {
+            if (el && c) el.textContent = `${c.tasa_pct}% (${c.convertidos}/${c.total_pruebas})`;
+          };
+          const elProy = $("fin-mrr-proyectado");
+          const elCob = $("fin-mrr-cobrado");
+          if (elProy) elProy.textContent = fmtArs(data.mrr_proyectado_ars);
+          if (elCob) elCob.textContent = fmtArs(data.mrr_cobrado_real_ars);
+          fmtConv($("fin-conv-30d"), data.conversion_30d);
+          fmtConv($("fin-conv-60d"), data.conversion_60d);
+          const cola = Array.isArray(data.cola_rechazados) ? data.cola_rechazados : [];
+          tbody.replaceChildren();
+          if (vacioFin) vacioFin.hidden = cola.length > 0;
+          if (est) est.textContent = data.mes_ar ? `Mes calendario AR: ${data.mes_ar}` : "";
+          for (const item of cola) {
+            const tr = document.createElement("tr");
+            const badgeCls = item.estado_cobro === "mora" ? "peligro" : "warn";
+            const badgeLbl = item.estado_cobro === "mora" ? "Mora" : "En gracia";
+            const waUrl = urlWhatsAppDueno(item.telefono_whatsapp_e164);
+            const waHtml = waUrl
+              ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
+              : `<span class="mini">Sin WA</span>`;
+            tr.innerHTML = `
+              <td><strong>${esc(item.nombre)}</strong><div class="mini">${esc(etiquetaPlanSuscripcion(item.plan))}</div></td>
+              <td><span class="pill ${badgeCls}">${badgeLbl}</span></td>
+              <td>${esc(item.motivo_rechazo ?? "Sin detalle")}</td>
+              <td class="tnum">${esc(String(item.dias_restantes_baja))} d</td>
+              <td>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  ${waHtml}
+                  <button type="button" class="btn" data-fin-sync="${esc(item.tenant_id)}">Sincronizar MP</button>
+                </div>
+              </td>`;
+            const btnSync = tr.querySelector("[data-fin-sync]");
+            btnSync?.addEventListener("click", async () => {
+              if (btnSync instanceof HTMLButtonElement) btnSync.disabled = true;
+              if (est) est.textContent = `Sincronizando ${item.nombre} con Mercado Pago…`;
+              try {
+                const sr = await fetch("/api/admin/tenants/sincronizar-mp", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ tenant_id: item.tenant_id }),
+                });
+                if (!sr.ok) {
+                  if (est) est.textContent = await errorDe(sr, "No se pudo sincronizar con Mercado Pago.");
+                  return;
+                }
+                if (est) est.textContent = `Sincronizado ${item.nombre}.`;
+                await Promise.all([cargarFinanzas(), cargarTenants()]);
+              } finally {
+                if (btnSync instanceof HTMLButtonElement) btnSync.disabled = false;
+              }
+            });
+            tbody.appendChild(tr);
+          }
+        } catch (e) {
+          if (est) est.textContent = e instanceof Error ? e.message : "Error al cargar finanzas.";
+        } finally {
+          if (kpis) kpis.setAttribute("aria-busy", "false");
+        }
+      }
+      $("btn-refrescar-finanzas")?.addEventListener("click", () => void cargarFinanzas());
+
+      void Promise.all([cargarTenants(), cargarFinanzas(), cargarReportesBadge(), cargarConsultasPro()]);
     </script>
   </body>
 </html>

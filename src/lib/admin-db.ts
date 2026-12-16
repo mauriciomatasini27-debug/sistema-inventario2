@@ -470,6 +470,35 @@ export async function leerAsientosAdminBatch(limite = TOPE_HIDRATAR): Promise<Ad
   }
 }
 
+export async function leerAsientosRecientesAdminBatch(limite = 5000): Promise<AdminAsientoMem[]> {
+  try {
+    const filas = await getControlDb()
+      .select()
+      .from(billingLedgerEntries)
+      .orderBy(desc(billingLedgerEntries.creadoEn))
+      .limit(limite);
+    const salida: AdminAsientoMem[] = [];
+    for (const f of filas) {
+      const creadoEn = isoFecha(f.creadoEn);
+      if (!creadoEn || typeof f.id !== "string" || typeof f.idempotencyKey !== "string") continue;
+      salida.push({
+        id: f.id,
+        tenantId: f.tenantId,
+        montoCentavos: f.montoCentavos,
+        medio: f.medio,
+        referenciaExterna: f.referenciaExterna,
+        idempotencyKey: f.idempotencyKey,
+        asientoCompensatorioDe: f.asientoCompensatorioDe ?? undefined,
+        creadoPor: f.creadoPor,
+        creadoEn,
+      });
+    }
+    return salida;
+  } catch {
+    return [];
+  }
+}
+
 export async function leerEventosVidaAdminBatch(limite = TOPE_HIDRATAR): Promise<AdminEventoVidaMem[]> {
   try {
     const filas = await getControlDb()
