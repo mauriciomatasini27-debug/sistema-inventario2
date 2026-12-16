@@ -344,9 +344,53 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       </div>
 
       <div id="panel-salud" class="tab-panel" role="tabpanel" aria-labelledby="tab-salud" hidden>
-        <section class="card">
-          <h2>Salud técnica y Costos</h2>
-          <p class="mini">Consumo de WhatsApp por comercio, errores de webhooks y cola de conversiones.</p>
+        <div class="kpis" id="salud-kpis" aria-busy="true">
+          <div class="bignum"><b id="salud-total-wa" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Mensajes WhatsApp (mes AR)</small></div>
+          <div class="bignum"><b id="salud-alertas-amarillas" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Alerta amarilla (&ge; 800)</small></div>
+          <div class="bignum"><b id="salud-alertas-rojas" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Alerta roja (&ge; 1.000)</small></div>
+          <div class="bignum"><b id="salud-total-errores" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Errores recientes</small></div>
+        </div>
+
+        <section class="card tabla-scroll" id="card-salud-wa">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+            <h2 style="margin:0;flex:1">Consumo mensual WhatsApp Cloud API</h2>
+            <select id="salud-wa-orden" aria-label="Ordenar consumo de WhatsApp">
+              <option value="desc">Mayor volumen primero</option>
+              <option value="asc">Menor volumen primero</option>
+            </select>
+            <button type="button" class="btn-secundario" id="btn-refrescar-salud">Actualizar</button>
+          </div>
+          <div id="salud-estado" class="mini" role="status" aria-live="polite" style="margin-bottom:12px"></div>
+          <table class="mov" id="salud-wa-tabla">
+            <thead>
+              <tr>
+                <th>Comercio</th>
+                <th>Plan</th>
+                <th>Mensajes (mes AR)</th>
+                <th>Umbral</th>
+              </tr>
+            </thead>
+            <tbody id="salud-wa-body"></tbody>
+          </table>
+          <div id="salud-wa-vacio" class="vacio" hidden>No hay consumo de mensajes registrado en el mes actual.</div>
+        </section>
+
+        <section class="card tabla-scroll" id="card-salud-errores">
+          <h2 style="margin-bottom:12px">Log unificado de errores (Webhooks MP y Outbox Meta/Google)</h2>
+          <table class="mov" id="salud-errores-tabla">
+            <thead>
+              <tr>
+                <th>Origen</th>
+                <th>Evento / Referencia</th>
+                <th>Intentos</th>
+                <th>Detalle</th>
+                <th>Fecha</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="salud-errores-body"></tbody>
+          </table>
+          <div id="salud-errores-vacio" class="vacio" hidden>Sin errores recientes en webhooks ni outbox de conversiones.</div>
         </section>
       </div>
     </div>
@@ -1476,7 +1520,120 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       $("embudo-filtro-utm")?.addEventListener("change", () => void cargarEmbudo());
       $("embudo-filtro-estado")?.addEventListener("change", () => void cargarEmbudo());
 
-      void Promise.all([cargarTenants(), cargarFinanzas(), cargarEmbudo(), cargarReportesBadge(), cargarConsultasPro()]);
+      const ETIQUETA_ALERTA_WA = {
+        normal: ["ok", "Normal (< 800)"],
+        amarilla: ["warn", "Amarilla (≥ 800)"],
+        roja: ["peligro", "Roja (≥ 1.000)"],
+      };
+      const ETIQUETA_ORIGEN_ERROR = {
+        mercadopago_webhook: "Mercado Pago",
+        meta_capi: "Meta CAPI",
+        google_data_manager: "Google Data Manager",
+      };
+
+      async function cargarSaludTecnica() {
+        const kpis = $("salud-kpis");
+        const est = $("salud-estado");
+        const waBody = $("salud-wa-body");
+        const waVacio = $("salud-wa-vacio");
+        const errBody = $("salud-errores-body");
+        const errVacio = $("salud-errores-vacio");
+        if (kpis) kpis.setAttribute("aria-busy", "true");
+        const orden = $("salud-wa-orden")?.value === "asc" ? "asc" : "desc";
+        try {
+          const r = await fetch(`/api/admin/salud-tecnica?orden=${encodeURIComponent(orden)}`);
+          if (!r.ok) {
+            if (est) est.textContent = "No se pudo cargar Salud técnica y Costos.";
+            return;
+          }
+          const data = await r.json();
+          const res = data.resumen ?? {};
+          $("salud-total-wa").textContent = String(res.total_mensajes_mes ?? 0);
+          $("salud-alertas-amarillas").textContent = String(res.alertas_amarillas ?? 0);
+          $("salud-alertas-rojas").textContent = String(res.alertas_rojas ?? 0);
+          $("salud-total-errores").textContent = String(res.errores_recientes ?? 0);
+
+          const consumo = Array.isArray(data.consumo_wa) ? data.consumo_wa : [];
+          if (waBody && waVacio) {
+            waVacio.hidden = consumo.length > 0;
+            waBody.innerHTML = consumo
+              .map((c) => {
+                const [cls, lbl] = ETIQUETA_ALERTA_WA[c.alerta] ?? ["neutro", c.alerta];
+                const titulo = c.nombre || c.slug || c.tenant_id;
+                return `<tr>
+                  <td><b>${esc(titulo)}</b></td>
+                  <td>${esc(c.plan)}</td>
+                  <td class="tnum">${Number(c.mensajes_mes ?? 0)}</td>
+                  <td><span class="pill ${cls}">${esc(lbl)}</span></td>
+                </tr>`;
+              })
+              .join("");
+          }
+
+          const errores = Array.isArray(data.errores) ? data.errores : [];
+          if (errBody && errVacio) {
+            errVacio.hidden = errores.length > 0;
+            errBody.innerHTML = errores
+              .map((err) => {
+                const origenLbl = ETIQUETA_ORIGEN_ERROR[err.origen] ?? err.origen;
+                const fecha = err.ocurrido_en ? new Date(err.ocurrido_en).toLocaleString("es-AR") : "—";
+                const accion = err.reintentable && err.evento_id
+                  ? `<button type="button" class="btn-secundario" data-reintentar-outbox="${esc(err.evento_id)}">Reintentar</button>`
+                  : `<span class="mini">—</span>`;
+                return `<tr>
+                  <td><span class="pill ${err.origen === "mercadopago_webhook" ? "warn" : "peligro"}">${esc(origenLbl)}</span></td>
+                  <td><div><b>${esc(err.tipo_evento)}</b></div><div class="mini">${esc(err.referencia)}</div></td>
+                  <td class="tnum">${Number(err.intentos ?? 1)}</td>
+                  <td>${esc(err.detalle)}</td>
+                  <td>${esc(fecha)}</td>
+                  <td>${accion}</td>
+                </tr>`;
+              })
+              .join("");
+
+            errBody.querySelectorAll("[data-reintentar-outbox]").forEach((btn) => {
+              btn.addEventListener("click", async () => {
+                const eventoId = btn.getAttribute("data-reintentar-outbox");
+                if (!eventoId) return;
+                btn.disabled = true;
+                if (est) est.textContent = "Reintentando envío del evento…";
+                try {
+                  const resp = await fetch("/api/admin/salud-tecnica/reintentar-outbox", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ evento_id: eventoId }),
+                  });
+                  const body = await resp.json().catch((err) => {
+                    console.warn("reintentar-outbox: respuesta sin JSON", err);
+                    return {};
+                  });
+                  if (resp.ok) {
+                    if (est) est.textContent = "Evento reintentado y enviado correctamente.";
+                    await cargarSaludTecnica();
+                  } else if (resp.status !== 401) {
+                    if (est) est.textContent = body.error ?? "No se pudo reintentar el evento.";
+                  }
+                } finally {
+                  btn.disabled = false;
+                }
+              });
+            });
+          }
+
+          if (est) {
+            est.textContent = `Mes ${esc(data.mes ?? "")} · ${consumo.length} comercio(s) con consumo · ${errores.length} error(es) reciente(s)`;
+          }
+        } catch (e) {
+          if (est) est.textContent = e instanceof Error ? e.message : "Error al cargar Salud técnica.";
+        } finally {
+          if (kpis) kpis.setAttribute("aria-busy", "false");
+        }
+      }
+
+      $("btn-refrescar-salud")?.addEventListener("click", () => void cargarSaludTecnica());
+      $("salud-wa-orden")?.addEventListener("change", () => void cargarSaludTecnica());
+
+      void Promise.all([cargarTenants(), cargarFinanzas(), cargarEmbudo(), cargarSaludTecnica(), cargarReportesBadge(), cargarConsultasPro()]);
     </script>
   </body>
 </html>

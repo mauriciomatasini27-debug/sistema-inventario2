@@ -14,7 +14,7 @@ import {
 import { persistirAsientoAdmin } from "../../../../lib/admin-db.js";
 import { adminStore } from "../../../../lib/admin-store.js";
 import { asentar_cobro } from "../../../../modules/admin/ledger.js";
-import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
+import { reclamarEventoMp, registrarErrorWebhookMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
   planIdDePreapproval,
@@ -102,8 +102,17 @@ function idEventoDesdeCuerpoMp(body: unknown): string | null {
   return null;
 }
 
-function respuestaMpNoDisponible(motivo: "sin_credenciales" | "red" | "http"): Response {
+function respuestaMpNoDisponible(
+  motivo: "sin_credenciales" | "red" | "http",
+  preapprovalId?: string | null,
+): Response {
   const status = motivo === "sin_credenciales" ? 503 : 502;
+  registrarErrorWebhookMp({
+    clave: `mp:error:${Date.now()}`,
+    preapprovalId: preapprovalId ?? null,
+    estado: "mp_no_disponible",
+    detalle: `Mercado Pago no disponible (${motivo}, HTTP ${status})`,
+  });
   return Response.json({ error: "mp_no_disponible", motivo }, { status });
 }
 
@@ -323,6 +332,12 @@ async function procesarEventoMp(
     return await procesarPago(dataId, eventoId, notificadores);
   } catch (e) {
     if (e instanceof BaseNoDisponible) {
+      registrarErrorWebhookMp({
+        clave: `mp:${tipo}:${dataId}`,
+        preapprovalId: dataId || null,
+        estado: "base_no_disponible",
+        detalle: `Base no disponible al procesar ${tipo}`,
+      });
       return Response.json({ error: "base_no_disponible" }, { status: 503 });
     }
     throw e;
@@ -364,6 +379,12 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
               : verificacion.codigo === "sin_secreto"
                 ? "sin secreto configurado"
                 : "firma inválida";
+        registrarErrorWebhookMp({
+          clave: `mp:firma:${dataId ?? "sin_id"}`,
+          preapprovalId: dataId ?? null,
+          estado: "firma_invalida",
+          detalle: `Webhook MP rechazado: ${error}`,
+        });
         return Response.json({ error }, { status: 401 });
       }
     }
@@ -385,7 +406,15 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
         occurredAt: parsed.data.occurred_at,
       });
     } catch (e) {
-      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      if (e instanceof BaseNoDisponible) {
+        registrarErrorWebhookMp({
+          clave: k,
+          preapprovalId: parsed.data.preapproval_id,
+          estado: "base_no_disponible",
+          detalle: "Base no disponible al registrar estado de cobro MP",
+        });
+        return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      }
       throw e;
     }
     await notificarSegunResultadoCobro(notificadores, resultadoCobro, parsed.data.preapproval_id);

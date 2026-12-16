@@ -62,24 +62,34 @@ export function construirPayloadMetaCapi(evento: EventoOutboxConversion): {
   return { data: [entry] };
 }
 
+export function construirSolicitudMetaCapi(
+  evento: EventoOutboxConversion,
+  cred: CredencialesMetaCapi,
+): {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly body: Record<string, unknown>;
+} {
+  return {
+    url: `https://graph.facebook.com/${cred.apiVersion}/${cred.pixelId}/events`,
+    headers: {
+      Authorization: `Bearer ${cred.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: construirPayloadMetaCapi(evento),
+  };
+}
+
 export async function despacharConversionesMetaCapi(): Promise<ResumenDespachoOutbox> {
   const cred = credencialesMetaCapiDesdeEnv();
   if (!cred) {
     return { ok: false, error: "sin_credenciales", procesados: 0, enviados: 0, reintentos: 0, errores: 0 };
   }
 
-  const url = `https://graph.facebook.com/${cred.apiVersion}/${cred.pixelId}/events`;
   return despacharLoteOutboxHttp({
     destino: "meta_capi",
     etiquetaLog: "meta-capi",
     secretos: [cred.accessToken],
-    construirSolicitud: (evento) => ({
-      url,
-      headers: {
-        Authorization: `Bearer ${cred.accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: construirPayloadMetaCapi(evento),
-    }),
+    construirSolicitud: (evento) => construirSolicitudMetaCapi(evento, cred),
   });
 }

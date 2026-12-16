@@ -764,3 +764,9 @@ export function crearAlmacenProspectos(): AlmacenVivo<Prospecto> {
 export function crearAlmacenConversionesOutbox(): Almacen<EventoOutboxConversion> {
   return crearAlmacenVivo(control.conversionesOutbox);
 }
+
+export function crearAlmacenMpWebhookErrores(): AlmacenVivo<
+  import("../../modules/admin/salud-tecnica.js").ErrorWebhookMp
+> {
+  return crearAlmacenVivo(control.mpWebhookErrores);
+}

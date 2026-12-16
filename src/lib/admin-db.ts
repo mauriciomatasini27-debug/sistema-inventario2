@@ -6,6 +6,11 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getControlDb } from "./db.js";
 import type { ActoAdmin } from "../modules/admin/actos.js";
+import type { ErrorWebhookMp } from "../modules/admin/salud-tecnica.js";
+import type { EventoOutboxConversion } from "../modules/ventas/outbox-conversiones.js";
+import { listarConversionesOutbox } from "./repos/conversiones-outbox.js";
+import { listarErroresWebhookMp } from "./repos/mp-webhooks.js";
+import { leerUsoMensualWhatsappPorTenant } from "./repos/salud-tecnica-wa.js";
 import {
   adminAuditLog,
   billingLedgerEntries,
@@ -1027,4 +1032,19 @@ export async function leerTelemetriaRetencionAdminBatch(
     });
   }
   return salida;
+}
+
+export async function leerUsoMensualWhatsappAdmin(args: {
+  readonly tenantIds: readonly string[];
+  readonly mes?: string;
+}): Promise<Map<string, number>> {
+  return leerUsoMensualWhatsappPorTenant(args);
+}
+
+export async function leerErroresWebhookMpAdmin(limite = 50): Promise<readonly ErrorWebhookMp[]> {
+  return listarErroresWebhookMp(limite);
+}
+
+export function leerOutboxConversionesAdmin(): readonly EventoOutboxConversion[] {
+  return listarConversionesOutbox();
 }

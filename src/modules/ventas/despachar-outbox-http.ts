@@ -76,6 +76,61 @@ async function enviarEventoHttp(opts: {
   }
 }
 
+export async function despacharEventoOutboxHttp(opts: {
+  readonly evento: EventoOutboxConversion;
+  readonly etiquetaLog: string;
+  readonly secretos: readonly string[];
+  readonly solicitud: {
+    readonly url: string;
+    readonly headers: Record<string, string>;
+    readonly body: Record<string, unknown>;
+  };
+  readonly fetchFn?: FetchOutboxHttp;
+  readonly ahoraMs?: number;
+}): Promise<{
+  readonly estado: "enviado" | "pendiente" | "error";
+  readonly intentos: number;
+  readonly ultimoError: string | null;
+}> {
+  const ahoraMs = opts.ahoraMs ?? Date.now();
+  const ahoraIso = new Date(ahoraMs).toISOString();
+  const fetchFn = opts.fetchFn ?? (fetch as unknown as FetchOutboxHttp);
+
+  const resultado = await enviarEventoHttp({
+    etiquetaLog: opts.etiquetaLog,
+    ...opts.solicitud,
+    fetchFn,
+    timeoutMs: TIMEOUT_OUTBOX_MS,
+  });
+  const nuevosIntentos = opts.evento.intentos + 1;
+  let estado: "enviado" | "pendiente" | "error";
+  let proximoReintentoEn: string | null = null;
+  let ultimoError: string | null = null;
+
+  if (resultado.ok) {
+    estado = "enviado";
+  } else {
+    ultimoError = redactarErrorOutbox(resultado.detalle, opts.secretos);
+    if (nuevosIntentos >= MAX_INTENTOS_OUTBOX) {
+      estado = "error";
+    } else {
+      estado = "pendiente";
+      proximoReintentoEn = new Date(ahoraMs + calcularBackoffOutboxMs(nuevosIntentos)).toISOString();
+    }
+  }
+
+  actualizarEventoOutboxConversion({
+    claveIdempotencia: opts.evento.claveIdempotencia,
+    estado,
+    intentos: nuevosIntentos,
+    proximoReintentoEn,
+    ultimoError,
+    actualizadoEn: ahoraIso,
+  });
+
+  return { estado, intentos: nuevosIntentos, ultimoError };
+}
+
 export async function despacharLoteOutboxHttp(opts: {
   readonly destino: DestinoConversion;
   readonly etiquetaLog: string;
@@ -87,7 +142,6 @@ export async function despacharLoteOutboxHttp(opts: {
   };
 }): Promise<ResumenDespachoOutbox> {
   const ahoraMs = Date.now();
-  const ahoraIso = new Date(ahoraMs).toISOString();
   const fetchFn = fetch as unknown as FetchOutboxHttp;
 
   const pendientes = listarConversionesOutboxListas({
@@ -101,41 +155,17 @@ export async function despacharLoteOutboxHttp(opts: {
   let errores = 0;
 
   for (const evento of pendientes) {
-    const solicitud = opts.construirSolicitud(evento);
-    const resultado = await enviarEventoHttp({
+    const res = await despacharEventoOutboxHttp({
+      evento,
       etiquetaLog: opts.etiquetaLog,
-      ...solicitud,
+      secretos: opts.secretos,
+      solicitud: opts.construirSolicitud(evento),
       fetchFn,
-      timeoutMs: TIMEOUT_OUTBOX_MS,
+      ahoraMs,
     });
-    const nuevosIntentos = evento.intentos + 1;
-    let estado: "enviado" | "pendiente" | "error";
-    let proximoReintentoEn: string | null = null;
-    let ultimoError: string | null = null;
-
-    if (resultado.ok) {
-      estado = "enviado";
-      enviados++;
-    } else {
-      ultimoError = redactarErrorOutbox(resultado.detalle, opts.secretos);
-      if (nuevosIntentos >= MAX_INTENTOS_OUTBOX) {
-        estado = "error";
-        errores++;
-      } else {
-        estado = "pendiente";
-        proximoReintentoEn = new Date(ahoraMs + calcularBackoffOutboxMs(nuevosIntentos)).toISOString();
-        reintentos++;
-      }
-    }
-
-    actualizarEventoOutboxConversion({
-      claveIdempotencia: evento.claveIdempotencia,
-      estado,
-      intentos: nuevosIntentos,
-      proximoReintentoEn,
-      ultimoError,
-      actualizadoEn: ahoraIso,
-    });
+    if (res.estado === "enviado") enviados++;
+    else if (res.estado === "error") errores++;
+    else reintentos++;
   }
 
   return {
