@@ -1,4 +1,4 @@
-import type { EstadoCobroSuscripcion } from "../../db/schema-planes.js";
+import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../../db/schema-planes.js";
 import { fechaAR, parseFechaAR, type FechaAR } from "../../lib/fecha-ar.js";
 
 const DIA_MS_AR = 86_400_000;
@@ -14,6 +14,7 @@ export interface EntradaPrueba {
   readonly esDemo?: boolean | undefined;
   readonly trialHasta: string | Date | null | undefined;
   readonly estadoCobro?: EstadoCobroSuscripcion | null | undefined;
+  readonly origen?: OrigenSuscripcion | null | undefined;
   readonly hoy?: FechaAR | undefined;
   readonly ahora?: Date | number | undefined;
 }
@@ -46,6 +47,9 @@ export function evaluarPrueba(entrada: EntradaPrueba): EstadoPrueba {
     (Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / DIA_MS_AR,
   );
   if (diffDias < 0) {
+    if (entrada.origen === "mercadopago" && entrada.estadoCobro === "prueba") {
+      return { en_prueba: false, dias_restantes: 0, prueba_vencida: false, hasta };
+    }
     return { en_prueba: false, dias_restantes: 0, prueba_vencida: true, hasta };
   }
   return { en_prueba: true, dias_restantes: diffDias, prueba_vencida: false, hasta };

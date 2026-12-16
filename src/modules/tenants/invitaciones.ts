@@ -27,6 +27,7 @@ export interface RegistroInvitacion {
   expiraAt: string;
   creadaPor?: string | undefined;
   aceptadaPor?: string | undefined;
+  telefonoE164?: string | null | undefined;
 }
 
 export function hashToken(token: string): string {
@@ -41,6 +42,7 @@ export function crearInvitacion(input: {
   creadaPor?: string | undefined;
   ahora?: Date | undefined;
   diasVigencia?: number | undefined;
+  telefonoE164?: string | null | undefined;
 }): { tokenPlano: string; registro: RegistroInvitacion } {
   const ahora = input.ahora ?? new Date();
   // Por qué 256 bits y guardar solo el hash: el email viaja por correo y el
@@ -59,6 +61,7 @@ export function crearInvitacion(input: {
       estado: "pendiente",
       expiraAt: new Date(ahora.getTime() + dias * 24 * 3600 * 1000).toISOString(),
       creadaPor: input.creadaPor,
+      ...(input.telefonoE164 ? { telefonoE164: input.telefonoE164 } : {}),
     },
   };
 }

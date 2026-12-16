@@ -514,6 +514,7 @@ export interface ControlInvitation {
   expiraAt: string;
   creadaPor?: string | undefined;
   aceptadaPor?: string | undefined;
+  telefonoE164?: string | null | undefined;
 }
 
 export interface ControlSession {

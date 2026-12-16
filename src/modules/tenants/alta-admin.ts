@@ -61,9 +61,10 @@ export function validarAltaAdmin(body: Record<string, unknown>):
 
 export function armarInvitacionDueno(input: {
   tenantId: string;
-  email: string;
+  email?: string | null | undefined;
   creadaPor: string;
   ahora?: Date;
+  telefonoE164?: string | null | undefined;
 }): { tokenPlano: string; registro: RegistroInvitacion } {
   return crearInvitacion({
     tenantId: input.tenantId,
@@ -72,5 +73,6 @@ export function armarInvitacionDueno(input: {
     permisos: [],
     creadaPor: input.creadaPor,
     ahora: input.ahora,
+    telefonoE164: input.telefonoE164,
   });
 }

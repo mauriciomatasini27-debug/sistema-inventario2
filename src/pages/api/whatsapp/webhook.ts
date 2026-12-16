@@ -54,7 +54,16 @@ import {
 } from "../../../modules/whatsapp/ocr-borrador.js";
 import { RESPUESTA_NO_VINCULADO, resolver_comercio } from "../../../modules/whatsapp/resolucion.js";
 import { actualizarProspectoBot, obtenerProspectoPorTelefono, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
-import { avanzarBotVentas, esBotonVentas } from "../../../modules/ventas/bot-ventas.js";
+import {
+  avanzarBotVentas,
+  DIAS_PRUEBA_GRATIS_MP,
+  esBotonVentas,
+  payloadFalloMercadoPago,
+  payloadLinkMercadoPago,
+} from "../../../modules/ventas/bot-ventas.js";
+import { planDe, resolverCatalogo } from "../../../modules/planes/catalogo.js";
+import { crearPreaprobacionSuscripcionMp } from "../../../modules/planes/proveedor.js";
+import { crearConsultaPro } from "../../../lib/consultas-pro.js";
 import { atender_alertas, emitir_contexto, redactarConsulta, redactarFicha, resolver_seleccion } from "../../../modules/whatsapp/servicio.js";
 import { crearTransporteCloud, marcarLeidoCloud, normalizarAdjuntoEntrada, normalizarBotonEntrada, normalizarEntrada, normalizarReferralEntrada, type ReferralWA, type ResultadoEnvioTransporte, type WhatsAppTransport } from "../../../modules/whatsapp/transport.js";
 import type { PayloadEnvio } from "../../../modules/whatsapp/envio.js";
@@ -1079,9 +1088,73 @@ export const POST: APIRoute = async ({ request }) => {
         botonId: msg.boton,
         ahoraIso: new Date(ahoraMs).toISOString(),
       });
+      let consultaProId: string | undefined;
+      if (paso.efecto?.tipo === "crear_consulta_pro") {
+        try {
+          const consulta = await crearConsultaPro({
+            nombre: prospecto.nombre ?? "Prospecto WhatsApp",
+            comercio: prospecto.rubro ?? "Sin rubro especificado",
+            telefono: prospecto.telefonoE164,
+            email: prospecto.email,
+            mensaje: `Solicitud de Plan Pro desde bot de ventas WhatsApp (prospecto ${prospecto.id})`,
+          });
+          consultaProId = consulta.id;
+        } catch (e) {
+          console.error("[whatsapp] error creando Consulta Pro", e);
+          const enviado = await responder({
+            toE164: msg.remitente,
+            wamidEntrante: msg.wamid,
+            texto: "No pudimos registrar tu Consulta Pro en este momento. Por favor, reintentá en unos minutos.",
+            cred,
+          });
+          return Response.json({ ok: true, accion: "ventas_bot", etapa: prospecto.pasoBot, enviado });
+        }
+      }
+      if (paso.efecto?.tipo === "crear_preapproval_mp") {
+        await actualizarProspectoBot({
+          telefonoE164: msg.remitente,
+          patch: paso.patch,
+          ahoraMs,
+        });
+        const plan = planDe(resolverCatalogo(), paso.efecto.planId);
+        const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
+        const mp = await crearPreaprobacionSuscripcionMp({
+          externalReference: `prospecto:${prospecto.id}`,
+          planId: plan.id,
+          montoArs: plan.precioMensualArs,
+          payerEmail: paso.efecto.email,
+          backUrl,
+          freeTrialDays: DIAS_PRUEBA_GRATIS_MP,
+        });
+        if (!mp.ok) {
+          const enviado = await responderPayload(
+            { toE164: msg.remitente, wamidEntrante: msg.wamid, cred },
+            payloadFalloMercadoPago({ planNombre: plan.nombre, email: paso.efecto.email }),
+          );
+          return Response.json({ ok: true, accion: "ventas_bot", etapa: "email_capturado", enviado });
+        }
+        await actualizarProspectoBot({
+          telefonoE164: msg.remitente,
+          patch: {
+            estado: "link_mp_enviado",
+            pasoBot: "link_mp_enviado",
+            preapprovalId: mp.preapprovalId,
+            preapprovalInitPoint: mp.initPoint,
+          },
+          ahoraMs,
+        });
+        const enviado = await responderPayload(
+          { toE164: msg.remitente, wamidEntrante: msg.wamid, cred },
+          payloadLinkMercadoPago({ planNombre: plan.nombre, initPoint: mp.initPoint }),
+        );
+        return Response.json({ ok: true, accion: "ventas_bot", etapa: "link_mp_enviado", enviado });
+      }
       await actualizarProspectoBot({
         telefonoE164: msg.remitente,
-        patch: paso.patch,
+        patch: {
+          ...paso.patch,
+          ...(consultaProId ? { consultaProId } : {}),
+        },
         ahoraMs,
       });
       const enviado = await responderPayload(

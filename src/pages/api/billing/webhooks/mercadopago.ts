@@ -25,6 +25,14 @@ import {
   type ResultadoEstadoCobroMp,
 } from "../../../../lib/repos/planes.js";
 import {
+  obtenerProspectoPorId,
+  obtenerProspectoPorPreapprovalId,
+} from "../../../../lib/repos/prospectos.js";
+import {
+  enviarBienvenidaActivacionWa,
+  provisionarProspectoPorPreapproval,
+} from "../../../../modules/ventas/provision-prospecto.js";
+import {
   cancelarPreaprobacionMercadoPago as cancelarPreaprobacionMercadoPagoDefault,
 } from "../../../../modules/planes/cancelar-mp.js";
 import {
@@ -208,16 +216,61 @@ async function procesarPreapproval(
   preapprovalId: string,
   eventoId: string | null,
   notificadores: NotificadoresMpWebhook,
+  requestUrl: string,
 ): Promise<Response> {
   const consulta = await consultarPreapprovalMp(preapprovalId);
   if (!consulta.ok) return respuestaMpNoDisponible(consulta.motivo);
   const datos = consulta.datos;
   const estado = normalizarEstadoPreapprovalMp(datos.status);
-  const tenantId =
+  const refExterna =
     typeof datos.external_reference === "string" && datos.external_reference.trim()
       ? datos.external_reference.trim()
       : undefined;
   const planDetectado = (await planIdDePreapproval(preapprovalId)) ?? planIdDeReasonMp(datos.reason);
+  const prospecto =
+    (await obtenerProspectoPorPreapprovalId(preapprovalId)) ??
+    (refExterna?.startsWith("prospecto:")
+      ? await obtenerProspectoPorId(refExterna.slice("prospecto:".length))
+      : null);
+
+  if (prospecto && !prospecto.tenantId) {
+    const clave = claveEventoMp("subscription_preapproval", preapprovalId, eventoId, estado);
+    if (estado !== "authorized") {
+      const nuevo = await reclamarEventoMp(clave, preapprovalId, estado ?? "desconocido", undefined);
+      if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
+      return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado: estado ?? "ignorado" });
+    }
+    const planId = prospecto.planElegido ?? planDetectado ?? "basico";
+    const prov = await provisionarProspectoPorPreapproval({
+      prospecto,
+      preapprovalId,
+      planId,
+      origenUrl: new URL(requestUrl).origin,
+    });
+    const nuevo = await reclamarEventoMp(clave, preapprovalId, estado, prov.tenantId);
+    if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
+    await enviarBienvenidaActivacionWa({
+      prospecto,
+      nombreComercio: prov.nombreComercio,
+      planId: prov.planId,
+      linkActivacion: prov.linkActivacion,
+    });
+    const monto = formatearMontoMp(
+      datos.auto_recurring?.transaction_amount,
+      datos.auto_recurring?.currency_id,
+    );
+    await notificarOperadorBestEffort(notificadores.activar, {
+      tenantId: prov.tenantId,
+      plan: prov.planId,
+      referencia: preapprovalId,
+      monto,
+    });
+    return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado });
+  }
+
+  const tenantId =
+    prospecto?.tenantId ??
+    (refExterna && !refExterna.startsWith("prospecto:") ? refExterna : undefined);
   // P1-91: el estado se aplica antes del reclamo: si la base falla, el evento no
   // queda marcado y MP puede reintentarlo. Las escrituras son idempotentes.
   const resultadoPreapproval = estado
@@ -368,12 +421,13 @@ async function procesarEventoMp(
   dataId: string,
   eventoId: string | null,
   notificadores: NotificadoresMpWebhook,
+  requestUrl: string,
 ): Promise<Response> {
   if (!TOPICOS_CONSULTA.has(tipo)) return Response.json({ ignorado: true, tipo });
   if (!dataId) return Response.json({ error: "data.id requerido" }, { status: 422 });
   try {
     if (tipo === "subscription_preapproval") {
-      return await procesarPreapproval(dataId, eventoId, notificadores);
+      return await procesarPreapproval(dataId, eventoId, notificadores, requestUrl);
     }
     if (tipo === "subscription_authorized_payment") {
       return await procesarPagoAutorizado(dataId, eventoId, notificadores);
@@ -431,7 +485,7 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
     }
 
     const tipo = url.searchParams.get("type") ?? tipoDesdeCuerpoMp(body);
-    if (tipo) return procesarEventoMp(tipo, dataId ?? "", idEventoDesdeCuerpoMp(body), notificadores);
+    if (tipo) return procesarEventoMp(tipo, dataId ?? "", idEventoDesdeCuerpoMp(body), notificadores, request.url);
 
     const parsed = esquemaCuerpo.safeParse(body);
     if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });

@@ -18,6 +18,7 @@ export async function tenantEnPruebaVencida(tenantId: string): Promise<boolean> 
     esDemo: tenant.esDemo,
     trialHasta: tenant.trialHasta,
     estadoCobro: activa?.estadoCobro ?? null,
+    origen: activa?.origen ?? null,
   });
 }
 

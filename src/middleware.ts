@@ -18,7 +18,7 @@ import { conTenant } from "./lib/tenant-mode.js";
 import { BaseNoDisponible } from "./lib/server-db.js";
 import { leerSuscripcionActiva } from "./lib/repos/planes.js";
 import { esPruebaVencida } from "./modules/planes/prueba.js";
-import type { EstadoCobroSuscripcion } from "./db/schema-planes.js";
+import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "./db/schema-planes.js";
 
 async function correrConTenant(tenantId: string, fn: () => Promise<Response>): Promise<Response> {
   try {
@@ -46,7 +46,10 @@ function conNoStore(resp: Response): Response {
 
 async function evaluarPruebaEnTenant(
   tenantId: string,
-  construirRespuesta: (estadoCobro: EstadoCobroSuscripcion | null | undefined) => Response | null,
+  construirRespuesta: (
+    estadoCobro: EstadoCobroSuscripcion | null | undefined,
+    origen: OrigenSuscripcion | null | undefined,
+  ) => Response | null,
   next: () => Promise<Response>,
 ): Promise<Response> {
   const tenant = control.tenants.get(tenantId);
@@ -56,7 +59,7 @@ async function evaluarPruebaEnTenant(
   return correrConTenant(tenantId, async () => {
     // PRD-PLAN-01 [tenant]: en arranque en frío la suscripción viene de la base del tenant.
     const activa = await leerSuscripcionActiva(tenantId);
-    const resp = construirRespuesta(activa?.estadoCobro ?? null);
+    const resp = construirRespuesta(activa?.estadoCobro ?? null, activa?.origen ?? null);
     return resp ?? next();
   });
 }
@@ -109,7 +112,12 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
         const tenant = control.tenants.get(gate.tenantId);
         if (tenant && esPruebaVencida({ esDemo: tenant.esDemo, trialHasta: tenant.trialHasta, estadoCobro: null })) {
           const activa = await leerSuscripcionActiva(gate.tenantId);
-          const respPrueba = respuestaPruebaVencida(request, gate.tenantId, activa?.estadoCobro ?? null);
+          const respPrueba = respuestaPruebaVencida(
+            request,
+            gate.tenantId,
+            activa?.estadoCobro ?? null,
+            activa?.origen ?? null,
+          );
           if (respPrueba) return respPrueba;
         }
       }
@@ -135,7 +143,8 @@ export const onRequest = defineMiddleware(async ({ request, url }, next) => {
         return conNoStore(
           await evaluarPruebaEnTenant(
             tenantWeb.tenantId,
-            (estadoCobro) => respuestaPruebaVencidaWeb(request, url, tenantWeb.tenantId, estadoCobro),
+            (estadoCobro, origen) =>
+              respuestaPruebaVencidaWeb(request, url, tenantWeb.tenantId, estadoCobro, origen),
             next,
           ),
         );
