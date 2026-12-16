@@ -87,6 +87,7 @@ export const subscriptions = pgTable(
     hasta: timestamp("hasta"),
     proximoCobro: timestamp("proximo_cobro"),
     fechaPrimerRechazo: timestamp("fecha_primer_rechazo"),
+    motivoRechazo: text("motivo_rechazo"),
     planProgramado: text("plan_programado").references(() => plans.id, { onDelete: "set null" }),
     proveedor: text("proveedor").notNull().default("manual"),
     proveedorRef: text("proveedor_ref"),

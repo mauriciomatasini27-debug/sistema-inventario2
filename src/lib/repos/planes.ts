@@ -114,7 +114,7 @@ export function olvidarMoraCobroEnMemoria(): void {
   reiniciarActualizadorPreaprobacionMp();
 }
 
-const COLUMNAS_ESTADO_COBRO = ["estado_cobro", "proximo_cobro", "fecha_primer_rechazo"] as const;
+const COLUMNAS_ESTADO_COBRO = ["estado_cobro", "proximo_cobro", "fecha_primer_rechazo", "motivo_rechazo"] as const;
 
 function esColumnaFaltantePg(err: unknown, columnas: ReadonlyArray<string>): boolean {
   let cur: unknown = err;
@@ -353,6 +353,7 @@ async function persistirEstadoCobroEnDb(
   tenantId: string,
   estado: "activo" | "gracia" | "suspendido",
   ahora: Date,
+  motivoRechazo?: string | null,
 ): Promise<ResultadoEstadoCobroMp | null> {
   const db = dbVivaTenant();
   if (!db) return null;
@@ -364,6 +365,7 @@ async function persistirEstadoCobroEnDb(
         desde: subscriptions.desde,
         estadoCobro: subscriptions.estadoCobro,
         fechaPrimerRechazo: subscriptions.fechaPrimerRechazo,
+        motivoRechazo: subscriptions.motivoRechazo,
       })
       .from(subscriptions)
       .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
@@ -376,17 +378,18 @@ async function persistirEstadoCobroEnDb(
       const proximoCobro = inicioDiaAR(finDeCicloMensual(f.desde ?? ahora, ahora));
       await db
         .update(subscriptions)
-        .set({ estadoCobro: "activa", fechaPrimerRechazo: null, proximoCobro })
+        .set({ estadoCobro: "activa", fechaPrimerRechazo: null, motivoRechazo: null, proximoCobro })
         .where(eq(subscriptions.id, f.id));
       return { tenantId, planId, estadoCobro: "activa", anteriorEstadoCobro };
     }
     const fechaPrimerRechazo = f.fechaPrimerRechazo ?? ahora;
+    const motivoResuelto = motivoRechazo ?? f.motivoRechazo ?? null;
     const enMora =
       estado === "suspendido" || ahora.getTime() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
     const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
     await db
       .update(subscriptions)
-      .set({ estadoCobro, fechaPrimerRechazo })
+      .set({ estadoCobro, fechaPrimerRechazo, motivoRechazo: motivoResuelto })
       .where(eq(subscriptions.id, f.id));
     return { tenantId, planId, estadoCobro, anteriorEstadoCobro };
   } catch (e) {
@@ -407,7 +410,7 @@ export async function registrarEstadoCobroMp(args: {
   if (!tenantId) return null;
   const ahora = args.occurredAt ? new Date(args.occurredAt) : new Date();
   const mem = aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora, args.motivoRechazo);
-  const dbRes = await persistirEstadoCobroEnDb(tenantId, args.estado, ahora);
+  const dbRes = await persistirEstadoCobroEnDb(tenantId, args.estado, ahora, args.motivoRechazo);
   if (dbRes) {
     return { ...dbRes, avisoRechazoYaEnviado: mem.avisoRechazoYaEnviado };
   }
@@ -734,6 +737,7 @@ function filaASuscripcion(f: typeof subscriptions.$inferSelect): Suscripcion {
     origen: normalizarOrigen(f.proveedor),
     proximoCobro: f.proximoCobro ?? null,
     fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+    ...(f.motivoRechazo != null ? { motivoRechazo: f.motivoRechazo } : {}),
     proveedorRef: f.proveedorRef ?? null,
     ...(f.precioMensualArsCustom != null ? { precioMensualArsCustom: f.precioMensualArsCustom } : {}),
     ...(f.cupoEmpleadosCustom != null ? { cupoEmpleadosCustom: f.cupoEmpleadosCustom } : {}),
@@ -907,6 +911,7 @@ async function seleccionarSuscripcionEnDb(
       origen: normalizarOrigen(f.proveedor),
       proximoCobro: mem?.proximoCobro ?? null,
       fechaPrimerRechazo: mem?.fechaPrimerRechazo ?? null,
+      ...(mem?.motivoRechazo != null ? { motivoRechazo: mem.motivoRechazo } : {}),
       proveedorRef: f.proveedorRef ?? null,
       ...(mem?.precioMensualArsCustom != null ? { precioMensualArsCustom: mem.precioMensualArsCustom } : {}),
       ...(mem?.cupoEmpleadosCustom != null ? { cupoEmpleadosCustom: mem.cupoEmpleadosCustom } : {}),

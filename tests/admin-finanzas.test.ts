@@ -1,12 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import postgres from "postgres";
 import { ctx } from "./helpers/ctx.js";
+import { asegurarBasePrivada } from "./helpers/pg-privada.js";
 import { sesionEnStore } from "./helpers/sesion.js";
 import { control, resetStore } from "../src/lib/store.js";
 import { adminStore, resetAdmin } from "../src/lib/admin-store.js";
 import { crearAlmacenSuscripciones } from "../src/lib/repos/_almacen.js";
-import { crearProveedorCobro, vincularPreaprobacionTenant } from "../src/lib/repos/planes.js";
+import {
+  crearProveedorCobro,
+  leerSuscripcionActiva,
+  olvidarMoraCobroEnMemoria,
+  registrarCobroMpPorPreapproval,
+  vincularPreaprobacionTenant,
+} from "../src/lib/repos/planes.js";
 import { olvidarEventosMpEnMemoria } from "../src/lib/repos/mp-webhooks.js";
 import { crearPostMpWebhook } from "../src/pages/api/billing/webhooks/mercadopago.js";
 import { GET as getAdminFinanzas } from "../src/pages/api/admin/finanzas.js";
@@ -530,5 +539,123 @@ describe("14: Panel admin bloque Finanzas", () => {
     } finally {
       delete process.env.CONTROL_DATABASE_URL;
     }
+  });
+});
+
+const PG_URL_A = process.env.PG_TEST_URL_A;
+
+describe.skipIf(!PG_URL_A)("14: persistencia durable de subscriptions.motivo_rechazo en Postgres", () => {
+  let sql: ReturnType<typeof postgres> | null = null;
+  let dbUrl = "";
+
+  beforeAll(async () => {
+    dbUrl = await asegurarBasePrivada("admin_finanzas_motivo_rechazo", PG_URL_A!);
+    sql = postgres(dbUrl, { max: 1 });
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+    delete process.env.TENANT_DATABASE_URL;
+    delete process.env.CONTROL_DATABASE_URL;
+    delete process.env.TENANT_MODE;
+  });
+
+  beforeEach(() => {
+    resetStore();
+    resetAdmin();
+    crearAlmacenSuscripciones().mapaVivo().clear();
+    olvidarMoraCobroEnMemoria();
+    process.env.ADMIN_ALLOWLIST_SUBS = ADMIN_SUB;
+    delete process.env.TENANT_MODE;
+    process.env.TENANT_DATABASE_URL = dbUrl;
+    process.env.CONTROL_DATABASE_URL = dbUrl;
+  });
+
+  afterEach(() => {
+    delete process.env.TENANT_DATABASE_URL;
+    delete process.env.CONTROL_DATABASE_URL;
+  });
+
+  it("persiste motivo_rechazo en DB, sobrevive reinicio de memoria en /api/admin/finanzas y se limpia al regularizar", async () => {
+    if (!sql) throw new Error("sin cliente PG");
+    const tenantId = randomUUID();
+    const preId = `pre-db-${tenantId}`;
+    const ownerSub = `sub-owner-${tenantId}`;
+    await sql`
+      INSERT INTO tenants (id, nombre_comercio, slug, plan, estado)
+      VALUES (${tenantId}, 'Kiosco DB Motivo', ${`kiosco-db-${tenantId.slice(0, 8)}`}, 'plus', 'activo')
+    `;
+    control.tenants.set(tenantId, {
+      id: tenantId,
+      nombreComercio: "Kiosco DB Motivo",
+      slug: `kiosco-db-${tenantId.slice(0, 8)}`,
+      estado: "activo",
+      plan: "plus",
+      moneda: "ARS",
+      ownerGoogleSub: ownerSub,
+      esDemo: false,
+    });
+
+    await crearProveedorCobro().crearSuscripcion({
+      tenantId,
+      planId: "plus",
+      origen: "mercadopago",
+      proveedorRef: preId,
+    });
+    vincularPreaprobacionTenant(preId, tenantId, "plus");
+
+    const tRechazo = new Date("2026-12-14T15:00:00Z");
+    await registrarCobroMpPorPreapproval({
+      preapprovalId: preId,
+      estado: "gracia",
+      occurredAt: tRechazo.toISOString(),
+      motivoRechazo: "cc_rejected_insufficient_amount",
+    });
+
+    // Un segundo rechazo sin motivo no borra el motivo previo en DB.
+    await registrarCobroMpPorPreapproval({
+      preapprovalId: preId,
+      estado: "gracia",
+      occurredAt: new Date("2026-12-15T15:00:00Z").toISOString(),
+    });
+
+    // Simula reinicio del proceso: se vacía todo el espejo en memoria.
+    crearAlmacenSuscripciones().mapaVivo().clear();
+    olvidarMoraCobroEnMemoria();
+
+    const leida = await leerSuscripcionActiva(tenantId);
+    expect(leida?.estadoCobro).toBe("gracia");
+    expect(leida?.motivoRechazo).toBe("cc_rejected_insufficient_amount");
+
+    // Vuelve a vaciar memoria para verificar lectura directa de admin-db en /api/admin/finanzas.
+    crearAlmacenSuscripciones().mapaVivo().clear();
+    const sid = sesionEnStore(ADMIN_SUB, null);
+    const res = await getAdminFinanzas(
+      ctx("http://x/api/admin/finanzas", { headers: { cookie: `__Host-sesion=${sid}` } }),
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      cola_rechazados: Array<{ tenant_id: string; estado_cobro: string; motivo_rechazo: string | null }>;
+    };
+    const item = data.cola_rechazados.find((x) => x.tenant_id === tenantId);
+    expect(item).toMatchObject({
+      tenant_id: tenantId,
+      estado_cobro: "gracia",
+      motivo_rechazo: "cc_rejected_insufficient_amount",
+    });
+
+    // Cobro aprobado posterior limpia motivo_rechazo en DB.
+    vincularPreaprobacionTenant(preId, tenantId, "plus");
+    await registrarCobroMpPorPreapproval({
+      preapprovalId: preId,
+      estado: "activo",
+      occurredAt: new Date("2026-12-16T15:00:00Z").toISOString(),
+    });
+
+    crearAlmacenSuscripciones().mapaVivo().clear();
+    olvidarMoraCobroEnMemoria();
+    const reactivada = await leerSuscripcionActiva(tenantId);
+    expect(reactivada?.estadoCobro).toBe("activa");
+    expect(reactivada?.motivoRechazo ?? null).toBeNull();
   });
 });
