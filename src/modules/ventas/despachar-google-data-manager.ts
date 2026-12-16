@@ -91,6 +91,24 @@ export function construirPayloadGoogleDataManager(
   };
 }
 
+export function construirSolicitudGoogleDataManager(
+  evento: EventoOutboxConversion,
+  cred: CredencialesGoogleDataManager,
+): {
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly body: Record<string, unknown>;
+} {
+  return {
+    url: ENDPOINT_GOOGLE_DATA_MANAGER,
+    headers: {
+      Authorization: `Bearer ${cred.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: construirPayloadGoogleDataManager(evento, cred),
+  };
+}
+
 export async function despacharConversionesGoogleDataManager(): Promise<ResumenDespachoOutbox> {
   const cred = credencialesGoogleDataManagerDesdeEnv();
   if (!cred) {
@@ -101,13 +119,6 @@ export async function despacharConversionesGoogleDataManager(): Promise<ResumenD
     destino: "google_data_manager",
     etiquetaLog: "google-data-manager",
     secretos: [cred.accessToken],
-    construirSolicitud: (evento) => ({
-      url: ENDPOINT_GOOGLE_DATA_MANAGER,
-      headers: {
-        Authorization: `Bearer ${cred.accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: construirPayloadGoogleDataManager(evento, cred),
-    }),
+    construirSolicitud: (evento) => construirSolicitudGoogleDataManager(evento, cred),
   });
 }

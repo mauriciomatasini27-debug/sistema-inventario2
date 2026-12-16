@@ -3,7 +3,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { control } from "../../../../lib/store.js";
 import { leerVarEntorno } from "../../../../lib/env.js";
 import { adminStore } from "../../../../lib/admin-store.js";
-import { persistirActoAdmin, persistirHealthAdmin } from "../../../../lib/admin-db.js";
+import { actualizarTelemetriaRetencion, persistirActoAdmin, persistirHealthAdmin } from "../../../../lib/admin-db.js";
 import { consumir_senal } from "../../../../modules/admin/senales.js";
 import { registrar_acto } from "../../../../modules/admin/actos.js";
 import { ultimoHashAdmin } from "../../../../lib/admin-store.js";
@@ -124,6 +124,9 @@ function procesarSenal(s: { id: string; tipo: string; payload: unknown }, actor:
         demosPurgadas: row.demosPurgadas,
         cobrosCentavos: row.cobrosCentavos,
         ultimaSenalEn: row.ultimaSenalEn,
+      });
+      void actualizarTelemetriaRetencion(tenantId, {
+        ultimaActividadAt: row.ultimaSenalEn ?? ahora,
       });
     }
   return true;

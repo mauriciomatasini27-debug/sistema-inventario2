@@ -66,7 +66,7 @@ describe("NAV-S3: skeleton inmediato y aria-busy", () => {
 
   it("admin renderiza skeleton en contadores, tabla y badge de reportes", () => {
     expect(admin).toContain('id="kpis" aria-busy="true"');
-    expect(admin).toContain('id="n-activos"><i class="skel skel-monto"');
+    expect(admin).toContain('id="n-activos" class="tnum"><i class="skel skel-monto"');
     expect(admin).toContain('id="tenants-body"');
     expect(admin).toContain('id="n-reportes"><i class="skel"');
     expect(admin).toContain('id="card-comercios"');

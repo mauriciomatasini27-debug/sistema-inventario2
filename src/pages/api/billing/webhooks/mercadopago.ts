@@ -11,7 +11,10 @@ import {
   permiteBypassTestMpWebhook,
   verificarFirmaMpWebhook,
 } from "../../../../lib/mp-webhook-firma.js";
-import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
+import { persistirAsientoAdmin } from "../../../../lib/admin-db.js";
+import { adminStore } from "../../../../lib/admin-store.js";
+import { asentar_cobro } from "../../../../modules/admin/ledger.js";
+import { reclamarEventoMp, registrarErrorWebhookMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
   planIdDePreapproval,
@@ -99,8 +102,17 @@ function idEventoDesdeCuerpoMp(body: unknown): string | null {
   return null;
 }
 
-function respuestaMpNoDisponible(motivo: "sin_credenciales" | "red" | "http"): Response {
+function respuestaMpNoDisponible(
+  motivo: "sin_credenciales" | "red" | "http",
+  preapprovalId?: string | null,
+): Response {
   const status = motivo === "sin_credenciales" ? 503 : 502;
+  registrarErrorWebhookMp({
+    clave: `mp:error:${Date.now()}`,
+    preapprovalId: preapprovalId ?? null,
+    estado: "mp_no_disponible",
+    detalle: `Mercado Pago no disponible (${motivo}, HTTP ${status})`,
+  });
   return Response.json({ error: "mp_no_disponible", motivo }, { status });
 }
 
@@ -123,6 +135,39 @@ async function procesarPreapproval(
   if (!r.ok) return respuestaMpNoDisponible(r.motivo);
   if (r.duplicado) return Response.json({ duplicado: true, key: r.clave }, { status: 200 });
   return Response.json({ tipo: "subscription_preapproval", id: r.preapprovalId, estado: r.estado });
+}
+
+async function registrarCobroAprobadoEnLedger(args: {
+  readonly tenantId: string;
+  readonly pagoId: string;
+  readonly monto: number | null | undefined;
+}): Promise<void> {
+  if (!args.tenantId || typeof args.monto !== "number" || !Number.isFinite(args.monto) || args.monto <= 0) {
+    return;
+  }
+  const montoCentavos = BigInt(Math.round(args.monto * 100));
+  if (montoCentavos <= 0n) return;
+  const r = asentar_cobro({
+    input: {
+      tenantId: args.tenantId,
+      montoCentavos,
+      medio: "mercadopago",
+      referenciaExterna: args.pagoId,
+      idempotencyKey: `mp:cobro:${args.pagoId}`,
+    },
+    creadoPor: "mercadopago:webhook",
+    vistos: new Set([...adminStore.asientos.values()].map((a) => a.idempotencyKey)),
+  });
+  if (!r.ok) return;
+  adminStore.asientos.set(r.asiento.id, { ...r.asiento });
+  void persistirAsientoAdmin({
+    tenantId: args.tenantId,
+    montoCentavos: r.asiento.montoCentavos,
+    medio: r.asiento.medio,
+    referenciaExterna: r.asiento.referenciaExterna,
+    idempotencyKey: r.asiento.idempotencyKey,
+    creadoPor: r.asiento.creadoPor,
+  });
 }
 
 async function procesarPagoAprobadoMp(args: {
@@ -190,13 +235,17 @@ async function procesarPagoAutorizado(
     tenantId,
   );
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
+  const montoNumero = consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount;
   if (preapprovalId && estado === "aprobado") {
+    await registrarCobroAprobadoEnLedger({
+      tenantId: tenantResuelto,
+      pagoId,
+      monto: montoNumero,
+    });
     await registrarConversionPrimerCobroMp({
       preapprovalId,
       tenantId: tenantResuelto || undefined,
-      montoArs: montoArsValido(
-        consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount,
-      ),
+      montoArs: montoArsValido(montoNumero),
       planId: resultadoCobro?.planId ?? null,
     });
   }
@@ -206,7 +255,7 @@ async function procesarPagoAutorizado(
     preapprovalNuevo: preapprovalId,
   });
   const monto = formatearMontoMp(
-    consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount,
+    montoNumero,
     consulta.datos.payment?.currency_id ?? consulta.datos.currency_id,
   );
   await notificarSegunResultadoCobro(notificadores, resultadoCobro, preapprovalId || pagoId, monto);
@@ -242,6 +291,11 @@ async function procesarPago(
   } else if (preapprovalId && estado === "aprobado") {
     const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
     resultadoCobro = aprobado.resultadoCobro;
+    await registrarCobroAprobadoEnLedger({
+      tenantId: aprobado.tenantResuelto,
+      pagoId,
+      monto: consulta.datos.transaction_amount,
+    });
     await registrarConversionPrimerCobroMp({
       preapprovalId,
       tenantId: aprobado.tenantResuelto || undefined,
@@ -278,6 +332,12 @@ async function procesarEventoMp(
     return await procesarPago(dataId, eventoId, notificadores);
   } catch (e) {
     if (e instanceof BaseNoDisponible) {
+      registrarErrorWebhookMp({
+        clave: `mp:${tipo}:${dataId}`,
+        preapprovalId: dataId || null,
+        estado: "base_no_disponible",
+        detalle: `Base no disponible al procesar ${tipo}`,
+      });
       return Response.json({ error: "base_no_disponible" }, { status: 503 });
     }
     throw e;
@@ -319,6 +379,12 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
               : verificacion.codigo === "sin_secreto"
                 ? "sin secreto configurado"
                 : "firma inválida";
+        registrarErrorWebhookMp({
+          clave: `mp:firma:${dataId ?? "sin_id"}`,
+          preapprovalId: dataId ?? null,
+          estado: "firma_invalida",
+          detalle: `Webhook MP rechazado: ${error}`,
+        });
         return Response.json({ error }, { status: 401 });
       }
     }
@@ -340,7 +406,15 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
         occurredAt: parsed.data.occurred_at,
       });
     } catch (e) {
-      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      if (e instanceof BaseNoDisponible) {
+        registrarErrorWebhookMp({
+          clave: k,
+          preapprovalId: parsed.data.preapproval_id,
+          estado: "base_no_disponible",
+          detalle: "Base no disponible al registrar estado de cobro MP",
+        });
+        return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      }
       throw e;
     }
     await notificarSegunResultadoCobro(notificadores, resultadoCobro, parsed.data.preapproval_id);

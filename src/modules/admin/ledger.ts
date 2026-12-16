@@ -55,3 +55,22 @@ export function asentar_cobro(args: {
     },
   };
 }
+
+export interface AsientoNeteable {
+  readonly montoCentavos: bigint;
+  readonly asientoCompensatorioDe?: string | undefined;
+}
+
+export function sumaNetaCentavosAsientos(asientos: ReadonlyArray<AsientoNeteable>): bigint {
+  let total = 0n;
+  for (const a of asientos) {
+    if (a.montoCentavos < 0n) {
+      total += a.montoCentavos;
+    } else if (a.asientoCompensatorioDe) {
+      total -= a.montoCentavos;
+    } else {
+      total += a.montoCentavos;
+    }
+  }
+  return total;
+}

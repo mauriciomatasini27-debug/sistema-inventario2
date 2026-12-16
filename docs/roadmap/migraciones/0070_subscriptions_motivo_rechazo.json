@@ -1,0 +1,6 @@
+{
+  "tag": "0070_subscriptions_motivo_rechazo",
+  "fecha": "2026-12-16",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-16. drizzle.__drizzle_migrations id=73, hash=f1a78b7ad1b3c4e2903eec83a6757d53893b20e7f1cfafd6875ac464a64abe84, created_at=1797206400000; supabase_migrations.schema_migrations version=20261216203934 (0070_subscriptions_motivo_rechazo). Verificado information_schema.columns: public.subscriptions.motivo_rechazo (text, is_nullable=YES)."
+}

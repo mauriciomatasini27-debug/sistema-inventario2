@@ -458,6 +458,7 @@ export function resetStore() {
   control.proveedorCupoAviso.clear();
   control.prospectos.clear();
   control.conversionesOutbox.clear();
+  control.mpWebhookErrores.clear();
 }
 
 // Control Auth + Onboarding en memoria: mismo rol que `store` en Slice-0 —
@@ -487,6 +488,7 @@ export interface ControlTenant {
   rubro?: string | undefined;
   requestKey?: string | undefined;
   trialHasta?: string | undefined;
+  creadoEn?: string | undefined;
   // Abuso vs mora: decide el texto que ve el comercio. Solo memoria (sin
   // columna); sin dato, el texto es el neutro.
   suspensionTipo?: "mora" | "abuso" | undefined;
@@ -603,6 +605,7 @@ export const control = {
   proveedorCupoAviso: new Map<string, true>(),
   prospectos: new Map<string, import("../modules/ventas/prospecto.js").Prospecto>(),
   conversionesOutbox: new Map<string, import("../modules/ventas/outbox-conversiones.js").EventoOutboxConversion>(),
+  mpWebhookErrores: new Map<string, import("../modules/admin/salud-tecnica.js").ErrorWebhookMp>(),
 };
 
 export function resetControl() {

@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import type { OrigenAdmin } from "./boundary.js";
 import type { EstadoPreapprovalMp } from "../planes/proveedor.js";
+import type { DestinoConversion } from "../ventas/outbox-conversiones.js";
 
 export type ActoAdmin =
   | { readonly kind: "suspension_marcada"; readonly tenantId: string; readonly motivo: string }
@@ -46,6 +47,13 @@ export type ActoAdmin =
       readonly tenantId: string;
       readonly preapprovalId: string;
       readonly estadoMp: EstadoPreapprovalMp | "ignorado";
+    }
+  | {
+      readonly kind: "outbox_reintentado";
+      readonly eventoId: string;
+      readonly destino: DestinoConversion;
+      readonly resultado: "enviado" | "pendiente" | "error" | "sin_credenciales";
+      readonly tenantId: string | null;
     };
 
 export interface ActoRegistrado {

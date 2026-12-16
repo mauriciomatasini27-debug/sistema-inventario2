@@ -45,6 +45,9 @@ export const tenantHealthSignals = pgTable("tenant_health_signals", {
     .notNull()
     .default(sql`0`),
   ultimaSenalEn: timestamp("ultima_senal_en"),
+  ultimaActividadAt: timestamp("ultima_actividad_at"),
+  cantidadProductos: integer("cantidad_productos").notNull().default(0),
+  botsActivos: integer("bots_activos").notNull().default(0),
   actualizadoEn: timestamp("actualizado_en").notNull().defaultNow(),
 });
 

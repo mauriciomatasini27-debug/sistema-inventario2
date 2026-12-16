@@ -491,6 +491,20 @@
       "when": 1797120000000,
       "tag": "0069_rls_drizzle_migrations",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797206400000,
+      "tag": "0070_subscriptions_motivo_rechazo",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797292800000,
+      "tag": "0071_tenant_health_telemetria_retencion",
+      "breakpoints": true
     }
   ]
 }

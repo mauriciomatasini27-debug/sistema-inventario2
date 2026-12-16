@@ -71,6 +71,13 @@ export interface AlertaCertificadoAdminMem {
   actualizadoEn: string;
 }
 
+export interface AdminTelemetriaRetencionMem {
+  tenantId: string;
+  ultimaActividadAt: string | null;
+  cantidadProductos: number;
+  botsActivos?: number | undefined;
+}
+
 export const adminStore = {
   actos: [] as AdminActoMem[],
   health: new Map<string, AdminHealthMem>(),
@@ -88,6 +95,7 @@ export const adminStore = {
   // ADMIN-USO-DIARIO: espejo en memoria de contadores técnicos por día.
   // No guarda montos de venta ni abre la base del comercio.
   usoDiario: new Map<string, UsoDiarioContadores>(),
+  telemetriaRetencion: new Map<string, AdminTelemetriaRetencionMem>(),
   alertasCertificadoFiscal: [] as AlertaCertificadoAdminMem[],
 };
 
@@ -104,6 +112,7 @@ export function resetAdmin(): void {
   adminStore.overrides.clear();
   adminStore.moraRuns.clear();
   adminStore.usoDiario = new Map<string, UsoDiarioContadores>();
+  adminStore.telemetriaRetencion = new Map<string, AdminTelemetriaRetencionMem>();
   adminStore.alertasCertificadoFiscal = [];
   adminStore.auditoriaSana = true;
 }

@@ -1,4 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { desc, inArray } from "drizzle-orm";
 import { mpWebhookEvents } from "../../db/schema.js";
+import { redactarDetalleError, type ErrorWebhookMp } from "../../modules/admin/salud-tecnica.js";
+import { crearAlmacenMpWebhookErrores } from "./_almacen.js";
 import { getSharedDbPlataforma, getTenantDb } from "../db.js";
 import { leerVarEntorno } from "../env.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
@@ -34,6 +38,101 @@ function esChoqueDeClave(e: unknown): boolean {
 
 export function olvidarEventosMpEnMemoria(): void {
   vistos.clear();
+  crearAlmacenMpWebhookErrores().mapaVivo().clear();
+}
+
+const ESTADOS_ERROR_MP_DB = [
+  "error",
+  "rechazado",
+  "fallido",
+  "mp_no_disponible",
+  "base_no_disponible",
+  "firma_invalida",
+] as const;
+
+async function persistirErrorWebhookMpBestEffort(registro: ErrorWebhookMp): Promise<void> {
+  try {
+    const valores = filaConTenant({
+      clave: registro.clave,
+      preapprovalId: registro.preapprovalId ?? "sin_preapproval",
+      estado: registro.estado,
+      tenantId: registro.tenantId ?? TENANT_PLATAFORMA_SHARED,
+    });
+    if (esModoShared()) {
+      await getSharedDbPlataforma().insert(mpWebhookEvents).values(valores).onConflictDoNothing();
+      return;
+    }
+    const db = dbVivaTenant();
+    if (db) {
+      await db.insert(mpWebhookEvents).values(valores).onConflictDoNothing();
+    }
+  } catch {
+    return;
+  }
+}
+
+export function registrarErrorWebhookMp(input: {
+  readonly clave: string;
+  readonly preapprovalId?: string | null;
+  readonly tenantId?: string | null;
+  readonly estado: string;
+  readonly detalle: string;
+  readonly ocurridoEn?: string;
+}): ErrorWebhookMp {
+  const id = randomUUID();
+  const registro: ErrorWebhookMp = {
+    id,
+    clave: input.clave,
+    preapprovalId: input.preapprovalId ?? null,
+    tenantId: input.tenantId ?? null,
+    estado: input.estado,
+    detalle: redactarDetalleError(input.detalle),
+    ocurridoEn: input.ocurridoEn ?? new Date().toISOString(),
+  };
+  crearAlmacenMpWebhookErrores().guardar(id, registro);
+  void persistirErrorWebhookMpBestEffort(registro);
+  return registro;
+}
+
+export async function listarErroresWebhookMp(limite = 50): Promise<readonly ErrorWebhookMp[]> {
+  const salida: ErrorWebhookMp[] = [...crearAlmacenMpWebhookErrores().comoMapaSoloLectura().values()];
+  const vistosClave = new Set(salida.map((e) => e.clave));
+
+  const leerDb = async (db: TenantDb): Promise<void> => {
+    const filas = await db
+      .select()
+      .from(mpWebhookEvents)
+      .where(inArray(mpWebhookEvents.estado, [...ESTADOS_ERROR_MP_DB]))
+      .orderBy(desc(mpWebhookEvents.creadoEn))
+      .limit(limite);
+    for (const f of filas) {
+      if (vistosClave.has(f.clave)) continue;
+      vistosClave.add(f.clave);
+      salida.push({
+        id: f.clave,
+        clave: f.clave,
+        preapprovalId: f.preapprovalId,
+        tenantId: f.tenantId,
+        estado: f.estado,
+        detalle: `Webhook MP ${f.estado}`,
+        ocurridoEn: f.creadoEn.toISOString(),
+      });
+    }
+  };
+
+  try {
+    if (esModoShared()) {
+      await leerDb(getSharedDbPlataforma());
+    } else {
+      const db = dbVivaTenant();
+      if (db) await leerDb(db);
+    }
+  } catch {
+    return salida.slice(0, Math.max(0, limite));
+  }
+
+  salida.sort((a, b) => b.ocurridoEn.localeCompare(a.ocurridoEn));
+  return salida.slice(0, Math.max(0, limite));
 }
 
 async function reclamarEventoMpEnDb(

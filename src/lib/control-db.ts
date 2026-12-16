@@ -456,6 +456,7 @@ type FilaTenantControl = {
   esDemo: boolean;
   rubro: string | null;
   trialHasta: Date | null;
+  createdAt?: Date | null;
 };
 
 // P1-87: la fila de DB pisa estado/plan/slug/nombre/trial/demo/rubro/dueño.
@@ -464,6 +465,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
   for (const f of filas) {
     const previo = control.tenants.get(f.id);
     const trial = f.trialHasta ? f.trialHasta.toISOString() : undefined;
+    const creadoEn = f.createdAt ? f.createdAt.toISOString() : undefined;
     const rubroOk = f.rubro ? rubroSchema.safeParse(f.rubro) : null;
     const desdeDb = {
       nombreComercio: f.nombreComercio,
@@ -474,6 +476,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
       ownerGoogleSub: f.ownerGoogleSub ?? "",
       ...(rubroOk?.success ? { rubro: rubroOk.data } : {}),
       ...(trial ? { trialHasta: trial } : {}),
+      ...(creadoEn ? { creadoEn } : {}),
     };
     if (!previo) {
       control.tenants.set(f.id, { id: f.id, moneda: f.moneda || "ARS", ...desdeDb });
@@ -503,6 +506,7 @@ export async function listarYSincronizarTenantsControl(): Promise<number> {
         esDemo: tenants.esDemo,
         rubro: tenants.rubro,
         trialHasta: tenants.trialHasta,
+        createdAt: tenants.createdAt,
       })
       .from(tenants),
   );
@@ -905,4 +909,35 @@ export function persistirIdMapping(m: { opId: string; idProvisorio: string; idDe
       )
       .onConflictDoNothing(),
   );
+}
+
+export async function leerTelefonosDuenoBatch(): Promise<Map<string, string>> {
+  const resultado = new Map<string, string>();
+  const registrarSiEsDueno = (tenantId: string | null, googleSub: string | null, numero: string | null) => {
+    if (!tenantId || !googleSub || !numero || resultado.has(tenantId)) return;
+    const tenant = control.tenants.get(tenantId);
+    if (tenant && tenant.ownerGoogleSub === googleSub) {
+      resultado.set(tenantId, numero);
+    }
+  };
+  if (leerVarEntorno("CONTROL_DATABASE_URL")) {
+    try {
+      const db = getControlDb();
+      const filas = await db
+        .select({
+          tenantId: whatsappIdentities.tenantId,
+          googleSub: whatsappIdentities.googleSub,
+          numero: whatsappIdentities.numero,
+        })
+        .from(whatsappIdentities)
+        .where(and(eq(whatsappIdentities.estado, "verificado"), isNull(whatsappIdentities.revocadoAt)));
+      for (const f of filas) registrarSiEsDueno(f.tenantId, f.googleSub, f.numero);
+    } catch {
+      // best-effort: cae al espejo en memoria si control DB no responde
+    }
+  }
+  for (const [numero, link] of control.botLinks) {
+    if (link.estado === "verificado") registrarSiEsDueno(link.tenantId, link.googleSub, numero);
+  }
+  return resultado;
 }

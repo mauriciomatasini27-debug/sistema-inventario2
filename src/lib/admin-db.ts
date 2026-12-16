@@ -3,9 +3,14 @@
 // agrega copia durable cuando hay CONTROL_DATABASE_URL viva. Nunca lanza:
 // sin env/tabla/conexión el caller sigue con memoria.
 
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getControlDb } from "./db.js";
 import type { ActoAdmin } from "../modules/admin/actos.js";
+import type { ErrorWebhookMp } from "../modules/admin/salud-tecnica.js";
+import type { EventoOutboxConversion } from "../modules/ventas/outbox-conversiones.js";
+import { listarConversionesOutbox } from "./repos/conversiones-outbox.js";
+import { listarErroresWebhookMp } from "./repos/mp-webhooks.js";
+import { leerUsoMensualWhatsappPorTenant } from "./repos/salud-tecnica-wa.js";
 import {
   adminAuditLog,
   billingLedgerEntries,
@@ -21,6 +26,7 @@ import {
   normalizarEstadoCobro,
   normalizarOrigen,
   subscriptions,
+  tenantBotModules,
   usageCounters,
   type EstadoCobroSuscripcion,
   type OrigenSuscripcion,
@@ -36,7 +42,19 @@ import {
   type AdminOverrideMem,
 } from "./admin-store.js";
 import { fechaAR } from "./fecha-ar.js";
-import { crearAlmacenPreapprovalTenants, crearAlmacenSuscripciones, crearAlmacenUsoPlanes, type SuscripcionPlanes } from "./repos/_almacen.js";
+import {
+  crearAlmacenBotModulos,
+  crearAlmacenPreapprovalTenants,
+  crearAlmacenProspectos,
+  crearAlmacenSuscripciones,
+  crearAlmacenUsoPlanes,
+  type SuscripcionPlanes,
+} from "./repos/_almacen.js";
+import {
+  enteroNoNegativoOpcional,
+  type TelemetriaRetencionTenant,
+} from "../modules/admin/retencion.js";
+import type { Prospecto } from "../modules/ventas/prospecto.js";
 import { control, type ControlTenant } from "./store.js";
 import {
   estimarMargen,
@@ -470,6 +488,35 @@ export async function leerAsientosAdminBatch(limite = TOPE_HIDRATAR): Promise<Ad
   }
 }
 
+export async function leerAsientosRecientesAdminBatch(limite = 5000): Promise<AdminAsientoMem[]> {
+  try {
+    const filas = await getControlDb()
+      .select()
+      .from(billingLedgerEntries)
+      .orderBy(desc(billingLedgerEntries.creadoEn))
+      .limit(limite);
+    const salida: AdminAsientoMem[] = [];
+    for (const f of filas) {
+      const creadoEn = isoFecha(f.creadoEn);
+      if (!creadoEn || typeof f.id !== "string" || typeof f.idempotencyKey !== "string") continue;
+      salida.push({
+        id: f.id,
+        tenantId: f.tenantId,
+        montoCentavos: f.montoCentavos,
+        medio: f.medio,
+        referenciaExterna: f.referenciaExterna,
+        idempotencyKey: f.idempotencyKey,
+        asientoCompensatorioDe: f.asientoCompensatorioDe ?? undefined,
+        creadoPor: f.creadoPor,
+        creadoEn,
+      });
+    }
+    return salida;
+  } catch {
+    return [];
+  }
+}
+
 export async function leerEventosVidaAdminBatch(limite = TOPE_HIDRATAR): Promise<AdminEventoVidaMem[]> {
   try {
     const filas = await getControlDb()
@@ -599,6 +646,7 @@ export async function leerSuscripcionesAdminBatch(): Promise<Map<string, Suscrip
         estadoCobro: normalizarEstadoCobro(f.estadoCobro, estado),
         proximoCobro: f.proximoCobro ?? null,
         fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+        motivoRechazo: f.motivoRechazo ?? null,
         precioMensualArsCustom: f.precioMensualArsCustom ?? null,
         cupoEmpleadosCustom: f.cupoEmpleadosCustom ?? null,
         mpInitPointPendiente: f.mpInitPointPendiente ?? null,
@@ -691,6 +739,7 @@ async function buscarSuscripcionActivaAdmin(tenantId: string): Promise<Suscripci
         estadoCobro: normalizarEstadoCobro(f.estadoCobro, "activa"),
         proximoCobro: f.proximoCobro ?? null,
         fechaPrimerRechazo: f.fechaPrimerRechazo ?? null,
+        motivoRechazo: f.motivoRechazo ?? null,
         precioMensualArsCustom: f.precioMensualArsCustom ?? null,
         cupoEmpleadosCustom: f.cupoEmpleadosCustom ?? null,
         mpInitPointPendiente: f.mpInitPointPendiente ?? null,
@@ -829,4 +878,173 @@ export async function leerUsoDiarioAdminBatch(dia?: string): Promise<Map<string,
     return new Map();
   }
   return salida;
+}
+
+export async function leerProspectosAdminBatch(): Promise<readonly Prospecto[]> {
+  return [...crearAlmacenProspectos().comoMapaSoloLectura().values()];
+}
+
+function isoMasReciente(a: string | null, b: string | null | undefined): string | null {
+  if (!b) return a;
+  const msB = Date.parse(b);
+  if (Number.isNaN(msB)) return a;
+  if (!a) return new Date(msB).toISOString();
+  const msA = Date.parse(a);
+  if (Number.isNaN(msA) || msB > msA) return new Date(msB).toISOString();
+  return a;
+}
+
+export async function actualizarTelemetriaRetencion(
+  tenantId: string,
+  patch: {
+    readonly ultimaActividadAt?: string | null;
+    readonly cantidadProductos?: number;
+    readonly incrementarProductos?: number;
+    readonly botsActivos?: number;
+  },
+): Promise<void> {
+  if (!tenantId) return;
+  const previa = adminStore.telemetriaRetencion.get(tenantId);
+  const ultimaActividadAt = isoMasReciente(previa?.ultimaActividadAt ?? null, patch.ultimaActividadAt);
+  let cantidadProductos = previa?.cantidadProductos ?? 0;
+  const cantidadExplicita = enteroNoNegativoOpcional(patch.cantidadProductos);
+  const incremento = enteroNoNegativoOpcional(patch.incrementarProductos);
+  if (cantidadExplicita !== undefined) {
+    cantidadProductos = cantidadExplicita;
+  } else if (incremento !== undefined && incremento > 0) {
+    cantidadProductos += incremento;
+  }
+  const botsExplicito = enteroNoNegativoOpcional(patch.botsActivos);
+  const botsActivos = botsExplicito ?? previa?.botsActivos;
+
+  adminStore.telemetriaRetencion.set(tenantId, {
+    tenantId,
+    ultimaActividadAt,
+    cantidadProductos,
+    ...(botsActivos !== undefined ? { botsActivos } : {}),
+  });
+
+  const fechaPatch = patch.ultimaActividadAt ? new Date(patch.ultimaActividadAt) : null;
+  const fechaValida = fechaPatch && !Number.isNaN(fechaPatch.getTime()) ? fechaPatch : null;
+  const hayCambiosDb =
+    fechaValida !== null ||
+    cantidadExplicita !== undefined ||
+    (incremento !== undefined && incremento > 0) ||
+    botsExplicito !== undefined;
+
+  if (hayCambiosDb) {
+    const tenant = control.tenants.get(tenantId);
+    const salud = adminStore.health.get(tenantId);
+    const fechaInsert = ultimaActividadAt ? new Date(ultimaActividadAt) : null;
+    const setUpdate: Record<string, unknown> = { actualizadoEn: new Date() };
+    if (fechaValida) {
+      const fechaIso = fechaValida.toISOString();
+      setUpdate.ultimaActividadAt = sql`GREATEST(COALESCE(${tenantHealthSignals.ultimaActividadAt}, ${fechaIso}::timestamp), ${fechaIso}::timestamp)`;
+      setUpdate.ultimaSenalEn = sql`GREATEST(COALESCE(${tenantHealthSignals.ultimaSenalEn}, ${fechaIso}::timestamp), ${fechaIso}::timestamp)`;
+    }
+    if (cantidadExplicita !== undefined) {
+      setUpdate.cantidadProductos = cantidadExplicita;
+    } else if (incremento !== undefined && incremento > 0) {
+      setUpdate.cantidadProductos = sql`${tenantHealthSignals.cantidadProductos} + ${incremento}`;
+    }
+    if (botsExplicito !== undefined) {
+      setUpdate.botsActivos = botsExplicito;
+    }
+
+    await intentarAdmin((db) =>
+      db
+        .insert(tenantHealthSignals)
+        .values({
+          tenantId,
+          plan: tenant?.plan ?? salud?.plan ?? "basico",
+          estadoVisto: tenant?.estado ?? salud?.estadoVisto ?? "activo",
+          ticketsHoy: salud?.ticketsHoy ?? 0,
+          demosPurgadas: salud?.demosPurgadas ?? 0,
+          cobrosCentavos: salud?.cobrosCentavos ?? 0n,
+          ultimaSenalEn: fechaInsert,
+          ultimaActividadAt: fechaInsert,
+          cantidadProductos,
+          botsActivos: botsExplicito ?? botsActivos ?? 0,
+        })
+        .onConflictDoUpdate({
+          target: tenantHealthSignals.tenantId,
+          set: setUpdate,
+        }),
+    );
+  }
+}
+
+export async function leerTelemetriaRetencionAdminBatch(
+  tenantIds: readonly string[],
+): Promise<Map<string, TelemetriaRetencionTenant>> {
+  const salida = new Map<string, TelemetriaRetencionTenant>();
+  const botsDb = new Map<string, number>();
+  const healthDb = new Map<
+    string,
+    { ultimaActividadAt: string | null; cantidadProductos: number; botsActivos: number }
+  >();
+
+  try {
+    const [filasHealth, filasBots] = await Promise.all([
+      getControlDb()
+        .select({
+          tenantId: tenantHealthSignals.tenantId,
+          ultimaSenalEn: tenantHealthSignals.ultimaSenalEn,
+          ultimaActividadAt: tenantHealthSignals.ultimaActividadAt,
+          cantidadProductos: tenantHealthSignals.cantidadProductos,
+          botsActivos: tenantHealthSignals.botsActivos,
+        })
+        .from(tenantHealthSignals),
+      getControlDb()
+        .select({ tenantId: tenantBotModules.tenantId, activo: tenantBotModules.activo })
+        .from(tenantBotModules),
+    ]);
+    for (const f of filasHealth) {
+      if (typeof f.tenantId !== "string") continue;
+      const ultimaActividadAt = isoMasReciente(isoFecha(f.ultimaActividadAt), isoFecha(f.ultimaSenalEn));
+      healthDb.set(f.tenantId, {
+        ultimaActividadAt,
+        cantidadProductos: Number.isFinite(f.cantidadProductos) ? Math.max(0, f.cantidadProductos) : 0,
+        botsActivos: Number.isFinite(f.botsActivos) ? Math.max(0, f.botsActivos) : 0,
+      });
+    }
+    for (const f of filasBots) {
+      if (typeof f.tenantId !== "string") continue;
+      if (!botsDb.has(f.tenantId)) botsDb.set(f.tenantId, 0);
+      if (f.activo) botsDb.set(f.tenantId, (botsDb.get(f.tenantId) ?? 0) + 1);
+    }
+  } catch {
+  }
+
+  const botsMem = crearAlmacenBotModulos();
+  for (const tenantId of tenantIds) {
+    const mem = adminStore.telemetriaRetencion.get(tenantId);
+    const dbRow = healthDb.get(tenantId);
+    const modulosMem = botsMem.obtener(tenantId);
+    const botsActivos =
+      mem?.botsActivos ?? modulosMem?.activos.length ?? botsDb.get(tenantId) ?? dbRow?.botsActivos ?? 0;
+    const ultimaActividadAt = isoMasReciente(mem?.ultimaActividadAt ?? null, dbRow?.ultimaActividadAt ?? null);
+    salida.set(tenantId, {
+      tenantId,
+      ultimaActividadAt,
+      cantidadProductos: mem?.cantidadProductos ?? dbRow?.cantidadProductos ?? 0,
+      botsActivos,
+    });
+  }
+  return salida;
+}
+
+export async function leerUsoMensualWhatsappAdmin(args: {
+  readonly tenantIds: readonly string[];
+  readonly mes?: string;
+}): Promise<Map<string, number>> {
+  return leerUsoMensualWhatsappPorTenant(args);
+}
+
+export async function leerErroresWebhookMpAdmin(limite = 50): Promise<readonly ErrorWebhookMp[]> {
+  return listarErroresWebhookMp(limite);
+}
+
+export function leerOutboxConversionesAdmin(): readonly EventoOutboxConversion[] {
+  return listarConversionesOutbox();
 }
