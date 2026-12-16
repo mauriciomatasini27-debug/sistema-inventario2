@@ -78,8 +78,8 @@ const FEATURES: ReadonlyArray<Feature> = [
   "asistente_ia",
 ];
 
-// MORA-14: módulos de pago se apagan tras 14 días de cobro rechazado (núcleo sigue).
-export const MORA_COBRO_DIAS = 14 as const;
+// PRD-PLAN-01 [tenant]: módulos de pago se apagan tras 7 días de cobro rechazado (núcleo sigue).
+export const MORA_COBRO_DIAS = 7 as const;
 const MS_POR_DIA = 86_400_000;
 
 const FEATURES_MODULOS_PAGO: ReadonlySet<Feature> = new Set([
@@ -144,6 +144,8 @@ function suscripcionAMemoria(sub: Suscripcion): SuscripcionPlanes {
     estadoCobro: sub.estadoCobro ?? (sub.estado === "cancelada" ? "cancelada" : "activa"),
     proximoCobro: sub.proximoCobro ?? null,
     fechaPrimerRechazo: sub.fechaPrimerRechazo ?? null,
+    ...(sub.motivoRechazo != null ? { motivoRechazo: sub.motivoRechazo } : {}),
+    ...(sub.avisoRechazoEnviado ? { avisoRechazoEnviado: true } : {}),
     ...(sub.precioMensualArsCustom != null ? { precioMensualArsCustom: sub.precioMensualArsCustom } : {}),
     ...(sub.cupoEmpleadosCustom != null ? { cupoEmpleadosCustom: sub.cupoEmpleadosCustom } : {}),
     ...(sub.mpInitPointPendiente != null ? { mpInitPointPendiente: sub.mpInitPointPendiente } : {}),
@@ -273,15 +275,19 @@ export interface ResultadoEstadoCobroMp {
   readonly planId: PlanId | null;
   readonly estadoCobro: EstadoCobroSuscripcion;
   readonly anteriorEstadoCobro: EstadoCobroSuscripcion | null;
+  readonly avisoRechazoYaEnviado?: boolean;
 }
 
 function aplicarEstadoCobroEnMemoria(
   tenantId: string,
   estado: "activo" | "gracia" | "suspendido",
   ahora: Date,
+  motivoRechazo?: string | null,
 ): {
   readonly estadoCobro: EstadoCobroSuscripcion;
   readonly fechaPrimerRechazo: Date | null;
+  readonly motivoRechazo: string | null;
+  readonly avisoRechazoYaEnviado: boolean;
   readonly planId: PlanId | null;
   readonly anteriorEstadoCobro: EstadoCobroSuscripcion | null;
   readonly habiaActiva: boolean;
@@ -295,27 +301,47 @@ function aplicarEstadoCobroEnMemoria(
       const proximoCobro = inicioDiaAR(finDeCicloMensual(actual.desde ?? ahora, ahora));
       mapa.guardar(
         actual.id,
-        suscripcionAMemoria({ ...actual, estadoCobro: "activa", fechaPrimerRechazo: null, proximoCobro }),
+        suscripcionAMemoria({
+          ...actual,
+          estadoCobro: "activa",
+          fechaPrimerRechazo: null,
+          motivoRechazo: null,
+          avisoRechazoEnviado: false,
+          proximoCobro,
+        }),
       );
     }
     return {
       estadoCobro: "activa",
       fechaPrimerRechazo: null,
+      motivoRechazo: null,
+      avisoRechazoYaEnviado: false,
       planId,
       anteriorEstadoCobro,
       habiaActiva: Boolean(actual),
     };
   }
   const fechaPrimerRechazo = actual?.fechaPrimerRechazo ?? ahora;
+  const motivoResuelto = motivoRechazo ?? actual?.motivoRechazo ?? null;
   const enMora =
-    estado === "suspendido" || Date.now() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+    estado === "suspendido" || ahora.getTime() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
   const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
   if (actual) {
-    mapa.guardar(actual.id, suscripcionAMemoria({ ...actual, estadoCobro, fechaPrimerRechazo }));
+    mapa.guardar(
+      actual.id,
+      suscripcionAMemoria({
+        ...actual,
+        estadoCobro,
+        fechaPrimerRechazo,
+        motivoRechazo: motivoResuelto,
+      }),
+    );
   }
   return {
     estadoCobro,
     fechaPrimerRechazo,
+    motivoRechazo: motivoResuelto,
+    avisoRechazoYaEnviado: Boolean(actual?.avisoRechazoEnviado),
     planId,
     anteriorEstadoCobro,
     habiaActiva: Boolean(actual),
@@ -355,7 +381,7 @@ async function persistirEstadoCobroEnDb(
     }
     const fechaPrimerRechazo = f.fechaPrimerRechazo ?? ahora;
     const enMora =
-      estado === "suspendido" || Date.now() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
+      estado === "suspendido" || ahora.getTime() - fechaPrimerRechazo.getTime() >= MORA_COBRO_DIAS * MS_POR_DIA;
     const estadoCobro: EstadoCobroSuscripcion = enMora ? "mora" : "gracia";
     await db
       .update(subscriptions)
@@ -372,21 +398,25 @@ export async function registrarEstadoCobroMp(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
+  readonly motivoRechazo?: string | null | undefined;
 }): Promise<ResultadoEstadoCobroMp | null> {
   const tenantId =
     crearAlmacenPreapprovalTenants().obtener(args.preapprovalId)?.tenantId ??
     tenantIdEnEspejoPorPreapproval(args.preapprovalId);
   if (!tenantId) return null;
   const ahora = args.occurredAt ? new Date(args.occurredAt) : new Date();
-  const mem = aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora);
+  const mem = aplicarEstadoCobroEnMemoria(tenantId, args.estado, ahora, args.motivoRechazo);
   const dbRes = await persistirEstadoCobroEnDb(tenantId, args.estado, ahora);
-  if (dbRes) return dbRes;
+  if (dbRes) {
+    return { ...dbRes, avisoRechazoYaEnviado: mem.avisoRechazoYaEnviado };
+  }
   if (!mem.habiaActiva) return null;
   return {
     tenantId,
     planId: mem.planId,
     estadoCobro: mem.estadoCobro,
     anteriorEstadoCobro: mem.anteriorEstadoCobro,
+    avisoRechazoYaEnviado: mem.avisoRechazoYaEnviado,
   };
 }
 
@@ -396,6 +426,7 @@ export async function registrarCobroMpPorPreapproval(args: {
   readonly preapprovalId: string;
   readonly estado: "activo" | "gracia" | "suspendido";
   readonly occurredAt?: string | undefined;
+  readonly motivoRechazo?: string | null | undefined;
 }): Promise<ResultadoEstadoCobroMp | null> {
   const tenantId =
     crearAlmacenPreapprovalTenants().obtener(args.preapprovalId)?.tenantId ??
@@ -407,6 +438,48 @@ export async function registrarCobroMpPorPreapproval(args: {
     almacen.guardar(args.preapprovalId, { tenantId, planId: null });
   }
   return registrarEstadoCobroMp(args);
+}
+
+export function marcarAvisoRechazoEnviado(tenantId: string): void {
+  const actual = activaEnMemoria(tenantId);
+  if (!actual) return;
+  crearAlmacenSuscripciones().guardar(
+    actual.id,
+    suscripcionAMemoria({ ...actual, avisoRechazoEnviado: true }),
+  );
+}
+
+export async function evaluarGraciasVencidas(ahora = new Date()): Promise<string[]> {
+  const ahoraMs = ahora.getTime();
+  const vencidos = new Set<string>();
+  const mapa = crearAlmacenSuscripciones();
+  for (const s of mapa.comoMapaSoloLectura().values()) {
+    const sub = memoriaASuscripcion(s);
+    if (sub.estadoCobro !== "gracia") continue;
+    const ev = evaluarEstadoCobro(sub, ahoraMs);
+    if (!ev.pasoAMora) continue;
+    mapa.guardar(sub.id, suscripcionAMemoria(ev.sub));
+    vencidos.add(sub.tenantId);
+  }
+  const db = dbVivaTenant();
+  if (db) {
+    try {
+      const filas = await db
+        .select()
+        .from(subscriptions)
+        .where(and(eq(subscriptions.estado, "activa"), eq(subscriptions.estadoCobro, "gracia")));
+      for (const f of filas) {
+        const sub = filaASuscripcion(f);
+        const ev = evaluarEstadoCobro(sub, ahoraMs);
+        if (!ev.pasoAMora) continue;
+        await db.update(subscriptions).set({ estadoCobro: "mora" }).where(eq(subscriptions.id, sub.id));
+        vencidos.add(sub.tenantId);
+      }
+    } catch (e) {
+      if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) mapa.anteFalloPersistencia(e);
+    }
+  }
+  return [...vencidos];
 }
 
 // P1-91: reason es el único campo libre del preapproval sin plan; el alta
@@ -618,6 +691,8 @@ function memoriaASuscripcion(s: SuscripcionPlanes): Suscripcion {
     origen: normalizarOrigen(s.proveedor),
     proximoCobro: s.proximoCobro ?? null,
     fechaPrimerRechazo: s.fechaPrimerRechazo ?? null,
+    ...(s.motivoRechazo != null ? { motivoRechazo: s.motivoRechazo } : {}),
+    ...(s.avisoRechazoEnviado ? { avisoRechazoEnviado: true } : {}),
     proveedorRef: s.proveedorRef ?? null,
     ...(s.precioMensualArsCustom != null ? { precioMensualArsCustom: s.precioMensualArsCustom } : {}),
     ...(s.cupoEmpleadosCustom != null ? { cupoEmpleadosCustom: s.cupoEmpleadosCustom } : {}),

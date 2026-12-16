@@ -17,6 +17,7 @@ import {
 import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
+  marcarAvisoRechazoEnviado,
   planIdDePreapproval,
   planIdDeReasonMp,
   registrarCobroMpPorPreapproval,
@@ -39,9 +40,12 @@ import {
   consultarPagoAutorizadoMp,
   consultarPagoMp,
   consultarPreapprovalMp,
+  motivoRechazoPagoMp,
   normalizarEstadoPagoMp,
   normalizarEstadoPreapprovalMp,
 } from "../../../../modules/planes/proveedor.js";
+import { notificarCobroRechazadoWa } from "../../../../modules/planes/aviso-cobro-rechazado.js";
+import { reactivarTenantDeMora } from "../../../../modules/planes/estado-mora-tenant.js";
 
 export const prerender = false;
 
@@ -166,7 +170,12 @@ async function notificarSegunResultadoCobro(
 ): Promise<void> {
   if (!res) return;
   const plan = res.planId ?? "desconocido";
-  if (res.estadoCobro === "mora" && res.anteriorEstadoCobro !== "mora") {
+  if (res.estadoCobro === "gracia" && !res.avisoRechazoYaEnviado) {
+    const aviso = await notificarCobroRechazadoWa(res.tenantId);
+    if (aviso.enviado) {
+      marcarAvisoRechazoEnviado(res.tenantId);
+    }
+  } else if (res.estadoCobro === "mora" && res.anteriorEstadoCobro !== "mora") {
     await notificarOperadorBestEffort(notificadores.mora, {
       tenantId: res.tenantId,
       plan,
@@ -334,6 +343,9 @@ async function procesarPagoAprobadoMp(args: {
     preapprovalId: args.preapprovalId,
     estado: "activo",
   });
+  if (resultadoCobro?.estadoCobro === "activa") {
+    await reactivarTenantDeMora(resultadoCobro.tenantId, resultadoCobro.anteriorEstadoCobro);
+  }
   return { resultadoCobro, preapprovalAnterior, tenantResuelto };
 }
 
@@ -353,7 +365,11 @@ async function procesarPagoAutorizado(
   let preapprovalAnterior: string | null = null;
   let tenantResuelto = tenantId ?? "";
   if (preapprovalId && estado === "rechazado") {
-    resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
+    resultadoCobro = await registrarCobroMpPorPreapproval({
+      preapprovalId,
+      estado: "gracia",
+      motivoRechazo: motivoRechazoPagoMp(consulta.datos),
+    });
   } else if (preapprovalId && estado === "aprobado") {
     const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
     resultadoCobro = aprobado.resultadoCobro;
@@ -401,7 +417,11 @@ async function procesarPago(
   if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
   let resultadoCobro: ResultadoEstadoCobroMp | null = null;
   if (preapprovalId && estado === "rechazado") {
-    resultadoCobro = await registrarCobroMpPorPreapproval({ preapprovalId, estado: "gracia" });
+    resultadoCobro = await registrarCobroMpPorPreapproval({
+      preapprovalId,
+      estado: "gracia",
+      motivoRechazo: motivoRechazoPagoMp(consulta.datos),
+    });
   } else if (preapprovalId && estado === "aprobado") {
     const aprobado = await procesarPagoAprobadoMp({ preapprovalId, tenantId });
     resultadoCobro = aprobado.resultadoCobro;

@@ -667,6 +667,8 @@ export interface SuscripcionPlanes {
   estadoCobro?: EstadoCobroSuscripcion | undefined;
   proximoCobro?: Date | null | undefined;
   fechaPrimerRechazo?: Date | null | undefined;
+  motivoRechazo?: string | null | undefined;
+  avisoRechazoEnviado?: boolean | undefined;
   precioMensualArsCustom?: number | null | undefined;
   cupoEmpleadosCustom?: number | null | undefined;
   mpInitPointPendiente?: string | null | undefined;

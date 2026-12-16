@@ -9,6 +9,6 @@ export const POST: APIRoute = async ({ request }) => {
   if (!secret || request.headers.get("X-Job-Secret") !== secret) {
     return Response.json({ error: "no autorizado" }, { status: 403 });
   }
-  const r = ejecutarMoraDiaria(new Date());
+  const r = await ejecutarMoraDiaria(new Date());
   return Response.json(r, { status: 200 });
 };

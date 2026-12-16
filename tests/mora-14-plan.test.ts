@@ -50,7 +50,7 @@ describe("MORA-14 planIncluye tras pago rechazado", () => {
       occurredAt: "2026-10-09T12:00:00.000Z",
     });
     vi.setSystemTime(new Date("2026-10-23T12:00:00.000Z"));
-    expect(MORA_COBRO_DIAS).toBe(14);
+    expect(MORA_COBRO_DIAS).toBe(7);
     expect(await planIncluye(tenant, "nucleo")).toMatchObject({ incluida: true, planId: "plus" });
     expect(await planIncluye(tenant, "bot_consulta")).toMatchObject({ incluida: false, planId: "plus" });
     expect(await planIncluye(tenant, "asistente_ia")).toMatchObject({ incluida: false, planId: "plus" });
