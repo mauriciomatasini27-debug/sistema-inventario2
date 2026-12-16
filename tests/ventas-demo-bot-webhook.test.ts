@@ -189,7 +189,11 @@ describe("02: Bot de ventas determinístico - demo en vivo", () => {
     };
     expect(interactive.body.text).toMatch(/resumen de ventas/i);
     expect(interactive.body.text).toMatch(/kiosco/i);
-    expect(interactive.action.buttons.map((b) => b.reply.id)).toContain("ventas:demo:reiniciar");
+    expect(interactive.action.buttons.map((b) => b.reply.id)).toEqual([
+      "ventas:plan:basico",
+      "ventas:plan:plus",
+      "ventas:plan:pro",
+    ]);
 
     const prospecto = await obtenerProspectoPorTelefono("+5491144440004");
     expect(prospecto?.estado).toBe("demo_vista");

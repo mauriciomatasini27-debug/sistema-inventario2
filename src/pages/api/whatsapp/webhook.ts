@@ -55,6 +55,7 @@ import {
 import { RESPUESTA_NO_VINCULADO, resolver_comercio } from "../../../modules/whatsapp/resolucion.js";
 import { actualizarProspectoBot, obtenerProspectoPorTelefono, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
 import { avanzarBotVentas, esBotonVentas } from "../../../modules/ventas/bot-ventas.js";
+import { crearConsultaPro } from "../../../lib/consultas-pro.js";
 import { atender_alertas, emitir_contexto, redactarConsulta, redactarFicha, resolver_seleccion } from "../../../modules/whatsapp/servicio.js";
 import { crearTransporteCloud, marcarLeidoCloud, normalizarAdjuntoEntrada, normalizarBotonEntrada, normalizarEntrada, normalizarReferralEntrada, type ReferralWA, type ResultadoEnvioTransporte, type WhatsAppTransport } from "../../../modules/whatsapp/transport.js";
 import type { PayloadEnvio } from "../../../modules/whatsapp/envio.js";
@@ -1079,9 +1080,34 @@ export const POST: APIRoute = async ({ request }) => {
         botonId: msg.boton,
         ahoraIso: new Date(ahoraMs).toISOString(),
       });
+      let consultaProId: string | undefined;
+      if (paso.efecto?.tipo === "crear_consulta_pro") {
+        try {
+          const consulta = await crearConsultaPro({
+            nombre: prospecto.nombre ?? "Prospecto WhatsApp",
+            comercio: prospecto.rubro ?? "Sin rubro especificado",
+            telefono: prospecto.telefonoE164,
+            email: prospecto.email,
+            mensaje: `Solicitud de Plan Pro desde bot de ventas WhatsApp (prospecto ${prospecto.id})`,
+          });
+          consultaProId = consulta.id;
+        } catch (e) {
+          console.error("[whatsapp] error creando Consulta Pro", e);
+          const enviado = await responder({
+            toE164: msg.remitente,
+            wamidEntrante: msg.wamid,
+            texto: "No pudimos registrar tu Consulta Pro en este momento. Por favor, reintentá en unos minutos.",
+            cred,
+          });
+          return Response.json({ ok: true, accion: "ventas_bot", etapa: prospecto.pasoBot, enviado });
+        }
+      }
       await actualizarProspectoBot({
         telefonoE164: msg.remitente,
-        patch: paso.patch,
+        patch: {
+          ...paso.patch,
+          ...(consultaProId ? { consultaProId } : {}),
+        },
         ahoraMs,
       });
       const enviado = await responderPayload(

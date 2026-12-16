@@ -1,3 +1,5 @@
+import type { PlanId } from "../planes/catalogo.js";
+
 export const ESTADOS_PROSPECTO = [
   "nuevo",
   "demo_vista",
@@ -15,6 +17,9 @@ export const PASOS_BOT_VENTAS = [
   "esperando_rubro",
   "esperando_demo_resumen",
   "demo_completada",
+  "esperando_email",
+  "email_capturado",
+  "consulta_pro_enviada",
 ] as const;
 
 export type PasoBotVentas = (typeof PASOS_BOT_VENTAS)[number];
@@ -49,6 +54,9 @@ export interface Prospecto extends AtribucionProspecto {
   readonly estado: EstadoProspecto;
   readonly nombre: string | null;
   readonly rubro: string | null;
+  readonly planElegido: PlanId | null;
+  readonly email: string | null;
+  readonly consultaProId: string | null;
   readonly pasoBot: PasoBotVentas;
   readonly demoVistaEn: string | null;
   readonly primerContactoEn: string;
@@ -58,6 +66,9 @@ export interface Prospecto extends AtribucionProspecto {
 export interface ParcheProspectoBot {
   readonly nombre?: string | null;
   readonly rubro?: string | null;
+  readonly planElegido?: PlanId | null;
+  readonly email?: string | null;
+  readonly consultaProId?: string | null;
   readonly pasoBot?: PasoBotVentas;
   readonly estado?: EstadoProspecto;
   readonly demoVistaEn?: string | null;
