@@ -906,3 +906,34 @@ export function persistirIdMapping(m: { opId: string; idProvisorio: string; idDe
       .onConflictDoNothing(),
   );
 }
+
+export async function leerTelefonosDuenoBatch(): Promise<Map<string, string>> {
+  const resultado = new Map<string, string>();
+  const registrarSiEsDueno = (tenantId: string | null, googleSub: string | null, numero: string | null) => {
+    if (!tenantId || !googleSub || !numero || resultado.has(tenantId)) return;
+    const tenant = control.tenants.get(tenantId);
+    if (tenant && tenant.ownerGoogleSub === googleSub) {
+      resultado.set(tenantId, numero);
+    }
+  };
+  if (leerVarEntorno("CONTROL_DATABASE_URL")) {
+    try {
+      const db = getControlDb();
+      const filas = await db
+        .select({
+          tenantId: whatsappIdentities.tenantId,
+          googleSub: whatsappIdentities.googleSub,
+          numero: whatsappIdentities.numero,
+        })
+        .from(whatsappIdentities)
+        .where(and(eq(whatsappIdentities.estado, "verificado"), isNull(whatsappIdentities.revocadoAt)));
+      for (const f of filas) registrarSiEsDueno(f.tenantId, f.googleSub, f.numero);
+    } catch {
+      // best-effort: cae al espejo en memoria si control DB no responde
+    }
+  }
+  for (const [numero, link] of control.botLinks) {
+    if (link.estado === "verificado") registrarSiEsDueno(link.tenantId, link.googleSub, numero);
+  }
+  return resultado;
+}

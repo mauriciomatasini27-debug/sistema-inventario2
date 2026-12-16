@@ -7,6 +7,7 @@ import TemaToggle from "../components/ui/TemaToggle.astro";
 import CerrarSesion from "../components/ui/CerrarSesion.astro";
 import { resolverSesion } from "../lib/control.js";
 import { esAdminAllowlist, leerAllowlist } from "../modules/admin/guard.js";
+import { ADMIN_PESTANAS } from "../modules/admin/pestanas.js";
 // PA1: la página solo existe para el sub del allowlist. Sin sesión o con otra
 // cuenta, 404 (no revela que hay panel); el ingreso va por /api/auth/login?next=/admin.
 const sesionAdmin = resolverSesion(Astro.request);
@@ -67,8 +68,14 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       :global(.menu summary::-webkit-details-marker),
       :global(.menu summary::marker) { display: none; content: none; }
       .menu ul { position: absolute; right: 0; z-index: 3; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; min-width: 200px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
-      .menu button { width: 100%; text-align: left; background: none; border: 0; font: inherit; padding: 10px 12px; min-height: 44px; border-radius: 8px; cursor: pointer; color: inherit; }
-      .menu button:hover { background: var(--canvas); }
+      .menu button, .menu a.menu-link { width: 100%; text-align: left; background: none; border: 0; font: inherit; padding: 10px 12px; min-height: 44px; border-radius: 8px; cursor: pointer; color: inherit; display: flex; align-items: center; text-decoration: none; }
+      @media (hover: hover) { .menu button:hover, .menu a.menu-link:hover { background: var(--canvas); } }
+      .tabs-admin { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; border-bottom: 1px solid var(--tema-linea); padding-bottom: 12px; }
+      .tab-btn { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 999px; padding: 8px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
+      .tab-btn[aria-selected="true"] { background: var(--llama); color: var(--color-void); border-color: transparent; }
+      .tab-panel[hidden] { display: none; }
+      a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+      a.btn[hidden] { display: none; }
       .fondo { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-void) 40%, transparent); z-index: 20; }
       .fondo[hidden] { display: none; }
       .cajon { position: fixed; top: 0; right: 0; height: 100%; width: min(440px, 100%); background: var(--papel); color: var(--tema-texto); z-index: 21; overflow: auto; overscroll-behavior: contain; padding: 20px 20px 40px; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
@@ -129,13 +136,37 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         </div>
       </div>
 
-      <div class="kpis" id="kpis" aria-busy="true">
-        <div class="bignum"><b id="n-activos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Activos</small></div>
-        <div class="bignum"><b id="n-gracia"><i class="skel skel-monto" aria-hidden="true"></i></b><small>En gracia</small></div>
-        <div class="bignum"><b id="n-suspendidos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Suspendidos</small></div>
-      </div>
+      <nav class="tabs-admin" role="tablist" aria-label="Secciones del panel admin">
+        {ADMIN_PESTANAS.map((p) => (
+          <button
+            type="button"
+            role="tab"
+            class="tab-btn"
+            id={`tab-${p.id}`}
+            data-tab={p.id}
+            aria-selected={p.id === "comercios" ? "true" : "false"}
+            aria-controls={`panel-${p.id}`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </nav>
 
       <div id="error-lista" class="aviso" role="alert" hidden></div>
+
+      <div id="panel-finanzas" class="tab-panel" role="tabpanel" aria-labelledby="tab-finanzas" hidden>
+        <section class="card">
+          <h2>Finanzas</h2>
+          <p class="mini">MRR proyectado, cobro real mensual y estado de suscripciones.</p>
+        </section>
+      </div>
+
+      <div id="panel-comercios" class="tab-panel" role="tabpanel" aria-labelledby="tab-comercios">
+      <div class="kpis" id="kpis" aria-busy="true">
+        <div class="bignum"><b id="n-activos" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Activos</small></div>
+        <div class="bignum"><b id="n-gracia" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>En gracia</small></div>
+        <div class="bignum"><b id="n-suspendidos" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Suspendidos</small></div>
+      </div>
 
       <section class="card" id="card-comercios" style="overflow-x:auto" aria-busy="true">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
@@ -184,8 +215,10 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         </table>
         <div id="tenants-vacio" class="vacio" hidden>No hay comercios.</div>
       </section>
+      </div>
 
-      <section class="card" id="card-consultas-pro" style="overflow-x:auto;margin-top:16px">
+      <div id="panel-embudo" class="tab-panel" role="tabpanel" aria-labelledby="tab-embudo" hidden>
+      <section class="card" id="card-consultas-pro" style="overflow-x:auto">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
           <h2 style="margin:0;flex:1">Consultas Plan Pro</h2>
           <button type="button" class="btn" id="btn-refrescar-pro">Actualizar</button>
@@ -204,6 +237,14 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           <tbody id="consultas-pro-body"></tbody>
         </table>
       </section>
+      </div>
+
+      <div id="panel-salud" class="tab-panel" role="tabpanel" aria-labelledby="tab-salud" hidden>
+        <section class="card">
+          <h2>Salud técnica y Costos</h2>
+          <p class="mini">Consumo de WhatsApp por comercio, errores de webhooks y cola de conversiones.</p>
+        </section>
+      </div>
     </div>
 
     <div id="fondo" class="fondo" hidden></div>
@@ -246,6 +287,9 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <button type="button" class="btn" data-abrir="reactivar">Reactivar</button>
         <button type="button" class="btn" data-abrir="reabrir" id="btn-reabrir" hidden>Reabrir comercio</button>
         <button type="button" class="btn" data-abrir="extender_prueba" id="btn-extender-prueba">Extender prueba</button>
+        <button type="button" class="btn" data-abrir="extender_prueba_7" id="btn-extender-7d">+7d prueba</button>
+        <button type="button" class="btn" data-abrir="extender_prueba_15" id="btn-extender-15d">+15d prueba</button>
+        <a class="btn" id="btn-whatsapp-dueno" target="_blank" rel="noopener noreferrer" hidden>WhatsApp</a>
         <button type="button" class="btn" id="btn-sincronizar-mp" hidden>Sincronizar con MP</button>
         <button type="button" class="btn" data-abrir="reintentar_provision" id="btn-reintentar-prov" hidden>Reintentar aprovisionamiento</button>
         <button type="button" class="btn" data-abrir="cobro">Registrar cobro</button>
@@ -308,6 +352,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         tieneMercadopagoActivo,
         truncarProveedorRef,
       } from "../modules/admin/suscripcion-vista.js";
+      import { normalizarPestanaAdmin, urlWhatsAppDueno } from "../modules/admin/pestanas.js";
 
       // PA1.8: las acciones del panel piden reauth reciente. Ante 401
       // reauth_requerida se confirma con Google y se vuelve a /admin.
@@ -343,6 +388,20 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       const vacio = $("tenants-vacio");
       const cajon = $("tenant-detalle");
       const fondo = $("fondo");
+
+      function activarPestana(id) {
+        const activa = normalizarPestanaAdmin(id);
+        for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
+          const sel = btn.dataset.tab === activa;
+          btn.setAttribute("aria-selected", sel ? "true" : "false");
+        }
+        for (const panel of document.querySelectorAll(".tab-panel[id^='panel-']")) {
+          panel.hidden = panel.id !== `panel-${activa}`;
+        }
+      }
+      for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
+        btn.addEventListener("click", () => activarPestana(btn.dataset.tab));
+      }
 
       function hoy() { return fechaAR(); }
 
@@ -392,6 +451,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           const empCupo = t.empleados?.cupo;
           const empTexto = empCupo === null || empCupo === undefined ? `${empAct} / ilimitado` : `${empAct} / ${empCupo}`;
           const precioTexto = t.precio_mensual_ars ? `$${Number(t.precio_mensual_ars).toLocaleString("es-AR")}` : "A medida";
+          const waUrlFila = urlWhatsAppDueno(t.telefono_whatsapp_e164);
           const tr = document.createElement("tr");
           if (abierto && abierto.id === t.id) tr.classList.add("activa");
           tr.dataset.id = t.id;
@@ -410,11 +470,12 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
                   <li><button type="button" data-ver>Ver detalle</button></li>
                   ${t.estado === "baja"
                     ? '<li><button type="button" data-abrir="reabrir">Reabrir comercio</button></li>'
-                    : `${!t.es_demo ? '<li><button type="button" data-abrir="extender_prueba">Extender prueba</button></li>' : ""}
+                    : `${!t.es_demo ? '<li><button type="button" data-abrir="extender_prueba_7">Extender +7d</button></li><li><button type="button" data-abrir="extender_prueba_15">Extender +15d</button></li><li><button type="button" data-abrir="extender_prueba">Extender prueba</button></li>' : ""}
                   <li><button type="button" data-abrir="suspender">Suspender por mora</button></li>
                   <li><button type="button" data-abrir="suspender_abuso">Suspender por abuso</button></li>
                   <li><button type="button" data-abrir="reactivar">Reactivar</button></li>
                   ${t.estado === "error_aprovisionamiento" || t.aprovisionamiento?.estado === "error" ? '<li><button type="button" data-abrir="reintentar_provision">Reintentar aprovisionamiento</button></li>' : ""}`}
+                  ${waUrlFila ? `<li><a class="menu-link" href="${esc(waUrlFila)}" target="_blank" rel="noopener noreferrer">WhatsApp</a></li>` : ""}
                 </ul>
               </details>
             </td>`;
@@ -531,11 +592,20 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           $("form-cobro").reset();
           return;
         }
-        if (accion === "extender_prueba") {
+        if (accion === "extender_prueba" || accion === "extender_prueba_7" || accion === "extender_prueba_15") {
           $("form-accion").hidden = true;
           $("form-cobro").hidden = true;
-          $("form-extender-prueba").hidden = false;
-          $("form-extender-prueba").reset();
+          const formExt = $("form-extender-prueba");
+          formExt.hidden = false;
+          formExt.reset();
+          const inpDias = formExt.querySelector('[name="dias"]');
+          if (inpDias) {
+            inpDias.value = accion === "extender_prueba_15" ? "15" : "7";
+          }
+          const inpMotivo = formExt.querySelector('[name="motivo"]');
+          if (inpMotivo && (accion === "extender_prueba_7" || accion === "extender_prueba_15")) {
+            inpMotivo.focus();
+          }
           return;
         }
         accionPendiente = accion;
@@ -561,8 +631,22 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         const esBaja = t.estado === "baja";
         $("detalle-nombre").textContent = t.nombre || t.slug || t.id;
         $("btn-reabrir").hidden = !esBaja;
-        const btnExtender = $("btn-extender-prueba");
-        if (btnExtender) btnExtender.hidden = esBaja || Boolean(t.es_demo);
+        const ocultarExt = esBaja || Boolean(t.es_demo);
+        for (const idExt of ["btn-extender-prueba", "btn-extender-7d", "btn-extender-15d"]) {
+          const el = $(idExt);
+          if (el) el.hidden = ocultarExt;
+        }
+        const btnWa = $("btn-whatsapp-dueno");
+        const waUrl = urlWhatsAppDueno(t.telefono_whatsapp_e164);
+        if (btnWa) {
+          if (waUrl) {
+            btnWa.setAttribute("href", waUrl);
+            btnWa.hidden = false;
+          } else {
+            btnWa.removeAttribute("href");
+            btnWa.hidden = true;
+          }
+        }
         const btnSyncMp = $("btn-sincronizar-mp");
         if (btnSyncMp) btnSyncMp.hidden = esBaja || t.suscripcion?.origen !== "mercadopago";
         for (const btn of document.querySelectorAll('#tenant-detalle [data-abrir="suspender"], #tenant-detalle [data-abrir="suspender_abuso"], #tenant-detalle [data-abrir="reactivar"]')) {
@@ -584,6 +668,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         $("detalle-datos").innerHTML = `
           <dt>ID</dt><dd>${esc(t.id)}</dd>
           <dt>Slug</dt><dd>${esc(t.slug || "—")}</dd>
+          <dt>WhatsApp</dt><dd>${esc(t.telefono_whatsapp_e164 || "—")}</dd>
           <dt>Estado</dt><dd>${esc(est.label)}</dd>
           <dt>Plan</dt><dd>${esc(planLabel)}</dd>
           <dt>Precio mensual</dt><dd>${esc(precioTexto)}</dd>

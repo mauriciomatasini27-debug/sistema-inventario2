@@ -6,7 +6,7 @@ import {
   resumenUsoEnListadoTenants,
   sincronizarUsoDiarioDesdeContadores,
 } from "../../../lib/admin-db.js";
-import { listarYSincronizarTenantsControl } from "../../../lib/control-db.js";
+import { leerTelefonosDuenoBatch, listarYSincronizarTenantsControl } from "../../../lib/control-db.js";
 import { fechaAR } from "../../../lib/fecha-ar.js";
 import { control } from "../../../lib/store.js";
 import { adminStore } from "../../../lib/admin-store.js";
@@ -32,7 +32,10 @@ export const GET: APIRoute = async ({ request }) => {
   // P1-87: sin este vuelco, un proceso frío con allowlist no lista los tenants de la DB.
   await listarYSincronizarTenantsControl();
   await sincronizarUsoDiarioDesdeContadores(dia);
-  const suscripciones = await leerSuscripcionesAdminBatch();
+  const [suscripciones, telefonosDueno] = await Promise.all([
+    leerSuscripcionesAdminBatch(),
+    leerTelefonosDuenoBatch(),
+  ]);
   const ahora = new Date();
   let lista = [...control.tenants.values()].map((t) => {
     const uso = resumenUsoEnListadoTenants(t.id, t.plan, dia);
@@ -74,6 +77,7 @@ export const GET: APIRoute = async ({ request }) => {
         cupo: cupoEmpleados,
       },
       precio_mensual_ars: precioMensualArs,
+      telefono_whatsapp_e164: telefonosDueno.get(t.id) ?? null,
       suscripcion: resumenSuscripcionTenant(t, sub, ahora),
     };
   });
