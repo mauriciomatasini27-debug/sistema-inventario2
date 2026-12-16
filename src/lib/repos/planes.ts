@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   costoContabilidadBotConsultaUsdCentavos,
   PLANES_ARS,
@@ -40,6 +40,7 @@ import { getSharedDbPlataforma } from "../db.js";
 import { leerVarEntorno } from "../env.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
 import { conTenant, esModoShared } from "../tenant-mode.js";
+import { listarProspectosPendientesPreapproval } from "./prospectos.js";
 import {
   crearAlmacenPreapprovalTenants,
   crearAlmacenSuscripciones,
@@ -480,6 +481,68 @@ export async function evaluarGraciasVencidas(ahora = new Date()): Promise<string
     }
   }
   return [...vencidos];
+}
+
+export interface PreapprovalParaReconciliar {
+  readonly preapprovalId: string;
+  readonly tenantId: string | null;
+}
+
+export async function listarPreapprovalsParaReconciliar(): Promise<PreapprovalParaReconciliar[]> {
+  const porId = new Map<string, PreapprovalParaReconciliar>();
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    const sub = memoriaASuscripcion(s);
+    if (
+      sub.estado === "activa" &&
+      (sub.estadoCobro === "pendiente" || sub.estadoCobro === "gracia") &&
+      sub.origen === "mercadopago" &&
+      sub.proveedorRef
+    ) {
+      porId.set(sub.proveedorRef, { preapprovalId: sub.proveedorRef, tenantId: sub.tenantId });
+    }
+  }
+  for (const p of await listarProspectosPendientesPreapproval()) {
+    if (p.preapprovalId && !porId.has(p.preapprovalId)) {
+      porId.set(p.preapprovalId, { preapprovalId: p.preapprovalId, tenantId: null });
+    }
+  }
+  const db = dbVivaTenant();
+  if (db) {
+    try {
+      const filas = await db
+        .select({
+          tenantId: subscriptions.tenantId,
+          proveedorRef: subscriptions.proveedorRef,
+        })
+        .from(subscriptions)
+        .where(
+          and(
+            eq(subscriptions.estado, "activa"),
+            eq(subscriptions.proveedor, "mercadopago"),
+            inArray(subscriptions.estadoCobro, ["pendiente", "gracia"]),
+          ),
+        );
+      for (const f of filas) {
+        if (f.proveedorRef && !porId.has(f.proveedorRef)) {
+          porId.set(f.proveedorRef, { preapprovalId: f.proveedorRef, tenantId: f.tenantId });
+        }
+      }
+    } catch (e) {
+      if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+    }
+  }
+  return [...porId.values()];
+}
+
+export async function obtenerPreapprovalMpDeTenant(tenantId: string): Promise<string | null> {
+  const activa = await leerSuscripcionActiva(tenantId);
+  if (activa?.origen === "mercadopago" && activa.proveedorRef) {
+    return activa.proveedorRef;
+  }
+  for (const [preapprovalId, info] of crearAlmacenPreapprovalTenants().comoMapaSoloLectura().entries()) {
+    if (info.tenantId === tenantId) return preapprovalId;
+  }
+  return null;
 }
 
 // P1-91: reason es el único campo libre del preapproval sin plan; el alta

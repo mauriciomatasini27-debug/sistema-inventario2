@@ -246,6 +246,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <button type="button" class="btn" data-abrir="reactivar">Reactivar</button>
         <button type="button" class="btn" data-abrir="reabrir" id="btn-reabrir" hidden>Reabrir comercio</button>
         <button type="button" class="btn" data-abrir="extender_prueba" id="btn-extender-prueba">Extender prueba</button>
+        <button type="button" class="btn" id="btn-sincronizar-mp" hidden>Sincronizar con MP</button>
         <button type="button" class="btn" data-abrir="reintentar_provision" id="btn-reintentar-prov" hidden>Reintentar aprovisionamiento</button>
         <button type="button" class="btn" data-abrir="cobro">Registrar cobro</button>
       </div>
@@ -562,6 +563,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         $("btn-reabrir").hidden = !esBaja;
         const btnExtender = $("btn-extender-prueba");
         if (btnExtender) btnExtender.hidden = esBaja || Boolean(t.es_demo);
+        const btnSyncMp = $("btn-sincronizar-mp");
+        if (btnSyncMp) btnSyncMp.hidden = esBaja || t.suscripcion?.origen !== "mercadopago";
         for (const btn of document.querySelectorAll('#tenant-detalle [data-abrir="suspender"], #tenant-detalle [data-abrir="suspender_abuso"], #tenant-detalle [data-abrir="reactivar"]')) {
           btn.hidden = esBaja;
         }
@@ -813,6 +816,23 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         const data = await r.json();
         $("detalle-estado").textContent = `Prueba extendida hasta ${data.nueva_fecha}.`;
         ocultarForms();
+        await cargarTenants();
+        await cargarAudit();
+      });
+
+      $("btn-sincronizar-mp")?.addEventListener("click", async () => {
+        if (!abierto) return;
+        const r = await fetch("/api/admin/tenants/sincronizar-mp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tenant_id: abierto.id }),
+        });
+        if (!r.ok) {
+          $("detalle-estado").textContent = await errorDe(r, "No se pudo sincronizar con Mercado Pago.");
+          return;
+        }
+        const data = await r.json();
+        $("detalle-estado").textContent = `Sincronizado con MP (${data.estado_mp}).`;
         await cargarTenants();
         await cargarAudit();
       });

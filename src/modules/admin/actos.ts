@@ -6,6 +6,7 @@
 
 import { createHash } from "node:crypto";
 import type { OrigenAdmin } from "./boundary.js";
+import type { EstadoPreapprovalMp } from "../planes/proveedor.js";
 
 export type ActoAdmin =
   | { readonly kind: "suspension_marcada"; readonly tenantId: string; readonly motivo: string }
@@ -39,7 +40,13 @@ export type ActoAdmin =
   | { readonly kind: "mora_evaluada"; readonly tenantId: string; readonly resultado: string }
   | { readonly kind: "senal_consumida"; readonly outboxId: string; readonly tenantId: string | null }
   | { readonly kind: "senal_descartada"; readonly outboxId: string; readonly tipo: string }
-  | { readonly kind: "verificacion_hash"; readonly ok: boolean; readonly filas: number; readonly primeraRota?: string };
+  | { readonly kind: "verificacion_hash"; readonly ok: boolean; readonly filas: number; readonly primeraRota?: string }
+  | {
+      readonly kind: "mp_sincronizado";
+      readonly tenantId: string;
+      readonly preapprovalId: string;
+      readonly estadoMp: EstadoPreapprovalMp | "ignorado";
+    };
 
 export interface ActoRegistrado {
   readonly acto: ActoAdmin;

@@ -1,14 +1,11 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { buscarNombreComercioControl } from "../../../../lib/control-db.js";
 import {
   notificarSuscripcionActiva as notificarSuscripcionActivaDefault,
   notificarSuscripcionMora as notificarSuscripcionMoraDefault,
-  type DatosSuscripcionOperador,
 } from "../../../../lib/notificador-operador.js";
 import { leerVarEntorno } from "../../../../lib/env.js";
 import { BaseNoDisponible } from "../../../../lib/server-db.js";
-import { control } from "../../../../lib/store.js";
 import {
   dataIdDesdeCuerpoMp,
   permiteBypassTestMpWebhook,
@@ -17,35 +14,31 @@ import {
 import { reclamarEventoMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
-  marcarAvisoRechazoEnviado,
   planIdDePreapproval,
-  planIdDeReasonMp,
   registrarCobroMpPorPreapproval,
   registrarEstadoCobroMp,
   tenantIdDePreapproval,
   type ResultadoEstadoCobroMp,
 } from "../../../../lib/repos/planes.js";
 import {
-  obtenerProspectoPorId,
-  obtenerProspectoPorPreapprovalId,
-} from "../../../../lib/repos/prospectos.js";
-import {
-  enviarBienvenidaActivacionWa,
-  provisionarProspectoPorPreapproval,
-} from "../../../../modules/ventas/provision-prospecto.js";
-import {
   cancelarPreaprobacionMercadoPago as cancelarPreaprobacionMercadoPagoDefault,
 } from "../../../../modules/planes/cancelar-mp.js";
 import {
   consultarPagoAutorizadoMp,
   consultarPagoMp,
-  consultarPreapprovalMp,
   motivoRechazoPagoMp,
   normalizarEstadoPagoMp,
-  normalizarEstadoPreapprovalMp,
 } from "../../../../modules/planes/proveedor.js";
-import { notificarCobroRechazadoWa } from "../../../../modules/planes/aviso-cobro-rechazado.js";
 import { reactivarTenantDeMora } from "../../../../modules/planes/estado-mora-tenant.js";
+import {
+  cancelarPreapprovalAnteriorBestEffort,
+  claveEventoMp,
+  formatearMontoMp,
+  notificarSegunResultadoCobro,
+  procesarPreapprovalMp,
+  resolverNotificadoresMp,
+  type NotificadoresMp,
+} from "../../../../modules/planes/reconciliar-mp.js";
 
 export const prerender = false;
 
@@ -105,217 +98,26 @@ function idEventoDesdeCuerpoMp(body: unknown): string | null {
   return null;
 }
 
-// P1-91: MP reintenta el mismo aviso (mismo id) y manda avisos distintos para el mismo
-// preapproval (authorized, paused, cancelled): la clave lleva el id del aviso.
-function claveEventoMp(tipo: string, dataId: string, eventoId: string | null, estado: string | null): string {
-  return eventoId ? `${tipo}:${eventoId}` : `${tipo}:${dataId}:${estado ?? "desconocido"}`;
-}
-
 function respuestaMpNoDisponible(motivo: "sin_credenciales" | "red" | "http"): Response {
   const status = motivo === "sin_credenciales" ? 503 : 502;
   return Response.json({ error: "mp_no_disponible", motivo }, { status });
 }
 
-function formatearMontoMp(monto?: number | null, moneda?: string | null): string | undefined {
-  if (typeof monto !== "number" || !Number.isFinite(monto) || monto <= 0) return undefined;
-  const divisa = typeof moneda === "string" && moneda.trim() ? moneda.trim() : "ARS";
-  return `${divisa} ${monto}`;
-}
-
-async function resolverNombreComercio(tenantId: string): Promise<string> {
-  const enMemoria = control.tenants.get(tenantId)?.nombreComercio?.trim();
-  if (enMemoria) return enMemoria;
-  try {
-    const enControl = await buscarNombreComercioControl(tenantId);
-    if (enControl?.trim()) return enControl.trim();
-  } catch {
-    // best-effort: si control DB no responde, usar tenantId
-  }
-  return tenantId;
-}
-
-async function notificarOperadorBestEffort(
-  fn: (datos: DatosSuscripcionOperador) => Promise<unknown>,
-  args: {
-    readonly tenantId: string;
-    readonly plan: string;
-    readonly referencia: string;
-    readonly monto?: string | undefined;
-  },
-): Promise<void> {
-  try {
-    const nombreComercio = await resolverNombreComercio(args.tenantId);
-    await fn({
-      tenantId: args.tenantId,
-      nombreComercio,
-      plan: args.plan,
-      referencia: args.referencia,
-      monto: args.monto,
-      fechaIso: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.warn("[mp-webhook] error notificando al operador", {
-      tenantId: args.tenantId,
-      referencia: args.referencia,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
-
-async function notificarSegunResultadoCobro(
-  notificadores: NotificadoresMpWebhook,
-  res: ResultadoEstadoCobroMp | null,
-  referencia: string,
-  monto?: string,
-): Promise<void> {
-  if (!res) return;
-  const plan = res.planId ?? "desconocido";
-  if (res.estadoCobro === "gracia" && !res.avisoRechazoYaEnviado) {
-    const aviso = await notificarCobroRechazadoWa(res.tenantId);
-    if (aviso.enviado) {
-      marcarAvisoRechazoEnviado(res.tenantId);
-    }
-  } else if (res.estadoCobro === "mora" && res.anteriorEstadoCobro !== "mora") {
-    await notificarOperadorBestEffort(notificadores.mora, {
-      tenantId: res.tenantId,
-      plan,
-      referencia,
-      monto,
-    });
-  } else if (res.estadoCobro === "activa" && res.anteriorEstadoCobro !== "activa") {
-    await notificarOperadorBestEffort(notificadores.activar, {
-      tenantId: res.tenantId,
-      plan,
-      referencia,
-      monto,
-    });
-  }
-}
-
-async function cancelarPreapprovalAnteriorBestEffort(
-  cancelarFn: typeof cancelarPreaprobacionMercadoPagoDefault,
-  args: {
-    readonly tenantId: string;
-    readonly preapprovalAnterior: string | null;
-    readonly preapprovalNuevo: string;
-  },
-): Promise<void> {
-  if (!args.preapprovalAnterior) return;
-  try {
-    const res = await cancelarFn({ preapprovalId: args.preapprovalAnterior });
-    if (!res.ok) {
-      console.warn("[mp-webhook] no se pudo cancelar preaprobación anterior", {
-        tenantId: args.tenantId,
-        preapprovalAnterior: args.preapprovalAnterior,
-        preapprovalNuevo: args.preapprovalNuevo,
-        motivo: res.motivo,
-      });
-    }
-  } catch (error) {
-    console.warn("[mp-webhook] error cancelando preaprobación anterior", {
-      tenantId: args.tenantId,
-      preapprovalAnterior: args.preapprovalAnterior,
-      preapprovalNuevo: args.preapprovalNuevo,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
-
 async function procesarPreapproval(
   preapprovalId: string,
   eventoId: string | null,
-  notificadores: NotificadoresMpWebhook,
+  notificadores: NotificadoresMp,
   requestUrl: string,
 ): Promise<Response> {
-  const consulta = await consultarPreapprovalMp(preapprovalId);
-  if (!consulta.ok) return respuestaMpNoDisponible(consulta.motivo);
-  const datos = consulta.datos;
-  const estado = normalizarEstadoPreapprovalMp(datos.status);
-  const refExterna =
-    typeof datos.external_reference === "string" && datos.external_reference.trim()
-      ? datos.external_reference.trim()
-      : undefined;
-  const planDetectado = (await planIdDePreapproval(preapprovalId)) ?? planIdDeReasonMp(datos.reason);
-  const prospecto =
-    (await obtenerProspectoPorPreapprovalId(preapprovalId)) ??
-    (refExterna?.startsWith("prospecto:")
-      ? await obtenerProspectoPorId(refExterna.slice("prospecto:".length))
-      : null);
-
-  if (prospecto && !prospecto.tenantId) {
-    const clave = claveEventoMp("subscription_preapproval", preapprovalId, eventoId, estado);
-    if (estado !== "authorized") {
-      const nuevo = await reclamarEventoMp(clave, preapprovalId, estado ?? "desconocido", undefined);
-      if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
-      return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado: estado ?? "ignorado" });
-    }
-    const planId = prospecto.planElegido ?? planDetectado ?? "basico";
-    const prov = await provisionarProspectoPorPreapproval({
-      prospecto,
-      preapprovalId,
-      planId,
-      origenUrl: new URL(requestUrl).origin,
-    });
-    const nuevo = await reclamarEventoMp(clave, preapprovalId, estado, prov.tenantId);
-    if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
-    await enviarBienvenidaActivacionWa({
-      prospecto,
-      nombreComercio: prov.nombreComercio,
-      planId: prov.planId,
-      linkActivacion: prov.linkActivacion,
-    });
-    const monto = formatearMontoMp(
-      datos.auto_recurring?.transaction_amount,
-      datos.auto_recurring?.currency_id,
-    );
-    await notificarOperadorBestEffort(notificadores.activar, {
-      tenantId: prov.tenantId,
-      plan: prov.planId,
-      referencia: preapprovalId,
-      monto,
-    });
-    return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado });
-  }
-
-  const tenantId =
-    prospecto?.tenantId ??
-    (refExterna && !refExterna.startsWith("prospecto:") ? refExterna : undefined);
-  // P1-91: el estado se aplica antes del reclamo: si la base falla, el evento no
-  // queda marcado y MP puede reintentarlo. Las escrituras son idempotentes.
-  const resultadoPreapproval = estado
-    ? await aplicarEstadoPreapprovalMp({
-        preapprovalId,
-        tenantId,
-        planId: planDetectado,
-        estado,
-      })
-    : { suscripcion: null, pasoAActiva: false, preapprovalAnterior: null };
-  const clave = claveEventoMp("subscription_preapproval", preapprovalId, eventoId, estado);
-  const nuevo = await reclamarEventoMp(clave, preapprovalId, estado ?? "desconocido", tenantId);
-  if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
-  if (!estado) {
-    return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado: "ignorado" });
-  }
-  if (estado === "authorized") {
-    await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
-      tenantId: resultadoPreapproval.suscripcion?.tenantId ?? tenantId ?? "",
-      preapprovalAnterior: resultadoPreapproval.preapprovalAnterior,
-      preapprovalNuevo: preapprovalId,
-    });
-  }
-  if (estado === "authorized" && resultadoPreapproval.pasoAActiva && resultadoPreapproval.suscripcion) {
-    const monto = formatearMontoMp(
-      datos.auto_recurring?.transaction_amount,
-      datos.auto_recurring?.currency_id,
-    );
-    await notificarOperadorBestEffort(notificadores.activar, {
-      tenantId: resultadoPreapproval.suscripcion.tenantId,
-      plan: resultadoPreapproval.suscripcion.planId,
-      referencia: preapprovalId,
-      monto,
-    });
-  }
-  return Response.json({ tipo: "subscription_preapproval", id: preapprovalId, estado });
+  const r = await procesarPreapprovalMp({
+    preapprovalId,
+    eventoId,
+    origenUrl: requestUrl,
+    notificadores,
+  });
+  if (!r.ok) return respuestaMpNoDisponible(r.motivo);
+  if (r.duplicado) return Response.json({ duplicado: true, key: r.clave }, { status: 200 });
+  return Response.json({ tipo: "subscription_preapproval", id: r.preapprovalId, estado: r.estado });
 }
 
 async function procesarPagoAprobadoMp(args: {
@@ -352,7 +154,7 @@ async function procesarPagoAprobadoMp(args: {
 async function procesarPagoAutorizado(
   pagoId: string,
   eventoId: string | null,
-  notificadores: NotificadoresMpWebhook,
+  notificadores: NotificadoresMp,
 ): Promise<Response> {
   const consulta = await consultarPagoAutorizadoMp(pagoId);
   if (!consulta.ok) return respuestaMpNoDisponible(consulta.motivo);
@@ -399,7 +201,7 @@ async function procesarPagoAutorizado(
 async function procesarPago(
   pagoId: string,
   eventoId: string | null,
-  notificadores: NotificadoresMpWebhook,
+  notificadores: NotificadoresMp,
 ): Promise<Response> {
   const consulta = await consultarPagoMp(pagoId);
   if (!consulta.ok) return respuestaMpNoDisponible(consulta.motivo);
@@ -440,7 +242,7 @@ async function procesarEventoMp(
   tipo: string,
   dataId: string,
   eventoId: string | null,
-  notificadores: NotificadoresMpWebhook,
+  notificadores: NotificadoresMp,
   requestUrl: string,
 ): Promise<Response> {
   if (!TOPICOS_CONSULTA.has(tipo)) return Response.json({ ignorado: true, tipo });
@@ -462,11 +264,7 @@ async function procesarEventoMp(
 }
 
 export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
-  const notificadores: NotificadoresMpWebhook = {
-    activar: deps?.notificarSuscripcionActiva ?? notificarSuscripcionActivaDefault,
-    mora: deps?.notificarSuscripcionMora ?? notificarSuscripcionMoraDefault,
-    cancelarPreaprobacion: deps?.cancelarPreaprobacion ?? cancelarPreaprobacionMercadoPagoDefault,
-  };
+  const notificadores = resolverNotificadoresMp(deps);
   return async ({ request, url }) => {
     let body: unknown;
     try {
