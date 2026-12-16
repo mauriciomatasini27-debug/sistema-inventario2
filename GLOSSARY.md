@@ -166,7 +166,19 @@ _Avoid_: invite por mail, link abierto permanente
 
 **Suscripción**:
 Vínculo comercial entre un Tenant (Comercio) y un Plan de suscripción, con su origen de cobro (Mercado Pago o Manual), ciclo mensual y posible cambio programado.
-_Avoid_: preapproval, cuenta paga, membresía
+_Avoid_: preapproval, cuenta paga, membresía, abono
+
+**Cobro**:
+Intento o acreditación individual de pago correspondiente a un ciclo de una Suscripción.
+_Avoid_: pago (cuando se confunde con la Suscripción), abono
+
+**Prospecto**:
+Persona o comercio interesado que interactúa con el bot de ventas o llega desde una campaña de adquisición antes de contar con una Suscripción activa, y cuya procedencia y avance en el embudo comercial se registran hasta su conversión o descarte.
+_Avoid_: lead, contacto comercial, usuario potencial
+
+**Enlace de activación**:
+Enlace de un solo uso enviado a un Prospecto tras autorizar su Suscripción desde el bot de ventas para reclamar su Tenant (Comercio) como Dueño al iniciar sesión y vincular automáticamente su número de WhatsApp.
+_Avoid_: magic link, link de onboarding, invitación de dueño
 
 **Estado de cobro**:
 Situación de pago de una Suscripción (`prueba`, `pendiente`, `activa`, `gracia`, `mora`, `cancelada`) que determina si los módulos pagos están encendidos o pausados sin borrar datos.
@@ -177,5 +189,5 @@ Situación de un Tenant (Comercio) real cuya prueba gratuita de 14 días finaliz
 _Avoid_: cuenta vencida, trial expired, suspendido por prueba
 
 **Panel admin**:
-Consola interna de gestión de la plataforma (`/admin`), accesible solo por el operador de la plataforma, que muestra el estado operativo y de suscripción de los comercios sin acceder a sus datos de negocio.
+Consola interna de gestión de la plataforma (`/admin`), accesible solo por el operador de la plataforma, que muestra el estado operativo, de suscripción y métricas agregadas de adopción de los comercios sin acceder a sus datos de negocio (ventas, montos, stock o clientes).
 _Avoid_: control-aps, backoffice, panel superadmin
