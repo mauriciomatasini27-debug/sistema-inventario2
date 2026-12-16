@@ -60,6 +60,9 @@ const ogImageUrl = new URL(ogImage ?? '/images/og-inventario.png', imgBase).toSt
     <PwaRegistro />
     <script>
       import { iniciarReveal } from '../lib/navegacion-reveal.js';
+      import { capturarAtribucionEnNavegador } from '../modules/ventas/atribucion-web.js';
+
+      capturarAtribucionEnNavegador();
 
       (function () {
         var els = Array.from(document.querySelectorAll('main section[id], #inicio'));

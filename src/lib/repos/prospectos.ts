@@ -93,3 +93,13 @@ export async function actualizarProspectoBot(opts: {
   almacen.guardar(telefono, actualizado);
   return actualizado;
 }
+
+export async function listarProspectosPendientesPreapproval(): Promise<readonly Prospecto[]> {
+  const resultado: Prospecto[] = [];
+  for (const p of crearAlmacenProspectos().comoMapaSoloLectura().values()) {
+    if (p.preapprovalId && !p.tenantId && p.estado !== "perdido" && p.estado !== "convertido") {
+      resultado.push(p);
+    }
+  }
+  return resultado;
+}

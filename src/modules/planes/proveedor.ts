@@ -177,11 +177,13 @@ export interface PreapprovalMp {
 export interface PagoAutorizadoMp {
   readonly id?: string | number;
   readonly status?: string;
+  readonly status_detail?: string;
   readonly preapproval_id?: string;
   readonly transaction_amount?: number;
   readonly currency_id?: string;
   readonly payment?: {
     readonly status?: string;
+    readonly status_detail?: string;
     readonly transaction_amount?: number;
     readonly currency_id?: string;
   } | null;
@@ -190,6 +192,7 @@ export interface PagoAutorizadoMp {
 export interface PagoMp {
   readonly id?: string | number;
   readonly status?: string;
+  readonly status_detail?: string;
   readonly preapproval_id?: string;
   readonly transaction_amount?: number;
   readonly currency_id?: string;
@@ -261,6 +264,21 @@ export function normalizarEstadoPagoMp(datos: {
   return null;
 }
 
+export function motivoRechazoPagoMp(datos: {
+  readonly status?: string;
+  readonly status_detail?: string;
+  readonly payment?: { readonly status?: string; readonly status_detail?: string } | null;
+}): string | null {
+  const crudo =
+    datos.payment?.status_detail ??
+    datos.status_detail ??
+    datos.payment?.status ??
+    datos.status;
+  if (typeof crudo !== "string") return null;
+  const limpio = crudo.trim();
+  return limpio.length > 0 ? limpio : null;
+}
+
 export type EstadoSuscripcion = "activa" | "cancelada";
 
 export interface Suscripcion {
@@ -276,6 +294,8 @@ export interface Suscripcion {
   readonly origen?: OrigenSuscripcion;
   readonly proximoCobro?: Date | null;
   readonly fechaPrimerRechazo?: Date | null;
+  readonly motivoRechazo?: string | null;
+  readonly avisoRechazoEnviado?: boolean;
   readonly proveedorRef?: string | null;
   readonly precioMensualArsCustom?: number | null;
   readonly cupoEmpleadosCustom?: number | null;

@@ -1,4 +1,5 @@
 import type { PlanId } from "../planes/catalogo.js";
+import type { AtribucionWeb } from "./atribucion-web.js";
 
 export const ESTADOS_PROSPECTO = [
   "nuevo",
@@ -37,16 +38,9 @@ export interface AnuncioMetadatos {
   readonly thumbnailUrl: string | null;
 }
 
-export interface AtribucionProspecto {
+export interface AtribucionProspecto extends AtribucionWeb {
   readonly ctwaClid: string | null;
   readonly anuncioMetadatos: AnuncioMetadatos | null;
-  readonly utmSource: string | null;
-  readonly utmMedium: string | null;
-  readonly utmCampaign: string | null;
-  readonly utmContent: string | null;
-  readonly utmTerm: string | null;
-  readonly gclid: string | null;
-  readonly fbclid: string | null;
 }
 
 export interface Prospecto extends AtribucionProspecto {

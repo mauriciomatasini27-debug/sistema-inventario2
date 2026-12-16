@@ -489,6 +489,7 @@ export interface ControlTenant {
   // Abuso vs mora: decide el texto que ve el comercio. Solo memoria (sin
   // columna); sin dato, el texto es el neutro.
   suspensionTipo?: "mora" | "abuso" | undefined;
+  atribucion?: import("../modules/ventas/atribucion-web.js").AtribucionWeb | undefined;
 }
 
 export interface ControlMembership {

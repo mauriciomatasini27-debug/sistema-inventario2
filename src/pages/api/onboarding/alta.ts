@@ -30,6 +30,8 @@ import {
 } from "../../../modules/onboarding/ubicaciones-rubro.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
 import { crearProveedorCobro } from "../../../lib/repos/planes.js";
+import { actualizarProspectoBot, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
+import { leerAtribucionDeCookieHeader } from "../../../modules/ventas/atribucion-web.js";
 import { conTenant } from "../../../lib/tenant-mode.js";
 import { notificarNuevoDueno as notificarNuevoDuenoDefault } from "../../../lib/notificador-operador.js";
 
@@ -59,6 +61,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     return jsonError(parsed.error.issues[0]?.message ?? "Datos del comercio inválidos.", 422);
   }
   const b = parsed.data;
+  const atribucion = leerAtribucionDeCookieHeader(request.headers.get("cookie"));
   const requestKey =
     b.request_key ?? request.headers.get("Idempotency-Key") ?? `${ctx.googleSub}:${b.nombre_comercio}`;
 
@@ -134,6 +137,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     esDemo: false,
     rubro: b.rubro,
     requestKey,
+    ...(atribucion ? { atribucion } : {}),
   });
   control.databases.set(id, { tenantId: id, database, estado: "pendiente" });
   const jobId = crypto.randomUUID();
@@ -224,9 +228,27 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     tenantId: id,
     tipo: "alta_formulario_completo",
     actor: ctx.googleSub,
-    detalle: { rubro: b.rubro },
+    detalle: { rubro: b.rubro, ...(atribucion ? { atribucion } : {}) },
   });
-  void persistirAuthEvent({ tenantId: id, tipo: "alta_comercio", actor: ctx.googleSub });
+  if (atribucion && numero) {
+    await registrarOActualizarProspecto({ telefonoE164: numero, atribucion });
+    await actualizarProspectoBot({
+      telefonoE164: numero,
+      patch: {
+        tenantId: id,
+        nombre: b.nombre_comercio.trim(),
+        rubro: b.rubro,
+        email: control.users.get(ctx.googleSub)?.email ?? null,
+        estado: "convertido",
+      },
+    });
+  }
+  void persistirAuthEvent({
+    tenantId: id,
+    tipo: "alta_comercio",
+    actor: ctx.googleSub,
+    ...(atribucion ? { detalle: { atribucion } } : {}),
+  });
 
   // P1-68: el login dejó tenantId null; el panel y el gate multi leen la sesión.
   ctx.sesion.tenantId = id;
