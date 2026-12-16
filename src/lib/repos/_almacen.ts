@@ -20,6 +20,7 @@ import type { FacturaServicio } from "../../modules/utilities/facturas_servicios
 import type { OcrJob } from "../../modules/ocr/jobs.js";
 import type { EventoResumen, OutboxPendiente } from "../../modules/email/resumen-cierre.js";
 import type { Prospecto } from "../../modules/ventas/prospecto.js";
+import type { EventoOutboxConversion } from "../../modules/ventas/outbox-conversiones.js";
 
 export type { FichaCatalogo, StoredFiscalDoc, StoredMovement, StoredReturn, StoredStockMovement, StoredTicket };
 export type { StoredOutbox };
@@ -758,4 +759,8 @@ export function crearListaPricingAuditLog(): ListaAlmacen<PricingAuditLogMem> {
 
 export function crearAlmacenProspectos(): AlmacenVivo<Prospecto> {
   return crearAlmacenVivo(control.prospectos);
+}
+
+export function crearAlmacenConversionesOutbox(): Almacen<EventoOutboxConversion> {
+  return crearAlmacenVivo(control.conversionesOutbox);
 }

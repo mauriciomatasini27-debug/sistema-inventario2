@@ -33,6 +33,7 @@ import {
   normalizarEstadoPagoMp,
 } from "../../../../modules/planes/proveedor.js";
 import { reactivarTenantDeMora } from "../../../../modules/planes/estado-mora-tenant.js";
+import { registrarConversionPrimerCobroMp } from "../../../../modules/ventas/registrar-conversion-mp.js";
 import {
   cancelarPreapprovalAnteriorBestEffort,
   claveEventoMp,
@@ -104,6 +105,10 @@ function idEventoDesdeCuerpoMp(body: unknown): string | null {
 function respuestaMpNoDisponible(motivo: "sin_credenciales" | "red" | "http"): Response {
   const status = motivo === "sin_credenciales" ? 503 : 502;
   return Response.json({ error: "mp_no_disponible", motivo }, { status });
+}
+
+function montoArsValido(valor: unknown): number | null {
+  return typeof valor === "number" && Number.isFinite(valor) && valor > 0 ? valor : null;
 }
 
 async function procesarPreapproval(
@@ -228,6 +233,12 @@ async function procesarPagoAutorizado(
       pagoId,
       monto: montoNumero,
     });
+    await registrarConversionPrimerCobroMp({
+      preapprovalId,
+      tenantId: tenantResuelto || undefined,
+      montoArs: montoArsValido(montoNumero),
+      planId: resultadoCobro?.planId ?? null,
+    });
   }
   await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
     tenantId: tenantResuelto,
@@ -275,6 +286,12 @@ async function procesarPago(
       tenantId: aprobado.tenantResuelto,
       pagoId,
       monto: consulta.datos.transaction_amount,
+    });
+    await registrarConversionPrimerCobroMp({
+      preapprovalId,
+      tenantId: aprobado.tenantResuelto || undefined,
+      montoArs: montoArsValido(consulta.datos.transaction_amount),
+      planId: resultadoCobro?.planId ?? null,
     });
     await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
       tenantId: aprobado.tenantResuelto,
