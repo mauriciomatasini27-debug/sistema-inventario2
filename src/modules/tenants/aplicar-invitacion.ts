@@ -1,5 +1,5 @@
 import { control } from "../../lib/store.js";
-import { aceptarInvitacionAtomicaDb } from "../../lib/control-db.js";
+import { aceptarInvitacionAtomicaDb, persistirBotLink } from "../../lib/control-db.js";
 import { PERMISOS_EMPLEADO_DEFAULT } from "../auth/modelo.js";
 import { esOwnerPendiente } from "./alta-admin.js";
 import type { ControlInvitation } from "../../lib/store.js";
@@ -70,6 +70,26 @@ export async function aplicarAceptacionInvitacion(
   });
   if (tenant && actualizarOwner) {
     tenant.ownerGoogleSub = googleSub;
+  }
+  const telefonoE164 = actual.telefonoE164?.trim() || null;
+  if (rol === "dueno" && telefonoE164) {
+    control.botLinks.set(telefonoE164, {
+      tenantId: actual.tenantId,
+      googleSub,
+      estado: "verificado",
+    });
+    await persistirBotLink({
+      tenantId: actual.tenantId,
+      googleSub,
+      numero: telefonoE164,
+      estado: "verificado",
+    });
+    control.events.push({
+      tenantId: actual.tenantId,
+      tipo: "vinculo_ok",
+      actor: googleSub,
+      detalle: { origen: "enlace_activacion" },
+    });
   }
   control.events.push({ tenantId: actual.tenantId, tipo: "invitacion_aceptada", actor: googleSub });
   return { ok: true, membershipId: id, tenantId: actual.tenantId, rol };

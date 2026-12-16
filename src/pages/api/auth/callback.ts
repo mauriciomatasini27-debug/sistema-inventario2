@@ -9,8 +9,9 @@ import { crearSesion } from "../../../modules/auth/sesiones.js";
 import { esAdminAllowlist, leerAllowlist } from "../../../modules/admin/guard.js";
 import { MENSAJE_LOGIN_SUSPENDIDO, MENSAJE_LOGIN_SUSPENDIDO_NEUTRO } from "../../../modules/auth/mensaje-ingreso.js";
 import { destinoLogin, esNextPermitido } from "../../../modules/auth/destino-login.js";
-import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
+import { decidirAceptacion, hashToken, type MotivoRechazoAceptacion } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
+import { esOwnerPendiente } from "../../../modules/tenants/alta-admin.js";
 import { control } from "../../../lib/store.js";
 import { leerVarEntorno } from "../../../lib/env.js";
 import { leerInvitacionPorHash, persistirSesion, persistirUsuario } from "../../../lib/control-db.js";
@@ -50,6 +51,22 @@ function borrarCookiesOauth(headers: Headers): void {
     headers.append("Set-Cookie", `${n}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
   }
 }
+
+const RECHAZO_INVITACION_LOGIN: Record<MotivoRechazoAceptacion, { status: number; mensaje: string }> = {
+  usada: { status: 410, mensaje: "Este enlace de activación venció o ya fue usado." },
+  cancelada: { status: 410, mensaje: "Este enlace de activación venció o ya fue usado." },
+  vencida: { status: 410, mensaje: "Este enlace de activación venció o ya fue usado." },
+  email_distinto: {
+    status: 403,
+    mensaje: "Este enlace de activación corresponde a otro email. Iniciá sesión con esa cuenta de Google.",
+  },
+  no_verificado: {
+    status: 403,
+    mensaje: "Necesitás un email verificado para usar este enlace de activación.",
+  },
+  miembro_duplicado: { status: 409, mensaje: "Ya sos miembro de este comercio." },
+  cupo_plan: { status: 403, mensaje: "Este comercio llegó al límite de usuarios de su plan." },
+};
 
 function jsonOauth(error: string, status: number): Response {
   const r = Response.json({ error }, { status });
@@ -173,9 +190,13 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
     if (hashBuscado) return c.tokenHash === hashBuscado;
     return c.estado === "pendiente" && c.email != null && normalizarEmail(c.email) === email;
   });
+  let rechazoToken: { mensaje: string; status: number } | null = null;
   for (const inv of candidatas) {
     const tenant = control.tenants.get(inv.tenantId);
-    if (!tenant) continue;
+    if (!tenant) {
+      rechazoToken = { mensaje: "Este enlace de activación no es válido.", status: 403 };
+      continue;
+    }
     const miembros = [...control.memberships.values()].filter(
       (m) => m.tenantId === inv.tenantId && m.estado === "activo",
     ).length;
@@ -199,11 +220,25 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
       plan: tenant.plan,
       yaEsMiembro: yaEs,
     });
-    if (!d.acepta) continue;
+    if (!d.acepta) {
+      rechazoToken = RECHAZO_INVITACION_LOGIN[d.motivo ?? "usada"];
+      continue;
+    }
+    if (inv.rol === "dueno" && !esOwnerPendiente(tenant.ownerGoogleSub)) {
+      rechazoToken = { mensaje: "Este comercio ya fue reclamado.", status: 409 };
+      continue;
+    }
     const aceptada = await aplicarAceptacionInvitacion(inv, identidad.sub);
-    if (!aceptada.ok) continue;
+    if (!aceptada.ok) {
+      rechazoToken = RECHAZO_INVITACION_LOGIN[aceptada.motivo];
+      continue;
+    }
     tenantId = aceptada.tenantId;
     break;
+  }
+  if (hashBuscado && !tenantId) {
+    const rechazo = rechazoToken ?? { mensaje: "Este enlace de activación no es válido.", status: 403 };
+    return falloIngreso(request, redirect, rechazo.mensaje, rechazo.status);
   }
   if (!tenantId) {
     for (const m of control.memberships.values()) {
