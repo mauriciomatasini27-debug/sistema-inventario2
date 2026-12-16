@@ -53,8 +53,10 @@ import {
   type EdicionOcrTexto,
 } from "../../../modules/whatsapp/ocr-borrador.js";
 import { RESPUESTA_NO_VINCULADO, resolver_comercio } from "../../../modules/whatsapp/resolucion.js";
+import { actualizarProspectoBot, obtenerProspectoPorTelefono, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
+import { avanzarBotVentas, esBotonVentas } from "../../../modules/ventas/bot-ventas.js";
 import { atender_alertas, emitir_contexto, redactarConsulta, redactarFicha, resolver_seleccion } from "../../../modules/whatsapp/servicio.js";
-import { crearTransporteCloud, marcarLeidoCloud, normalizarAdjuntoEntrada, normalizarBotonEntrada, normalizarEntrada, type ResultadoEnvioTransporte, type WhatsAppTransport } from "../../../modules/whatsapp/transport.js";
+import { crearTransporteCloud, marcarLeidoCloud, normalizarAdjuntoEntrada, normalizarBotonEntrada, normalizarEntrada, normalizarReferralEntrada, type ReferralWA, type ResultadoEnvioTransporte, type WhatsAppTransport } from "../../../modules/whatsapp/transport.js";
 import type { PayloadEnvio } from "../../../modules/whatsapp/envio.js";
 import { ingerirOcr } from "../../../lib/ocr-ingesta.js";
 import { notificarAlertaSeguridad } from "../../../lib/alertas-seguridad.js";
@@ -1055,6 +1057,39 @@ export const POST: APIRoute = async ({ request }) => {
   });
   // B1.5: sin vínculo solo el genérico, sin datos (tampoco el motivo).
   if (!r.ok) {
+    const esProveedorRevocado = (await contactoPorNumero(msg.remitente))?.estado === "revocado";
+    const prospectoExistente =
+      r.motivo === "no_vinculado" && !esProveedorRevocado
+        ? await obtenerProspectoPorTelefono(msg.remitente)
+        : null;
+    const entraBotVentas =
+      r.motivo === "no_vinculado" &&
+      !esProveedorRevocado &&
+      (!msg.adjunto || prospectoExistente !== null) &&
+      (!msg.boton || esBotonVentas(msg.boton));
+    if (entraBotVentas) {
+      const prospecto = await registrarOActualizarProspecto({
+        telefonoE164: msg.remitente,
+        ...(msg.referral ? { atribucion: msg.referral } : {}),
+        ahoraMs,
+      });
+      const paso = avanzarBotVentas({
+        prospecto,
+        texto: msg.texto,
+        botonId: msg.boton,
+        ahoraIso: new Date(ahoraMs).toISOString(),
+      });
+      await actualizarProspectoBot({
+        telefonoE164: msg.remitente,
+        patch: paso.patch,
+        ahoraMs,
+      });
+      const enviado = await responderPayload(
+        { toE164: msg.remitente, wamidEntrante: msg.wamid, cred },
+        paso.payload,
+      );
+      return Response.json({ ok: true, accion: "ventas_bot", etapa: paso.etapa, enviado });
+    }
     const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto: RESPUESTA_NO_VINCULADO, cred });
     return Response.json({ ok: true, accion: "consulta", respuesta: RESPUESTA_NO_VINCULADO, enviado });
   }
@@ -1470,9 +1505,11 @@ interface MensajeEntranteWa {
   timestampMs: number;
   adjunto: { idMedia: string; mimeType: string; nombreArchivo: string | null } | null;
   boton: string | null;
+  referral: ReferralWA | null;
 }
 
 function extraer_mensaje(body: unknown): MensajeEntranteWa | null {
+  const referral = normalizarReferralEntrada(body);
   const boton = normalizarBotonEntrada(body);
   if (boton) {
     // WA-BOTONES-1 [plataforma]: los botones de la alerta de stock bajo no tienen handler propio; se traducen a su comando de texto y siguen el flujo normal, porque el quick reply de una plantilla no trae payload.
@@ -1485,15 +1522,16 @@ function extraer_mensaje(body: unknown): MensajeEntranteWa | null {
         timestampMs: boton.timestampMs,
         adjunto: null,
         boton: null,
+        referral,
       };
     }
-    return { wamid: boton.wamid, remitente: boton.remitenteE164, texto: "", timestampMs: boton.timestampMs, adjunto: null, boton: boton.botonId };
+    return { wamid: boton.wamid, remitente: boton.remitenteE164, texto: "", timestampMs: boton.timestampMs, adjunto: null, boton: boton.botonId, referral };
   }
   const texto = normalizarEntrada(body);
   if (texto) {
-    return { wamid: texto.wamid, remitente: texto.remitenteE164, texto: texto.texto, timestampMs: texto.timestampMs, adjunto: null, boton: null };
+    return { wamid: texto.wamid, remitente: texto.remitenteE164, texto: texto.texto, timestampMs: texto.timestampMs, adjunto: null, boton: null, referral };
   }
   const adjunto = normalizarAdjuntoEntrada(body);
   if (!adjunto) return null;
-  return { wamid: adjunto.wamid, remitente: adjunto.remitenteE164, texto: "", timestampMs: adjunto.timestampMs, adjunto: adjunto.adjunto, boton: null };
+  return { wamid: adjunto.wamid, remitente: adjunto.remitenteE164, texto: "", timestampMs: adjunto.timestampMs, adjunto: adjunto.adjunto, boton: null, referral };
 }

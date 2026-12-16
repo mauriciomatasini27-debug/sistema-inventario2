@@ -456,6 +456,7 @@ export function resetStore() {
   control.proveedorInvitaciones.clear();
   control.proveedorCupo.clear();
   control.proveedorCupoAviso.clear();
+  control.prospectos.clear();
 }
 
 // Control Auth + Onboarding en memoria: mismo rol que `store` en Slice-0 —
@@ -597,6 +598,7 @@ export const control = {
   // PROV-E4: marcas de la ventana móvil y el aviso del corte, misma clave E.164.
   proveedorCupo: new Map<string, number[]>(),
   proveedorCupoAviso: new Map<string, true>(),
+  prospectos: new Map<string, import("../modules/ventas/prospecto.js").Prospecto>(),
 };
 
 export function resetControl() {
