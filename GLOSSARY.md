@@ -191,3 +191,13 @@ _Avoid_: cuenta vencida, trial expired, suspendido por prueba
 **Panel admin**:
 Consola interna de gestión de la plataforma (`/admin`), accesible solo por el operador de la plataforma, que muestra el estado operativo, de suscripción y métricas agregadas de adopción de los comercios sin acceder a sus datos de negocio (ventas, montos, stock o clientes).
 _Avoid_: control-aps, backoffice, panel superadmin
+
+## Asistente IA
+
+**Asistente IA**:
+Módulo conversacional de solo lectura del Tenant (Comercio) que responde preguntas en lenguaje natural sobre sus propios datos operativos y comerciales, respetando el rol del usuario y su Plan de suscripción.
+_Avoid_: bot, chat LLM, copiloto, panel del LLM
+
+**Consulta IA**:
+Cada pregunta enviada por un usuario al Asistente IA que consume una unidad del cupo mensual asignado al Tenant (Comercio) según su Plan de suscripción.
+_Avoid_: prompt, mensaje de IA, crédito IA
