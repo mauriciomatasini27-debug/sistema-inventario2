@@ -1,0 +1,198 @@
+import { randomUUID } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { products, sales, stockLots, stockMovements, ticketLines } from "../src/db/schema.js";
+import { saleReturns, ticketDiscounts } from "../src/db/schema-tickets.js";
+import { getTenantDb } from "../src/lib/db.js";
+import { crearLecturasIA } from "../src/lib/repos/ia-lecturas.js";
+import { conTenant } from "../src/lib/tenant-mode.js";
+import { filaPg } from "./helpers/pg-tenant-fixture.js";
+
+const hayPG = Boolean(process.env.PG_TEST_URL_A);
+const sufijo = Date.now().toString(36);
+const tenantA = randomUUID();
+const tenantB = randomUUID();
+
+const skuCompartido = `IAS-CMP-${sufijo}`.toUpperCase();
+const skuLentoA = `IAS-LA-${sufijo}`.toUpperCase();
+const skuSoloB = `IAS-SB-${sufijo}`.toUpperCase();
+
+const prodA1 = randomUUID();
+const prodA2 = randomUUID();
+const prodB1 = randomUUID();
+const prodB2 = randomUUID();
+const saleA = randomUUID();
+const saleB = randomUUID();
+const keyA = `ias-a-${sufijo}`;
+const keyB = `ias-b-${sufijo}`;
+const momento = new Date("2099-06-15T12:00:00.000Z");
+const momentoDespues = new Date("2099-06-15T12:05:00.000Z");
+
+const ENV_KEYS = ["TENANT_MODE", "TENANT_DATABASE_URL", "CONTROL_DATABASE_URL"] as const;
+let envPrevio: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
+
+async function borrarRastro() {
+  for (const tenant of [tenantA, tenantB]) {
+    await conTenant(tenant, async () => {
+      const db = getTenantDb();
+      await db.delete(saleReturns).where(inArray(saleReturns.idempotencyKey, [`${keyB}-dev`]));
+      await db.delete(ticketDiscounts).where(inArray(ticketDiscounts.saleId, [saleA, saleB]));
+      await db.delete(ticketLines).where(inArray(ticketLines.saleId, [saleA, saleB]));
+      await db.delete(stockMovements).where(inArray(stockMovements.idemKey, [keyA, keyB, `${keyB}-dev`]));
+      await db.delete(sales).where(inArray(sales.id, [saleA, saleB]));
+      await db.delete(stockLots).where(inArray(stockLots.sku, [skuCompartido, skuLentoA, skuSoloB]));
+      await db.delete(products).where(inArray(products.sku, [skuCompartido, skuLentoA, skuSoloB]));
+    });
+  }
+}
+
+describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_MODE=shared)", () => {
+  beforeAll(async () => {
+    for (const k of ENV_KEYS) envPrevio[k] = process.env[k];
+    process.env.TENANT_MODE = "shared";
+    process.env.TENANT_DATABASE_URL = process.env.PG_TEST_URL_A;
+    delete process.env.CONTROL_DATABASE_URL;
+
+    await borrarRastro();
+
+    await conTenant(tenantA, async () => {
+      const db = getTenantDb();
+      await db.insert(products).values([
+        filaPg({ id: prodA1, sku: skuCompartido, nombre: "Yerba Compartida A", precioCentavos: 10000n, stockActual: 10 }),
+        filaPg({ id: prodA2, sku: skuLentoA, nombre: "Lento A", precioCentavos: 5000n, stockActual: 5, minStock: 10 }),
+      ]);
+      await db.insert(stockLots).values(
+        filaPg({
+          sku: skuCompartido,
+          cantidad: 10,
+          cantidadRestante: 10,
+          costoCentavos: 6000n,
+          createdAt: momento,
+        }),
+      );
+      await db.insert(sales).values(
+        filaPg({
+          id: saleA,
+          idempotencyKey: keyA,
+          medio: "Efectivo",
+          totalCentavos: 40000n,
+          clientOccurredAt: momento,
+          createdAt: momento,
+        }),
+      );
+      await db.insert(ticketLines).values(filaPg({ saleId: saleA, productId: prodA1, qty: 4, precioCentavos: 10000n }));
+      await db.insert(ticketDiscounts).values({
+        saleId: saleA,
+        lineaIdx: 0,
+        sku: skuCompartido,
+        brutoCentavos: 40000n,
+        netoCentavos: 40000n,
+      });
+      await db.insert(stockMovements).values(
+        filaPg({ idemKey: keyA, sku: skuCompartido, delta: -4, tipo: "VENTA", createdAt: momento }),
+      );
+    });
+
+    await conTenant(tenantB, async () => {
+      const db = getTenantDb();
+      await db.insert(products).values([
+        filaPg({ id: prodB1, sku: skuCompartido, nombre: "Yerba Compartida B", precioCentavos: 15000n, stockActual: 20 }),
+        filaPg({ id: prodB2, sku: skuSoloB, nombre: "Producto Solo B", precioCentavos: 8000n, stockActual: 7, minStock: 10 }),
+      ]);
+      await db.insert(stockLots).values(
+        filaPg({
+          sku: skuCompartido,
+          cantidad: 20,
+          cantidadRestante: 20,
+          costoCentavos: 9000n,
+          createdAt: momentoDespues,
+        }),
+      );
+      await db.insert(sales).values(
+        filaPg({
+          id: saleB,
+          idempotencyKey: keyB,
+          medio: "Efectivo",
+          totalCentavos: 30000n,
+          clientOccurredAt: momento,
+          createdAt: momento,
+        }),
+      );
+      await db.insert(ticketLines).values(filaPg({ saleId: saleB, productId: prodB1, qty: 2, precioCentavos: 15000n }));
+      await db.insert(saleReturns).values(
+        filaPg({
+          idempotencyKey: `${keyB}-dev`,
+          saleId: saleB,
+          numeroDevolucion: `D-IAS-${sufijo}`,
+          montoCentavos: 30000n,
+          acumuladoNuevoCentavos: 30000n,
+          medio: "Efectivo",
+          motivo: "devolucion B",
+          actor: "test",
+        }),
+      );
+      await db.insert(stockMovements).values([
+        filaPg({ idemKey: keyB, sku: skuLentoA, delta: -3, tipo: "VENTA", createdAt: momento }),
+        filaPg({ idemKey: `${keyB}-dev`, sku: skuCompartido, delta: 2, tipo: "COMPENSATORIO", createdAt: momento }),
+      ]);
+    });
+  });
+
+  afterAll(async () => {
+    if (hayPG) await borrarRastro();
+    for (const k of ENV_KEYS) {
+      const v = envPrevio[k];
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  it("margen_producto no mezcla costos de lotes del tenant B", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const r = await lecturas.margen_producto!({ tenantId: tenantA }, { producto: skuCompartido });
+
+    expect(r).toEqual({
+      producto: {
+        sku: skuCompartido,
+        nombre: "Yerba Compartida A",
+        precioCentavos: "10000",
+        costoCentavos: "6000",
+        margenCentavos: "4000",
+        margenPorcentaje: 40,
+      },
+      fuente: "db",
+    });
+  });
+
+  it("rotacion_lenta no filtra catálogo ni movimientos del tenant B", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const r = (await lecturas.rotacion_lenta!({ tenantId: tenantA }, {})) as {
+      productos: Array<{ sku: string; unidadesVendidas: number }>;
+      fuente: string;
+    };
+
+    expect(r.fuente).toBe("db");
+    expect(r.productos.some((p) => p.sku === skuSoloB)).toBe(false);
+    const lentoA = r.productos.find((p) => p.sku === skuLentoA);
+    expect(lentoA?.unidadesVendidas).toBe(0);
+    const compartidoA = r.productos.find((p) => p.sku === skuCompartido);
+    expect(compartidoA?.unidadesVendidas).toBe(4);
+  });
+
+  it("top_productos no descuenta devoluciones del tenant B", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const r = await lecturas.top_productos!({ tenantId: tenantA }, {});
+
+    expect(r).toEqual({
+      productos: [{ sku: skuCompartido, nombre: "Yerba Compartida A", cantidad: 4, totalCentavos: "40000" }],
+      fuente: "db",
+    });
+  });
+
+  it("stock_bajo no devuelve productos con stock bajo del tenant B", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const r = await lecturas.stock_bajo!({ tenantId: tenantA }, {});
+
+    expect(r).toEqual([{ sku: skuLentoA, nombre: "Lento A", stock: 5, minimo: 10 }]);
+  });
+});

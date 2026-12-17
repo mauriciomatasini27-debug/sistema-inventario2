@@ -1,5 +1,5 @@
 import { and, eq, isNull, like } from "drizzle-orm";
-import { dondeTenant, filaConTenant } from "../tenant-scope.js";
+import { dondeTenant, dondeTenantExplicito, filaConTenant } from "../tenant-scope.js";
 import { products, stockMovements, tenants, whatsappIdentities } from "../../db/schema.js";
 import { notificationEvents, type AlertaStockPayload } from "../../db/schema-email.js";
 import { purchaseOrders } from "../../db/schema-proveedores.js";
@@ -79,9 +79,11 @@ export async function listarCatalogoConFuente(tenantId?: string): Promise<{ item
   const db = dbVivaTenant(tenantId);
   if (!db) return { items: conParticion(tenantId, catalogoVivoMemoria), fuente: "memoria" };
   try {
+    const filtroTenant = tenantId ? dondeTenantExplicito(products.tenantId, tenantId) : dondeTenant(products.tenantId);
     const filas = await db
       .select({ sku: products.sku, nombre: products.nombre, stock: products.stockActual, precio: products.precioCentavos, minStock: products.minStock, reorderQty: products.reorderQty, porPeso: products.porPeso })
-      .from(products);
+      .from(products)
+      .where(filtroTenant);
     const aliases = await aliasesPorSku(db, tenantId);
     return {
       items: filas.map((p) => ({

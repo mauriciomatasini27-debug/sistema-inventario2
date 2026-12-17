@@ -80,6 +80,7 @@ async function leerCostosVigentes(): Promise<{ costos: Map<string, bigint>; fuen
     const filas = await db
       .select({ sku: stockLots.sku, costo: stockLots.costoCentavos })
       .from(stockLots)
+      .where(dondeTenant(stockLots.tenantId))
       .orderBy(asc(stockLots.createdAt));
     const costos = new Map<string, bigint>();
     for (const fila of filas) costos.set(fila.sku, fila.costo);
@@ -106,7 +107,8 @@ async function leerCatalogoStock(): Promise<{ productos: ProductoStock[]; fuente
   try {
     const filas = await db
       .select({ sku: products.sku, nombre: products.nombre, stock: products.stockActual })
-      .from(products);
+      .from(products)
+      .where(dondeTenant(products.tenantId));
     return { productos: filas, fuente: "db" };
   } catch (e) {
     crearAlmacenProductos().anteFalloPersistencia(e);
@@ -145,7 +147,7 @@ async function leerMovimientosRotacion(desde: Date): Promise<{ movimientos: Movi
         creadoEn: stockMovements.createdAt,
       })
       .from(stockMovements)
-      .where(and(eq(stockMovements.tipo, "VENTA"), gte(stockMovements.createdAt, desde)));
+      .where(dondeTenant(stockMovements.tenantId, and(eq(stockMovements.tipo, "VENTA"), gte(stockMovements.createdAt, desde))));
     const devoluciones = await db
       .select({
         sku: stockMovements.sku,
@@ -153,8 +155,16 @@ async function leerMovimientosRotacion(desde: Date): Promise<{ movimientos: Movi
         creadoEn: stockMovements.createdAt,
       })
       .from(stockMovements)
-      .innerJoin(saleReturns, eq(saleReturns.idempotencyKey, stockMovements.idemKey))
-      .where(and(eq(stockMovements.tipo, "COMPENSATORIO"), gte(stockMovements.createdAt, desde)));
+      .innerJoin(
+        saleReturns,
+        and(eq(saleReturns.idempotencyKey, stockMovements.idemKey), eq(saleReturns.tenantId, stockMovements.tenantId)),
+      )
+      .where(
+        dondeTenant(
+          stockMovements.tenantId,
+          and(eq(stockMovements.tipo, "COMPENSATORIO"), gte(stockMovements.createdAt, desde)),
+        ),
+      );
     return { movimientos: [...ventas, ...devoluciones].map(aMovimientoRotacion), fuente: "db" };
   } catch (e) {
     crearListaMovimientosStock().anteFalloPersistencia(e);
@@ -224,12 +234,18 @@ async function ventasTopDb(desde: Date, hasta: Date): Promise<{ ventas: LineaVen
   const devolucionesFilas = await db
     .select({ sku: stockMovements.sku, delta: stockMovements.delta })
     .from(stockMovements)
-    .innerJoin(saleReturns, eq(saleReturns.idempotencyKey, stockMovements.idemKey))
+    .innerJoin(
+      saleReturns,
+      and(eq(saleReturns.idempotencyKey, stockMovements.idemKey), eq(saleReturns.tenantId, stockMovements.tenantId)),
+    )
     .where(
-      and(
-        eq(stockMovements.tipo, "COMPENSATORIO"),
-        gte(stockMovements.createdAt, desde),
-        lt(stockMovements.createdAt, hasta),
+      dondeTenant(
+        stockMovements.tenantId,
+        and(
+          eq(stockMovements.tipo, "COMPENSATORIO"),
+          gte(stockMovements.createdAt, desde),
+          lt(stockMovements.createdAt, hasta),
+        ),
       ),
     );
 
