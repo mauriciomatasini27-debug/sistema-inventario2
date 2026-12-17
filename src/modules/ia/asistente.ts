@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { mesAR } from "../../lib/fecha-ar.js";
-import type { ProveedorLLM } from "./proveedor.js";
+import { estimarCostoCentavos } from "./costos.js";
+import {
+  ErrorProveedorLLMTimeout,
+  MAX_TOKENS_POR_DEFECTO,
+  TIMEOUT_LLM_MS,
+  ejecutarConTimeoutLLM,
+  type ProveedorLLM,
+  type ResultadoLLM,
+} from "./proveedor.js";
 import type { RegistroUsoIA } from "./registro.js";
 
 // Tope por defecto del asistente cuando el plan lo incluye sin cupo numérico.
@@ -127,6 +135,10 @@ export const RESPUESTA_FUERA_CATALOGO =
   "Todavía no sé responder eso. Probá con una de las preguntas sugeridas." as const;
 export const RESPUESTA_SIN_PERMISO = "No tenés permiso para ver esa información." as const;
 export const RESPUESTA_SIN_CUPO = "Llegaste al cupo mensual de consultas del asistente. Se reinicia el mes que viene." as const;
+export const RESPUESTA_TIMEOUT_PROVEEDOR =
+  "El asistente tardó demasiado en responder. Probá de nuevo en unos segundos." as const;
+export const RESPUESTA_ERROR_PROVEEDOR =
+  "No pude conectarme con el asistente en este momento. Probá de nuevo en unos segundos." as const;
 
 export function respuestaSinLectura(descripcion: string): string {
   const detalle = descripcion.length > 0 ? descripcion.charAt(0).toLowerCase() + descripcion.slice(1) : descripcion;
@@ -143,7 +155,7 @@ export interface RespuestaAsistente {
   readonly texto: string;
   // DASH-S9: dato estructurado para que la ruta distinga cupo agotado sin
   // comparar el texto. WhatsApp lo ignora y sigue respondiendo el texto fijo.
-  readonly motivo?: "sin_cupo" | undefined;
+  readonly motivo?: "sin_cupo" | "timeout_proveedor" | "error_proveedor" | undefined;
   readonly herramienta?: NombreHerramienta | undefined;
   readonly datos?: unknown;
 }
@@ -160,6 +172,8 @@ export function crearAsistente(opts: {
   const catalogo = crear_catalogo(opts.lecturas ?? {});
   const cupo = opts.cupoConsultasPorMes ?? CUPO_ASISTENTE_POR_DEFECTO;
   const mesActual = opts.mesActual ?? (() => mesAR());
+  const proveedorNombre = opts.proveedorNombre ?? opts.proveedor.proveedor;
+  const modeloNombre = opts.modeloNombre ?? opts.proveedor.modelo;
 
   async function preguntar(sesion: SesionIA, pregunta: string): Promise<RespuestaAsistente> {
     const herramienta = detectar_intencion(pregunta, catalogo);
@@ -181,18 +195,41 @@ export function crearAsistente(opts: {
     }
     const validado = herramienta.esquema.safeParse({});
     const datos = await herramienta.ejecutar({ tenantId: sesion.tenantId }, validado.success ? validado.data : {});
-    const redaccion = await opts.proveedor.completar([
-      { rol: "sistema", contenido: `Respondé en español rioplatense breve usando solo estos datos: ${JSON.stringify(datos)}` },
-      { rol: "usuario", contenido: pregunta },
-    ]);
+    let redaccion: ResultadoLLM;
+    try {
+      redaccion = await ejecutarConTimeoutLLM(
+        (signal) =>
+          opts.proveedor.completar(
+            [
+              {
+                rol: "sistema",
+                contenido: `Respondé en español rioplatense breve usando solo estos datos: ${JSON.stringify(datos)}`,
+              },
+              { rol: "usuario", contenido: pregunta },
+            ],
+            { maxTokens: MAX_TOKENS_POR_DEFECTO, signal, timeoutMs: TIMEOUT_LLM_MS },
+          ),
+        { timeoutMs: TIMEOUT_LLM_MS },
+      );
+    } catch (err) {
+      if (err instanceof ErrorProveedorLLMTimeout || (err instanceof Error && err.name === "AbortError")) {
+        return { rechazada: true, texto: RESPUESTA_TIMEOUT_PROVEEDOR, motivo: "timeout_proveedor" };
+      }
+      return { rechazada: true, texto: RESPUESTA_ERROR_PROVEEDOR, motivo: "error_proveedor" };
+    }
+    const costoCentavos = estimarCostoCentavos({
+      modelo: modeloNombre,
+      tokensEntrada: redaccion.tokensEntrada,
+      tokensSalida: redaccion.tokensSalida,
+    });
     await opts.registro.registrar({
       tenantId: sesion.tenantId,
       mes,
-      ...(opts.proveedorNombre !== undefined ? { proveedor: opts.proveedorNombre } : {}),
-      ...(opts.modeloNombre !== undefined ? { modelo: opts.modeloNombre } : {}),
+      ...(proveedorNombre !== undefined ? { proveedor: proveedorNombre } : {}),
+      ...(modeloNombre !== undefined ? { modelo: modeloNombre } : {}),
       tokensEntrada: redaccion.tokensEntrada,
       tokensSalida: redaccion.tokensSalida,
-      costoCentavos: 0,
+      costoCentavos,
     });
     return { rechazada: false, texto: redaccion.texto, herramienta: herramienta.nombre, datos };
   }

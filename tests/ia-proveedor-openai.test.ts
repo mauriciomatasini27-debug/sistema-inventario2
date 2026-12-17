@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ErrorProveedorLLMTimeout,
+  MAX_TOKENS_POR_DEFECTO,
   ProveedorLLMFake,
   ProveedorLLMOpenAICompat,
+  TIMEOUT_LLM_MS,
   crear_proveedor_llm_desde_env,
 } from "../src/modules/ia/proveedor.js";
 
@@ -59,7 +62,10 @@ describe("ProveedorLLMOpenAICompat", () => {
         { role: "user", content: "cuánto vendí hoy" },
         { role: "assistant", content: "total 100" },
       ],
+      max_tokens: MAX_TOKENS_POR_DEFECTO,
     });
+    expect(proveedor.proveedor).toBe("groq");
+    expect(proveedor.modelo).toBe("llama-3.3-70b-versatile");
     expect(resultado).toEqual({ texto: "hola", tokensEntrada: 7, tokensSalida: 3 });
   });
 
@@ -108,6 +114,34 @@ describe("ProveedorLLMOpenAICompat", () => {
 
     await expect(proveedor.completar([{ rol: "usuario", contenido: "hola" }])).rejects.toThrow();
   });
+
+  it("aborta con ErrorProveedorLLMTimeout si el proveedor supera los 15 segundos", async () => {
+    vi.useFakeTimers();
+    const fetchColgado: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+      });
+
+    const proveedor = new ProveedorLLMOpenAICompat({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "test-key",
+      modelo: "llama-3.3-70b-versatile",
+      fetch: fetchColgado,
+    });
+
+    const promesa = proveedor.completar([{ rol: "usuario", contenido: "hola" }]);
+    const expectativa = expect(promesa).rejects.toBeInstanceOf(ErrorProveedorLLMTimeout);
+    await vi.advanceTimersByTimeAsync(TIMEOUT_LLM_MS);
+    await expectativa;
+    expect(TIMEOUT_LLM_MS).toBe(15_000);
+    vi.useRealTimers();
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("crear_proveedor_llm_desde_env", () => {

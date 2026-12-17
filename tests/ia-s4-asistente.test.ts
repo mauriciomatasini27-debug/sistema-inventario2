@@ -5,12 +5,18 @@ import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { crearProveedorCobro, olvidarPlanesEnMemoria } from "../src/lib/repos/planes.js";
 import { crearRegistroUsoIA, olvidarUsoIAMemoria } from "../src/lib/repos/ia-uso.js";
 import { mesAR } from "../src/lib/fecha-ar.js";
+import { RegistroUsoIAMemoria } from "../src/modules/ia/registro.js";
+import { TIMEOUT_LLM_MS } from "../src/modules/ia/proveedor.js";
 
 const mocks = vi.hoisted(() => {
   const espia = {
+    proveedor: "groq",
+    modelo: "llama-3.3-70b-versatile",
     llamadas: 0,
-    completar: async () => {
+    ultimaOpciones: undefined as unknown,
+    completar: async (_mensajes: unknown, opciones?: unknown) => {
       espia.llamadas += 1;
+      espia.ultimaOpciones = opciones;
       return { texto: "Vendiste Yerba", tokensEntrada: 3, tokensSalida: 2 };
     },
   };
@@ -101,6 +107,7 @@ beforeEach(() => {
   olvidarPlanesEnMemoria();
   olvidarUsoIAMemoria();
   mocks.espia.llamadas = 0;
+  mocks.espia.ultimaOpciones = undefined;
   mocks.crearProveedor.mockClear();
 });
 
@@ -160,10 +167,25 @@ describe("IA-S4 POST /api/asistente", () => {
     expect(body["cifras"]).toContainEqual({ etiqueta: "Total en caja", valor: "$ 0,00" });
     expect(body["datos"]).toBeUndefined();
     expect(mocks.espia.llamadas).toBe(1);
-    const uso = await crearRegistroUsoIA().usoDelMes("t-1", mesAR());
+    const registro = crearRegistroUsoIA();
+    const uso = await registro.usoDelMes("t-1", mesAR());
     expect(uso.consultas).toBe(1);
     expect(uso.tokensEntrada).toBe(3);
     expect(uso.tokensSalida).toBe(2);
+    expect(uso.costoCentavos).toBeGreaterThan(0);
+    expect(registro).toBeInstanceOf(RegistroUsoIAMemoria);
+    const filas = await (registro as RegistroUsoIAMemoria).listarDelMes("t-1", mesAR());
+    expect(filas).toHaveLength(1);
+    expect(filas?.[0]).toMatchObject({
+      tenantId: "t-1",
+      mes: mesAR(),
+      proveedor: "groq",
+      modelo: "llama-3.3-70b-versatile",
+      tokensEntrada: 3,
+      tokensSalida: 2,
+    });
+    expect(filas?.[0]?.costoCentavos).toBeGreaterThan(0);
+    expect(mocks.espia.ultimaOpciones).toMatchObject({ maxTokens: 600 });
   });
 
   it("un empleado no ve costos y el LLM no se llama", async () => {
@@ -228,6 +250,60 @@ describe("IA-S4 POST /api/asistente", () => {
     const r = await pedir(plano, "{no es json");
     expect(r.status).toBe(400);
     expect(mocks.espia.llamadas).toBe(0);
+  });
+
+  it("si el proveedor tarda más de 15s aborta con 504 reintentable y no consume cupo", async () => {
+    vi.useFakeTimers({ now: AHORA });
+    comercio();
+    await activarPlan("plus");
+    const plano = sesion("g-1", "t-1");
+    let abortado = false;
+    mocks.crearProveedor.mockImplementationOnce(() => ({
+      proveedor: "groq",
+      modelo: "llama-3.3-70b-versatile",
+      llamadas: 0,
+      ultimaOpciones: undefined,
+      completar: (_mensajes: unknown, opciones?: unknown) =>
+        new Promise((_resolve, reject) => {
+          const signal = (opciones as { signal?: AbortSignal } | undefined)?.signal;
+          signal?.addEventListener("abort", () => {
+            abortado = true;
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    }));
+
+    const promesa = pedir(plano, { pregunta: "¿cuál es el saldo de caja de hoy?" });
+    await vi.advanceTimersByTimeAsync(TIMEOUT_LLM_MS);
+    const r = await promesa;
+    expect(abortado).toBe(true);
+    expect(r.status).toBe(504);
+    const body = (await r.json()) as Record<string, unknown>;
+    expect(body["codigo"]).toBe("timeout_proveedor");
+    expect(body["reintentable"]).toBe(true);
+    expect((await crearRegistroUsoIA().usoDelMes("t-1", mesAR())).consultas).toBe(0);
+  });
+
+  it("si el proveedor falla responde 503 reintentable y no consume cupo", async () => {
+    comercio();
+    await activarPlan("plus");
+    const plano = sesion("g-1", "t-1");
+    mocks.crearProveedor.mockImplementationOnce(() => ({
+      proveedor: "groq",
+      modelo: "llama-3.3-70b-versatile",
+      llamadas: 0,
+      ultimaOpciones: undefined,
+      completar: async () => {
+        throw new Error("llm_openai: 502 bad gateway");
+      },
+    }));
+
+    const r = await pedir(plano, { pregunta: "¿cuál es el saldo de caja de hoy?" });
+    expect(r.status).toBe(503);
+    const body = (await r.json()) as Record<string, unknown>;
+    expect(body["codigo"]).toBe("error_proveedor");
+    expect(body["reintentable"]).toBe(true);
+    expect((await crearRegistroUsoIA().usoDelMes("t-1", mesAR())).consultas).toBe(0);
   });
 });
 

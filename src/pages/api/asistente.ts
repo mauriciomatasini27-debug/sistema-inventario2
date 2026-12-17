@@ -171,6 +171,21 @@ export const POST: APIRoute = async ({ request }) => {
       { status: 429 },
     );
   }
+  const STATUS_ERROR_PROVEEDOR: Record<"timeout_proveedor" | "error_proveedor", number> = {
+    timeout_proveedor: 504,
+    error_proveedor: 503,
+  };
+  if (respuesta.motivo === "timeout_proveedor" || respuesta.motivo === "error_proveedor") {
+    return Response.json(
+      {
+        codigo: respuesta.motivo,
+        reintentable: true,
+        error: respuesta.texto,
+        texto: respuesta.texto,
+      },
+      { status: STATUS_ERROR_PROVEEDOR[respuesta.motivo] },
+    );
+  }
   const salida: Record<string, unknown> = {
     texto: respuesta.texto,
     rechazada: respuesta.rechazada,
