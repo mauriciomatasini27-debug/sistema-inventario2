@@ -7,9 +7,14 @@ import { BaseNoDisponible } from "../../lib/server-db.js";
 import { leerCatalogo, planIncluye } from "../../lib/repos/planes.js";
 import { accesoSuperficie } from "../../lib/panel-upsell.js";
 import { crearRegistroUsoIA } from "../../lib/repos/ia-uso.js";
+import {
+  crearRepoConversacionesIA,
+  ventanaUltimosTurnos,
+} from "../../lib/repos/ia-conversaciones.js";
 import { crearLecturasIA } from "../../lib/repos/ia-lecturas.js";
 import { fechaAR, mesAR } from "../../lib/fecha-ar.js";
 import { medidorAsistente } from "../../lib/plan-panel.js";
+import type { RolMensajeIA } from "../../db/schema-ia.js";
 import { CUPO_ASISTENTE_POR_DEFECTO, crearAsistente } from "../../modules/ia/asistente.js";
 import { cifrasDeHerramienta } from "../../modules/ia/cifras.js";
 import { preguntasSugeridas } from "../../modules/ia/preguntas.js";
@@ -43,7 +48,10 @@ const bodySchema = z.object({
     .trim()
     .min(1, "La pregunta no puede estar vacía.")
     .max(500, "La pregunta es demasiado larga."),
+  conversacionId: z.string().uuid("conversacionId inválido.").optional(),
 });
+
+const uuidSchema = z.string().uuid();
 
 export const GET: APIRoute = async ({ request }) => {
   const ctx = resolverSesion(request);
@@ -54,6 +62,11 @@ export const GET: APIRoute = async ({ request }) => {
   if (!membresia) {
     return jsonError("No tenés permiso en este comercio.", 403);
   }
+  const url = new URL(request.url);
+  const conversacionIdParam = url.searchParams.get("conversacionId");
+  if (conversacionIdParam !== null && !uuidSchema.safeParse(conversacionIdParam).success) {
+    return Response.json({ error: "conversacionId inválido." }, { status: 400 });
+  }
   try {
     const inc = await planIncluye(tenantId, "asistente_ia");
     const preguntas = inc.incluida
@@ -62,6 +75,8 @@ export const GET: APIRoute = async ({ request }) => {
     // DASH-S9: el medidor del drawer sale de la misma fórmula que /panel/plan y
     // el bloqueo del POST, con el uso del mes en hora AR.
     let cupo: Record<string, unknown> | null = null;
+    let conversaciones: Array<{ id: string; titulo: string; updatedAt: string }> = [];
+    let conversacion: Record<string, unknown> | null = null;
     if (inc.incluida) {
       const uso = await crearRegistroUsoIA().usoDelMes(tenantId, mesAR());
       const medidor = medidorAsistente({ usado: uso.consultas, cupoDeclarado: inc.cupo, hoy: fechaAR() });
@@ -73,6 +88,41 @@ export const GET: APIRoute = async ({ request }) => {
         reinicia_el: medidor.reinicia_el,
         explicacion: medidor.explicacion,
       };
+      const repoConv = crearRepoConversacionesIA();
+      await repoConv.purgarExpiradas();
+      if (conversacionIdParam !== null) {
+        const encontrada = await repoConv.obtenerConversacion({
+          tenantId,
+          userId: ctx.googleSub,
+          conversacionId: conversacionIdParam,
+        });
+        if (!encontrada) {
+          return Response.json(
+            { error: "Conversación no encontrada.", codigo: "conversacion_no_encontrada" },
+            { status: 404 },
+          );
+        }
+        conversacion = {
+          id: encontrada.id,
+          titulo: encontrada.titulo,
+          updatedAt: encontrada.updatedAt.toISOString(),
+          mensajes: encontrada.mensajes.map((m) => ({
+            id: m.id,
+            rol: m.rol,
+            contenido: m.contenido,
+            ...(m.herramienta ? { herramienta: m.herramienta } : {}),
+            ...(m.cifras !== null && m.cifras !== undefined ? { cifras: m.cifras } : {}),
+            ...(m.reporte !== null && m.reporte !== undefined ? { reporte: m.reporte } : {}),
+            createdAt: m.createdAt.toISOString(),
+          })),
+        };
+      }
+      const lista = await repoConv.listarConversaciones({ tenantId, userId: ctx.googleSub });
+      conversaciones = lista.map((c) => ({
+        id: c.id,
+        titulo: c.titulo,
+        updatedAt: c.updatedAt.toISOString(),
+      }));
     }
     // PLAN-S9: sin el módulo, el drawer abre la pantalla de upsell (plan actual
     // y qué hace) en vez de esconder el botón.
@@ -88,7 +138,8 @@ export const GET: APIRoute = async ({ request }) => {
       incluido: inc.incluida,
       explicacion: inc.incluida ? "" : explicacionFueraDePlan(inc.planId),
       preguntas,
-      ...(cupo === null ? {} : { cupo }),
+      ...(cupo === null ? {} : { cupo, conversaciones }),
+      ...(conversacion === null ? {} : { conversacion }),
       ...(upsell?.tipo === "upsell" ? { upsell: upsell.pantalla } : {}),
     });
   } catch (e) {
@@ -145,6 +196,32 @@ export const POST: APIRoute = async ({ request }) => {
       { status: 503 },
     );
   }
+  const repoConv = crearRepoConversacionesIA();
+  let historial: Array<{ rol: RolMensajeIA; contenido: string }> | undefined;
+  if (parsed.data.conversacionId) {
+    let existente;
+    try {
+      existente = await repoConv.obtenerConversacion({
+        tenantId,
+        userId: ctx.googleSub,
+        conversacionId: parsed.data.conversacionId,
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      throw e;
+    }
+    if (!existente) {
+      return Response.json(
+        { error: "Conversación no encontrada.", codigo: "conversacion_no_encontrada" },
+        { status: 404 },
+      );
+    }
+    historial = ventanaUltimosTurnos(existente.mensajes).map((m) => ({
+      rol: m.rol,
+      contenido: m.contenido,
+    }));
+  }
+
   const registro = crearRegistroUsoIA();
   const asistente = crearAsistente({
     proveedor,
@@ -156,6 +233,7 @@ export const POST: APIRoute = async ({ request }) => {
   const respuesta = await asistente.preguntar(
     { tenantId, rol: membresia.rol },
     parsed.data.pregunta,
+    historial ? { historial } : undefined,
   );
   if (respuesta.motivo === "sin_cupo") {
     const uso = await registro.usoDelMes(tenantId, mesAR());
@@ -193,9 +271,40 @@ export const POST: APIRoute = async ({ request }) => {
     ...(respuesta.motivo ? { motivo: respuesta.motivo } : {}),
   };
   if (respuesta.rechazada && !respuesta.motivo) salida["fueraDeCatalogo"] = true;
+  let cifras: unknown;
+  let reporte: unknown;
   if (!respuesta.rechazada && respuesta.herramienta && respuesta.datos !== undefined) {
-    salida["cifras"] = cifrasDeHerramienta(respuesta.herramienta, respuesta.datos);
-    salida["reporte"] = reporteDeHerramienta(respuesta.herramienta);
+    cifras = cifrasDeHerramienta(respuesta.herramienta, respuesta.datos);
+    reporte = reporteDeHerramienta(respuesta.herramienta);
+    salida["cifras"] = cifras;
+    salida["reporte"] = reporte;
+  }
+  if (!respuesta.rechazada) {
+    try {
+      let conversacionId = parsed.data.conversacionId;
+      if (!conversacionId) {
+        const nueva = await repoConv.crearConversacion({
+          tenantId,
+          userId: ctx.googleSub,
+          titulo: parsed.data.pregunta,
+        });
+        conversacionId = nueva.id;
+      }
+      await repoConv.agregarTurno({
+        tenantId,
+        userId: ctx.googleSub,
+        conversacionId,
+        pregunta: parsed.data.pregunta,
+        respuesta: respuesta.texto,
+        herramienta: respuesta.herramienta,
+        cifras,
+        reporte,
+      });
+      salida["conversacionId"] = conversacionId;
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      throw e;
+    }
   }
   return Response.json(salida);
 };

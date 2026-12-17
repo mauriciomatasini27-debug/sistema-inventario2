@@ -305,4 +305,32 @@ describe("ia-asistente (PRD-IA-01 motor tool-calling, sin DB)", () => {
     const r = await motor.extraer({ bytes: new Uint8Array([1]), mimeType: "image/jpeg" });
     expect(r?.texto).toContain("CUIT");
   });
+
+  it("envía al LLM solo la ventana de los últimos 8 turnos de historial antes de la pregunta actual", async () => {
+    let mensajesRecibidos: readonly MensajeLLM[] = [];
+    const proveedor = crearProveedorScript([
+      (mensajes) => {
+        mensajesRecibidos = mensajes;
+        return { texto: "Seguimiento ok.", tokensEntrada: 10, tokensSalida: 5 };
+      },
+    ]);
+    const { asistente } = armar({ proveedor });
+    const historial = Array.from({ length: 10 }, (_, idx) => {
+      const n = idx + 1;
+      return [
+        { rol: "usuario" as const, contenido: `Pregunta ${n}` },
+        { rol: "asistente" as const, contenido: `Respuesta ${n}` },
+      ];
+    }).flat();
+
+    const r = await asistente.preguntar({ tenantId: "t1", rol: "dueno" }, "Pregunta 11", { historial });
+
+    expect(r.rechazada).toBe(false);
+    // 1 sistema + 16 mensajes (8 turnos) + 1 pregunta actual = 18 mensajes
+    expect(mensajesRecibidos).toHaveLength(18);
+    expect(mensajesRecibidos[0]?.rol).toBe("sistema");
+    expect(mensajesRecibidos[1]).toEqual({ rol: "usuario", contenido: "Pregunta 3" });
+    expect(mensajesRecibidos[16]).toEqual({ rol: "asistente", contenido: "Respuesta 10" });
+    expect(mensajesRecibidos[17]).toEqual({ rol: "usuario", contenido: "Pregunta 11" });
+  });
 });

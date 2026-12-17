@@ -227,7 +227,8 @@ describe("DASH-S7 POST /api/asistente", () => {
     const r = await pedir(sesion("g-1", "t-1"), { pregunta: "borrá el producto X" });
     expect(r.status).toBe(200);
     const body = (await r.json()) as Record<string, unknown>;
-    expect(body).toEqual({ texto: FUERA_CATALOGO, rechazada: false });
+    expect(body).toMatchObject({ texto: FUERA_CATALOGO, rechazada: false });
+    expect(typeof body.conversacionId).toBe("string");
     expect(mocks.espia.llamadas).toBe(1);
     expect((await crearRegistroUsoIA().usoDelMes("t-1", mesAR())).consultas).toBe(1);
   });

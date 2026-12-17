@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RolMensajeIA } from "../../db/schema-ia.js";
 import { mesAR } from "../../lib/fecha-ar.js";
 import { estimarCostoCentavos } from "./costos.js";
 import {
@@ -18,6 +19,7 @@ import type { RegistroUsoIA } from "./registro.js";
 // el bloqueo y la vista nunca discrepen.
 export const CUPO_ASISTENTE_POR_DEFECTO = 100;
 export const MAX_RONDAS_HERRAMIENTAS = 3;
+export const MAX_TURNOS_HISTORIAL = 8;
 
 export const NOMBRES_HERRAMIENTAS = [
   "top_productos",
@@ -210,6 +212,24 @@ function esErrorTimeout(err: unknown): boolean {
   return err instanceof ErrorProveedorLLMTimeout || (err instanceof Error && err.name === "AbortError");
 }
 
+export interface MensajeHistorialIA {
+  readonly rol: RolMensajeIA;
+  readonly contenido: string;
+}
+
+export function ventanaUltimosTurnos<T extends MensajeHistorialIA>(
+  mensajes: ReadonlyArray<T>,
+  turnos = MAX_TURNOS_HISTORIAL,
+): T[] {
+  if (turnos <= 0) return [];
+  const maxMensajes = turnos * 2;
+  return mensajes.length <= maxMensajes ? [...mensajes] : mensajes.slice(-maxMensajes);
+}
+
+export interface OpcionesPreguntar {
+  readonly historial?: readonly MensajeHistorialIA[] | undefined;
+}
+
 export function crearAsistente(opts: {
   proveedor: ProveedorLLM;
   registro: RegistroUsoIA;
@@ -219,7 +239,10 @@ export function crearAsistente(opts: {
   proveedorNombre?: string;
   modeloNombre?: string;
   canal?: "panel" | "whatsapp";
-}): { catalogo: HerramientaIA[]; preguntar(sesion: SesionIA, pregunta: string): Promise<RespuestaAsistente> } {
+}): {
+  catalogo: HerramientaIA[];
+  preguntar(sesion: SesionIA, pregunta: string, opciones?: OpcionesPreguntar): Promise<RespuestaAsistente>;
+} {
   const catalogo = crear_catalogo(opts.lecturas ?? {});
   const porNombre = new Map<string, HerramientaIA>(catalogo.map((h) => [h.nombre, h]));
   const cupo = opts.cupoConsultasPorMes ?? CUPO_ASISTENTE_POR_DEFECTO;
@@ -228,7 +251,11 @@ export function crearAsistente(opts: {
   const modeloNombre = opts.modeloNombre ?? opts.proveedor.modelo;
   const canal = opts.canal ?? "panel";
 
-  async function preguntar(sesion: SesionIA, pregunta: string): Promise<RespuestaAsistente> {
+  async function preguntar(
+    sesion: SesionIA,
+    pregunta: string,
+    opciones?: OpcionesPreguntar,
+  ): Promise<RespuestaAsistente> {
     const mes = mesActual();
     if ((await opts.registro.usoDelMes(sesion.tenantId, mes)).consultas >= cupo) {
       return { rechazada: true, texto: RESPUESTA_SIN_CUPO, motivo: "sin_cupo" };
@@ -238,8 +265,10 @@ export function crearAsistente(opts: {
       (h) => h.ejecutar !== null && !(h.soloDueno && sesion.rol !== "dueno"),
     );
     const definicionesLLM = herramientasPermitidas.map(aDefinicionLLM);
+    const historialVentana = ventanaUltimosTurnos(opciones?.historial ?? []);
     const mensajes: MensajeLLM[] = [
       { rol: "sistema", contenido: construirPromptSistema(sesion.rol, canal) },
+      ...historialVentana.map((m) => ({ rol: m.rol, contenido: m.contenido })),
       { rol: "usuario", contenido: pregunta },
     ];
 
