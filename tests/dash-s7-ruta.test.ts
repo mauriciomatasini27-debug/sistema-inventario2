@@ -245,7 +245,7 @@ describe("DASH-S7 POST /api/asistente", () => {
       reporte: { href: "/panel/reportes", etiqueta: "reportes" },
     });
     expect(body["texto"]).not.toContain("Todavía no puedo leer");
-    expect(body["cifras"]).toEqual([]);
+    expect(body["cifras"]).toEqual([{ etiqueta: "Yerba", valor: "4 u. · $ 40,00" }]);
     expect(mocks.espia.llamadas).toBe(2);
   });
 

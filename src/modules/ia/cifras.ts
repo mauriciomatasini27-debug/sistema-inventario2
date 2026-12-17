@@ -105,6 +105,77 @@ function cifrasPorVencer(datos: unknown): Cifra[] {
   return cifras;
 }
 
+function numeroFinito(valor: unknown): number | null {
+  return typeof valor === "number" && Number.isFinite(valor) ? valor : null;
+}
+
+function porcentaje(valor: unknown): string | null {
+  const num = numeroFinito(valor);
+  if (num === null) return null;
+  return `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(num)}%`;
+}
+
+function textoMargen(item: Registro): string | null {
+  const monto = moneda(item["margenCentavos"]);
+  const pct = porcentaje(item["margenPorcentaje"]);
+  if (monto !== null && pct !== null) return `${monto} (${pct})`;
+  return monto ?? pct;
+}
+
+function cifrasDeListaProductos(
+  datos: Registro,
+  valorDe: (item: Registro) => string | null,
+): Cifra[] {
+  const productos = datos["productos"];
+  if (!Array.isArray(productos)) return [];
+  const cifras: Cifra[] = [];
+  for (const item of productos) {
+    if (!esRegistro(item)) continue;
+    const etiqueta = texto(item["nombre"]) ?? texto(item["sku"]);
+    if (etiqueta === null) continue;
+    const valor = valorDe(item);
+    if (valor !== null) cifras.push({ etiqueta, valor });
+  }
+  return cifras;
+}
+
+function cifrasMargen(datos: Registro): Cifra[] {
+  const producto = datos["producto"];
+  if (esRegistro(producto)) {
+    const cifras: Cifra[] = [];
+    agregar(cifras, "Precio", moneda(producto["precioCentavos"]));
+    agregar(cifras, "Costo", moneda(producto["costoCentavos"]));
+    agregar(cifras, "Margen", textoMargen(producto));
+    return cifras;
+  }
+  return cifrasDeListaProductos(
+    datos,
+    (item) => textoMargen(item) ?? moneda(item["precioCentavos"]),
+  );
+}
+
+function cifrasTopProductos(datos: Registro): Cifra[] {
+  return cifrasDeListaProductos(datos, (item) => {
+    const cantidad = entero(item["cantidad"]);
+    const total = moneda(item["totalCentavos"]);
+    const partes: string[] = [];
+    if (cantidad !== null) partes.push(`${cantidad} u.`);
+    if (total !== null) partes.push(total);
+    return partes.length > 0 ? partes.join(" · ") : null;
+  });
+}
+
+function cifrasRotacionLenta(datos: Registro): Cifra[] {
+  return cifrasDeListaProductos(datos, (item) => {
+    const stock = entero(item["stock"]);
+    const vendidas = entero(item["unidadesVendidas"]);
+    const partes: string[] = [];
+    if (stock !== null) partes.push(`${stock} u. stock`);
+    if (vendidas !== null) partes.push(`${vendidas} vend.`);
+    return partes.length > 0 ? partes.join(" · ") : null;
+  });
+}
+
 export function cifrasDeHerramienta(
   herramienta: NombreHerramienta,
   datos: unknown,
@@ -120,6 +191,12 @@ export function cifrasDeHerramienta(
       return cifrasStock(datos);
     case "por_vencer":
       return cifrasPorVencer(datos);
+    case "top_productos":
+      return esRegistro(datos) ? cifrasTopProductos(datos) : [];
+    case "margen_producto":
+      return esRegistro(datos) ? cifrasMargen(datos) : [];
+    case "rotacion_lenta":
+      return esRegistro(datos) ? cifrasRotacionLenta(datos) : [];
     default:
       return [];
   }

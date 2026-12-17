@@ -147,5 +147,51 @@ describe("DASH-S7 cifras por herramienta", () => {
     expect(cifrasDeHerramienta("deudores", [{ nombre: "Ana" }])).toEqual([]);
     expect(cifrasDeHerramienta("stock_bajo", [])).toEqual([]);
     expect(cifrasDeHerramienta("por_vencer", [])).toEqual([]);
+    expect(cifrasDeHerramienta("top_productos", { productos: [] })).toEqual([]);
+    expect(cifrasDeHerramienta("margen_producto", { producto: null })).toEqual([]);
+    expect(cifrasDeHerramienta("margen_producto", { productos: [] })).toEqual([]);
+    expect(cifrasDeHerramienta("rotacion_lenta", { productos: [] })).toEqual([]);
+  });
+
+  it("top_productos, margen_producto y rotacion_lenta formatean cifras y casos borde", () => {
+    expect(
+      cifrasDeHerramienta("top_productos", {
+        productos: [{ sku: "SKU-1", nombre: "", cantidad: 2, totalCentavos: "30000" }],
+      }),
+    ).toEqual([{ etiqueta: "SKU-1", valor: "2 u. · $ 300,00" }]);
+
+    expect(
+      cifrasDeHerramienta("margen_producto", {
+        producto: {
+          sku: "SKU-2",
+          nombre: "Azúcar",
+          precioCentavos: "120000",
+          costoCentavos: null,
+          margenCentavos: null,
+          margenPorcentaje: null,
+        },
+      }),
+    ).toEqual([{ etiqueta: "Precio", valor: "$ 1.200,00" }]);
+
+    expect(
+      cifrasDeHerramienta("margen_producto", {
+        productos: [
+          {
+            sku: "SKU-3",
+            nombre: "Fideos",
+            precioCentavos: "100000",
+            costoCentavos: "80000",
+            margenCentavos: "20000",
+            margenPorcentaje: 20,
+          },
+        ],
+      }),
+    ).toEqual([{ etiqueta: "Fideos", valor: "$ 200,00 (20%)" }]);
+
+    expect(
+      cifrasDeHerramienta("rotacion_lenta", {
+        productos: [{ sku: "SKU-4", nombre: "Vinagre", stock: 8, unidadesVendidas: 1, ultimaVentaEl: null }],
+      }),
+    ).toEqual([{ etiqueta: "Vinagre", valor: "8 u. stock · 1 vend." }]);
   });
 });
