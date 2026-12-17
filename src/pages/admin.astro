@@ -25,7 +25,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Panel admin · Plataforma</title>
     <TemaInicial />
     <style>
@@ -33,6 +33,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         --papel: var(--tema-fondo); --canvas: var(--tema-linea); --tinta: var(--tema-texto);
         --llama: var(--color-llama); --llama-hover: var(--color-llama-hover); --muted: var(--tema-texto-suave);
         --card: var(--tema-superficie); --radio: 16px;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
       }
       :root[data-tema="oscuro"] {
         /* TB-163: en oscuro admin mantiene la piel B del tablero. */
@@ -40,28 +42,52 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         --muted: var(--color-muted-dark); --card: var(--color-charcoal);
       }
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: var(--font-sans); background: var(--papel); color: var(--tema-texto); }
-      .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+      body {
+        margin: 0; font-family: var(--font-sans); line-height: 1.5;
+        background: var(--papel); color: var(--tema-texto);
+        -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+      }
+      .saltar-contenido { position: absolute; left: -9999px; }
+      .saltar-contenido:focus {
+        position: fixed; top: 12px; left: 12px; z-index: 40;
+        padding: 10px 16px; border-radius: 999px;
+        background: var(--tema-texto); color: var(--papel);
+        font-weight: 600; text-decoration: none;
+      }
+      :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--tema-acento); outline-offset: 2px;
+      }
+      .wrap {
+        max-width: 1180px; margin: 0 auto;
+        padding: 16px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
       .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
       .logo { border: 1px solid var(--tema-linea); border-radius: 999px; padding: 8px 16px; font-weight: 700; background: var(--card); }
       .buscar { border: 1px solid var(--tema-linea); border-radius: 999px; padding: 8px 14px; font-size: 14px; background: var(--card); color: var(--tema-texto); min-height: 44px; min-width: min(280px, 100%); flex: 1; }
-      .top-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-      .badge { position: relative; border: 1px solid var(--tema-linea); border-radius: 999px; padding: 8px 14px; min-height: 44px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+      .top-right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .badge { position: relative; border: 1px solid var(--tema-linea); border-radius: 999px; padding: 8px 14px; min-height: 44px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out), background-color 150ms ease; }
       .badge b { display: inline-flex; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: var(--llama); color: var(--color-void); font-size: 12px; align-items: center; justify-content: center; }
-      .kpis { display: flex; gap: 28px; flex-wrap: wrap; margin: 20px 0 16px; }
-      .bignum { text-align: left; }
-      .bignum b { font-size: clamp(28px, 4vw, 44px); font-weight: 600; display: block; }
-      .bignum small { color: var(--muted); font-size: 12px; }
-      .card { background: var(--card); border-radius: var(--radio); padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); min-width: 0; }
-      .card h2 { font-size: 18px; margin: 0 0 8px; }
+      .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
+      .bignum { text-align: left; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+      .bignum b { font-size: clamp(24px, 3.5vw, 36px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; display: block; margin-bottom: 4px; }
+      .bignum small { color: var(--muted); font-size: 12px; display: block; }
+      .card { background: var(--card); border: 1px solid var(--tema-linea); border-radius: var(--radio); padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); min-width: 0; }
+      .card h2 { font-size: 18px; line-height: 1.25; text-wrap: balance; margin: 0 0 8px; }
+      .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+      .card-head h2 { margin: 0; flex: 1 1 200px; }
+      .card-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
       .aviso { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--estado-peligro-tint); color: var(--estado-peligro); font-size: 14px; }
       .aviso[hidden], .vacio[hidden] { display: none; }
       .vacio { color: var(--muted); padding: 24px 8px; text-align: center; }
       table.mov { width: 100%; border-collapse: collapse; font-size: 13px; }
-      table.mov th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--canvas); }
-      table.mov td { padding: 10px 6px; border-bottom: 1px solid var(--canvas); overflow-wrap: anywhere; }
+      table.mov th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--canvas); white-space: nowrap; }
+      table.mov td { padding: 10px 6px; border-bottom: 1px solid var(--canvas); overflow-wrap: anywhere; vertical-align: middle; }
       table.mov tbody tr { cursor: pointer; }
-      table.mov tbody tr:hover, table.mov tbody tr.activa { background: color-mix(in srgb, var(--llama) 10%, transparent); }
+      @media (hover: hover) and (pointer: fine) {
+        table.mov tbody tr:hover { background: var(--tema-fila-hover); }
+      }
+      table.mov tbody tr.activa { background: var(--tema-fila-seleccionada); }
+      .fila-nombre { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: start; }
       .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
       .ok { background: var(--estado-ok-tint); color: var(--estado-ok); }
       .warn { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
@@ -73,70 +99,85 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .menu summary { list-style: none; cursor: pointer; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; }
       :global(.menu summary::-webkit-details-marker),
       :global(.menu summary::marker) { display: none; content: none; }
-      .menu ul { position: absolute; right: 0; z-index: 3; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; min-width: 200px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+      .menu ul { position: absolute; right: 0; z-index: 3; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; min-width: 200px; box-shadow: 0 8px 24px rgba(0,0,0,.12); transform-origin: top right; }
       .menu button, .menu a.menu-link { width: 100%; text-align: left; background: none; border: 0; font: inherit; padding: 10px 12px; min-height: 44px; border-radius: 8px; cursor: pointer; color: inherit; display: flex; align-items: center; text-decoration: none; }
       @media (hover: hover) { .menu button:hover, .menu a.menu-link:hover { background: var(--canvas); } }
       .btn[aria-pressed="true"] { border-color: var(--estado-aviso); background: var(--estado-aviso-tint); color: var(--estado-aviso); }
       .tabs-admin { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; border-bottom: 1px solid var(--tema-linea); padding-bottom: 12px; }
-      .tab-btn { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 999px; padding: 8px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
+      .tab-btn { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 999px; padding: 8px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease; }
       .tab-btn[aria-selected="true"] { background: var(--llama); color: var(--color-void); border-color: transparent; }
       .tab-panel[hidden] { display: none; }
-      .tabla-scroll { overflow-x: auto; background: linear-gradient(to left, color-mix(in srgb, var(--tema-linea) 45%, transparent), transparent 14px) right center / 14px 100% no-repeat local, var(--card); }
+      .tabla-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 8px; background: linear-gradient(to left, color-mix(in srgb, var(--tema-linea) 45%, transparent), transparent 14px) right center / 14px 100% no-repeat local, var(--card); }
       .filtros-embudo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-      .filtros-embudo select, .filtros-embudo input { border: 1px solid var(--tema-linea); border-radius: 12px; padding: 8px 12px; font: inherit; background: var(--card); color: var(--tema-texto); min-height: 44px; }
+      .filtros-embudo select, .filtros-embudo input, .card-head select { border: 1px solid var(--tema-linea); border-radius: 12px; padding: 8px 12px; font: inherit; background: var(--card); color: var(--tema-texto); min-height: 44px; }
       .card + .card { margin-top: 1rem; }
       a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
       a.btn[hidden] { display: none; }
-      .fondo { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-void) 40%, transparent); z-index: 20; }
+      .fondo { position: fixed; inset: 0; background: color-mix(in srgb, var(--color-void) 40%, transparent); z-index: 20; opacity: 1; transition: opacity 200ms ease-out; }
+      @starting-style { .fondo { opacity: 0; } }
       .fondo[hidden] { display: none; }
-      .cajon { position: fixed; top: 0; right: 0; height: 100%; width: min(440px, 100%); background: var(--papel); color: var(--tema-texto); z-index: 21; overflow: auto; overscroll-behavior: contain; padding: 20px 20px 40px; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
+      .cajon { position: fixed; top: 0; right: 0; height: 100dvh; width: min(440px, 100%); background: var(--papel); color: var(--tema-texto); z-index: 21; overflow: auto; overscroll-behavior: contain; padding: 20px 20px max(40px, env(safe-area-inset-bottom)); box-shadow: -8px 0 24px rgba(0,0,0,.12); transform: translateX(0); opacity: 1; transition: transform 240ms var(--ease-drawer), opacity 200ms ease-out; }
+      @starting-style { .cajon { transform: translateX(24px); opacity: 0; } }
       .cajon[hidden] { display: none; }
       .cajon header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
-      .cajon header h2 { margin: 0; font-size: 22px; flex: 1; }
-      .cerrar { border: 1px solid var(--tema-linea); background: var(--card); border-radius: 999px; min-width: 44px; min-height: 44px; cursor: pointer; font: inherit; }
+      .cajon header h2 { margin: 0; font-size: 22px; line-height: 1.25; text-wrap: balance; flex: 1; }
+      .cerrar { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 999px; min-width: 44px; min-height: 44px; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out), background-color 150ms ease; }
       .dato { display: grid; grid-template-columns: 128px 1fr; gap: 6px 12px; font-size: 14px; margin-bottom: 16px; align-items: baseline; }
       .dato dt { color: var(--muted); }
       .dato dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
       .ref-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       .ref-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--tema-linea); color: var(--tema-texto); padding: 2px 6px; border-radius: 6px; }
-      .btn-copiar { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 8px; padding: 3px 10px; min-height: 28px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: transform 150ms ease-out; }
-      .btn-copiar:active { transform: scale(0.96); }
-      @media (prefers-reduced-motion: reduce) { .btn-copiar { transition: none; } .btn-copiar:active { transform: none; } }
+      .btn-copiar { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 8px; padding: 6px 12px; min-height: 36px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out); }
       .aviso-warn { padding: 10px 12px; border-radius: 12px; background: var(--estado-aviso-tint); color: var(--estado-aviso); border: 1px solid color-mix(in srgb, var(--estado-aviso) 25%, transparent); font-size: 13px; line-height: 1.4; }
       .aviso-warn[hidden] { display: none; }
       .pro-custom-wrap { display: grid; gap: 8px; margin-top: 6px; }
       .pro-custom-wrap[hidden] { display: none; }
       .acciones { display: grid; gap: 8px; margin-bottom: 16px; }
-      .btn { border: 1px solid var(--tema-linea); background: var(--card); border-radius: 999px; padding: 10px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+      .btn, .btn-secundario { border: 1px solid var(--tema-linea); background: var(--card); border-radius: 999px; padding: 10px 16px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease; }
       .btn.llama { background: var(--llama); color: var(--color-void); border: 0; }
-      .btn:disabled { opacity: 0.55; cursor: wait; }
-      form.confirm { display: grid; gap: 8px; margin: 8px 0 16px; }
+      .btn:disabled, .btn-secundario:disabled { opacity: 0.55; cursor: wait; }
+      :is(.btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar):not(:disabled):active { transform: scale(0.96); }
+      form.confirm { display: grid; gap: 10px; margin: 8px 0 16px; }
       form.confirm[hidden] { display: none; }
+      form.confirm label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
       form.confirm input, form.confirm select, form.confirm textarea {
         border: 1px solid var(--tema-linea); border-radius: 12px; padding: 8px 12px;
         font: inherit; background: var(--card); color: var(--tema-texto); min-height: 44px; width: 100%;
       }
       form.confirm textarea { min-height: 72px; resize: vertical; }
+      .form-alta { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; padding: 16px; border-radius: 12px; background: var(--papel); border: 1px solid var(--tema-linea); margin-bottom: 16px; }
+      .form-alta .form-nota, .form-alta .form-acciones, .form-alta [role="status"] { grid-column: 1 / -1; }
+      .form-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
       .flags { display: grid; gap: 8px; margin: 0 0 16px; }
-      .flag { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-      .flag input { width: 20px; height: 20px; }
+      .flag { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+      .flag input { width: 20px; height: 20px; accent-color: var(--tema-acento); }
       .mini { font-size: 13px; color: var(--muted); }
       .audit { list-style: none; margin: 0; padding: 0; font-size: 13px; }
       .audit li { border-bottom: 1px solid var(--canvas); padding: 8px 0; }
-      #reportes { position: fixed; top: 72px; right: 16px; width: min(420px, calc(100% - 32px)); max-height: min(70vh, 560px); overflow: auto; z-index: 15; }
+      #reportes { position: fixed; top: 72px; right: 16px; width: min(420px, calc(100% - 32px)); max-height: min(70vh, 560px); overflow: auto; overscroll-behavior: contain; z-index: 15; transform-origin: top right; }
       #reportes[hidden] { display: none; }
       #reportes ul { list-style: none; margin: 0; padding: 0; }
       #reportes li { border-bottom: 1px solid var(--canvas); padding: 10px 0; display: grid; gap: 6px; }
       :global(:root[data-tema="oscuro"]) .cajon { border-left: 1px solid var(--color-mid); }
+      @media (prefers-reduced-motion: reduce) {
+        .fondo, .cajon, .btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar { transition: none; }
+        :is(.btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar):not(:disabled):active { transform: none; }
+      }
+      @media (hover: none) and (pointer: coarse), (max-width: 700px) {
+        input, select, textarea { font-size: 16px !important; }
+        .btn-copiar { min-height: 44px; }
+      }
       @media (max-width: 700px) {
         .buscar { min-width: 100%; order: 3; }
       }
     </style>
   </head>
   <body>
+    <a class="saltar-contenido" href="#contenido-principal">Saltar al contenido</a>
     <div class="wrap">
-      <div class="topbar">
+      <header class="topbar">
         <span class="logo">Plataforma</span>
+        <h1 class="sr">Panel admin · Plataforma</h1>
         <input id="buscar" class="buscar" type="search" placeholder="Buscar comercio" aria-label="Buscar comercio" />
         <div class="top-right">
           <button type="button" class="badge" id="btn-reportes" aria-expanded="false" aria-controls="reportes" aria-busy="true">
@@ -145,8 +186,9 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           <TemaToggle />
           <CerrarSesion />
         </div>
-      </div>
+      </header>
 
+      <main id="contenido-principal" tabindex="-1">
       <nav class="tabs-admin" role="tablist" aria-label="Secciones del panel admin">
         {ADMIN_PESTANAS.map((p) => (
           <button
@@ -156,6 +198,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             id={`tab-${p.id}`}
             data-tab={p.id}
             aria-selected={p.id === "comercios" ? "true" : "false"}
+            tabindex={p.id === "comercios" ? "0" : "-1"}
             aria-controls={`panel-${p.id}`}
           >
             {p.label}
@@ -172,12 +215,13 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           <div class="bignum"><b id="fin-conv-30d" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Conversión 30d</small></div>
           <div class="bignum"><b id="fin-conv-60d" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Conversión 60d</small></div>
         </div>
-        <section class="card tabla-scroll" id="card-fin-rechazados">
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-            <h2 style="margin:0;flex:1">Cola prioritaria de cobros rechazados</h2>
-            <button type="button" class="btn" id="btn-refrescar-finanzas">Actualizar</button>
+        <section class="card" id="card-fin-rechazados">
+          <div class="card-head">
+            <h2>Cola prioritaria de cobros rechazados</h2>
+            <button type="button" class="btn btn-secundario" id="btn-refrescar-finanzas">Actualizar</button>
           </div>
           <div id="fin-estado" class="mini" role="status" aria-live="polite" style="margin-bottom:12px"></div>
+          <div class="tabla-scroll">
           <table class="mov" id="fin-rechazados-tabla">
             <thead>
               <tr>
@@ -190,6 +234,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             </thead>
             <tbody id="fin-rechazados-body"></tbody>
           </table>
+          </div>
           <div id="fin-rechazados-vacio" class="vacio" hidden>No hay comercios con cobros rechazados.</div>
         </section>
       </div>
@@ -202,16 +247,18 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <div class="bignum"><b id="n-riesgo-inactividad" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>En riesgo (+5d)</small></div>
       </div>
 
-      <section class="card tabla-scroll" id="card-comercios" aria-busy="true">
-        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-          <h2 style="margin:0;flex:1">Comercios</h2>
-          <button type="button" class="btn" id="filtro-riesgo-inactividad" aria-pressed="false">Solo en riesgo (+5d)</button>
-          <button type="button" class="btn llama" id="btn-nuevo">+ Nuevo comercio</button>
+      <section class="card" id="card-comercios" aria-busy="true">
+        <div class="card-head">
+          <h2>Comercios</h2>
+          <div class="card-acciones">
+            <button type="button" class="btn btn-secundario" id="filtro-riesgo-inactividad" aria-pressed="false">Solo en riesgo (+5d)</button>
+            <button type="button" class="btn llama" id="btn-nuevo">+ Nuevo comercio</button>
+          </div>
         </div>
-        <form class="confirm" id="form-alta" hidden>
-          <div class="mini">El dueño entra después con su Google, el mismo email.</div>
-          <label>Nombre <input name="nombre_comercio" required minlength="3" maxlength="80" /></label>
-          <label>Slug <input name="slug" placeholder="se arma solo con el nombre" /></label>
+        <form class="confirm form-alta" id="form-alta" hidden>
+          <div class="mini form-nota">El dueño entra después con su Google, el mismo email.</div>
+          <label>Nombre <input name="nombre_comercio" required minlength="3" maxlength="80" placeholder="Ej. Kiosco Central" /></label>
+          <label>Slug <input name="slug" placeholder="Ej. kiosco-central" /></label>
           <label>Plan
             <select name="plan">
               <option value="basico">Básico</option>
@@ -224,11 +271,14 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
               <option value="ARS">ARS</option>
             </select>
           </label>
-          <label>Email del dueño <input name="email_dueno" type="email" required /></label>
-          <button type="submit" class="btn llama">Crear comercio</button>
-          <button type="button" class="btn" id="cancelar-alta">Cancelar</button>
+          <label>Email del dueño <input name="email_dueno" type="email" required placeholder="dueno@ejemplo.com" /></label>
+          <div class="form-acciones">
+            <button type="submit" class="btn llama">Crear comercio</button>
+            <button type="button" class="btn btn-secundario" id="cancelar-alta">Cancelar</button>
+          </div>
           <div class="mini" id="alta-estado" role="status" aria-live="polite"></div>
         </form>
+        <div class="tabla-scroll">
         <table class="mov" id="tenants-tabla">
           <thead>
             <tr>
@@ -251,6 +301,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             ))}
           </tbody>
         </table>
+        </div>
         <div id="tenants-vacio" class="vacio" hidden>No hay comercios.</div>
       </section>
       </div>
@@ -278,14 +329,15 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
               <option value={estado}>{ETIQUETA_ESTADO_PROSPECTO[estado]}</option>
             ))}
           </select>
-          <button type="button" class="btn" id="btn-refrescar-embudo">Actualizar</button>
+          <button type="button" class="btn btn-secundario" id="btn-refrescar-embudo">Actualizar</button>
         </div>
 
-        <section class="card tabla-scroll" id="card-embudo-calientes">
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-            <h2 style="margin:0;flex:1">Prospectos calientes</h2>
+        <section class="card" id="card-embudo-calientes">
+          <div class="card-head">
+            <h2>Prospectos calientes</h2>
           </div>
           <div id="embudo-estado" class="mini" role="status" aria-live="polite" style="margin-bottom:12px"></div>
+          <div class="tabla-scroll">
           <table class="mov" id="embudo-calientes-tabla">
             <thead>
               <tr>
@@ -299,13 +351,15 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             </thead>
             <tbody id="embudo-calientes-body"></tbody>
           </table>
+          </div>
           <div id="embudo-calientes-vacio" class="vacio" hidden>No hay prospectos calientes para los filtros seleccionados.</div>
         </section>
 
-        <section class="card tabla-scroll" id="card-embudo-origenes">
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-            <h2 style="margin:0;flex:1">Desglose por origen</h2>
+        <section class="card" id="card-embudo-origenes">
+          <div class="card-head">
+            <h2>Desglose por origen</h2>
           </div>
+          <div class="tabla-scroll">
           <table class="mov" id="embudo-origenes-tabla">
             <thead>
               <tr>
@@ -319,15 +373,17 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             </thead>
             <tbody id="embudo-origenes-body"></tbody>
           </table>
+          </div>
           <div id="embudo-origenes-vacio" class="vacio" hidden>No hay datos de adquisición para los filtros seleccionados.</div>
         </section>
 
-        <section class="card tabla-scroll" id="card-consultas-pro">
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
-            <h2 style="margin:0;flex:1">Consultas Plan Pro</h2>
-            <button type="button" class="btn" id="btn-refrescar-pro">Actualizar</button>
+        <section class="card" id="card-consultas-pro">
+          <div class="card-head">
+            <h2>Consultas Plan Pro</h2>
+            <button type="button" class="btn btn-secundario" id="btn-refrescar-pro">Actualizar</button>
           </div>
           <div id="consultas-pro-estado" class="mini" role="status" aria-live="polite"></div>
+          <div class="tabla-scroll">
           <table class="mov" id="consultas-pro-tabla">
             <thead>
               <tr>
@@ -340,6 +396,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             </thead>
             <tbody id="consultas-pro-body"></tbody>
           </table>
+          </div>
         </section>
       </div>
 
@@ -351,16 +408,19 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           <div class="bignum"><b id="salud-total-errores" class="tnum"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Errores recientes</small></div>
         </div>
 
-        <section class="card tabla-scroll" id="card-salud-wa">
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-            <h2 style="margin:0;flex:1">Consumo mensual WhatsApp Cloud API</h2>
-            <select id="salud-wa-orden" aria-label="Ordenar consumo de WhatsApp">
-              <option value="desc">Mayor volumen primero</option>
-              <option value="asc">Menor volumen primero</option>
-            </select>
-            <button type="button" class="btn-secundario" id="btn-refrescar-salud">Actualizar</button>
+        <section class="card" id="card-salud-wa">
+          <div class="card-head">
+            <h2>Consumo mensual WhatsApp Cloud API</h2>
+            <div class="card-acciones">
+              <select id="salud-wa-orden" aria-label="Ordenar consumo de WhatsApp">
+                <option value="desc">Mayor volumen primero</option>
+                <option value="asc">Menor volumen primero</option>
+              </select>
+              <button type="button" class="btn btn-secundario" id="btn-refrescar-salud">Actualizar</button>
+            </div>
           </div>
           <div id="salud-estado" class="mini" role="status" aria-live="polite" style="margin-bottom:12px"></div>
+          <div class="tabla-scroll">
           <table class="mov" id="salud-wa-tabla">
             <thead>
               <tr>
@@ -372,11 +432,15 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             </thead>
             <tbody id="salud-wa-body"></tbody>
           </table>
+          </div>
           <div id="salud-wa-vacio" class="vacio" hidden>No hay consumo de mensajes registrado en el mes actual.</div>
         </section>
 
-        <section class="card tabla-scroll" id="card-salud-errores">
-          <h2 style="margin-bottom:12px">Log unificado de errores (Webhooks MP y Outbox Meta/Google)</h2>
+        <section class="card" id="card-salud-errores">
+          <div class="card-head">
+            <h2>Log unificado de errores (Webhooks MP y Outbox Meta/Google)</h2>
+          </div>
+          <div class="tabla-scroll">
           <table class="mov" id="salud-errores-tabla">
             <thead>
               <tr>
@@ -390,16 +454,18 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             </thead>
             <tbody id="salud-errores-body"></tbody>
           </table>
+          </div>
           <div id="salud-errores-vacio" class="vacio" hidden>Sin errores recientes en webhooks ni outbox de conversiones.</div>
         </section>
       </div>
+      </main>
     </div>
 
     <div id="fondo" class="fondo" hidden></div>
-    <aside id="tenant-detalle" class="cajon" hidden aria-labelledby="detalle-nombre">
+    <aside id="tenant-detalle" class="cajon" hidden role="dialog" aria-modal="true" aria-labelledby="detalle-nombre">
       <header>
         <h2 id="detalle-nombre">Comercio</h2>
-        <button type="button" class="cerrar" id="cerrar-detalle" aria-label="Cerrar">✕</button>
+        <button type="button" class="cerrar" id="cerrar-detalle" aria-label="Cerrar detalle del comercio">✕</button>
       </header>
       <dl class="dato" id="detalle-datos"></dl>
       <form class="confirm" id="form-plan" style="margin-top:0">
@@ -452,7 +518,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       <form class="confirm" id="form-cobro" hidden>
         <div class="mini">Registrar cobro (en pesos)</div>
         <label>Monto en pesos <input name="pesos" type="number" min="0.01" step="0.01" required /></label>
-        <label>Medio <input name="medio" placeholder="transferencia" required /></label>
+        <label>Medio <input name="medio" placeholder="Ej. transferencia" required /></label>
         <label>Referencia <input name="referencia" required /></label>
         <button type="submit" class="btn llama">Asentar cobro</button>
         <button type="button" class="btn" data-cancelar>Cancelar</button>
@@ -467,7 +533,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       <h2>Módulos</h2>
       <div class="flags" id="flags-lista" aria-live="polite"></div>
       <form class="confirm" id="form-flag" style="margin-top:0">
-        <label>Agregar módulo <input name="flag" placeholder="nombre del flag" autocomplete="off" /></label>
+        <label>Agregar módulo <input name="flag" placeholder="Ej. bot_whatsapp" autocomplete="off" /></label>
         <button type="submit" class="btn">Agregar y activar</button>
       </form>
       <h2>Auditoría</h2>
@@ -475,9 +541,9 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       <div class="mini" id="detalle-estado" role="status" aria-live="polite"></div>
     </aside>
 
-    <section class="card" id="reportes" hidden>
-      <header style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-        <h2 style="flex:1;margin:0">Reportes</h2>
+    <section class="card" id="reportes" hidden role="dialog" aria-labelledby="reportes-titulo">
+      <header class="card-head" style="margin-bottom:8px">
+        <h2 id="reportes-titulo">Reportes</h2>
         <button type="button" class="cerrar" id="cerrar-reportes" aria-label="Cerrar reportes">✕</button>
       </header>
       <ul id="reportes-lista"></ul>
@@ -548,18 +614,38 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         });
       }
 
+      const wrapPrincipal = document.querySelector(".wrap");
+      let ultimoFoco = null;
+
       function activarPestana(id) {
         const activa = normalizarPestanaAdmin(id);
         for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
           const sel = btn.dataset.tab === activa;
           btn.setAttribute("aria-selected", sel ? "true" : "false");
+          btn.setAttribute("tabindex", sel ? "0" : "-1");
         }
         for (const panel of document.querySelectorAll(".tab-panel[id^='panel-']")) {
           panel.hidden = panel.id !== `panel-${activa}`;
         }
       }
-      for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
+      const tabsLista = Array.from(document.querySelectorAll(".tab-btn[data-tab]"));
+      for (const btn of tabsLista) {
         btn.addEventListener("click", () => activarPestana(btn.dataset.tab));
+        btn.addEventListener("keydown", (ev) => {
+          const idx = tabsLista.indexOf(btn);
+          if (idx < 0) return;
+          let nuevo = -1;
+          if (ev.key === "ArrowRight") nuevo = (idx + 1) % tabsLista.length;
+          else if (ev.key === "ArrowLeft") nuevo = (idx - 1 + tabsLista.length) % tabsLista.length;
+          else if (ev.key === "Home") nuevo = 0;
+          else if (ev.key === "End") nuevo = tabsLista.length - 1;
+          if (nuevo >= 0) {
+            ev.preventDefault();
+            const destino = tabsLista[nuevo];
+            activarPestana(destino.dataset.tab);
+            destino.focus();
+          }
+        });
       }
 
       function hoy() { return fechaAR(); }
@@ -629,20 +715,21 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           const tr = document.createElement("tr");
           if (abierto && abierto.id === t.id) tr.classList.add("activa");
           tr.dataset.id = t.id;
+          const nombreFila = t.nombre || t.slug || t.id;
           tr.innerHTML = `
-            <td><strong>${esc(t.nombre || t.slug || t.id)}</strong><div class="mini">${esc(t.slug || t.id)}${t.email_dueno_pendiente ? " · dueño pendiente" : ""}</div></td>
+            <td><button type="button" class="fila-nombre" data-ver>${esc(nombreFila)}</button><div class="mini">${esc(t.slug || t.id)}${t.email_dueno_pendiente ? " · dueño pendiente" : ""}</div></td>
             <td><span class="plan-celda"><span>${esc(planLabel)}</span><span class="pill ${cobro.cls}">${esc(cobro.label)}</span></span></td>
-            <td>${esc(empTexto)}</td>
-            <td>${esc(precioTexto)}</td>
+            <td class="tnum">${esc(empTexto)}</td>
+            <td class="tnum">${esc(precioTexto)}</td>
             <td><span class="pill ${est.cls}">${esc(est.label)}</span></td>
-            <td>${esc(t.vencimiento ? t.vencimiento.slice(0, 10) : "—")}</td>
-            <td><span class="plan-celda"><span>${esc(ret.fechaAct)}</span>${ret.badgeRiesgo}</span></td>
+            <td class="tnum">${esc(t.vencimiento ? t.vencimiento.slice(0, 10) : "—")}</td>
+            <td class="tnum"><span class="plan-celda"><span>${esc(ret.fechaAct)}</span>${ret.badgeRiesgo}</span></td>
             <td class="tnum">${esc(ret.productos)}</td>
             <td class="tnum">${esc(ret.bots)}</td>
             <td>${t.costo_alto ? "Sí" : "No"}</td>
             <td>
               <details class="menu">
-                <summary aria-label="Acciones">⋯</summary>
+                <summary aria-label="Acciones para ${esc(nombreFila)}">⋯</summary>
                 <ul>
                   <li><button type="button" data-ver>Ver detalle</button></li>
                   ${t.estado === "baja"
@@ -738,22 +825,34 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       }
 
       function abrirDetalle(t, accion) {
+        if (cajon.hidden && document.activeElement instanceof HTMLElement) {
+          ultimoFoco = document.activeElement;
+        }
         abierto = t;
         cajon.hidden = false;
         fondo.hidden = false;
+        if (wrapPrincipal) wrapPrincipal.inert = true;
         pintarDetalle();
         pintarTabla();
         if (accion === "cobro") mostrarForm("cobro");
         else if (accion) mostrarForm(accion);
-        else ocultarForms();
+        else {
+          ocultarForms();
+          $("cerrar-detalle")?.focus();
+        }
       }
 
       function cerrarDetalle() {
         abierto = null;
         cajon.hidden = true;
         fondo.hidden = true;
+        if (wrapPrincipal) wrapPrincipal.inert = false;
         ocultarForms();
         pintarTabla();
+        if (ultimoFoco && document.contains(ultimoFoco)) {
+          ultimoFoco.focus();
+          ultimoFoco = null;
+        }
       }
 
       function ocultarForms() {
@@ -1141,9 +1240,24 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           btn.textContent = "Error";
         }
       });
+      document.addEventListener("click", (ev) => {
+        const target = ev.target instanceof Element ? ev.target : null;
+        const menuActual = target?.closest("details.menu");
+        for (const d of document.querySelectorAll("details.menu[open]")) {
+          if (d !== menuActual) d.removeAttribute("open");
+        }
+      });
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") {
-          if (!$("reportes").hidden) { $("reportes").hidden = true; return; }
+          for (const d of document.querySelectorAll("details.menu[open]")) {
+            d.removeAttribute("open");
+          }
+          if (!$("reportes").hidden) {
+            $("reportes").hidden = true;
+            $("btn-reportes").setAttribute("aria-expanded", "false");
+            $("btn-reportes").focus();
+            return;
+          }
           if (!cajon.hidden) cerrarDetalle();
         }
       });
@@ -1159,6 +1273,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       $("cerrar-reportes").addEventListener("click", () => {
         panelReportes.hidden = true;
         $("btn-reportes").setAttribute("aria-expanded", "false");
+        $("btn-reportes").focus();
       });
 
       async function cargarReportesLista() {
@@ -1323,7 +1438,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
                   <button type="button" class="btn-copiar" data-consulta-guardar="${esc(c.id)}">Guardar</button>
                 </div>
               </td>
-              <td>${esc(String(c.createdAt ?? "").slice(0, 10))}</td>`;
+              <td class="tnum">${esc(String(c.createdAt ?? "").slice(0, 10))}</td>`;
             const sel = tr.querySelector("select");
             const notasEl = tr.querySelector(`[data-consulta-notas]`);
             const btnGuardar = tr.querySelector(`[data-consulta-guardar]`);
@@ -1585,7 +1700,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
                   <td><div><b>${esc(err.tipo_evento)}</b></div><div class="mini">${esc(err.referencia)}</div></td>
                   <td class="tnum">${Number(err.intentos ?? 1)}</td>
                   <td>${esc(err.detalle)}</td>
-                  <td>${esc(fecha)}</td>
+                  <td class="tnum">${esc(fecha)}</td>
                   <td>${accion}</td>
                 </tr>`;
               })
