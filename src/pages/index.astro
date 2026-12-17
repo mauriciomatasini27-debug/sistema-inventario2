@@ -2,7 +2,6 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/sections/Hero.astro';
 import Problema from '../components/sections/Problema.astro';
-import Ejemplo from '../components/sections/Ejemplo.astro';
 import Contraste from '../components/sections/Contraste.astro';
 import Circuito from '../components/sections/Circuito.astro';
 import Planes from '../components/sections/Planes.astro';
@@ -46,8 +45,6 @@ const description = seo.description;
           <Hero beat={beat} />
         ) : beat.tipo === "problema" ? (
           <Problema beat={beat} />
-        ) : beat.tipo === "ejemplo" ? (
-          <Ejemplo beat={beat} />
         ) : beat.tipo === "contraste" ? (
           <Contraste beat={beat} />
         ) : beat.tipo === "circuito" ? (

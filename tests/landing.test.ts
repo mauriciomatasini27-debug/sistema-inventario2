@@ -6,15 +6,12 @@ import { accesos, beatPorId, business, contactConfigured, ctaAltaLabel, ctaPrueb
 const BEAT_IDS = [
   "inicio",
   "problema",
-  "ejemplo",
   "contraste",
   "circuito",
   "planes",
   "checklist",
-  "migracion",
   "fiscal",
   "publico",
-  "despues",
   "faq",
   "contacto",
 ] as const;
@@ -75,7 +72,7 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     }
   });
 
-  it("LP-S1: index.astro ensambla los 13 beats en orden", () => {
+  it("LP-S1: index.astro ensambla los 10 beats en orden", () => {
     expect(landingBeats.map((b) => b.id)).toEqual([...BEAT_IDS]);
     const index = src("pages/index.astro");
     expect(index).toContain("landingBeats.map");
@@ -291,15 +288,6 @@ describe("landing Gaps B1 (ADR-0022)", () => {
 
 // PRD Gaps E1-E3 + ADR-0022 (arco espejo kiosco).
 describe("landing Gaps E1-E3 (ADR-0022)", () => {
-  it("E1: ejemplo ficticio con 3 señales", () => {
-    const ejemplo = beatPorId("ejemplo");
-    expect(ejemplo.fictitious).toMatch(/ficticio/i);
-    expect(ejemplo.signs.length).toBeGreaterThanOrEqual(3);
-    const comp = src("components/sections/Ejemplo.astro");
-    expect(comp).toContain("beat.signs");
-    expect(comp).toContain("beat.closing");
-  });
-
   it("E2: contraste con 4 pares hoy/con y los highlights", () => {
     const contraste = beatPorId("contraste");
     expect(contraste.rows.length).toBeGreaterThanOrEqual(4);
@@ -315,9 +303,9 @@ describe("landing Gaps E1-E3 (ADR-0022)", () => {
     expect(beatPorId("circuito").steps.length).toBe(5);
   });
 
-  it("E1-E3: el orden queda problema, ejemplo, contraste, circuito, planes", () => {
+  it("E1-E3: el orden queda problema, contraste, circuito, planes", () => {
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["problema", "ejemplo", "contraste", "circuito", "planes"] as const;
+    const orden = ["problema", "contraste", "circuito", "planes"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -329,13 +317,6 @@ describe("landing Gaps E1-E3 (ADR-0022)", () => {
 
 // PRD Gaps E11-E12 + ADR-0022 (confianza comercial).
 describe("landing Gaps E11-E12 (ADR-0022)", () => {
-  it("E11: migración acotada con prueba y cotización", () => {
-    const migracion = beatPorId("migracion");
-    expect(migracion.detail).toContain("prueba");
-    expect(migracion.detail).toContain("cotiza");
-    expect(src("components/sections/Nota.astro")).toContain("beat.detail");
-  });
-
   it("E11: fiscal con contador y ambiente de prueba", () => {
     const fiscal = beatPorId("fiscal");
     expect(`${fiscal.lead} ${fiscal.detail}`).toContain("contador");
@@ -343,11 +324,7 @@ describe("landing Gaps E11-E12 (ADR-0022)", () => {
     expect(src("components/sections/Nota.astro")).toContain("beat.detail");
   });
 
-  it("E12: alcance cerrado, hitos, tu parte y horas", () => {
-    const reglas = beatPorId("migracion").reglas;
-    expect(reglas.length).toBe(4);
-    expect(reglas.join(" ")).toContain("queda fuera");
-    expect(reglas.join(" ")).toContain("cotiza");
+  it("E12: Cómo empezar mantiene los 3 pasos claros", () => {
     const empezar = beatPorId("planes").empezar;
     expect(empezar.steps.map((s) => s.title)).toEqual(["Alta", "Prueba 14 días", "Elegir plan"]);
     expect(src("data/business.ts")).not.toContain("Propuesta válida");
@@ -361,9 +338,9 @@ describe("landing Gaps E11-E12 (ADR-0022)", () => {
     expect(src("components/sections/Publico.astro")).toContain("beat.lead");
   });
 
-  it("E11: planes queda antes de migración, fiscal y público", () => {
+  it("E11: planes queda antes de fiscal y público", () => {
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["planes", "migracion", "fiscal", "publico"] as const;
+    const orden = ["planes", "fiscal", "publico"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -398,14 +375,13 @@ describe("landing Gaps E4+E5+E7 (ADR-0022)", () => {
     expect(src("components/sections/Planes.astro")).toContain("beat.empezar");
   });
 
-  it("E7: después acompaña la salida y crecer no es una sección", () => {
-    expect(beatPorId("despues").detail).toContain("no es soporte");
+  it("E7: crecer no es una sección separada", () => {
     expect(src("data/business.ts")).not.toContain("Para crecer después");
   });
 
-  it("E4+E5+E7: planes, checklist, después, faq y contacto siguen en ese orden", () => {
+  it("E4+E5+E7: planes, checklist, faq y contacto siguen en ese orden", () => {
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["planes", "checklist", "despues", "faq", "contacto"] as const;
+    const orden = ["planes", "checklist", "faq", "contacto"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -432,12 +408,12 @@ describe("landing Gaps E6 (ADR-0022)", () => {
     expect(nav.map((n) => n.href)).not.toContain("#checklist");
   });
 
-  it("E13-R4: FAQ propio con details/summary entre después y contacto", () => {
+  it("E13-R4: FAQ propio con details/summary entre público y contacto", () => {
     const comp = src("components/sections/Faq.astro");
     expect(comp).toContain("<details");
     expect(comp).toContain("beat.items");
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["despues", "faq", "contacto"] as const;
+    const orden = ["publico", "faq", "contacto"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);

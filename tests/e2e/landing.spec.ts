@@ -1,19 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-test("landing renderiza los 13 beats en orden", async ({ page }) => {
+test("landing renderiza los 10 beats en orden", async ({ page }) => {
   await page.goto("/");
   for (const id of [
     "#inicio",
     "#problema",
-    "#ejemplo",
     "#contraste",
     "#circuito",
     "#planes",
     "#checklist",
-    "#migracion",
     "#fiscal",
     "#publico",
-    "#despues",
     "#faq",
     "#contacto",
   ]) {

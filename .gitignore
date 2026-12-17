@@ -15,3 +15,5 @@ vitest-report.json
 .pstack-tmp/
 .opencode/modelos-caidos.log
 docs/_origen-docx/
+.scratch/
+.agents/skills/control-app/artifacts/

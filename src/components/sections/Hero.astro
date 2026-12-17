@@ -7,27 +7,149 @@ interface Props {
 }
 
 const { beat } = Astro.props;
+
+const pruebas = [
+  "14 días gratis sin tarjeta",
+  "Funciona sin internet",
+  "Asistente IA en panel y WhatsApp",
+] as const;
 ---
 
-<section id={beat.id} class="relative flex min-h-[min(74vh,42rem)] items-center overflow-hidden text-void">
+<section id={beat.id} class="relative flex min-h-[min(68vh,38rem)] items-center overflow-hidden text-void">
   <div
-    class="relative z-10 mx-auto w-full max-w-[var(--width-content)] px-6 py-[calc(var(--spacing-section)*1.4)] md:px-10"
+    class="relative z-10 mx-auto grid w-full max-w-[var(--width-content)] gap-10 px-6 py-[var(--spacing-section)] md:px-10 lg:grid-cols-[1.02fr_1fr] lg:items-center lg:gap-12"
   >
-    <p class="landing-overline text-trust">{beat.firma}</p>
-    <h1 class="landing-display mt-4 max-w-3xl text-void">
-      {beat.titulo}
-    </h1>
-    <p class="landing-lead mt-6 max-w-2xl text-void">
-      {beat.subtitulo}
-    </p>
-    <div class="mt-10 flex flex-wrap gap-4">
-      {
-        beat.ctas.map((cta, i) => (
-          <Button href={cta.href} variant={i === 0 ? "primary" : "ghost-light"}>
-            {cta.label}
-          </Button>
-        ))
-      }
+    <div class="hero-copy">
+      <p class="landing-overline text-trust">{beat.firma}</p>
+      <h1 class="landing-display mt-4 max-w-xl text-void">
+        {beat.titulo}
+      </h1>
+      <p class="landing-lead mt-5 max-w-xl text-ash-gray">
+        {beat.subtitulo}
+      </p>
+      <div class="mt-8 flex flex-wrap gap-4">
+        {
+          beat.ctas.map((cta, i) => (
+            <Button href={cta.href} variant={i === 0 ? "primary" : "ghost-light"}>
+              {cta.label}
+            </Button>
+          ))
+        }
+      </div>
+      <ul class="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ash-gray">
+        {
+          pruebas.map((item) => (
+            <li class="inline-flex items-center gap-2">
+              <span class="h-2 w-2 rounded-full bg-ok" aria-hidden="true"></span>
+              <span>{item}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div class="hero-stage relative mx-auto w-full max-w-xl lg:max-w-none" aria-label="Vista previa real de ModoOps">
+      <div class="hero-badge inline-flex items-center gap-2 rounded-[var(--radius-button)] border border-linen bg-star-white px-3.5 py-1.5 text-xs font-semibold text-void shadow-md">
+        <span class="hero-dot h-2 w-2 rounded-full bg-ok" aria-hidden="true"></span>
+        <span>Panel y mostrador en vivo</span>
+      </div>
+
+      <figure class="hero-desktop mt-3 overflow-hidden rounded-[var(--radius-card)] border border-linen bg-star-white shadow-xl">
+        <div class="flex items-center gap-1.5 border-b border-linen bg-canvas px-4 py-2.5" aria-hidden="true">
+          <span class="h-2.5 w-2.5 rounded-full bg-muted-dark"></span>
+          <span class="h-2.5 w-2.5 rounded-full bg-muted-dark"></span>
+          <span class="h-2.5 w-2.5 rounded-full bg-muted-dark"></span>
+          <span class="ml-2 text-xs font-medium text-ash-gray">modoops.com.ar/panel</span>
+        </div>
+        <img
+          src="/images/landing/panel-inicio.png"
+          alt="Panel de inicio de ModoOps con accesos a caja, productos, fiado y reportes"
+          width="1280"
+          height="760"
+          loading="eager"
+          decoding="async"
+          class="block h-auto w-full object-cover object-top"
+        />
+      </figure>
+
+      <figure class="hero-mobile hidden overflow-hidden rounded-[1.5rem] border-4 border-void bg-star-white shadow-2xl sm:block">
+        <video
+          data-landing-video
+          autoplay
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          poster="/images/landing/venta-movil.png"
+          width="390"
+          height="760"
+          aria-label="Demostración en video de una venta mostrador desde el celular en ModoOps"
+          class="block h-auto w-full object-cover object-top"
+        >
+          <source src="/videos/landing/venta-movil.mp4" type="video/mp4" />
+        </video>
+      </figure>
     </div>
   </div>
 </section>
+
+<script is:inline>
+  (() => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduce) return;
+    document.querySelectorAll('video[data-landing-video]').forEach((el) => {
+      if (el instanceof HTMLVideoElement) {
+        el.removeAttribute('autoplay');
+        el.pause();
+      }
+    });
+  })();
+</script>
+
+<style>
+  .hero-copy {
+    animation: hero-rise 420ms var(--ease-out) both;
+  }
+
+  .hero-stage {
+    padding-bottom: 1.5rem;
+  }
+
+  .hero-desktop {
+    animation: hero-rise 520ms var(--ease-out) 80ms both;
+    transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
+  }
+
+  .hero-mobile {
+    position: absolute;
+    right: -0.5rem;
+    bottom: 0;
+    width: clamp(8.5rem, 28%, 11.25rem);
+    animation:
+      hero-rise 600ms var(--ease-out) 160ms both,
+      hero-float 6s ease-in-out 760ms infinite;
+    transition: transform 240ms var(--ease-out);
+  }
+
+  .hero-dot {
+    animation: hero-pulse 2.2s ease-in-out infinite;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .hero-stage:hover .hero-desktop {
+      transform: translateY(-3px);
+      box-shadow: 0 20px 40px rgb(26 26 26 / 0.14);
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .hero-stage {
+      padding-right: 1.5rem;
+      padding-bottom: 2.5rem;
+    }
+
+    .hero-mobile {
+      right: 0;
+    }
+  }
+</style>

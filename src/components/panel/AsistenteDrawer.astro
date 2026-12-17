@@ -77,6 +77,17 @@ const { ocultarTrigger = false } = Astro.props;
   [hidden] {
     display: none !important;
   }
+  .asistente-trigger,
+  .asistente-drawer {
+    --card: var(--tema-superficie);
+    --borde: var(--tema-linea);
+    --texto: var(--tema-texto);
+    --muted: var(--tema-texto-suave);
+    --llama: var(--color-star-glow);
+    --tinta: var(--color-star-white);
+    --sombra: color-mix(in srgb, var(--tema-texto) 16%, transparent);
+    --radio: 12px;
+  }
   .asistente-trigger {
     display: flex;
     align-items: center;
