@@ -8,6 +8,7 @@ import {
   TIMEOUT_LLM_MS,
   ejecutarConTimeoutLLM,
   type DefinicionHerramientaLLM,
+  type EventoStreamLLM,
   type MensajeLLM,
   type ProveedorLLM,
   type ResultadoLLM,
@@ -33,6 +34,17 @@ export const NOMBRES_HERRAMIENTAS = [
 ] as const;
 
 export type NombreHerramienta = (typeof NOMBRES_HERRAMIENTAS)[number];
+
+export const ETIQUETA_PROGRESO_HERRAMIENTA: Record<NombreHerramienta, string> = {
+  top_productos: "Consultando los productos más vendidos...",
+  ventas_periodo: "Consultando ventas del período...",
+  por_vencer: "Revisando productos próximos a vencer...",
+  deudores: "Consultando deudores de fiado...",
+  stock_bajo: "Revisando productos con stock bajo...",
+  margen_producto: "Calculando margen y costo...",
+  caja_dia: "Consultando la caja del día...",
+  rotacion_lenta: "Analizando productos con rotación lenta...",
+};
 
 export interface CtxHerramienta {
   readonly tenantId: string;
@@ -230,6 +242,15 @@ export interface OpcionesPreguntar {
   readonly historial?: readonly MensajeHistorialIA[] | undefined;
 }
 
+export type EventoAsistenteStream =
+  | {
+      readonly tipo: "herramienta";
+      readonly herramienta: NombreHerramienta;
+      readonly mensaje: string;
+    }
+  | { readonly tipo: "delta"; readonly texto: string }
+  | { readonly tipo: "fin"; readonly respuesta: RespuestaAsistente };
+
 export function crearAsistente(opts: {
   proveedor: ProveedorLLM;
   registro: RegistroUsoIA;
@@ -242,6 +263,11 @@ export function crearAsistente(opts: {
 }): {
   catalogo: HerramientaIA[];
   preguntar(sesion: SesionIA, pregunta: string, opciones?: OpcionesPreguntar): Promise<RespuestaAsistente>;
+  preguntarStream(
+    sesion: SesionIA,
+    pregunta: string,
+    opciones?: OpcionesPreguntar,
+  ): AsyncIterable<EventoAsistenteStream>;
 } {
   const catalogo = crear_catalogo(opts.lecturas ?? {});
   const porNombre = new Map<string, HerramientaIA>(catalogo.map((h) => [h.nombre, h]));
@@ -251,14 +277,17 @@ export function crearAsistente(opts: {
   const modeloNombre = opts.modeloNombre ?? opts.proveedor.modelo;
   const canal = opts.canal ?? "panel";
 
-  async function preguntar(
+  async function* ejecutar(
     sesion: SesionIA,
     pregunta: string,
-    opciones?: OpcionesPreguntar,
-  ): Promise<RespuestaAsistente> {
+    opciones: OpcionesPreguntar | undefined,
+    modoStream: boolean,
+  ): AsyncGenerator<EventoAsistenteStream, RespuestaAsistente> {
     const mes = mesActual();
     if ((await opts.registro.usoDelMes(sesion.tenantId, mes)).consultas >= cupo) {
-      return { rechazada: true, texto: RESPUESTA_SIN_CUPO, motivo: "sin_cupo" };
+      const resp: RespuestaAsistente = { rechazada: true, texto: RESPUESTA_SIN_CUPO, motivo: "sin_cupo" };
+      yield { tipo: "fin", respuesta: resp };
+      return resp;
     }
 
     const herramientasPermitidas = catalogo.filter(
@@ -293,16 +322,81 @@ export function crearAsistente(opts: {
         { timeoutMs: TIMEOUT_LLM_MS },
       );
 
+    async function* completarRonda(
+      eleccionHerramienta?: "auto" | "ninguna",
+    ): AsyncGenerator<EventoAsistenteStream, ResultadoLLM> {
+      if (!modoStream) {
+        return await completarConTimeout(eleccionHerramienta);
+      }
+      const opcionesRonda = {
+        ...(definicionesLLM.length > 0 ? { herramientas: definicionesLLM } : {}),
+        ...(eleccionHerramienta ? { eleccionHerramienta } : {}),
+        maxTokens: MAX_TOKENS_POR_DEFECTO,
+        timeoutMs: TIMEOUT_LLM_MS,
+      };
+      const streamFn = opts.proveedor.completarStream?.bind(opts.proveedor);
+      let resultado: ResultadoLLM | undefined;
+      let bufferPermiso = "";
+      let permisoLiberado = sesion.rol === "dueno";
+      const MARCA = "[SIN_PERMISO]";
+
+      const emitirDelta = function* (delta: string): Generator<EventoAsistenteStream> {
+        if (permisoLiberado) {
+          yield { tipo: "delta", texto: delta };
+          return;
+        }
+        bufferPermiso += delta;
+        const trimmed = bufferPermiso.trimStart();
+        if (trimmed.length < MARCA.length && MARCA.startsWith(trimmed)) {
+          return;
+        }
+        if (trimmed.startsWith(MARCA)) {
+          return;
+        }
+        permisoLiberado = true;
+        yield { tipo: "delta", texto: bufferPermiso };
+        bufferPermiso = "";
+      };
+
+      if (streamFn) {
+        for await (const ev of streamFn(mensajes, opcionesRonda)) {
+          if (ev.tipo === "texto") {
+            yield* emitirDelta(ev.delta);
+          } else {
+            resultado = ev.resultado;
+          }
+        }
+      } else {
+        resultado = await completarConTimeout(eleccionHerramienta);
+        if (
+          resultado.texto.length > 0 &&
+          (!resultado.llamadasHerramientas || resultado.llamadasHerramientas.length === 0)
+        ) {
+          yield* emitirDelta(resultado.texto);
+        }
+      }
+
+      if (!resultado) {
+        throw new Error("llm_stream_sin_resultado");
+      }
+      if (!permisoLiberado && bufferPermiso.length > 0 && !bufferPermiso.trimStart().startsWith(MARCA)) {
+        yield { tipo: "delta", texto: bufferPermiso };
+      }
+      return resultado;
+    }
+
     try {
       for (let ronda = 0; ronda < MAX_RONDAS_HERRAMIENTAS; ronda++) {
-        const res = await completarConTimeout();
+        const res = yield* completarRonda();
         tokensEntrada += res.tokensEntrada;
         tokensSalida += res.tokensSalida;
 
         const llamadas = res.llamadasHerramientas ?? [];
         if (llamadas.length === 0) {
           if (sesion.rol !== "dueno" && res.texto.trim().startsWith("[SIN_PERMISO]")) {
-            return { rechazada: true, texto: RESPUESTA_SIN_PERMISO, motivo: "sin_permiso" };
+            const resp: RespuestaAsistente = { rechazada: true, texto: RESPUESTA_SIN_PERMISO, motivo: "sin_permiso" };
+            yield { tipo: "fin", respuesta: resp };
+            return resp;
           }
           textoFinal = res.texto;
           break;
@@ -322,7 +416,9 @@ export function crearAsistente(opts: {
           }
           // ADR-0141 [rol]: defensa en profundidad; herramientas financieras bloqueadas server-side.
           if (herramienta.soloDueno && sesion.rol !== "dueno") {
-            return { rechazada: true, texto: RESPUESTA_SIN_PERMISO, motivo: "sin_permiso" };
+            const resp: RespuestaAsistente = { rechazada: true, texto: RESPUESTA_SIN_PERMISO, motivo: "sin_permiso" };
+            yield { tipo: "fin", respuesta: resp };
+            return resp;
           }
           if (!herramienta.ejecutar) {
             mensajes.push({
@@ -346,6 +442,13 @@ export function crearAsistente(opts: {
             });
             continue;
           }
+          if (modoStream) {
+            yield {
+              tipo: "herramienta",
+              herramienta: herramienta.nombre,
+              mensaje: ETIQUETA_PROGRESO_HERRAMIENTA[herramienta.nombre],
+            };
+          }
           const datos = await herramienta.ejecutar({ tenantId: sesion.tenantId }, validado.data);
           ultimaHerramienta = herramienta.nombre;
           ultimosDatos = datos;
@@ -364,16 +467,20 @@ export function crearAsistente(opts: {
           contenido:
             "Alcanzaste el límite de rondas de herramientas. Respondé solo con los datos ya obtenidos; si falta algún dato, declaralo explícitamente sin inventar cifras.",
         });
-        const cierre = await completarConTimeout("ninguna");
+        const cierre = yield* completarRonda("ninguna");
         tokensEntrada += cierre.tokensEntrada;
         tokensSalida += cierre.tokensSalida;
         textoFinal = cierre.texto.trim() || RESPUESTA_SIN_DATOS;
+        if (modoStream && cierre.texto.trim() === "") {
+          yield { tipo: "delta", texto: textoFinal };
+        }
       }
     } catch (err) {
-      if (esErrorTimeout(err)) {
-        return { rechazada: true, texto: RESPUESTA_TIMEOUT_PROVEEDOR, motivo: "timeout_proveedor" };
-      }
-      return { rechazada: true, texto: RESPUESTA_ERROR_PROVEEDOR, motivo: "error_proveedor" };
+      const resp: RespuestaAsistente = esErrorTimeout(err)
+        ? { rechazada: true, texto: RESPUESTA_TIMEOUT_PROVEEDOR, motivo: "timeout_proveedor" }
+        : { rechazada: true, texto: RESPUESTA_ERROR_PROVEEDOR, motivo: "error_proveedor" };
+      yield { tipo: "fin", respuesta: resp };
+      return resp;
     }
 
     const costoCentavos = estimarCostoCentavos({
@@ -390,12 +497,35 @@ export function crearAsistente(opts: {
       tokensSalida,
       costoCentavos,
     });
-    return {
+    const resp: RespuestaAsistente = {
       rechazada: false,
       texto: textoFinal,
       ...(ultimaHerramienta !== undefined ? { herramienta: ultimaHerramienta, datos: ultimosDatos } : {}),
     };
+    yield { tipo: "fin", respuesta: resp };
+    return resp;
   }
 
-  return { catalogo, preguntar };
+  async function preguntar(
+    sesion: SesionIA,
+    pregunta: string,
+    opciones?: OpcionesPreguntar,
+  ): Promise<RespuestaAsistente> {
+    const gen = ejecutar(sesion, pregunta, opciones, false);
+    let step = await gen.next();
+    while (!step.done) {
+      step = await gen.next();
+    }
+    return step.value;
+  }
+
+  async function* preguntarStream(
+    sesion: SesionIA,
+    pregunta: string,
+    opciones?: OpcionesPreguntar,
+  ): AsyncIterable<EventoAsistenteStream> {
+    yield* ejecutar(sesion, pregunta, opciones, true);
+  }
+
+  return { catalogo, preguntar, preguntarStream };
 }

@@ -27,6 +27,10 @@ export interface ResultadoLLM {
   readonly llamadasHerramientas?: readonly LlamadaHerramientaLLM[] | undefined;
 }
 
+export type EventoStreamLLM =
+  | { readonly tipo: "texto"; readonly delta: string }
+  | { readonly tipo: "resultado"; readonly resultado: ResultadoLLM };
+
 export interface OpcionesCompletar {
   readonly sistema?: string | undefined;
   readonly maxTokens?: number | undefined;
@@ -40,6 +44,10 @@ export interface ProveedorLLM {
   readonly proveedor?: string | undefined;
   readonly modelo?: string | undefined;
   completar(mensajes: readonly MensajeLLM[], opciones?: OpcionesCompletar): Promise<ResultadoLLM>;
+  completarStream?(
+    mensajes: readonly MensajeLLM[],
+    opciones?: OpcionesCompletar,
+  ): AsyncIterable<EventoStreamLLM>;
 }
 
 export const CLAVE_LLM_ASISTENTE = "ASSISTANT_LLM_KEY";
@@ -157,6 +165,26 @@ interface CuerpoRespuestaOpenAI {
     | undefined;
 }
 
+interface DeltaToolCallStreamOpenAI {
+  readonly index?: unknown;
+  readonly id?: unknown;
+  readonly function?: { readonly name?: unknown; readonly arguments?: unknown } | undefined;
+}
+
+interface ChunkStreamOpenAI {
+  readonly choices?:
+    | readonly {
+        readonly delta?: {
+          readonly content?: unknown;
+          readonly tool_calls?: readonly DeltaToolCallStreamOpenAI[] | undefined;
+        } | undefined;
+      }[]
+    | undefined;
+  readonly usage?:
+    | { readonly prompt_tokens?: number | undefined; readonly completion_tokens?: number | undefined }
+    | undefined;
+}
+
 const ROL_OPENAI: Record<MensajeLLM["rol"], RolOpenAI> = {
   sistema: "system",
   usuario: "user",
@@ -240,19 +268,26 @@ export class ProveedorLLMOpenAICompat implements ProveedorLLM {
     this.fetchFn = opts.fetch ?? fetch;
   }
 
-  async completar(mensajes: readonly MensajeLLM[], opciones?: OpcionesCompletar): Promise<ResultadoLLM> {
+  private construirBody(
+    mensajes: readonly MensajeLLM[],
+    opciones: OpcionesCompletar | undefined,
+    stream: boolean,
+  ): Record<string, unknown> {
     const lista: MensajeOpenAI[] = [];
     if (opciones?.sistema) lista.push({ role: "system", content: opciones.sistema });
     for (const m of mensajes) lista.push(aMensajeOpenAI(m));
 
     const maxTokens = opciones?.maxTokens ?? MAX_TOKENS_POR_DEFECTO;
-    const timeoutMs = opciones?.timeoutMs ?? this.timeoutMs;
     const tieneHerramientas = Boolean(opciones?.herramientas && opciones.herramientas.length > 0);
     const bodyPayload: Record<string, unknown> = {
       model: this.modelo,
       messages: lista,
       max_tokens: maxTokens,
     };
+    if (stream) {
+      bodyPayload["stream"] = true;
+      bodyPayload["stream_options"] = { include_usage: true };
+    }
     if (tieneHerramientas && opciones?.herramientas) {
       bodyPayload["tools"] = opciones.herramientas.map((h) => ({
         type: "function",
@@ -264,6 +299,12 @@ export class ProveedorLLMOpenAICompat implements ProveedorLLM {
       }));
       bodyPayload["tool_choice"] = opciones.eleccionHerramienta === "ninguna" ? "none" : "auto";
     }
+    return bodyPayload;
+  }
+
+  async completar(mensajes: readonly MensajeLLM[], opciones?: OpcionesCompletar): Promise<ResultadoLLM> {
+    const timeoutMs = opciones?.timeoutMs ?? this.timeoutMs;
+    const bodyPayload = this.construirBody(mensajes, opciones, false);
 
     return ejecutarConTimeoutLLM(
       async (signal) => {
@@ -291,6 +332,139 @@ export class ProveedorLLMOpenAICompat implements ProveedorLLM {
       },
       { timeoutMs, signal: opciones?.signal },
     );
+  }
+
+  async *completarStream(
+    mensajes: readonly MensajeLLM[],
+    opciones?: OpcionesCompletar,
+  ): AsyncIterable<EventoStreamLLM> {
+    const timeoutMs = opciones?.timeoutMs ?? this.timeoutMs;
+    const bodyPayload = this.construirBody(mensajes, opciones, true);
+    const controller = new AbortController();
+    let abortadoPorTimeout = false;
+
+    const alAbortarExterno = () => controller.abort(opciones?.signal?.reason);
+    if (opciones?.signal) {
+      if (opciones.signal.aborted) {
+        alAbortarExterno();
+      } else {
+        opciones.signal.addEventListener("abort", alAbortarExterno, { once: true });
+      }
+    }
+
+    const timer = setTimeout(() => {
+      abortadoPorTimeout = true;
+      controller.abort();
+    }, timeoutMs);
+
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const res = await this.fetchFn(`${this.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
+        body: JSON.stringify(bodyPayload),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`llm_openai: ${res.status} ${await res.text()}`);
+      if (!res.body) throw new Error("llm_openai: respuesta sin cuerpo");
+
+      reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let texto = "";
+      let tokensEntrada = 0;
+      let tokensSalida = 0;
+      const toolCallsAcum = new Map<number, { id: string; nombre: string; argumentos: string }>();
+
+      const procesarLinea = (
+        linea: string,
+      ): { readonly done: true } | { readonly delta: string } | null => {
+        const trimmed = linea.trim();
+        if (!trimmed.startsWith("data:")) return null;
+        const payload = trimmed.slice(5).trim();
+        if (payload === "") return null;
+        if (payload === "[DONE]") return { done: true };
+        const chunk = JSON.parse(payload) as ChunkStreamOpenAI;
+        if (chunk.usage) {
+          if (typeof chunk.usage.prompt_tokens === "number") tokensEntrada = chunk.usage.prompt_tokens;
+          if (typeof chunk.usage.completion_tokens === "number") tokensSalida = chunk.usage.completion_tokens;
+        }
+        const delta = chunk.choices?.[0]?.delta;
+        if (Array.isArray(delta?.tool_calls)) {
+          for (const tc of delta.tool_calls) {
+            const idx = typeof tc.index === "number" ? tc.index : 0;
+            const prev = toolCallsAcum.get(idx) ?? { id: "", nombre: "", argumentos: "" };
+            if (typeof tc.id === "string" && tc.id !== "") prev.id = tc.id;
+            if (typeof tc.function?.name === "string") prev.nombre += tc.function.name;
+            if (typeof tc.function?.arguments === "string") prev.argumentos += tc.function.arguments;
+            toolCallsAcum.set(idx, prev);
+          }
+        }
+        if (typeof delta?.content === "string" && delta.content.length > 0) {
+          texto += delta.content;
+          return { delta: delta.content };
+        }
+        return null;
+      };
+
+      let terminado = false;
+      while (!terminado) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lineas = buffer.split(/\r?\n/);
+        buffer = lineas.pop() ?? "";
+        for (const linea of lineas) {
+          const out = procesarLinea(linea);
+          if (!out) continue;
+          if ("done" in out) {
+            terminado = true;
+            break;
+          }
+          yield { tipo: "texto", delta: out.delta };
+        }
+      }
+      if (!terminado && buffer.trim() !== "") {
+        const out = procesarLinea(buffer);
+        if (out && "delta" in out) {
+          yield { tipo: "texto", delta: out.delta };
+        }
+      }
+
+      const rawCalls: ToolCallRespuestaOpenAI[] = [...toolCallsAcum.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, tc]) => ({
+          id: tc.id,
+          type: "function",
+          function: { name: tc.nombre, arguments: tc.argumentos },
+        }));
+      const llamadasHerramientas = extraerLlamadasHerramientas(rawCalls);
+      if (texto === "" && llamadasHerramientas.length === 0) {
+        throw new Error("llm_openai: respuesta sin contenido");
+      }
+      yield {
+        tipo: "resultado",
+        resultado: {
+          texto,
+          tokensEntrada,
+          tokensSalida,
+          ...(llamadasHerramientas.length > 0 ? { llamadasHerramientas } : {}),
+        },
+      };
+    } catch (err) {
+      if (abortadoPorTimeout) {
+        throw new ErrorProveedorLLMTimeout(timeoutMs);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      opciones?.signal?.removeEventListener("abort", alAbortarExterno);
+      if (reader) {
+        reader.cancel().catch((err) => {
+          console.warn("[ia/proveedor] error al cerrar stream", err);
+        });
+      }
+    }
   }
 }
 
@@ -344,5 +518,19 @@ export class ProveedorLLMFake implements ProveedorLLM {
     }
     const texto = this.fijo?.texto ?? `FAKE ${entrada}`;
     return { texto, tokensEntrada: contarTokens(entrada), tokensSalida: contarTokens(texto) };
+  }
+
+  async *completarStream(
+    mensajes: readonly MensajeLLM[],
+    opciones?: OpcionesCompletar,
+  ): AsyncIterable<EventoStreamLLM> {
+    const res = await this.completar(mensajes, opciones);
+    if (res.texto.length > 0 && (!res.llamadasHerramientas || res.llamadasHerramientas.length === 0)) {
+      const partes = res.texto.match(/\S+\s*/g) ?? [res.texto];
+      for (const parte of partes) {
+        yield { tipo: "texto", delta: parte };
+      }
+    }
+    yield { tipo: "resultado", resultado: res };
   }
 }

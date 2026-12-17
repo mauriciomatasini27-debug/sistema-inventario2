@@ -15,7 +15,11 @@ import { crearLecturasIA } from "../../lib/repos/ia-lecturas.js";
 import { fechaAR, mesAR } from "../../lib/fecha-ar.js";
 import { medidorAsistente } from "../../lib/plan-panel.js";
 import type { RolMensajeIA } from "../../db/schema-ia.js";
-import { CUPO_ASISTENTE_POR_DEFECTO, crearAsistente } from "../../modules/ia/asistente.js";
+import {
+  CUPO_ASISTENTE_POR_DEFECTO,
+  crearAsistente,
+  type RespuestaAsistente,
+} from "../../modules/ia/asistente.js";
 import { cifrasDeHerramienta } from "../../modules/ia/cifras.js";
 import { preguntasSugeridas } from "../../modules/ia/preguntas.js";
 import { reporteDeHerramienta } from "../../modules/ia/reportes.js";
@@ -52,6 +56,77 @@ const bodySchema = z.object({
 });
 
 const uuidSchema = z.string().uuid();
+const encoderSSE = new TextEncoder();
+
+function formatearEventoSSE(evento: string, datos: unknown): Uint8Array {
+  return encoderSSE.encode(`event: ${evento}\ndata: ${JSON.stringify(datos)}\n\n`);
+}
+
+async function medidorDeCupo(
+  registro: ReturnType<typeof crearRegistroUsoIA>,
+  tenantId: string,
+  cupoDeclarado: number | null,
+) {
+  const uso = await registro.usoDelMes(tenantId, mesAR());
+  const medidor = medidorAsistente({ usado: uso.consultas, cupoDeclarado, hoy: fechaAR() });
+  return {
+    usado: medidor.usado,
+    cupo: medidor.cupo,
+    restante: medidor.restante,
+    agotado: medidor.agotado,
+    reinicia_el: medidor.reinicia_el,
+    explicacion: medidor.explicacion,
+  };
+}
+
+async function construirSalidaAsistente(params: {
+  respuesta: RespuestaAsistente;
+  tenantId: string;
+  userId: string;
+  conversacionIdInput?: string | undefined;
+  pregunta: string;
+  repoConv: ReturnType<typeof crearRepoConversacionesIA>;
+}): Promise<Record<string, unknown>> {
+  const { respuesta, tenantId, userId, conversacionIdInput, pregunta, repoConv } = params;
+  const salida: Record<string, unknown> = {
+    texto: respuesta.texto,
+    rechazada: respuesta.rechazada,
+    ...(respuesta.herramienta ? { herramienta: respuesta.herramienta } : {}),
+    ...(respuesta.motivo ? { motivo: respuesta.motivo } : {}),
+  };
+  if (respuesta.rechazada && !respuesta.motivo) salida["fueraDeCatalogo"] = true;
+  let cifras: unknown;
+  let reporte: unknown;
+  if (!respuesta.rechazada && respuesta.herramienta && respuesta.datos !== undefined) {
+    cifras = cifrasDeHerramienta(respuesta.herramienta, respuesta.datos);
+    reporte = reporteDeHerramienta(respuesta.herramienta);
+    salida["cifras"] = cifras;
+    salida["reporte"] = reporte;
+  }
+  if (!respuesta.rechazada) {
+    let conversacionId = conversacionIdInput;
+    if (!conversacionId) {
+      const nueva = await repoConv.crearConversacion({
+        tenantId,
+        userId,
+        titulo: pregunta,
+      });
+      conversacionId = nueva.id;
+    }
+    await repoConv.agregarTurno({
+      tenantId,
+      userId,
+      conversacionId,
+      pregunta,
+      respuesta: respuesta.texto,
+      herramienta: respuesta.herramienta,
+      cifras,
+      reporte,
+    });
+    salida["conversacionId"] = conversacionId;
+  }
+  return salida;
+}
 
 export const GET: APIRoute = async ({ request }) => {
   const ctx = resolverSesion(request);
@@ -230,14 +305,96 @@ export const POST: APIRoute = async ({ request }) => {
     cupoConsultasPorMes: cupo,
     canal: "panel",
   });
+  const quiereStream = request.headers.get("accept")?.includes("text/event-stream") ?? false;
+  if (quiereStream) {
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          for await (const ev of asistente.preguntarStream(
+            { tenantId, rol: membresia.rol },
+            parsed.data.pregunta,
+            historial ? { historial } : undefined,
+          )) {
+            if (ev.tipo === "herramienta") {
+              controller.enqueue(
+                formatearEventoSSE("herramienta", {
+                  herramienta: ev.herramienta,
+                  mensaje: ev.mensaje,
+                }),
+              );
+              continue;
+            }
+            if (ev.tipo === "delta") {
+              controller.enqueue(formatearEventoSSE("delta", { texto: ev.texto }));
+              continue;
+            }
+            const { respuesta } = ev;
+            if (respuesta.motivo === "sin_cupo") {
+              const cupoActual = await medidorDeCupo(registro, tenantId, inclusion.cupo);
+              const explicacion = cupoActual.explicacion || respuesta.texto;
+              controller.enqueue(
+                formatearEventoSSE("error", {
+                  codigo: "sin_cupo",
+                  error: explicacion,
+                  reinicia_el: cupoActual.reinicia_el,
+                  reintentable: false,
+                }),
+              );
+              continue;
+            }
+            if (respuesta.motivo === "timeout_proveedor" || respuesta.motivo === "error_proveedor") {
+              controller.enqueue(
+                formatearEventoSSE("error", {
+                  codigo: respuesta.motivo,
+                  error: respuesta.texto,
+                  reintentable: true,
+                }),
+              );
+              continue;
+            }
+            const salida = await construirSalidaAsistente({
+              respuesta,
+              tenantId,
+              userId: ctx.googleSub,
+              conversacionIdInput: parsed.data.conversacionId,
+              pregunta: parsed.data.pregunta,
+              repoConv,
+            });
+            const cupoActual = await medidorDeCupo(registro, tenantId, inclusion.cupo);
+            controller.enqueue(formatearEventoSSE("fin", { ...salida, cupo: cupoActual }));
+          }
+        } catch (err) {
+          console.error("[api/asistente] error en stream SSE", err);
+          const codigo = err instanceof BaseNoDisponible ? "base_no_disponible" : "error_servidor";
+          controller.enqueue(
+            formatearEventoSSE("error", {
+              codigo,
+              error: "No pude completar la consulta. Probá de nuevo en unos segundos.",
+              reintentable: true,
+            }),
+          );
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+      },
+    });
+  }
+
   const respuesta = await asistente.preguntar(
     { tenantId, rol: membresia.rol },
     parsed.data.pregunta,
     historial ? { historial } : undefined,
   );
   if (respuesta.motivo === "sin_cupo") {
-    const uso = await registro.usoDelMes(tenantId, mesAR());
-    const medidor = medidorAsistente({ usado: uso.consultas, cupoDeclarado: inclusion.cupo, hoy: fechaAR() });
+    const medidor = await medidorDeCupo(registro, tenantId, inclusion.cupo);
     const explicacion = medidor.explicacion || respuesta.texto;
     return Response.json(
       {
@@ -264,47 +421,18 @@ export const POST: APIRoute = async ({ request }) => {
       { status: STATUS_ERROR_PROVEEDOR[respuesta.motivo] },
     );
   }
-  const salida: Record<string, unknown> = {
-    texto: respuesta.texto,
-    rechazada: respuesta.rechazada,
-    ...(respuesta.herramienta ? { herramienta: respuesta.herramienta } : {}),
-    ...(respuesta.motivo ? { motivo: respuesta.motivo } : {}),
-  };
-  if (respuesta.rechazada && !respuesta.motivo) salida["fueraDeCatalogo"] = true;
-  let cifras: unknown;
-  let reporte: unknown;
-  if (!respuesta.rechazada && respuesta.herramienta && respuesta.datos !== undefined) {
-    cifras = cifrasDeHerramienta(respuesta.herramienta, respuesta.datos);
-    reporte = reporteDeHerramienta(respuesta.herramienta);
-    salida["cifras"] = cifras;
-    salida["reporte"] = reporte;
+  try {
+    const salida = await construirSalidaAsistente({
+      respuesta,
+      tenantId,
+      userId: ctx.googleSub,
+      conversacionIdInput: parsed.data.conversacionId,
+      pregunta: parsed.data.pregunta,
+      repoConv,
+    });
+    return Response.json(salida);
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    throw e;
   }
-  if (!respuesta.rechazada) {
-    try {
-      let conversacionId = parsed.data.conversacionId;
-      if (!conversacionId) {
-        const nueva = await repoConv.crearConversacion({
-          tenantId,
-          userId: ctx.googleSub,
-          titulo: parsed.data.pregunta,
-        });
-        conversacionId = nueva.id;
-      }
-      await repoConv.agregarTurno({
-        tenantId,
-        userId: ctx.googleSub,
-        conversacionId,
-        pregunta: parsed.data.pregunta,
-        respuesta: respuesta.texto,
-        herramienta: respuesta.herramienta,
-        cifras,
-        reporte,
-      });
-      salida["conversacionId"] = conversacionId;
-    } catch (e) {
-      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
-      throw e;
-    }
-  }
-  return Response.json(salida);
 };

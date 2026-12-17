@@ -313,6 +313,92 @@ describe("ProveedorLLMOpenAICompat", () => {
     expect(TIMEOUT_LLM_MS).toBe(15_000);
     vi.useRealTimers();
   });
+
+  it("completarStream parsea deltas de texto, tool_calls acumulados y usage", async () => {
+    const encoder = new TextEncoder();
+    const sseTexto = [
+      'data: {"choices":[{"delta":{"content":"Hola "}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"mundo"}}]}\n\n',
+      'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":4}}\n\n',
+      "data: [DONE]\n\n",
+    ].join("");
+    const { fetchFalso, capturado } = capturar(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseTexto.slice(0, 25)));
+              controller.enqueue(encoder.encode(sseTexto.slice(25)));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const proveedor = new ProveedorLLMOpenAICompat({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "test-key",
+      modelo: "llama-3.3-70b-versatile",
+      fetch: fetchFalso,
+    });
+
+    const eventos = [];
+    for await (const ev of proveedor.completarStream([{ rol: "usuario", contenido: "hola" }])) {
+      eventos.push(ev);
+    }
+
+    expect(capturado.body).toMatchObject({ stream: true, stream_options: { include_usage: true } });
+    expect(eventos).toEqual([
+      { tipo: "texto", delta: "Hola " },
+      { tipo: "texto", delta: "mundo" },
+      { tipo: "resultado", resultado: { texto: "Hola mundo", tokensEntrada: 11, tokensSalida: 4 } },
+    ]);
+  });
+
+  it("completarStream acumula tool_calls fragmentados por índice", async () => {
+    const encoder = new TextEncoder();
+    const sseTools = [
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"caja_","arguments":""}}]}}]}\n\n',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"dia","arguments":"{\\"dia\\":\\"2026"}}]}}]}\n\n',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"-12-17\\"}"}}]}}]}\n\n',
+      "data: [DONE]\n\n",
+    ].join("");
+    const { fetchFalso } = capturar(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(sseTools));
+              controller.close();
+            },
+          }),
+          { status: 200 },
+        ),
+    );
+    const proveedor = new ProveedorLLMOpenAICompat({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "test-key",
+      modelo: "llama-3.3-70b-versatile",
+      fetch: fetchFalso,
+    });
+
+    const eventos = [];
+    for await (const ev of proveedor.completarStream([{ rol: "usuario", contenido: "caja" }])) {
+      eventos.push(ev);
+    }
+
+    expect(eventos).toEqual([
+      {
+        tipo: "resultado",
+        resultado: {
+          texto: "",
+          tokensEntrada: 0,
+          tokensSalida: 0,
+          llamadasHerramientas: [{ id: "c1", nombre: "caja_dia", argumentos: { dia: "2026-12-17" } }],
+        },
+      },
+    ]);
+  });
 });
 
 afterEach(() => {
