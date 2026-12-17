@@ -1,14 +1,30 @@
 import { leerVarEntorno } from "../../lib/env.js";
 
+export interface DefinicionHerramientaLLM {
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly parametros: Record<string, unknown>;
+}
+
+export interface LlamadaHerramientaLLM {
+  readonly id: string;
+  readonly nombre: string;
+  readonly argumentos: unknown;
+}
+
 export interface MensajeLLM {
-  readonly rol: "sistema" | "usuario" | "herramienta";
+  readonly rol: "sistema" | "usuario" | "asistente" | "herramienta";
   readonly contenido: string;
+  readonly llamadasHerramientas?: readonly LlamadaHerramientaLLM[] | undefined;
+  readonly toolCallId?: string | undefined;
+  readonly nombreHerramienta?: string | undefined;
 }
 
 export interface ResultadoLLM {
   readonly texto: string;
   readonly tokensEntrada: number;
   readonly tokensSalida: number;
+  readonly llamadasHerramientas?: readonly LlamadaHerramientaLLM[] | undefined;
 }
 
 export interface OpcionesCompletar {
@@ -16,6 +32,8 @@ export interface OpcionesCompletar {
   readonly maxTokens?: number | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly timeoutMs?: number | undefined;
+  readonly herramientas?: readonly DefinicionHerramientaLLM[] | undefined;
+  readonly eleccionHerramienta?: "auto" | "ninguna" | undefined;
 }
 
 export interface ProveedorLLM {
@@ -104,24 +122,98 @@ function contarTokens(texto: string): number {
   return Math.max(1, n);
 }
 
-type RolOpenAI = "system" | "user" | "assistant";
+type RolOpenAI = "system" | "user" | "assistant" | "tool";
+
+interface ToolCallOpenAI {
+  readonly id: string;
+  readonly type: "function";
+  readonly function: { readonly name: string; readonly arguments: string };
+}
 
 interface MensajeOpenAI {
   readonly role: RolOpenAI;
-  readonly content: string;
+  readonly content: string | null;
+  readonly tool_calls?: readonly ToolCallOpenAI[] | undefined;
+  readonly tool_call_id?: string | undefined;
+}
+
+interface ToolCallRespuestaOpenAI {
+  readonly id?: unknown;
+  readonly type?: unknown;
+  readonly function?: { readonly name?: unknown; readonly arguments?: unknown } | undefined;
 }
 
 interface CuerpoRespuestaOpenAI {
-  readonly choices?: readonly { readonly message?: { readonly content?: unknown } | undefined }[] | undefined;
+  readonly choices?:
+    | readonly {
+        readonly message?: {
+          readonly content?: unknown;
+          readonly tool_calls?: readonly ToolCallRespuestaOpenAI[] | undefined;
+        } | undefined;
+      }[]
+    | undefined;
   readonly usage?:
     | { readonly prompt_tokens?: number | undefined; readonly completion_tokens?: number | undefined }
     | undefined;
 }
 
-function rol_openai(rol: MensajeLLM["rol"]): RolOpenAI {
-  if (rol === "sistema") return "system";
-  if (rol === "usuario") return "user";
-  return "assistant";
+const ROL_OPENAI: Record<MensajeLLM["rol"], RolOpenAI> = {
+  sistema: "system",
+  usuario: "user",
+  asistente: "assistant",
+  herramienta: "assistant",
+};
+
+function aMensajeOpenAI(m: MensajeLLM): MensajeOpenAI {
+  if (m.rol === "herramienta" && m.toolCallId) {
+    return { role: "tool", tool_call_id: m.toolCallId, content: m.contenido };
+  }
+  if (m.rol === "asistente" && m.llamadasHerramientas && m.llamadasHerramientas.length > 0) {
+    return {
+      role: "assistant",
+      content: m.contenido.length > 0 ? m.contenido : null,
+      tool_calls: m.llamadasHerramientas.map((tc) => ({
+        id: tc.id,
+        type: "function",
+        function: {
+          name: tc.nombre,
+          arguments: typeof tc.argumentos === "string" ? tc.argumentos : JSON.stringify(tc.argumentos ?? {}),
+        },
+      })),
+    };
+  }
+  return { role: ROL_OPENAI[m.rol], content: m.contenido };
+}
+
+function parsearArgumentosTool(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw ?? {};
+  const trimmed = raw.trim();
+  if (trimmed === "") return {};
+  try {
+    return JSON.parse(trimmed);
+  } catch (err) {
+    console.warn("[ia/proveedor] argumentos tool_call inválidos", err);
+    return raw;
+  }
+}
+
+function extraerLlamadasHerramientas(
+  rawCalls: readonly ToolCallRespuestaOpenAI[] | undefined,
+): LlamadaHerramientaLLM[] {
+  if (!Array.isArray(rawCalls) || rawCalls.length === 0) return [];
+  const llamadas: LlamadaHerramientaLLM[] = [];
+  for (let i = 0; i < rawCalls.length; i++) {
+    const tc = rawCalls[i];
+    const nombre = tc?.function?.name;
+    if (typeof nombre !== "string" || nombre.trim() === "") continue;
+    const id = typeof tc?.id === "string" && tc.id !== "" ? tc.id : `call_${i + 1}`;
+    llamadas.push({
+      id,
+      nombre: nombre.trim(),
+      argumentos: parsearArgumentosTool(tc?.function?.arguments),
+    });
+  }
+  return llamadas;
 }
 
 export class ProveedorLLMOpenAICompat implements ProveedorLLM {
@@ -151,32 +243,50 @@ export class ProveedorLLMOpenAICompat implements ProveedorLLM {
   async completar(mensajes: readonly MensajeLLM[], opciones?: OpcionesCompletar): Promise<ResultadoLLM> {
     const lista: MensajeOpenAI[] = [];
     if (opciones?.sistema) lista.push({ role: "system", content: opciones.sistema });
-    for (const m of mensajes) lista.push({ role: rol_openai(m.rol), content: m.contenido });
+    for (const m of mensajes) lista.push(aMensajeOpenAI(m));
 
     const maxTokens = opciones?.maxTokens ?? MAX_TOKENS_POR_DEFECTO;
     const timeoutMs = opciones?.timeoutMs ?? this.timeoutMs;
+    const tieneHerramientas = Boolean(opciones?.herramientas && opciones.herramientas.length > 0);
+    const bodyPayload: Record<string, unknown> = {
+      model: this.modelo,
+      messages: lista,
+      max_tokens: maxTokens,
+    };
+    if (tieneHerramientas && opciones?.herramientas) {
+      bodyPayload["tools"] = opciones.herramientas.map((h) => ({
+        type: "function",
+        function: {
+          name: h.nombre,
+          description: h.descripcion,
+          parameters: h.parametros,
+        },
+      }));
+      bodyPayload["tool_choice"] = opciones.eleccionHerramienta === "ninguna" ? "none" : "auto";
+    }
 
     return ejecutarConTimeoutLLM(
       async (signal) => {
         const res = await this.fetchFn(`${this.baseUrl}/chat/completions`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
-          body: JSON.stringify({
-            model: this.modelo,
-            messages: lista,
-            max_tokens: maxTokens,
-          }),
+          body: JSON.stringify(bodyPayload),
           signal,
         });
         if (!res.ok) throw new Error(`llm_openai: ${res.status} ${await res.text()}`);
 
         const json: CuerpoRespuestaOpenAI = JSON.parse(await res.text());
-        const contenido = json.choices?.[0]?.message?.content;
-        if (typeof contenido !== "string") throw new Error("llm_openai: respuesta sin contenido");
+        const mensaje = json.choices?.[0]?.message;
+        const contenido = mensaje?.content;
+        const llamadasHerramientas = extraerLlamadasHerramientas(mensaje?.tool_calls);
+        if (typeof contenido !== "string" && llamadasHerramientas.length === 0) {
+          throw new Error("llm_openai: respuesta sin contenido");
+        }
         return {
-          texto: contenido,
+          texto: typeof contenido === "string" ? contenido : "",
           tokensEntrada: json.usage?.prompt_tokens ?? 0,
           tokensSalida: json.usage?.completion_tokens ?? 0,
+          ...(llamadasHerramientas.length > 0 ? { llamadasHerramientas } : {}),
         };
       },
       { timeoutMs, signal: opciones?.signal },
@@ -199,15 +309,39 @@ export function crear_proveedor_llm_desde_env(
   });
 }
 
+const PALABRAS_FAKE_HERRAMIENTA: ReadonlyArray<readonly [RegExp, string]> = [
+  [/caja/, "caja_dia"],
+  [/vend[a-z]*\s+m[aá]s|top/, "top_productos"],
+  [/vend[ií]|ventas|facturaci/, "ventas_periodo"],
+  [/stock|reponer/, "stock_bajo"],
+  [/debe|deudor|fiado/, "deudores"],
+  [/vencer|vencimiento/, "por_vencer"],
+  [/margen|costo/, "margen_producto"],
+  [/rota|estancado/, "rotacion_lenta"],
+];
+
 export class ProveedorLLMFake implements ProveedorLLM {
   readonly proveedor = "fake";
   readonly modelo = "fake";
   llamadas = 0;
   constructor(private readonly fijo?: { texto: string }) {}
 
-  async completar(mensajes: readonly MensajeLLM[]): Promise<ResultadoLLM> {
+  async completar(mensajes: readonly MensajeLLM[], opciones?: OpcionesCompletar): Promise<ResultadoLLM> {
     this.llamadas += 1;
     const entrada = mensajes.map((m) => m.contenido).join("\n");
+    if (!this.fijo && opciones?.herramientas?.length && !mensajes.some((m) => m.rol === "herramienta")) {
+      const pregunta = (mensajes.find((m) => m.rol === "usuario")?.contenido ?? "").toLowerCase();
+      const disponibles = new Set(opciones.herramientas.map((h) => h.nombre));
+      const match = PALABRAS_FAKE_HERRAMIENTA.find(([re, nombre]) => disponibles.has(nombre) && re.test(pregunta));
+      if (match) {
+        return {
+          texto: "",
+          tokensEntrada: contarTokens(entrada),
+          tokensSalida: 1,
+          llamadasHerramientas: [{ id: `fake_${this.llamadas}`, nombre: match[1], argumentos: {} }],
+        };
+      }
+    }
     const texto = this.fijo?.texto ?? `FAKE ${entrada}`;
     return { texto, tokensEntrada: contarTokens(entrada), tokensSalida: contarTokens(texto) };
   }

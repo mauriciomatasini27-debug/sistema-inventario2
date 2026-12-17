@@ -5,11 +5,21 @@ import { control, resetStore } from "../src/lib/store.js";
 import { crearProveedorCobro, olvidarPlanesEnMemoria } from "../src/lib/repos/planes.js";
 import { olvidarUsoIAMemoria } from "../src/lib/repos/ia-uso.js";
 
+import type { MensajeLLM } from "../src/modules/ia/proveedor.js";
+
 const mocks = vi.hoisted(() => {
   const espia = {
     llamadas: 0,
-    completar: async () => {
+    completar: async (mensajes: readonly MensajeLLM[]) => {
       espia.llamadas += 1;
+      if (!mensajes.some((m) => m.rol === "herramienta")) {
+        return {
+          texto: "",
+          tokensEntrada: 2,
+          tokensSalida: 1,
+          llamadasHerramientas: [{ id: "c1", nombre: "caja_dia", argumentos: {} }],
+        };
+      }
       return { texto: "Vendiste Yerba", tokensEntrada: 3, tokensSalida: 2 };
     },
   };
@@ -115,7 +125,7 @@ describe("IA-S4 webhook WhatsApp", () => {
     expect(body["accion"]).toBe("asistente");
     expect(body["respuesta"]).toBe("Vendiste Yerba");
     expect(body["herramienta"]).toBe("caja_dia");
-    expect(mocks.espia.llamadas).toBe(1);
+    expect(mocks.espia.llamadas).toBe(2);
   });
 
   it("con el módulo apagado sigue el flujo actual sin llamar al LLM", async () => {

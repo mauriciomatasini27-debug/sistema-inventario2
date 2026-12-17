@@ -35,6 +35,7 @@ export async function preguntar_asistente_bot(
   const asistente = crearAsistente({
     proveedor: entrada.proveedor,
     registro: entrada.registro,
+    canal: "whatsapp",
     ...(entrada.lecturas ? { lecturas: entrada.lecturas } : {}),
     ...(entrada.cupoConsultasPorMes !== undefined
       ? { cupoConsultasPorMes: entrada.cupoConsultasPorMes }

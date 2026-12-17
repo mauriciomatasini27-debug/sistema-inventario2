@@ -6,6 +6,8 @@ import {
   MAX_TOKENS_POR_DEFECTO,
   TIMEOUT_LLM_MS,
   ejecutarConTimeoutLLM,
+  type DefinicionHerramientaLLM,
+  type MensajeLLM,
   type ProveedorLLM,
   type ResultadoLLM,
 } from "./proveedor.js";
@@ -15,6 +17,7 @@ import type { RegistroUsoIA } from "./registro.js";
 // Fuente única: el medidor de /panel/plan (plan-panel.ts) lo importa para que
 // el bloqueo y la vista nunca discrepen.
 export const CUPO_ASISTENTE_POR_DEFECTO = 100;
+export const MAX_RONDAS_HERRAMIENTAS = 3;
 
 export const NOMBRES_HERRAMIENTAS = [
   "top_productos",
@@ -51,6 +54,8 @@ export type LecturasIA = {
 
 const SIN_TILDES = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+const fechaIsoSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (usar YYYY-MM-DD)");
+
 export function crear_catalogo(lecturas: LecturasIA = {}): HerramientaIA[] {
   const hacer = (
     nombre: NombreHerramienta,
@@ -70,20 +75,24 @@ export function crear_catalogo(lecturas: LecturasIA = {}): HerramientaIA[] {
     hacer(
       "top_productos",
       "Productos más vendidos del período",
-      z.object({ limite: z.number().int().min(1).max(20).optional() }),
+      z.object({
+        limite: z.number().int().min(1).max(20).optional(),
+        desde: fechaIsoSchema.optional(),
+        hasta: fechaIsoSchema.optional(),
+      }),
       /vend[a-z]*\s+m[aá]s|m[aá]s vendid|top \d|top productos|lo que m[aá]s se vende/,
       false,
     ),
     hacer(
       "ventas_periodo",
-      "Total vendido en un período",
-      z.object({ desde: z.string().optional(), hasta: z.string().optional() }),
+      "Total vendido en un período (solo dueño)",
+      z.object({ desde: fechaIsoSchema.optional(), hasta: fechaIsoSchema.optional() }),
       /cu[aá]nto vend|ventas? del|ventas? de |facturaci[oó]n|total vendido|vendido hoy|ventas hoy/,
-      false,
+      true,
     ),
     hacer(
       "por_vencer",
-      "Facturas o servicios próximos a vencer",
+      "Lotes o productos próximos a vencer",
       z.object({ dias: z.number().int().min(1).max(90).optional() }),
       /por vencer|vencimiento|vencen|pr[oó]ximo a vencer|a punto de vencer/,
       false,
@@ -97,29 +106,35 @@ export function crear_catalogo(lecturas: LecturasIA = {}): HerramientaIA[] {
     ),
     hacer(
       "stock_bajo",
-      "Productos con stock bajo el mínimo",
-      z.object({ limite: z.number().int().min(1).max(50).optional() }),
+      "Productos con stock bajo el mínimo o stock de un producto específico",
+      z.object({
+        limite: z.number().int().min(1).max(50).optional(),
+        producto: z.string().trim().min(1).max(100).optional(),
+      }),
       /stock bajo|poco stock|quedando poco|reponer|faltante|sin stock/,
       false,
     ),
     hacer(
       "margen_producto",
       "Margen y costo de un producto (solo dueño)",
-      z.object({ producto: z.string().min(1).optional() }),
+      z.object({ producto: z.string().trim().min(1).max(100).optional() }),
       /margen|rentabilidad|cuanto me cuesta|costo|ganancia por producto/,
       true,
     ),
     hacer(
       "caja_dia",
       "Estado de la caja del día",
-      z.object({ dia: z.string().optional() }),
+      z.object({ dia: fechaIsoSchema.optional() }),
       /caja de hoy|caja del d[ií]a|cierre de caja|hay en caja|saldo de caja|estado de caja/,
       false,
     ),
     hacer(
       "rotacion_lenta",
       "Productos que casi no rotan",
-      z.object({ dias: z.number().int().min(7).max(365).optional() }),
+      z.object({
+        dias: z.number().int().min(7).max(365).optional(),
+        limite: z.number().int().min(1).max(20).optional(),
+      }),
       /rotaci[oó]n lenta|no se vende|no rota|quieto|estancado|poca rotaci[oó]n/,
       false,
     ),
@@ -145,6 +160,9 @@ export function respuestaSinLectura(descripcion: string): string {
   return `Todavía no puedo leer ${detalle} desde el asistente.`;
 }
 
+export const RESPUESTA_SIN_DATOS =
+  "No tengo datos disponibles para responder esa consulta." as const;
+
 export interface SesionIA {
   readonly tenantId: string;
   readonly rol: "dueno" | "empleado";
@@ -155,9 +173,41 @@ export interface RespuestaAsistente {
   readonly texto: string;
   // DASH-S9: dato estructurado para que la ruta distinga cupo agotado sin
   // comparar el texto. WhatsApp lo ignora y sigue respondiendo el texto fijo.
-  readonly motivo?: "sin_cupo" | "timeout_proveedor" | "error_proveedor" | undefined;
+  readonly motivo?: "sin_cupo" | "sin_permiso" | "timeout_proveedor" | "error_proveedor" | undefined;
   readonly herramienta?: NombreHerramienta | undefined;
   readonly datos?: unknown;
+}
+
+function aDefinicionLLM(herramienta: HerramientaIA): DefinicionHerramientaLLM {
+  const schema = z.toJSONSchema(herramienta.esquema) as Record<string, unknown>;
+  const { $schema: _omit, ...parametros } = schema;
+  return {
+    nombre: herramienta.nombre,
+    descripcion: herramienta.descripcion,
+    parametros,
+  };
+}
+
+function construirPromptSistema(rol: SesionIA["rol"], canal: "panel" | "whatsapp"): string {
+  const base = [
+    "Sos el asistente de solo lectura de un comercio minorista en Argentina.",
+    "Respondé en español rioplatense claro y conciso.",
+    "Regla anti-alucinación estricta: usá ÚNICAMENTE los datos devueltos por las herramientas. Si una herramienta devuelve vacío, null, error, o no tenés el dato, declaralo explícitamente y NUNCA inventes cifras, precios, productos ni fechas.",
+    "No podés modificar stock, precios, ventas ni clientes.",
+  ];
+  if (rol !== "dueno") {
+    base.push(
+      "Permisos: el usuario es Empleado. NO tiene permiso para ver ventas históricas, costos ni márgenes. Si pregunta por eso, respondé exactamente empezando con [SIN_PERMISO] sin inventar datos.",
+    );
+  }
+  if (canal === "whatsapp") {
+    base.push("Formato WhatsApp: texto plano muy breve (máximo 350 caracteres), sin tablas ni Markdown.");
+  }
+  return base.join(" ");
+}
+
+function esErrorTimeout(err: unknown): boolean {
+  return err instanceof ErrorProveedorLLMTimeout || (err instanceof Error && err.name === "AbortError");
 }
 
 export function crearAsistente(opts: {
@@ -168,70 +218,154 @@ export function crearAsistente(opts: {
   mesActual?: () => string;
   proveedorNombre?: string;
   modeloNombre?: string;
+  canal?: "panel" | "whatsapp";
 }): { catalogo: HerramientaIA[]; preguntar(sesion: SesionIA, pregunta: string): Promise<RespuestaAsistente> } {
   const catalogo = crear_catalogo(opts.lecturas ?? {});
+  const porNombre = new Map<string, HerramientaIA>(catalogo.map((h) => [h.nombre, h]));
   const cupo = opts.cupoConsultasPorMes ?? CUPO_ASISTENTE_POR_DEFECTO;
   const mesActual = opts.mesActual ?? (() => mesAR());
   const proveedorNombre = opts.proveedorNombre ?? opts.proveedor.proveedor;
   const modeloNombre = opts.modeloNombre ?? opts.proveedor.modelo;
+  const canal = opts.canal ?? "panel";
 
   async function preguntar(sesion: SesionIA, pregunta: string): Promise<RespuestaAsistente> {
-    const herramienta = detectar_intencion(pregunta, catalogo);
-    if (!herramienta) {
-      return {
-        rechazada: true,
-        texto: RESPUESTA_FUERA_CATALOGO,
-      };
-    }
-    if (herramienta.soloDueno && sesion.rol !== "dueno") {
-      return { rechazada: true, texto: RESPUESTA_SIN_PERMISO };
-    }
-    if (!herramienta.ejecutar) {
-      return { rechazada: true, texto: respuestaSinLectura(herramienta.descripcion) };
-    }
     const mes = mesActual();
     if ((await opts.registro.usoDelMes(sesion.tenantId, mes)).consultas >= cupo) {
       return { rechazada: true, texto: RESPUESTA_SIN_CUPO, motivo: "sin_cupo" };
     }
-    const validado = herramienta.esquema.safeParse({});
-    const datos = await herramienta.ejecutar({ tenantId: sesion.tenantId }, validado.success ? validado.data : {});
-    let redaccion: ResultadoLLM;
-    try {
-      redaccion = await ejecutarConTimeoutLLM(
+
+    const herramientasPermitidas = catalogo.filter(
+      (h) => h.ejecutar !== null && !(h.soloDueno && sesion.rol !== "dueno"),
+    );
+    const definicionesLLM = herramientasPermitidas.map(aDefinicionLLM);
+    const mensajes: MensajeLLM[] = [
+      { rol: "sistema", contenido: construirPromptSistema(sesion.rol, canal) },
+      { rol: "usuario", contenido: pregunta },
+    ];
+
+    let tokensEntrada = 0;
+    let tokensSalida = 0;
+    let ultimaHerramienta: NombreHerramienta | undefined;
+    let ultimosDatos: unknown;
+    let textoFinal: string | undefined;
+
+    const completarConTimeout = (
+      eleccionHerramienta?: "auto" | "ninguna",
+    ): Promise<ResultadoLLM> =>
+      ejecutarConTimeoutLLM(
         (signal) =>
-          opts.proveedor.completar(
-            [
-              {
-                rol: "sistema",
-                contenido: `Respondé en español rioplatense breve usando solo estos datos: ${JSON.stringify(datos)}`,
-              },
-              { rol: "usuario", contenido: pregunta },
-            ],
-            { maxTokens: MAX_TOKENS_POR_DEFECTO, signal, timeoutMs: TIMEOUT_LLM_MS },
-          ),
+          opts.proveedor.completar(mensajes, {
+            ...(definicionesLLM.length > 0 ? { herramientas: definicionesLLM } : {}),
+            ...(eleccionHerramienta ? { eleccionHerramienta } : {}),
+            maxTokens: MAX_TOKENS_POR_DEFECTO,
+            signal,
+            timeoutMs: TIMEOUT_LLM_MS,
+          }),
         { timeoutMs: TIMEOUT_LLM_MS },
       );
+
+    try {
+      for (let ronda = 0; ronda < MAX_RONDAS_HERRAMIENTAS; ronda++) {
+        const res = await completarConTimeout();
+        tokensEntrada += res.tokensEntrada;
+        tokensSalida += res.tokensSalida;
+
+        const llamadas = res.llamadasHerramientas ?? [];
+        if (llamadas.length === 0) {
+          if (sesion.rol !== "dueno" && res.texto.trim().startsWith("[SIN_PERMISO]")) {
+            return { rechazada: true, texto: RESPUESTA_SIN_PERMISO, motivo: "sin_permiso" };
+          }
+          textoFinal = res.texto;
+          break;
+        }
+
+        mensajes.push({ rol: "asistente", contenido: res.texto, llamadasHerramientas: llamadas });
+        for (const llamada of llamadas) {
+          const herramienta = porNombre.get(llamada.nombre);
+          if (!herramienta) {
+            mensajes.push({
+              rol: "herramienta",
+              toolCallId: llamada.id,
+              nombreHerramienta: llamada.nombre,
+              contenido: JSON.stringify({ error: "herramienta_desconocida" }),
+            });
+            continue;
+          }
+          // ADR-0141 [rol]: defensa en profundidad; herramientas financieras bloqueadas server-side.
+          if (herramienta.soloDueno && sesion.rol !== "dueno") {
+            return { rechazada: true, texto: RESPUESTA_SIN_PERMISO, motivo: "sin_permiso" };
+          }
+          if (!herramienta.ejecutar) {
+            mensajes.push({
+              rol: "herramienta",
+              toolCallId: llamada.id,
+              nombreHerramienta: llamada.nombre,
+              contenido: JSON.stringify({ error: "lectura_no_disponible" }),
+            });
+            continue;
+          }
+          const validado = herramienta.esquema.safeParse(llamada.argumentos ?? {});
+          if (!validado.success) {
+            mensajes.push({
+              rol: "herramienta",
+              toolCallId: llamada.id,
+              nombreHerramienta: llamada.nombre,
+              contenido: JSON.stringify({
+                error: "parametros_invalidos",
+                detalle: validado.error.issues.map((i) => i.message).join("; "),
+              }),
+            });
+            continue;
+          }
+          const datos = await herramienta.ejecutar({ tenantId: sesion.tenantId }, validado.data);
+          ultimaHerramienta = herramienta.nombre;
+          ultimosDatos = datos;
+          mensajes.push({
+            rol: "herramienta",
+            toolCallId: llamada.id,
+            nombreHerramienta: llamada.nombre,
+            contenido: JSON.stringify(datos),
+          });
+        }
+      }
+
+      if (textoFinal === undefined) {
+        mensajes.push({
+          rol: "sistema",
+          contenido:
+            "Alcanzaste el límite de rondas de herramientas. Respondé solo con los datos ya obtenidos; si falta algún dato, declaralo explícitamente sin inventar cifras.",
+        });
+        const cierre = await completarConTimeout("ninguna");
+        tokensEntrada += cierre.tokensEntrada;
+        tokensSalida += cierre.tokensSalida;
+        textoFinal = cierre.texto.trim() || RESPUESTA_SIN_DATOS;
+      }
     } catch (err) {
-      if (err instanceof ErrorProveedorLLMTimeout || (err instanceof Error && err.name === "AbortError")) {
+      if (esErrorTimeout(err)) {
         return { rechazada: true, texto: RESPUESTA_TIMEOUT_PROVEEDOR, motivo: "timeout_proveedor" };
       }
       return { rechazada: true, texto: RESPUESTA_ERROR_PROVEEDOR, motivo: "error_proveedor" };
     }
+
     const costoCentavos = estimarCostoCentavos({
       modelo: modeloNombre,
-      tokensEntrada: redaccion.tokensEntrada,
-      tokensSalida: redaccion.tokensSalida,
+      tokensEntrada,
+      tokensSalida,
     });
     await opts.registro.registrar({
       tenantId: sesion.tenantId,
       mes,
       ...(proveedorNombre !== undefined ? { proveedor: proveedorNombre } : {}),
       ...(modeloNombre !== undefined ? { modelo: modeloNombre } : {}),
-      tokensEntrada: redaccion.tokensEntrada,
-      tokensSalida: redaccion.tokensSalida,
+      tokensEntrada,
+      tokensSalida,
       costoCentavos,
     });
-    return { rechazada: false, texto: redaccion.texto, herramienta: herramienta.nombre, datos };
+    return {
+      rechazada: false,
+      texto: textoFinal,
+      ...(ultimaHerramienta !== undefined ? { herramienta: ultimaHerramienta, datos: ultimosDatos } : {}),
+    };
   }
 
   return { catalogo, preguntar };

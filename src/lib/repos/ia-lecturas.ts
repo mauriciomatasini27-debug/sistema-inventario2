@@ -20,6 +20,7 @@ import {
   type ProductoCatalogoCosto,
   type ProductoStock,
 } from "../../modules/ia/lecturas.js";
+import { coincideDifuso, normalizarBusqueda } from "../../modules/inventario/busqueda.js";
 import {
   crearAlmacenDevolucionVistos,
   crearAlmacenLotes,
@@ -55,6 +56,26 @@ function productoDe(params: unknown): string | undefined {
   if (typeof params !== "object" || params === null) return undefined;
   const valor = (params as { producto?: unknown }).producto;
   return typeof valor === "string" && valor.trim() !== "" ? valor.trim() : undefined;
+}
+
+function fechaDe(params: unknown, clave: "desde" | "hasta"): string | undefined {
+  if (typeof params !== "object" || params === null) return undefined;
+  const valor = (params as Record<string, unknown>)[clave];
+  return typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : undefined;
+}
+
+function rangoFechas(ahora: Date, params: unknown): { desde: Date; hasta: Date; desdeStr?: string; hastaStr?: string } {
+  const base = rangoMes(ahora);
+  const desdeStr = fechaDe(params, "desde");
+  const hastaStr = fechaDe(params, "hasta");
+  const desde = desdeStr ? new Date(`${desdeStr}T03:00:00.000Z`) : base.desde;
+  const hasta = hastaStr ? new Date(new Date(`${hastaStr}T03:00:00.000Z`).getTime() + 86_400_000) : base.hasta;
+  return {
+    desde,
+    hasta,
+    ...(desdeStr ? { desdeStr } : {}),
+    ...(hastaStr ? { hastaStr } : {}),
+  };
 }
 
 function rangoMes(ahora: Date): { desde: Date; hasta: Date } {
@@ -297,7 +318,18 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
     stock_bajo: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const limite = limiteDe(params, 10, 50);
+        const producto = productoDe(params);
         const catalogo = await listarCatalogoVivo(ctx.tenantId);
+        if (producto !== undefined) {
+          const buscado = normalizarBusqueda(producto);
+          return catalogo
+            .filter(
+              (p) =>
+                normalizarBusqueda(p.sku) === buscado || coincideDifuso([p.sku, p.nombre], producto),
+            )
+            .slice(0, limite)
+            .map((p) => ({ sku: p.sku, nombre: p.nombre, stock: p.stock, minimo: p.umbral }));
+        }
         return catalogo
           .filter((p) => p.umbral > 0 && p.stock <= p.umbral)
           .sort((a, b) => a.stock - b.stock)
@@ -333,9 +365,25 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
         const balance = await obtenerBalance();
         return { totalCentavos: balance.total, porMedio: balance.porMedio, fuente: balance.fuente };
       }),
-    ventas_periodo: (ctx) =>
+    ventas_periodo: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const { datos, fuente } = await leerResumenPanel(ahora());
+        const desdeStr = fechaDe(params, "desde");
+        const hastaStr = fechaDe(params, "hasta");
+        if (desdeStr !== undefined || hastaStr !== undefined) {
+          const { desde, hasta } = rangoFechas(ahora(), params);
+          const ventasEnRango = datos.ventas.filter((v) => v.ocurridoEn >= desde && v.ocurridoEn < hasta);
+          const devEnRango = datos.devoluciones.filter((d) => d.ocurridoEn >= desde && d.ocurridoEn < hasta);
+          const bruto = ventasEnRango.reduce((acc, v) => acc + v.totalCentavos, 0n);
+          const devuelto = devEnRango.reduce((acc, d) => acc + d.montoCentavos, 0n);
+          return {
+            ...(desdeStr ? { desde: desdeStr } : {}),
+            ...(hastaStr ? { hasta: hastaStr } : {}),
+            ventasPeriodoCentavos: (bruto - devuelto).toString(),
+            ticketsPeriodo: ventasEnRango.length,
+            fuente,
+          };
+        }
         const resumen = construirResumen(ahora(), datos);
         return {
           ventasMesCentavos: resumen.ventas_mes_centavos,
@@ -346,7 +394,7 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
     top_productos: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const limite = limiteDe(params, 5, 20);
-        const { desde, hasta } = rangoMes(ahora());
+        const { desde, hasta } = rangoFechas(ahora(), params);
         const { ventas, devoluciones, fuente } = await leerVentasTop(desde, hasta);
         return { productos: calcularTopProductos(ventas, devoluciones, limite), fuente };
       }),
@@ -371,12 +419,13 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
     rotacion_lenta: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const dias = diasDe(params, 30, 365, 7);
+        const limite = limiteDe(params, 10, 20);
         const desde = new Date(ahora().getTime() - dias * 86_400_000);
         const catalogo = await leerCatalogoStock();
         const movimientos = await leerMovimientosRotacion(desde);
         const fuente: Fuente = catalogo.fuente === "db" && movimientos.fuente === "db" ? "db" : "memoria";
         return {
-          productos: calcularRotacionLenta(catalogo.productos, movimientos.movimientos, 10),
+          productos: calcularRotacionLenta(catalogo.productos, movimientos.movimientos, limite),
           fuente,
         };
       }),

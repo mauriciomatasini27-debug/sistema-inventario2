@@ -8,11 +8,21 @@ import { crearLecturasIA } from "../src/lib/repos/ia-lecturas.js";
 const MES = "2026-10";
 const AHORA = new Date("2026-10-17T12:00:00.000Z");
 
-function espia() {
+function espia(herramienta: "stock_bajo" | "top_productos" = "stock_bajo") {
   const prompts: string[] = [];
+  let turno = 0;
   const proveedor: ProveedorLLM = {
     async completar(mensajes) {
       prompts.push(mensajes.map((m) => m.contenido).join("\n"));
+      turno += 1;
+      if (turno === 1) {
+        return {
+          texto: "",
+          tokensEntrada: 3,
+          tokensSalida: 2,
+          llamadasHerramientas: [{ id: "c1", nombre: herramienta, argumentos: {} }],
+        };
+      }
       return { texto: "Respuesta del asistente", tokensEntrada: 3, tokensSalida: 2 };
     },
   };
@@ -58,7 +68,7 @@ beforeEach(() => {
 describe("IA-S4 lecturas reales del asistente", () => {
   it("stock_bajo devuelve el stock cargado en el store y lo manda al prompt", async () => {
     semillaStockBajo();
-    const { proveedor, prompts } = espia();
+    const { proveedor, prompts } = espia("stock_bajo");
     const registro = new RegistroUsoIAMemoria();
 
     const r = await asistente(proveedor, registro).preguntar(
@@ -68,9 +78,9 @@ describe("IA-S4 lecturas reales del asistente", () => {
 
     expect(r.rechazada).toBe(false);
     expect(r.datos).toEqual([{ sku: "demo-sku-1", nombre: "Alfajor Jorgito", stock: 4, minimo: 10 }]);
-    expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain('"nombre":"Alfajor Jorgito"');
-    expect(prompts[0]).toContain('"stock":4');
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain('"nombre":"Alfajor Jorgito"');
+    expect(prompts[1]).toContain('"stock":4');
     expect((await registro.usoDelMes("t-1", MES)).consultas).toBe(1);
   });
 
@@ -93,7 +103,7 @@ describe("IA-S4 lecturas reales del asistente", () => {
     store.returnVistos.set("dev-1", { numero_devolucion: "D-1", sale_id: "s-1" });
     store.stockMoves.push({ idemKey: "dev-1", sku: "A-1", loteId: null, delta: 1, tipo: "COMPENSATORIO" });
 
-    const { proveedor, prompts } = espia();
+    const { proveedor, prompts } = espia("top_productos");
     const r = await asistente(proveedor, new RegistroUsoIAMemoria()).preguntar(
       { tenantId: "t-1", rol: "dueno" },
       "¿Qué productos se vendieron más este mes?",
@@ -107,7 +117,7 @@ describe("IA-S4 lecturas reales del asistente", () => {
       ],
       fuente: "memoria",
     });
-    expect(prompts[0]).toContain('"nombre":"Yerba"');
+    expect(prompts[1]).toContain('"nombre":"Yerba"');
   });
 
   it("margen_producto busca por sku y no inventa margen sin costo", async () => {
@@ -168,6 +178,52 @@ describe("IA-S4 lecturas reales del asistente", () => {
         { sku: "A-1", nombre: "Yerba", stock: 5, unidadesVendidas: 0, ultimaVentaEl: null },
         { sku: "B-2", nombre: "Mate", stock: 3, unidadesVendidas: 0, ultimaVentaEl: null },
       ],
+      fuente: "memoria",
+    });
+  });
+
+  it("stock_bajo filtra por producto específico aunque no esté bajo el mínimo", async () => {
+    store.stock.set("demo-sku-1", 25);
+    const lecturas = crearLecturasIA({ ahora: () => AHORA });
+
+    const r = await lecturas.stock_bajo!({ tenantId: "t-1" }, { producto: "jorgito" });
+    expect(r).toEqual([{ sku: "demo-sku-1", nombre: "Alfajor Jorgito", stock: 25, minimo: 10 }]);
+  });
+
+  it("ventas_periodo filtra por rango de fechas desde/hasta", async () => {
+    store.movements.push(
+      {
+        id: "v-1",
+        idempotency_key: "v-1",
+        tipo: "egreso",
+        origen: "venta",
+        metodo: "Efectivo",
+        monto_centavos: "2000",
+        sale_id: "v-1",
+        ocurrido_en: "2026-10-10T15:00:00.000Z",
+      },
+      {
+        id: "v-2",
+        idempotency_key: "v-2",
+        tipo: "egreso",
+        origen: "venta",
+        metodo: "Efectivo",
+        monto_centavos: "5000",
+        sale_id: "v-2",
+        ocurrido_en: "2026-10-16T15:00:00.000Z",
+      },
+    );
+    const lecturas = crearLecturasIA({ ahora: () => AHORA });
+
+    const r = await lecturas.ventas_periodo!(
+      { tenantId: "t-1" },
+      { desde: "2026-10-09", hasta: "2026-10-11" },
+    );
+    expect(r).toEqual({
+      desde: "2026-10-09",
+      hasta: "2026-10-11",
+      ventasPeriodoCentavos: "2000",
+      ticketsPeriodo: 1,
       fuente: "memoria",
     });
   });

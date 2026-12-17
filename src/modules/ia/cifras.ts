@@ -57,6 +57,12 @@ function cifrasCaja(datos: Registro): Cifra[] {
 
 function cifrasVentas(datos: Registro): Cifra[] {
   const cifras: Cifra[] = [];
+  if (datos["ventasPeriodoCentavos"] !== undefined) {
+    agregar(cifras, "Ventas del período", moneda(datos["ventasPeriodoCentavos"]));
+    const ticketsPeriodo = entero(datos["ticketsPeriodo"]);
+    agregar(cifras, "Tickets", ticketsPeriodo === null ? null : String(ticketsPeriodo));
+    return cifras;
+  }
   agregar(cifras, "Ventas del mes", moneda(datos["ventasMesCentavos"]));
   const tickets = entero(datos["ticketsHoy"]);
   agregar(cifras, "Tickets hoy", tickets === null ? null : String(tickets));

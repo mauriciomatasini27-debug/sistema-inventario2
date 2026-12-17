@@ -115,6 +115,181 @@ describe("ProveedorLLMOpenAICompat", () => {
     await expect(proveedor.completar([{ rol: "usuario", contenido: "hola" }])).rejects.toThrow();
   });
 
+  it("envía tools en formato OpenAI y parsea tool_calls aunque content sea null", async () => {
+    const { fetchFalso, capturado } = capturar(
+      () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: "call_1",
+                      type: "function",
+                      function: { name: "stock_bajo", arguments: '{"limite":5}' },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 12, completion_tokens: 8 },
+          }),
+          { status: 200 },
+        ),
+    );
+    const proveedor = new ProveedorLLMOpenAICompat({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "test-key",
+      modelo: "llama-3.3-70b-versatile",
+      fetch: fetchFalso,
+    });
+
+    const resultado = await proveedor.completar(
+      [{ rol: "usuario", contenido: "mostrame 5 productos con stock bajo" }],
+      {
+        herramientas: [
+          {
+            nombre: "stock_bajo",
+            descripcion: "Productos con stock bajo el mínimo",
+            parametros: {
+              type: "object",
+              properties: { limite: { type: "integer", minimum: 1, maximum: 50 } },
+            },
+          },
+        ],
+      },
+    );
+
+    expect(capturado.body).toMatchObject({
+      tool_choice: "auto",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "stock_bajo",
+            description: "Productos con stock bajo el mínimo",
+            parameters: {
+              type: "object",
+              properties: { limite: { type: "integer", minimum: 1, maximum: 50 } },
+            },
+          },
+        },
+      ],
+    });
+    expect(resultado).toEqual({
+      texto: "",
+      tokensEntrada: 12,
+      tokensSalida: 8,
+      llamadasHerramientas: [
+        { id: "call_1", nombre: "stock_bajo", argumentos: { limite: 5 } },
+      ],
+    });
+  });
+
+  it("serializa mensajes asistente con tool_calls, respuestas role tool y tool_choice none", async () => {
+    const { fetchFalso, capturado } = capturar(
+      () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "Tenés 2 productos con stock bajo." } }],
+            usage: { prompt_tokens: 20, completion_tokens: 6 },
+          }),
+          { status: 200 },
+        ),
+    );
+    const proveedor = new ProveedorLLMOpenAICompat({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "test-key",
+      modelo: "llama-3.3-70b-versatile",
+      fetch: fetchFalso,
+    });
+
+    const resultado = await proveedor.completar(
+      [
+        { rol: "usuario", contenido: "qué tiene stock bajo?" },
+        {
+          rol: "asistente",
+          contenido: "",
+          llamadasHerramientas: [{ id: "call_1", nombre: "stock_bajo", argumentos: { limite: 5 } }],
+        },
+        {
+          rol: "herramienta",
+          toolCallId: "call_1",
+          nombreHerramienta: "stock_bajo",
+          contenido: '[{"sku":"Y1","stock":2}]',
+        },
+      ],
+      {
+        herramientas: [
+          {
+            nombre: "stock_bajo",
+            descripcion: "Stock bajo",
+            parametros: { type: "object", properties: {} },
+          },
+        ],
+        eleccionHerramienta: "ninguna",
+      },
+    );
+
+    expect(capturado.body).toMatchObject({
+      tool_choice: "none",
+      messages: [
+        { role: "user", content: "qué tiene stock bajo?" },
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "call_1",
+              type: "function",
+              function: { name: "stock_bajo", arguments: '{"limite":5}' },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          tool_call_id: "call_1",
+          content: '[{"sku":"Y1","stock":2}]',
+        },
+      ],
+    });
+    expect(resultado.texto).toBe("Tenés 2 productos con stock bajo.");
+  });
+
+  it("preserva string crudo si arguments de tool_call no es JSON válido para que Zod lo rechace", async () => {
+    const { fetchFalso } = capturar(
+      () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [
+                    { id: "call_bad", type: "function", function: { name: "stock_bajo", arguments: "{roto" } },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    const proveedor = new ProveedorLLMOpenAICompat({
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "test-key",
+      modelo: "llama-3.3-70b-versatile",
+      fetch: fetchFalso,
+    });
+
+    const resultado = await proveedor.completar([{ rol: "usuario", contenido: "stock" }]);
+    expect(resultado.llamadasHerramientas).toEqual([
+      { id: "call_bad", nombre: "stock_bajo", argumentos: "{roto" },
+    ]);
+  });
+
   it("aborta con ErrorProveedorLLMTimeout si el proveedor supera los 15 segundos", async () => {
     vi.useFakeTimers();
     const fetchColgado: typeof fetch = (_input, init) =>

@@ -8,11 +8,45 @@ import { mesAR } from "../src/lib/fecha-ar.js";
 import { crear_catalogo } from "../src/modules/ia/asistente.js";
 import { crearLecturasIA } from "../src/lib/repos/ia-lecturas.js";
 
+import type { MensajeLLM } from "../src/modules/ia/proveedor.js";
+
 const mocks = vi.hoisted(() => {
   const espia = {
     llamadas: 0,
-    completar: async () => {
+    completar: async (mensajes: readonly MensajeLLM[]) => {
       espia.llamadas += 1;
+      if (!mensajes.some((m) => m.rol === "herramienta")) {
+        const pregunta = mensajes.find((m) => m.rol === "usuario")?.contenido.toLowerCase() ?? "";
+        if (pregunta.includes("vendieron más")) {
+          return {
+            texto: "",
+            tokensEntrada: 2,
+            tokensSalida: 1,
+            llamadasHerramientas: [{ id: "c1", nombre: "top_productos", argumentos: {} }],
+          };
+        }
+        if (pregunta.includes("en caja")) {
+          return {
+            texto: "",
+            tokensEntrada: 2,
+            tokensSalida: 1,
+            llamadasHerramientas: [{ id: "c1", nombre: "caja_dia", argumentos: {} }],
+          };
+        }
+        if (pregunta.includes("margen")) {
+          return {
+            texto: "",
+            tokensEntrada: 2,
+            tokensSalida: 1,
+            llamadasHerramientas: [{ id: "c1", nombre: "margen_producto", argumentos: {} }],
+          };
+        }
+        return {
+          texto: "Todavía no sé responder eso. Probá con una de las preguntas sugeridas.",
+          tokensEntrada: 2,
+          tokensSalida: 1,
+        };
+      }
       return { texto: "Hay $ 2.500,00 en caja.", tokensEntrada: 3, tokensSalida: 2 };
     },
   };
@@ -187,15 +221,15 @@ describe("DASH-S7 GET /api/asistente", () => {
 });
 
 describe("DASH-S7 POST /api/asistente", () => {
-  it("fuera de catálogo devuelve la respuesta fija sin llamar al LLM", async () => {
+  it("pregunta sin herramienta aplicable responde sin ejecutar lecturas", async () => {
     comercio();
     await activarPlan("plus");
     const r = await pedir(sesion("g-1", "t-1"), { pregunta: "borrá el producto X" });
     expect(r.status).toBe(200);
     const body = (await r.json()) as Record<string, unknown>;
-    expect(body).toEqual({ texto: FUERA_CATALOGO, rechazada: true, fueraDeCatalogo: true });
-    expect(mocks.espia.llamadas).toBe(0);
-    expect((await crearRegistroUsoIA().usoDelMes("t-1", mesAR())).consultas).toBe(0);
+    expect(body).toEqual({ texto: FUERA_CATALOGO, rechazada: false });
+    expect(mocks.espia.llamadas).toBe(1);
+    expect((await crearRegistroUsoIA().usoDelMes("t-1", mesAR())).consultas).toBe(1);
   });
 
   it("top_productos responde con datos reales y ya no dice que no puede leer", async () => {
@@ -212,10 +246,10 @@ describe("DASH-S7 POST /api/asistente", () => {
     });
     expect(body["texto"]).not.toContain("Todavía no puedo leer");
     expect(body["cifras"]).toEqual([]);
-    expect(mocks.espia.llamadas).toBe(1);
+    expect(mocks.espia.llamadas).toBe(2);
   });
 
-  it("un empleado no puede pedir margen", async () => {
+  it("un empleado no puede pedir margen y no consume cupo", async () => {
     comercio();
     await activarPlan("plus");
     const r = await pedir(sesion("g-3", "t-1"), { pregunta: "¿Cuál es el margen del producto?" });
@@ -224,8 +258,9 @@ describe("DASH-S7 POST /api/asistente", () => {
     expect(body).toEqual({
       texto: "No tenés permiso para ver esa información.",
       rechazada: true,
+      motivo: "sin_permiso",
     });
-    expect(mocks.espia.llamadas).toBe(0);
+    expect((await crearRegistroUsoIA().usoDelMes("t-1", mesAR())).consultas).toBe(0);
   });
 
   it("caja_dia devuelve las cifras exactas sembradas y el reporte", async () => {
@@ -244,6 +279,6 @@ describe("DASH-S7 POST /api/asistente", () => {
     expect(body["cifras"]).toContainEqual({ etiqueta: "Total en caja", valor: "$ 2.500,00" });
     expect(body).not.toHaveProperty("datos");
     expect(body).not.toHaveProperty("prompt");
-    expect(mocks.espia.llamadas).toBe(1);
+    expect(mocks.espia.llamadas).toBe(2);
   });
 });

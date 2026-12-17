@@ -10,7 +10,7 @@ import { crearRegistroUsoIA } from "../../lib/repos/ia-uso.js";
 import { crearLecturasIA } from "../../lib/repos/ia-lecturas.js";
 import { fechaAR, mesAR } from "../../lib/fecha-ar.js";
 import { medidorAsistente } from "../../lib/plan-panel.js";
-import { CUPO_ASISTENTE_POR_DEFECTO, crearAsistente, detectar_intencion } from "../../modules/ia/asistente.js";
+import { CUPO_ASISTENTE_POR_DEFECTO, crearAsistente } from "../../modules/ia/asistente.js";
 import { cifrasDeHerramienta } from "../../modules/ia/cifras.js";
 import { preguntasSugeridas } from "../../modules/ia/preguntas.js";
 import { reporteDeHerramienta } from "../../modules/ia/reportes.js";
@@ -151,8 +151,8 @@ export const POST: APIRoute = async ({ request }) => {
     registro,
     lecturas: crearLecturasIA(),
     cupoConsultasPorMes: cupo,
+    canal: "panel",
   });
-  const herramienta = detectar_intencion(parsed.data.pregunta, asistente.catalogo);
   const respuesta = await asistente.preguntar(
     { tenantId, rol: membresia.rol },
     parsed.data.pregunta,
@@ -190,8 +190,9 @@ export const POST: APIRoute = async ({ request }) => {
     texto: respuesta.texto,
     rechazada: respuesta.rechazada,
     ...(respuesta.herramienta ? { herramienta: respuesta.herramienta } : {}),
+    ...(respuesta.motivo ? { motivo: respuesta.motivo } : {}),
   };
-  if (herramienta === null) salida["fueraDeCatalogo"] = true;
+  if (respuesta.rechazada && !respuesta.motivo) salida["fueraDeCatalogo"] = true;
   if (!respuesta.rechazada && respuesta.herramienta && respuesta.datos !== undefined) {
     salida["cifras"] = cifrasDeHerramienta(respuesta.herramienta, respuesta.datos);
     salida["reporte"] = reporteDeHerramienta(respuesta.herramienta);
