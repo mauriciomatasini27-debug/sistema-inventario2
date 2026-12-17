@@ -133,3 +133,42 @@ export function vistaChat(estado: EstadoChat): VistaChat {
       return { puedeEnviar: false, mostrarReintentar: false, mensaje: estado.mensaje, ocupado: false };
   }
 }
+
+export type EstadoCargaAsistente = "pendiente" | "cargando" | "listo" | "error";
+
+const TRANSICION_CARGA: Record<EstadoCargaAsistente, { readonly estado: EstadoCargaAsistente; readonly debeCargar: boolean }> = {
+  pendiente: { estado: "cargando", debeCargar: true },
+  error: { estado: "cargando", debeCargar: true },
+  cargando: { estado: "cargando", debeCargar: false },
+  listo: { estado: "listo", debeCargar: false },
+};
+
+export function iniciarCargaAsistente(
+  estado: EstadoCargaAsistente,
+): { readonly estado: EstadoCargaAsistente; readonly debeCargar: boolean } {
+  return TRANSICION_CARGA[estado];
+}
+
+export function esHashAsistente(hash: string): boolean {
+  return hash.trim().toLowerCase() === "#asistente";
+}
+
+export function esEnlaceAsistente(
+  href: string | null | undefined,
+  ubicacionActual: { readonly pathname: string; readonly search: string },
+): boolean {
+  if (typeof href !== "string") return false;
+  const limpio = href.trim();
+  if (limpio === "") return false;
+  if (esHashAsistente(limpio)) return true;
+  try {
+    const destino = new URL(limpio, "http://local");
+    return (
+      esHashAsistente(destino.hash) &&
+      destino.pathname === ubicacionActual.pathname &&
+      destino.search === ubicacionActual.search
+    );
+  } catch {
+    return false;
+  }
+}

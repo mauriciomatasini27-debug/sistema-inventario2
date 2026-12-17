@@ -1,4 +1,6 @@
 ---
+import Icono from "../ui/Icono.astro";
+
 interface Props {
   ocultarTrigger?: boolean;
 }
@@ -6,9 +8,21 @@ interface Props {
 const { ocultarTrigger = false } = Astro.props;
 ---
 
-<div class="asistente-trigger" hidden={ocultarTrigger}>
-  <button type="button" id="asistente-abrir" class="asistente-abrir" hidden>
-    Preguntale al negocio
+<div class:list={["asistente-trigger", { "asistente-trigger--shell": ocultarTrigger }]}>
+  <button
+    type="button"
+    id="asistente-abrir"
+    class:list={["asistente-abrir", { "asistente-abrir--shell": ocultarTrigger }]}
+    aria-label="Abrir Asistente IA"
+  >
+    {ocultarTrigger ? (
+      <>
+        <Icono nombre="sparkle" tamano={18} />
+        <span>Asistente IA</span>
+      </>
+    ) : (
+      "Preguntale al negocio"
+    )}
   </button>
   <p class="mini asistente-trigger-estado" id="asistente-trigger-estado" role="status" hidden></p>
 </div>
@@ -83,6 +97,12 @@ const { ocultarTrigger = false } = Astro.props;
     gap: 12px;
     flex-wrap: wrap;
   }
+  .asistente-trigger--shell {
+    position: fixed;
+    right: calc(16px + 48px + 10px);
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    z-index: 38;
+  }
   .asistente-abrir {
     min-height: 44px;
     border: 0;
@@ -93,6 +113,35 @@ const { ocultarTrigger = false } = Astro.props;
     background: var(--llama);
     color: var(--tinta);
     cursor: pointer;
+  }
+  .asistente-abrir--shell {
+    height: 48px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    border: 1px solid var(--tema-linea);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--color-void) 14%, transparent);
+  }
+  @media (min-width: 900px) {
+    .asistente-trigger--shell {
+      right: calc(20px + 48px + 10px);
+      bottom: 20px;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .asistente-abrir--shell:hover {
+      background: var(--tema-fila-hover);
+    }
+  }
+  @media print {
+    .asistente-trigger--shell {
+      display: none !important;
+    }
   }
   .asistente-abrir:focus-visible,
   .asistente-cerrar:focus-visible,
@@ -334,9 +383,13 @@ const { ocultarTrigger = false } = Astro.props;
 
 <script>
   import {
+    esEnlaceAsistente,
+    esHashAsistente,
+    iniciarCargaAsistente,
     MENSAJE_NO_CONFIGURADO,
     transicion,
     vistaChat,
+    type EstadoCargaAsistente,
     type EstadoChat,
     type EventoChat,
     type RespuestaChat,
@@ -440,6 +493,7 @@ const { ocultarTrigger = false } = Astro.props;
   let chat: EstadoChat = { tipo: "inactivo" };
   let cupoActual: CupoAPI | null = null;
   let modoUpsell = false;
+  let cargaEstado: EstadoCargaAsistente = "pendiente";
   const TIMEOUT_MS = 20_000;
 
   async function leerJson(r: Response): Promise<RespuestaAPI> {
@@ -456,8 +510,13 @@ const { ocultarTrigger = false } = Astro.props;
 
   function ocultarBoton(explicacion: string): void {
     abrir.hidden = true;
-    triggerEstado.textContent = explicacion;
-    triggerEstado.hidden = explicacion === "";
+    const enShell = abrir.closest(".asistente-trigger--shell") !== null;
+    triggerEstado.textContent = enShell ? "" : explicacion;
+    triggerEstado.hidden = enShell || explicacion === "";
+  }
+
+  function enfocarUpsell(): void {
+    (upsellVer.hidden ? cerrar : upsellVer).focus();
   }
 
   function mostrarBoton(): void {
@@ -644,18 +703,26 @@ const { ocultarTrigger = false } = Astro.props;
   }
 
   async function cargarPreguntas(): Promise<void> {
+    if (chat.tipo === "inactivo") estado.textContent = "Cargando…";
     try {
       const r = await fetch("/api/asistente");
       if (!r.ok) throw new Error("http " + r.status);
       const j = await leerJson(r);
+      cargaEstado = "listo";
       if (!j.incluido) {
         const pantalla = upsellDeRespuestaAsistente(j);
         if (pantalla) {
           prepararUpsell(pantalla);
           mostrarBoton();
+          if (drawer.open) enfocarUpsell();
           return;
         }
-        ocultarBoton(j.explicacion || "Tu plan no incluye el asistente IA.");
+        const explicacion = j.explicacion || "Tu plan no incluye el asistente IA.";
+        ocultarBoton(explicacion);
+        estado.setAttribute("role", "status");
+        estado.textContent = explicacion;
+        input.disabled = true;
+        enviar.disabled = true;
         return;
       }
       pintarChips(Array.isArray(j.preguntas) ? j.preguntas : []);
@@ -668,11 +735,23 @@ const { ocultarTrigger = false } = Astro.props;
           mensaje: mensajeSinCupo(cupo.explicacion, cupo.reinicia_el),
           reinicia_el: cupo.reinicia_el,
         });
+      } else if (chat.tipo === "inactivo") {
+        render();
       }
     } catch (error) {
+      cargaEstado = "error";
       console.warn("[asistente] no pudimos verificar el plan", error);
+      if (chat.tipo === "inactivo") {
+        estado.textContent = "No pudimos cargar las sugerencias. Igual podés escribir tu pregunta.";
+      }
       mostrarBoton();
     }
+  }
+
+  function asegurarCarga(): void {
+    const paso = iniciarCargaAsistente(cargaEstado);
+    cargaEstado = paso.estado;
+    if (paso.debeCargar) void cargarPreguntas();
   }
 
   async function lanzarConsulta(pregunta: string): Promise<void> {
@@ -756,17 +835,21 @@ const { ocultarTrigger = false } = Astro.props;
     if (chat.tipo === "enviando") await lanzarConsulta(chat.pregunta);
   }
 
-  abrir.addEventListener("click", () => {
-    if (drawer.open) return;
-    disparador = document.activeElement instanceof HTMLElement ? document.activeElement : abrir;
-    drawer.showModal();
+  function abrirDrawer(origen?: HTMLElement): void {
+    if (!drawer.open) {
+      disparador = origen ?? (document.activeElement instanceof HTMLElement ? document.activeElement : abrir);
+      drawer.showModal();
+    }
+    asegurarCarga();
     if (modoUpsell) {
-      (upsellVer.hidden ? cerrar : upsellVer).focus();
+      enfocarUpsell();
       return;
     }
     // A 360 px el teclado taparía los chips: el foco queda en el primer control del drawer.
     if (window.matchMedia("(min-width: 481px)").matches) input.focus();
-  });
+  }
+
+  abrir.addEventListener("click", () => abrirDrawer(abrir));
 
   cerrar.addEventListener("click", () => drawer.close());
 
@@ -775,7 +858,22 @@ const { ocultarTrigger = false } = Astro.props;
   reporte.addEventListener("click", () => drawer.close());
 
   drawer.addEventListener("close", () => {
+    if (esHashAsistente(window.location.hash)) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
     disparador.focus({ preventScroll: true });
+  });
+
+  window.addEventListener("hashchange", () => {
+    if (esHashAsistente(window.location.hash)) abrirDrawer(abrir);
+  });
+
+  document.addEventListener("click", (event) => {
+    const objetivo = event.target instanceof Element ? event.target.closest("a") : null;
+    if (!(objetivo instanceof HTMLAnchorElement)) return;
+    if (!esEnlaceAsistente(objetivo.getAttribute("href"), window.location)) return;
+    event.preventDefault();
+    abrirDrawer(objetivo);
   });
 
   drawer.addEventListener("click", (event) => {
@@ -803,5 +901,5 @@ const { ocultarTrigger = false } = Astro.props;
     void enviarPregunta(input.value.trim());
   });
 
-  void cargarPreguntas();
+  if (esHashAsistente(window.location.hash)) abrirDrawer(abrir);
 </script>
