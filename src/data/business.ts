@@ -71,7 +71,7 @@ export const business: Business = {
         "Hasta 2 empleados adicionales al Dueño.",
         `Todo lo de Básico, más hasta ${CUPOS_WHATSAPP_MENSUALES.plus} consultas de WhatsApp al mes.`,
         "Alertas de stock por WhatsApp.",
-        `Bot adaptado a tu rubro (quiosco) y Asistente IA (hasta ${CUPO_ASISTENTE_POR_DEFECTO} consultas/mes).`,
+        `Bot adaptado a tu rubro (kiosco) y Asistente IA (hasta ${CUPO_ASISTENTE_POR_DEFECTO} consultas/mes).`,
       ],
     },
     {
@@ -128,17 +128,6 @@ export type LandingBeat =
       closing: string;
     }
   | {
-      tipo: "ejemplo";
-      id: "ejemplo";
-      variant: "white";
-      eyebrow: string;
-      title: string;
-      fictitious: string;
-      body: string;
-      signs: readonly string[];
-      closing: string;
-    }
-  | {
       tipo: "contraste";
       id: "contraste";
       variant: "dark";
@@ -183,24 +172,7 @@ export type LandingBeat =
     }
   | {
       tipo: "nota";
-      id: "migracion";
-      variant: "white";
-      title: string;
-      lead: string;
-      detail: string;
-      reglas: readonly string[];
-    }
-  | {
-      tipo: "nota";
       id: "fiscal";
-      variant: "linen";
-      title: string;
-      lead: string;
-      detail: string;
-    }
-  | {
-      tipo: "nota";
-      id: "despues";
       variant: "linen";
       title: string;
       lead: string;
@@ -255,17 +227,6 @@ export const landingBeats: readonly LandingBeat[] = [
       "Sin dato claro para reponer lo que más rota.",
     ],
     closing: "Con un local y equipo chico alcanza con una sola pantalla clara para caja y depósito.",
-  },
-  {
-    tipo: "ejemplo",
-    id: "ejemplo",
-    variant: "white",
-    eyebrow: "Un negocio como el tuyo",
-    title: "Kiosco Lo de Marta",
-    fictitious: "Ejemplo ficticio",
-    body: "Una caja, el fiado en cuaderno y los precios en la memoria.",
-    signs: ["1 caja en el mostrador", "Fiado anotado en cuaderno", "Precios de memoria"],
-    closing: "Si te suena parecido, lo tuyo también se ordena.",
   },
   {
     tipo: "contraste",
@@ -350,20 +311,6 @@ export const landingBeats: readonly LandingBeat[] = [
   },
   {
     tipo: "nota",
-    id: "migracion",
-    variant: "white",
-    title: "Empezás por tu cuenta o con migración asistida opcional",
-    lead: "Con el alta autoservicio en /alta cargás tu catálogo y empezás a probar 14 días en minutos. Si preferís delegar la carga inicial, podés contratar migración asistida aparte.",
-    detail: "La migración asistida (hasta 300 ítems, validada en prueba) y la capacitación dedicada son servicios opcionales que se cotizan aparte.",
-    reglas: [
-      "Alta autoservicio sin costo extra: creás tu comercio y cargás tu lista desde el panel.",
-      "Servicio opcional con alcance cerrado por escrito: qué entra y qué queda fuera.",
-      "Tu parte si contratás migración: lista, precios y accesos a tiempo.",
-      "Ajustes y capacitación asistida fuera del abono estándar se cotizan aparte.",
-    ],
-  },
-  {
-    tipo: "nota",
     id: "fiscal",
     variant: "linen",
     title: "Facturar tranquilo, con tu contador",
@@ -390,14 +337,6 @@ export const landingBeats: readonly LandingBeat[] = [
       "Vendés online o querés conectar otro sistema (se cotiza aparte).",
       "No podés dedicar tiempo a cargar lista y stock inicial.",
     ],
-  },
-  {
-    tipo: "nota",
-    id: "despues",
-    variant: "linen",
-    title: "Durante la prueba y después de suscribirte",
-    lead: "Empezás con 14 días de prueba sobre tu comercio real, con guía paso a paso dentro del panel.",
-    detail: "El WhatsApp comercial no es soporte: la asistencia técnica y las mejoras opcionales se rigen por tu plan activo.",
   },
   {
     tipo: "faq",

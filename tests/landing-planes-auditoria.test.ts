@@ -81,11 +81,11 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
     expect(datosItem?.a).toContain("90 días");
   });
 
-  it("Q3/Q4/Q5: Plus aclara cupo IA 100/mes y rubro quiosco; planes y FAQ resumen Mercado Pago, Prueba vencida y alta autoservicio", () => {
+  it("Q3/Q4/Q5: Plus aclara cupo IA 100/mes y rubro kiosco; planes y FAQ resumen Mercado Pago, Prueba vencida y alta autoservicio", () => {
     const plus = business.planes.find((p) => p.id === "plus")!;
     const plusTxt = plus.features.join(" ");
     expect(plusTxt).toContain("100");
-    expect(plusTxt.toLowerCase()).toContain("quiosco");
+    expect(plusTxt.toLowerCase()).toContain("kiosco");
 
     const oferta = beatPorId("planes");
     expect(oferta.nota).toContain("Mercado Pago");
@@ -93,13 +93,6 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
     expect(oferta.nota).toContain("día 15");
     expect(oferta.nota).toContain("día 45");
     expect(oferta.nota).toContain("90 días");
-
-    const migracion = beatPorId("migracion");
-    expect(migracion.lead).toContain("/alta");
-    expect(migracion.reglas.join(" ")).not.toContain("8 h de ajustes");
-
-    const despues = beatPorId("despues");
-    expect(despues.lead).not.toContain("10 días de fallas");
 
     const faq = beatPorId("faq");
     const altaItem = faq.items.find((i) => i.q.includes("alta"));
