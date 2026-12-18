@@ -87,17 +87,8 @@ export function pieCheckMecanico() {
 }
 
 export function bloqueAgentsMarkdown() {
-  const clases = CLASES.map(
-    (c) => `${c.etiqueta === "plataforma" ? "plataforma/navegador" : c.etiqueta} (\`[${c.etiqueta}]\`)`,
-  ).join(", ");
-  const marcadores = COM_S7_FRASES.map((f) => f.nombre).join(", ");
-  return [
-    "- En comentarios nuevos de `src/`, escribí el porqué que el código no puede decir en una línea `// <id> [clase]: …` (ADR-0064), con id registrado (con guion) en `docs/roadmap/avances/`, `docs/graph.json` o `docs/ROADMAP.md` y una clase — " +
-      clases +
-      ". Ejemplo: `// P10-24 [rol]: el Empleado no ve precios de costo`. Si el comentario no aporta porqué, borralo antes de commitear. Para clasificar un alcance (tautología, excusa, decisión) usá el skill `/delete-comment` (`.agents/skills/delete-comment/SKILL.md`); las decisiones van a un ADR o `decisions.tsv`, los gotchas a `docs/guias/gotchas-<área>.md`. Un parche temporal va a un issue, no a un comentario (PRD-COM-01). Marcadores `" +
-      marcadores +
-      "` en línea nueva: agregá `#<issue>` en la misma línea (COM-S7). `scripts/check-comment-ids.mjs` en `verify` aplica las reglas mecánicas (id, clase, // en vez de JSDoc, marcadores); criterio de poda queda en el skill. PLAN-COM-01-E en `docs/diseno/PLAN-COM-01/e-ejecucion.md`.",
-  ].join("\n");
+  const clases = ETIQUETAS_CLASE.map((c) => `\`[${c}]\``).join("/");
+  return `- **Comentarios en \`src/\` (ADR-0064):** solo el porqué en una línea \`// <id> [clase]: …\` (${clases}, ej. \`// P10-24 [rol]: el Empleado no ve precios de costo\`); marcadores de deuda llevan \`#<issue>\`. Reglas mecánicas en \`scripts/check-comment-ids.mjs\`; poda y taxonomía en \`.agents/skills/delete-comment/SKILL.md\` y \`docs/diseno/PLAN-COM-01/e-ejecucion.md\`.`;
 }
 
 export function bloqueSkillReglasMarkdown() {

@@ -21,4 +21,7 @@
 
 - Gate real: `npm run verify` (Node 22, Postgres A/B) verde + `node scripts/cadena/puede-mergear.mjs <PR>` exit 0 (GitHub Actions es manual-only, ADR-0086); después squash-merge y borrar rama.
 - Nunca edites un `drizzle/*.sql` ya aplicado: el cambio va en un tag nuevo. `npm run db:migrate` usa el wrapper P1-69 (`--check` / `db:migrate:check` para listar pendientes); `db:migrate:kit` queda el drizzle-kit crudo.
-- `puede-mergear.mjs` bloquea si el PR dice "No mergear"/"DO NOT MERGE", o si agrega `drizzle/*.sql` sin `docs/roadmap/migraciones/<tag>.json` en `main` (`docs/roadmap/migraciones-aplicadas.md` se deriva con `npm run docs:migraciones`).
+- `puede-mergear.mjs` bloquea si:
+  - el PR dice "No mergear" / "DO NOT MERGE",
+  - agrega `drizzle/*.sql` sin `docs/roadmap/migraciones/<tag>.json` en `main` (`docs/roadmap/migraciones-aplicadas.md` se deriva con `npm run docs:migraciones`; flujo completo y pasos MCP de Supabase en `docs/roadmap/migraciones/README.md`), o
+  - toca archivos visuales (`src/**/*.{astro,css,tsx,jsx}`) sin sección `## interface-review` con `Verdict: Approve` y sin hallazgos `HIGH` abiertos (ver `.agents/skills/interface-review/SKILL.md`).
