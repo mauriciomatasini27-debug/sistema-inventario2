@@ -243,6 +243,31 @@ function cifrasComprasProveedores(datos: Registro): Cifra[] {
   return cifras;
 }
 
+function cifrasServiciosGastos(datos: Registro): Cifra[] {
+  const cifras: Cifra[] = [];
+  agregar(cifras, "Total del período", moneda(datos["totalPeriodoCentavos"]));
+  agregar(cifras, "Pagado en período", moneda(datos["pagadoPeriodoCentavos"]));
+  agregar(cifras, "Pendiente total", moneda(datos["pendienteTotalCentavos"]));
+  const vencido = centavos(datos["vencidoTotalCentavos"]);
+  if (vencido !== null && vencido > 0n) {
+    agregar(cifras, "Vencido", formatARS(vencido));
+  }
+  const proximas = entero(datos["cantidadProximas"]);
+  if (proximas !== null) cifras.push({ etiqueta: "Próximos vencimientos", valor: String(proximas) });
+  const servicios = datos["porServicio"];
+  if (Array.isArray(servicios)) {
+    for (const item of servicios) {
+      if (!esRegistro(item)) continue;
+      const servicio = texto(item["servicio"]);
+      const total = moneda(item["totalCentavos"]);
+      if (servicio !== null && total !== null) {
+        cifras.push({ etiqueta: servicio, valor: total });
+      }
+    }
+  }
+  return cifras;
+}
+
 export function cifrasDeHerramienta(
   herramienta: NombreHerramienta,
   datos: unknown,
@@ -256,6 +281,8 @@ export function cifrasDeHerramienta(
       return esRegistro(datos) ? cifrasCompararVentas(datos) : [];
     case "compras_proveedores":
       return esRegistro(datos) ? cifrasComprasProveedores(datos) : [];
+    case "servicios_gastos":
+      return esRegistro(datos) ? cifrasServiciosGastos(datos) : [];
     case "deudores":
       return cifrasDeudores(datos);
     case "stock_bajo":

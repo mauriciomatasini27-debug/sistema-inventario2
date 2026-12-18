@@ -11,6 +11,7 @@ const REPORTES: Record<NombreHerramienta, ReporteOrigen> = {
   ventas_periodo: { href: "/panel#kpi-strip", etiqueta: "resumen del panel" },
   comparar_ventas: { href: "/panel/reportes", etiqueta: "reportes" },
   compras_proveedores: { href: "/panel/proveedores", etiqueta: "proveedores" },
+  servicios_gastos: { href: "/panel/servicios", etiqueta: "servicios" },
   por_vencer: { href: "/panel/productos", etiqueta: "stock y lotes" },
   deudores: { href: "/panel/fiado", etiqueta: "fiado" },
   stock_bajo: { href: "/panel/productos", etiqueta: "stock" },

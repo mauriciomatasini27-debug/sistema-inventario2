@@ -3,6 +3,7 @@ import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { products, sales, stockLots, stockMovements, ticketLines } from "../src/db/schema.js";
 import { supplierInvoices, supplierPayments, suppliers } from "../src/db/schema-proveedores.js";
+import { serviceAccounts, utilityBills } from "../src/db/schema-servicios.js";
 import { saleReturns, ticketDiscounts } from "../src/db/schema-tickets.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { crearLecturasIA } from "../src/lib/repos/ia-lecturas.js";
@@ -26,6 +27,10 @@ const saleA = randomUUID();
 const saleB = randomUUID();
 const facA = randomUUID();
 const facB = randomUUID();
+const ctaServA = randomUUID();
+const ctaServB = randomUUID();
+const billServA = randomUUID();
+const billServB = randomUUID();
 const cuitCompartido = "30711111111";
 const cuitSoloB = "30722222222";
 const keyA = `ias-a-${sufijo}`;
@@ -48,6 +53,8 @@ async function borrarRastro() {
       await db.delete(stockLots).where(inArray(stockLots.sku, [skuCompartido, skuLentoA, skuSoloB]));
       await db.delete(products).where(inArray(products.sku, [skuCompartido, skuLentoA, skuSoloB]));
       await db.delete(suppliers).where(inArray(suppliers.cuit, [cuitCompartido, cuitSoloB]));
+      await db.delete(utilityBills).where(inArray(utilityBills.id, [billServA, billServB]));
+      await db.delete(serviceAccounts).where(inArray(serviceAccounts.id, [ctaServA, ctaServB]));
     });
   }
 }
@@ -125,6 +132,29 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
           createdAt: momento,
         }),
       );
+      await db.insert(serviceAccounts).values(
+        filaPg({
+          id: ctaServA,
+          servicio: "luz",
+          proveedor: "Edenor A",
+          titular: "Comercio A",
+          activa: true,
+          createdAt: momento,
+        }),
+      );
+      await db.insert(utilityBills).values(
+        filaPg({
+          id: billServA,
+          accountId: ctaServA,
+          messageId: `${keyA}-serv`,
+          periodo: "2099-06",
+          vencimiento: "2099-06-20",
+          montoCentavos: 32000n,
+          estado: "pendiente",
+          origen: "pdf_digital",
+          createdAt: momento,
+        }),
+      );
     });
 
     await conTenant(tenantB, async () => {
@@ -198,6 +228,29 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
           createdAt: momento,
         }),
       ]);
+      await db.insert(serviceAccounts).values(
+        filaPg({
+          id: ctaServB,
+          servicio: "gas",
+          proveedor: "Metrogas B",
+          titular: "Comercio B",
+          activa: true,
+          createdAt: momento,
+        }),
+      );
+      await db.insert(utilityBills).values(
+        filaPg({
+          id: billServB,
+          accountId: ctaServB,
+          messageId: `${keyB}-serv`,
+          periodo: "2099-06",
+          vencimiento: "2099-06-22",
+          montoCentavos: 77000n,
+          estado: "pendiente",
+          origen: "pdf_digital",
+          createdAt: momento,
+        }),
+      );
     });
   });
 
@@ -306,6 +359,31 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
         totalCompradoCentavos: "50000",
         cantidadFacturas: 1,
         saldoPendienteCentavos: "35000",
+      },
+    ]);
+  });
+
+  it("servicios_gastos aísla cuentas y facturas de servicios por tenant en TENANT_MODE=shared", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const rA = (await lecturas.servicios_gastos!({ tenantId: tenantA }, {})) as {
+      totalPeriodoCentavos: string;
+      pendienteTotalCentavos: string;
+      cantidadFacturasPeriodo: number;
+      porServicio: Array<{ servicio: string; totalCentavos: string }>;
+      fuente: string;
+    };
+
+    expect(rA.fuente).toBe("db");
+    expect(rA.totalPeriodoCentavos).toBe("32000");
+    expect(rA.pendienteTotalCentavos).toBe("32000");
+    expect(rA.cantidadFacturasPeriodo).toBe(1);
+    expect(rA.porServicio).toEqual([
+      {
+        servicio: "luz",
+        cantidadFacturas: 1,
+        totalCentavos: "32000",
+        pagadoCentavos: "0",
+        pendienteCentavos: "32000",
       },
     ]);
   });

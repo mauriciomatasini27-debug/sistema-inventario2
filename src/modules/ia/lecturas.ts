@@ -1,6 +1,7 @@
 import { fechaAR, mesAR, parseFechaAR, sumarDiasAR, type FechaAR } from "../../lib/fecha-ar.js";
 import { coincideDifuso, normalizarBusqueda } from "../inventario/busqueda.js";
 import { fichaProducto } from "../pricing/precios.js";
+import { derivar_estado, dias_para_vencer, type EstadoGuardado } from "../utilities/facturas_servicios.js";
 
 export interface LineaVentaTop {
   readonly sku: string;
@@ -633,5 +634,213 @@ export function calcularComprasProveedores(input: {
       .slice(0, limite)
       .map(({ saldoBigInt: _, ...rest }) => rest),
     comprasRecientes: comprasEnVista.slice(0, limite),
+  };
+}
+
+export interface CuentaServicioInput {
+  readonly id: string;
+  readonly servicio: string;
+  readonly proveedor: string;
+  readonly alias: string | null;
+}
+
+export interface FacturaServicioInput {
+  readonly id: string;
+  readonly accountId: string;
+  readonly periodo: string;
+  readonly vencimiento: string;
+  readonly montoCentavos: bigint;
+  readonly estado: EstadoGuardado;
+}
+
+export interface ParamsServiciosGastos {
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly servicio?: string;
+  readonly proximosDias?: number;
+  readonly limite?: number;
+}
+
+export interface ServicioResumenIA {
+  readonly servicio: string;
+  readonly cantidadFacturas: number;
+  readonly totalCentavos: string;
+  readonly pagadoCentavos: string;
+  readonly pendienteCentavos: string;
+}
+
+export interface FacturaServicioResumenIA {
+  readonly id: string;
+  readonly servicio: string;
+  readonly proveedor: string;
+  readonly alias: string | null;
+  readonly periodo: string;
+  readonly vencimiento: string;
+  readonly diasParaVencer: number;
+  readonly montoCentavos: string;
+  readonly estado: "pendiente" | "vencida";
+}
+
+export interface ResultadoServiciosGastos {
+  readonly periodo: { readonly desde: string; readonly hasta: string };
+  readonly hoyIso: string;
+  readonly proximosDias: number;
+  readonly totalPeriodoCentavos: string;
+  readonly pagadoPeriodoCentavos: string;
+  readonly pendienteTotalCentavos: string;
+  readonly vencidoTotalCentavos: string;
+  readonly cantidadFacturasPeriodo: number;
+  readonly cantidadProximas: number;
+  readonly cantidadVencidas: number;
+  readonly porServicio: ServicioResumenIA[];
+  readonly proximosVencimientos: FacturaServicioResumenIA[];
+  readonly facturasVencidas: FacturaServicioResumenIA[];
+}
+
+function coincideServicioFiltro(cuenta: CuentaServicioInput, filtro: string): boolean {
+  const consulta = normalizarBusqueda(filtro);
+  if (consulta === "") return true;
+  const campos = [cuenta.servicio, cuenta.proveedor, cuenta.alias ?? ""].filter((c) => c !== "");
+  if (campos.some((c) => normalizarBusqueda(c).includes(consulta))) return true;
+  return coincideDifuso(campos, filtro);
+}
+
+function resumenFacturaServicio(
+  f: FacturaServicioInput,
+  cuenta: CuentaServicioInput | undefined,
+  diasParaVencer: number,
+  estado: "pendiente" | "vencida",
+): FacturaServicioResumenIA {
+  return {
+    id: f.id,
+    servicio: cuenta?.servicio ?? "otro",
+    proveedor: cuenta?.proveedor ?? "Sin proveedor",
+    alias: cuenta?.alias ?? null,
+    periodo: f.periodo,
+    vencimiento: f.vencimiento,
+    diasParaVencer,
+    montoCentavos: f.montoCentavos.toString(),
+    estado,
+  };
+}
+
+function compararPorVencimiento(a: FacturaServicioResumenIA, b: FacturaServicioResumenIA): number {
+  return a.vencimiento < b.vencimiento ? -1 : a.vencimiento > b.vencimiento ? 1 : 0;
+}
+
+export function calcularServiciosGastos(input: {
+  ahora: Date;
+  cuentas: readonly CuentaServicioInput[];
+  facturas: readonly FacturaServicioInput[];
+  params: ParamsServiciosGastos;
+}): ResultadoServiciosGastos {
+  const limite = Math.min(Math.max(input.params.limite ?? 10, 1), 20);
+  const proximosDias = Math.min(Math.max(input.params.proximosDias ?? 15, 1), 90);
+  const hoyIso = fechaAR(input.ahora);
+  const mesActual = mesAR(input.ahora);
+  const tieneRangoExplicito = input.params.desde !== undefined || input.params.hasta !== undefined;
+  const periodo = {
+    desde: input.params.desde ?? (tieneRangoExplicito ? "0000-01-01" : `${mesActual}-01`),
+    hasta: input.params.hasta ?? (tieneRangoExplicito ? "9999-12-31" : `${mesActual}-31`),
+  };
+
+  const cuentasPorId = new Map<string, CuentaServicioInput>();
+  for (const c of input.cuentas) {
+    cuentasPorId.set(c.id, c);
+  }
+
+  const filtroServicio = input.params.servicio?.trim();
+
+  let totalPeriodo = 0n;
+  let pagadoPeriodo = 0n;
+  let pendienteTotal = 0n;
+  let vencidoTotal = 0n;
+  let cantidadFacturasPeriodo = 0;
+
+  const porServicioMap = new Map<
+    string,
+    { servicio: string; cantidadFacturas: number; total: bigint; pagado: bigint; pendiente: bigint }
+  >();
+  const proximasLista: FacturaServicioResumenIA[] = [];
+  const vencidasLista: FacturaServicioResumenIA[] = [];
+
+  for (const f of input.facturas) {
+    const cuenta = cuentasPorId.get(f.accountId);
+    if (filtroServicio) {
+      if (!cuenta || !coincideServicioFiltro(cuenta, filtroServicio)) continue;
+    }
+
+    const servicio = cuenta?.servicio ?? "otro";
+    const estadoVista = derivar_estado({ estado: f.estado, vencimiento: f.vencimiento }, hoyIso);
+    const dias = dias_para_vencer(hoyIso, f.vencimiento);
+
+    if (estadoVista === "pendiente") {
+      pendienteTotal += f.montoCentavos;
+      if (dias >= 0 && dias <= proximosDias) {
+        proximasLista.push(resumenFacturaServicio(f, cuenta, dias, "pendiente"));
+      }
+    } else if (estadoVista === "vencida") {
+      pendienteTotal += f.montoCentavos;
+      vencidoTotal += f.montoCentavos;
+      vencidasLista.push(resumenFacturaServicio(f, cuenta, dias, "vencida"));
+    }
+
+    const periodoDesde = periodo.desde.slice(0, 7);
+    const periodoHasta = periodo.hasta.slice(0, 7);
+    const enPeriodo = f.periodo >= periodoDesde && f.periodo <= periodoHasta;
+    if (enPeriodo) {
+      totalPeriodo += f.montoCentavos;
+      cantidadFacturasPeriodo += 1;
+      if (estadoVista === "pagada") pagadoPeriodo += f.montoCentavos;
+
+      const entry = porServicioMap.get(servicio) ?? {
+        servicio,
+        cantidadFacturas: 0,
+        total: 0n,
+        pagado: 0n,
+        pendiente: 0n,
+      };
+      entry.cantidadFacturas += 1;
+      entry.total += f.montoCentavos;
+      if (estadoVista === "pagada") {
+        entry.pagado += f.montoCentavos;
+      } else {
+        entry.pendiente += f.montoCentavos;
+      }
+      porServicioMap.set(servicio, entry);
+    }
+  }
+
+  proximasLista.sort(compararPorVencimiento);
+  vencidasLista.sort(compararPorVencimiento);
+
+  const porServicio: ServicioResumenIA[] = [...porServicioMap.values()]
+    .sort((a, b) => {
+      if (a.total !== b.total) return a.total > b.total ? -1 : 1;
+      return a.servicio.localeCompare(b.servicio, "es");
+    })
+    .slice(0, limite)
+    .map((item) => ({
+      servicio: item.servicio,
+      cantidadFacturas: item.cantidadFacturas,
+      totalCentavos: item.total.toString(),
+      pagadoCentavos: item.pagado.toString(),
+      pendienteCentavos: item.pendiente.toString(),
+    }));
+
+  return {
+    periodo,
+    hoyIso,
+    proximosDias,
+    totalPeriodoCentavos: totalPeriodo.toString(),
+    pagadoPeriodoCentavos: pagadoPeriodo.toString(),
+    pendienteTotalCentavos: pendienteTotal.toString(),
+    vencidoTotalCentavos: vencidoTotal.toString(),
+    cantidadFacturasPeriodo,
+    cantidadProximas: proximasLista.length,
+    cantidadVencidas: vencidasLista.length,
+    porServicio,
+    proximosVencimientos: proximasLista.slice(0, limite),
+    facturasVencidas: vencidasLista.slice(0, limite),
   };
 }

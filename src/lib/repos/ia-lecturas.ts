@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { products, sales, stockLots, stockMovements, ticketLines } from "../../db/schema.js";
 import { supplierInvoices, supplierPayments, suppliers } from "../../db/schema-proveedores.js";
+import { serviceAccounts, utilityBills } from "../../db/schema-servicios.js";
 import { saleReturns, ticketDiscounts } from "../../db/schema-tickets.js";
 import type { LecturasIA } from "../../modules/ia/asistente.js";
 import { mesAR } from "../fecha-ar.js";
@@ -12,27 +13,33 @@ import { construirResumen } from "../panel-resumen.js";
 import {
   calcularComprasProveedores,
   calcularRotacionLenta,
+  calcularServiciosGastos,
   calcularTopProductos,
   compararPeriodosVentas,
   margenDeProducto,
   productosMenorMargen,
   resolverPeriodosComparativa,
   buscarProductoPorTexto,
+  type CuentaServicioInput,
   type DevolucionTop,
   type FacturaCompraInput,
+  type FacturaServicioInput,
   type LineaVentaTop,
   type MovimientoRotacion,
   type PagoCompraInput,
   type ParamsComparativaVentas,
   type ParamsComprasProveedores,
+  type ParamsServiciosGastos,
   type ProductoCatalogoCosto,
   type ProductoStock,
   type ProveedorCompraInput,
 } from "../../modules/ia/lecturas.js";
 import { coincideDifuso, normalizarBusqueda } from "../../modules/inventario/busqueda.js";
 import {
+  crearAlmacenCuentasServicio,
   crearAlmacenDevolucionVistos,
   crearAlmacenFacturasProv,
+  crearAlmacenFacturasServicio,
   crearAlmacenLotes,
   crearAlmacenPagosProv,
   crearAlmacenProductos,
@@ -434,6 +441,79 @@ async function leerComprasProveedores(): Promise<{
   }
 }
 
+function serviciosGastosMemoria(): {
+  cuentas: CuentaServicioInput[];
+  facturas: FacturaServicioInput[];
+  fuente: Fuente;
+} {
+  const cuentas: CuentaServicioInput[] = [];
+  for (const c of crearAlmacenCuentasServicio().comoMapaSoloLectura().values()) {
+    cuentas.push({
+      id: c.id,
+      servicio: c.servicio,
+      proveedor: c.proveedor,
+      alias: c.alias,
+    });
+  }
+  const facturas: FacturaServicioInput[] = [];
+  for (const f of crearAlmacenFacturasServicio().comoMapaSoloLectura().values()) {
+    facturas.push({
+      id: f.id,
+      accountId: f.accountId,
+      periodo: f.periodo,
+      vencimiento: f.vencimiento,
+      montoCentavos: f.montoCentavos,
+      estado: f.estado,
+    });
+  }
+  return { cuentas, facturas, fuente: "memoria" };
+}
+
+async function leerServiciosGastos(): Promise<{
+  cuentas: CuentaServicioInput[];
+  facturas: FacturaServicioInput[];
+  fuente: Fuente;
+}> {
+  const db = dbVivaTenant();
+  if (!db) return serviciosGastosMemoria();
+  try {
+    const [filasCuentas, filasFacturas] = await Promise.all([
+      db
+        .select({
+          id: serviceAccounts.id,
+          servicio: serviceAccounts.servicio,
+          proveedor: serviceAccounts.proveedor,
+          alias: serviceAccounts.alias,
+        })
+        .from(serviceAccounts)
+        .where(dondeTenant(serviceAccounts.tenantId)),
+      db
+        .select({
+          id: utilityBills.id,
+          accountId: utilityBills.accountId,
+          periodo: utilityBills.periodo,
+          vencimiento: utilityBills.vencimiento,
+          montoCentavos: utilityBills.montoCentavos,
+          estado: utilityBills.estado,
+        })
+        .from(utilityBills)
+        .where(dondeTenant(utilityBills.tenantId)),
+    ]);
+    return {
+      cuentas: filasCuentas,
+      facturas: filasFacturas.map((f) => ({
+        ...f,
+        montoCentavos: BigInt(f.montoCentavos),
+        estado: f.estado === "pagada" ? "pagada" : "pendiente",
+      })),
+      fuente: "db",
+    };
+  } catch (e) {
+    crearAlmacenFacturasServicio().anteFalloPersistencia(e);
+    return serviciosGastosMemoria();
+  }
+}
+
 export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
   const ahora = opts.ahora ?? (() => new Date());
   return {
@@ -546,6 +626,26 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
               ...(typeof p.desde === "string" ? { desde: p.desde } : {}),
               ...(typeof p.hasta === "string" ? { hasta: p.hasta } : {}),
               ...(typeof p.proveedor === "string" ? { proveedor: p.proveedor } : {}),
+              ...(typeof p.limite === "number" ? { limite: p.limite } : {}),
+            },
+          }),
+          fuente: datos.fuente,
+        };
+      }),
+    servicios_gastos: (ctx, params) =>
+      conTenant(ctx.tenantId, async () => {
+        const p = typeof params === "object" && params !== null ? (params as ParamsServiciosGastos) : {};
+        const datos = await leerServiciosGastos();
+        return {
+          ...calcularServiciosGastos({
+            ahora: ahora(),
+            cuentas: datos.cuentas,
+            facturas: datos.facturas,
+            params: {
+              ...(typeof p.desde === "string" ? { desde: p.desde } : {}),
+              ...(typeof p.hasta === "string" ? { hasta: p.hasta } : {}),
+              ...(typeof p.servicio === "string" ? { servicio: p.servicio } : {}),
+              ...(typeof p.proximosDias === "number" ? { proximosDias: p.proximosDias } : {}),
               ...(typeof p.limite === "number" ? { limite: p.limite } : {}),
             },
           }),

@@ -488,6 +488,7 @@ const PALABRAS_FAKE_HERRAMIENTA: ReadonlyArray<readonly [RegExp, string]> = [
   [/vend[a-z]*\s+m[aá]s|top/, "top_productos"],
   [/compar[a-z]* ventas|ventas.*vs|mes.*anterior|semana.*pasada/, "comparar_ventas"],
   [/proveedor|compra|mercader/, "compras_proveedores"],
+  [/servicio|luz|gas|agua|internet|gasto/, "servicios_gastos"],
   [/vend[ií]|ventas|facturaci/, "ventas_periodo"],
   [/stock|reponer/, "stock_bajo"],
   [/debe|deudor|fiado/, "deudores"],
