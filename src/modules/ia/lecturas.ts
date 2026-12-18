@@ -377,3 +377,261 @@ export function compararPeriodosVentas(input: {
     tendencia,
   };
 }
+
+export interface ProveedorCompraInput {
+  readonly cuit: string;
+  readonly nombre: string;
+}
+
+export interface FacturaCompraInput {
+  readonly id: string;
+  readonly supplierCuit: string;
+  readonly nombreProveedor: string | null;
+  readonly tipo: string;
+  readonly fechaIso: string;
+  readonly totalCentavos: bigint;
+  readonly compensatoriaDe: string | null;
+}
+
+export interface PagoCompraInput {
+  readonly facturaId: string | null;
+  readonly supplierCuit: string;
+  readonly montoCentavos: bigint;
+}
+
+export interface ParamsComprasProveedores {
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly proveedor?: string;
+  readonly limite?: number;
+}
+
+export interface ProveedorResumenIA {
+  readonly cuit: string;
+  readonly nombre: string;
+  readonly totalCompradoCentavos: string;
+  readonly cantidadFacturas: number;
+  readonly saldoPendienteCentavos: string;
+}
+
+export interface CompraProveedorItemIA {
+  readonly id: string;
+  readonly cuit: string;
+  readonly nombreProveedor: string;
+  readonly fechaIso: string;
+  readonly totalCentavos: string;
+  readonly saldoPendienteCentavos: string;
+}
+
+export type FacturaPendienteIA = CompraProveedorItemIA;
+export type CompraRecienteIA = CompraProveedorItemIA;
+
+export interface ResultadoComprasProveedores {
+  readonly periodo: { readonly desde: string; readonly hasta: string };
+  readonly totalCompradoCentavos: string;
+  readonly cantidadFacturas: number;
+  readonly saldoPendienteCentavos: string;
+  readonly porProveedor: ProveedorResumenIA[];
+  readonly facturasPendientes: FacturaPendienteIA[];
+  readonly comprasRecientes: CompraRecienteIA[];
+}
+
+function normalizarCuitSimple(valor: string): string {
+  return valor.replace(/\D/g, "");
+}
+
+function coincideProveedorFiltro(
+  cuit: string,
+  nombre: string,
+  filtro: string,
+): boolean {
+  const consulta = normalizarBusqueda(filtro);
+  const digitosFiltro = normalizarCuitSimple(filtro);
+  if (digitosFiltro.length >= 4 && normalizarCuitSimple(cuit).includes(digitosFiltro)) {
+    return true;
+  }
+  if (consulta !== "" && normalizarBusqueda(nombre).includes(consulta)) {
+    return true;
+  }
+  return coincideDifuso([nombre], filtro);
+}
+
+export function calcularComprasProveedores(input: {
+  ahora: Date;
+  proveedores: readonly ProveedorCompraInput[];
+  facturas: readonly FacturaCompraInput[];
+  pagos: readonly PagoCompraInput[];
+  params: ParamsComprasProveedores;
+}): ResultadoComprasProveedores {
+  const limite = Math.min(Math.max(input.params.limite ?? 10, 1), 20);
+  const filtroProveedor = input.params.proveedor?.trim();
+  const tieneRangoExplicito = input.params.desde !== undefined || input.params.hasta !== undefined;
+  const periodo = {
+    desde: input.params.desde ?? (tieneRangoExplicito ? "0000-01-01" : `${mesAR(input.ahora)}-01`),
+    hasta: input.params.hasta ?? (tieneRangoExplicito ? "9999-12-31" : fechaAR(input.ahora)),
+  };
+
+  const nombresPorCuit = new Map<string, string>();
+  for (const p of input.proveedores) {
+    nombresPorCuit.set(normalizarCuitSimple(p.cuit), p.nombre);
+  }
+  for (const f of input.facturas) {
+    const cuit = normalizarCuitSimple(f.supplierCuit);
+    if (!nombresPorCuit.has(cuit) && f.nombreProveedor) {
+      nombresPorCuit.set(cuit, f.nombreProveedor);
+    }
+  }
+
+  let cuitsPermitidos: Set<string> | null = null;
+  if (filtroProveedor) {
+    cuitsPermitidos = new Set<string>();
+    for (const [cuit, nombre] of nombresPorCuit.entries()) {
+      if (coincideProveedorFiltro(cuit, nombre, filtroProveedor)) {
+        cuitsPermitidos.add(cuit);
+      }
+    }
+  }
+
+  const compensadas = new Set<string>();
+  for (const f of input.facturas) {
+    if (f.tipo === "nota_credito" && f.compensatoriaDe) {
+      compensadas.add(f.compensatoriaDe);
+    }
+  }
+
+  const facturasActivas = input.facturas.filter((f) => {
+    if (f.tipo !== "factura" || compensadas.has(f.id)) return false;
+    const cuit = normalizarCuitSimple(f.supplierCuit);
+    return cuitsPermitidos === null || cuitsPermitidos.has(cuit);
+  });
+
+  const pagadoPorFactura = new Map<string, bigint>();
+  const pagadoPorCuit = new Map<string, bigint>();
+  for (const pago of input.pagos) {
+    if (pago.facturaId && compensadas.has(pago.facturaId)) continue;
+    const cuit = normalizarCuitSimple(pago.supplierCuit);
+    if (cuitsPermitidos !== null && !cuitsPermitidos.has(cuit)) continue;
+    pagadoPorCuit.set(cuit, (pagadoPorCuit.get(cuit) ?? 0n) + pago.montoCentavos);
+    if (pago.facturaId) {
+      pagadoPorFactura.set(
+        pago.facturaId,
+        (pagadoPorFactura.get(pago.facturaId) ?? 0n) + pago.montoCentavos,
+      );
+    }
+  }
+
+  const resumenPorCuit = new Map<
+    string,
+    {
+      cuit: string;
+      nombre: string;
+      totalComprado: bigint;
+      cantidadFacturas: number;
+      facturadoTotal: bigint;
+    }
+  >();
+
+  let totalCompradoPeriodo = 0n;
+  let cantidadFacturasPeriodo = 0;
+  let facturadoGlobal = 0n;
+
+  const facturasPendientesLista: Array<FacturaPendienteIA & { saldoBigInt: bigint }> = [];
+  const comprasEnVista: CompraRecienteIA[] = [];
+
+  for (const f of facturasActivas) {
+    const cuit = normalizarCuitSimple(f.supplierCuit);
+    const nombre = nombresPorCuit.get(cuit) ?? f.nombreProveedor ?? cuit;
+    const enPeriodo = f.fechaIso >= periodo.desde && f.fechaIso <= periodo.hasta;
+
+    const entry = resumenPorCuit.get(cuit) ?? {
+      cuit,
+      nombre,
+      totalComprado: 0n,
+      cantidadFacturas: 0,
+      facturadoTotal: 0n,
+    };
+    entry.facturadoTotal += f.totalCentavos;
+    facturadoGlobal += f.totalCentavos;
+
+    if (enPeriodo) {
+      entry.totalComprado += f.totalCentavos;
+      entry.cantidadFacturas += 1;
+      totalCompradoPeriodo += f.totalCentavos;
+      cantidadFacturasPeriodo += 1;
+    }
+    resumenPorCuit.set(cuit, entry);
+
+    const pagadoFactura = pagadoPorFactura.get(f.id) ?? 0n;
+    const saldoFactura = f.totalCentavos > pagadoFactura ? f.totalCentavos - pagadoFactura : 0n;
+
+    if (saldoFactura > 0n) {
+      facturasPendientesLista.push({
+        id: f.id,
+        cuit,
+        nombreProveedor: nombre,
+        fechaIso: f.fechaIso,
+        totalCentavos: f.totalCentavos.toString(),
+        saldoPendienteCentavos: saldoFactura.toString(),
+        saldoBigInt: saldoFactura,
+      });
+    }
+
+    if (!tieneRangoExplicito || enPeriodo) {
+      comprasEnVista.push({
+        id: f.id,
+        cuit,
+        nombreProveedor: nombre,
+        fechaIso: f.fechaIso,
+        totalCentavos: f.totalCentavos.toString(),
+        saldoPendienteCentavos: saldoFactura.toString(),
+      });
+    }
+  }
+
+  let pagadoGlobal = 0n;
+  for (const cuit of resumenPorCuit.keys()) {
+    pagadoGlobal += pagadoPorCuit.get(cuit) ?? 0n;
+  }
+  const saldoPendienteGlobal = facturadoGlobal - pagadoGlobal;
+
+  const porProveedor: ProveedorResumenIA[] = [...resumenPorCuit.values()]
+    .map((item) => {
+      const pagado = pagadoPorCuit.get(item.cuit) ?? 0n;
+      const saldo = item.facturadoTotal - pagado;
+      return {
+        cuit: item.cuit,
+        nombre: item.nombre,
+        totalCompradoCentavos: item.totalComprado.toString(),
+        cantidadFacturas: item.cantidadFacturas,
+        saldoPendienteCentavos: saldo.toString(),
+        _ordenCompra: item.totalComprado,
+        _ordenSaldo: saldo,
+      };
+    })
+    .sort((a, b) => {
+      if (a._ordenCompra !== b._ordenCompra) return a._ordenCompra > b._ordenCompra ? -1 : 1;
+      if (a._ordenSaldo !== b._ordenSaldo) return a._ordenSaldo > b._ordenSaldo ? -1 : 1;
+      return a.nombre.localeCompare(b.nombre, "es");
+    })
+    .slice(0, limite)
+    .map(({ _ordenCompra: _, _ordenSaldo: __, ...rest }) => rest);
+
+  facturasPendientesLista.sort((a, b) => {
+    if (a.fechaIso !== b.fechaIso) return a.fechaIso > b.fechaIso ? -1 : 1;
+    return a.saldoBigInt > b.saldoBigInt ? -1 : 1;
+  });
+
+  comprasEnVista.sort((a, b) => (a.fechaIso !== b.fechaIso ? (a.fechaIso > b.fechaIso ? -1 : 1) : 0));
+
+  return {
+    periodo,
+    totalCompradoCentavos: totalCompradoPeriodo.toString(),
+    cantidadFacturas: cantidadFacturasPeriodo,
+    saldoPendienteCentavos: saldoPendienteGlobal.toString(),
+    porProveedor,
+    facturasPendientes: facturasPendientesLista
+      .slice(0, limite)
+      .map(({ saldoBigInt: _, ...rest }) => rest),
+    comprasRecientes: comprasEnVista.slice(0, limite),
+  };
+}

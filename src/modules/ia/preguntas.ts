@@ -17,6 +17,10 @@ const PLANTILLAS: Record<NombreHerramienta, readonly string[]> = {
     "¿Cómo vienen las ventas este mes vs. el anterior?",
     "¿Cómo fueron las ventas esta semana vs. la pasada?",
   ],
+  compras_proveedores: [
+    "¿Cuánto compré a proveedores este mes?",
+    "¿Qué facturas de proveedores tengo pendientes?",
+  ],
   por_vencer: ["¿Qué está por vencer?", "¿Qué productos vencen pronto?"],
   deudores: ["¿Quién me debe más?", "¿Cómo está el fiado?"],
   stock_bajo: ["¿Qué productos tienen stock bajo?", "¿Qué me falta reponer?"],

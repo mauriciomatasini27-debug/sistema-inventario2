@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { products, sales, stockLots, stockMovements, ticketLines } from "../src/db/schema.js";
+import { supplierInvoices, supplierPayments, suppliers } from "../src/db/schema-proveedores.js";
 import { saleReturns, ticketDiscounts } from "../src/db/schema-tickets.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { crearLecturasIA } from "../src/lib/repos/ia-lecturas.js";
@@ -23,6 +24,10 @@ const prodB1 = randomUUID();
 const prodB2 = randomUUID();
 const saleA = randomUUID();
 const saleB = randomUUID();
+const facA = randomUUID();
+const facB = randomUUID();
+const cuitCompartido = "30711111111";
+const cuitSoloB = "30722222222";
 const keyA = `ias-a-${sufijo}`;
 const keyB = `ias-b-${sufijo}`;
 const momento = new Date("2099-06-15T12:00:00.000Z");
@@ -42,6 +47,7 @@ async function borrarRastro() {
       await db.delete(sales).where(inArray(sales.id, [saleA, saleB]));
       await db.delete(stockLots).where(inArray(stockLots.sku, [skuCompartido, skuLentoA, skuSoloB]));
       await db.delete(products).where(inArray(products.sku, [skuCompartido, skuLentoA, skuSoloB]));
+      await db.delete(suppliers).where(inArray(suppliers.cuit, [cuitCompartido, cuitSoloB]));
     });
   }
 }
@@ -91,6 +97,34 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
       await db.insert(stockMovements).values(
         filaPg({ idemKey: keyA, sku: skuCompartido, delta: -4, tipo: "VENTA", createdAt: momento }),
       );
+      await db.insert(suppliers).values(
+        filaPg({ cuit: cuitCompartido, nombre: "Proveedor A", activo: true, createdAt: momento }),
+      );
+      await db.insert(supplierInvoices).values(
+        filaPg({
+          id: facA,
+          idempotencyKey: `${keyA}-fac`,
+          supplierCuit: cuitCompartido,
+          nombreProveedor: "Proveedor A",
+          tipo: "factura",
+          fechaIso: "2099-06-15",
+          totalCentavos: 50000n,
+          items: [],
+          creadoPor: "test",
+          createdAt: momento,
+        }),
+      );
+      await db.insert(supplierPayments).values(
+        filaPg({
+          idempotencyKey: `${keyA}-pag`,
+          facturaId: facA,
+          supplierCuit: cuitCompartido,
+          montoCentavos: 15000n,
+          metodo: "Efectivo",
+          creadoPor: "test",
+          createdAt: momento,
+        }),
+      );
     });
 
     await conTenant(tenantB, async () => {
@@ -134,6 +168,35 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
       await db.insert(stockMovements).values([
         filaPg({ idemKey: keyB, sku: skuLentoA, delta: -3, tipo: "VENTA", createdAt: momento }),
         filaPg({ idemKey: `${keyB}-dev`, sku: skuCompartido, delta: 2, tipo: "COMPENSATORIO", createdAt: momento }),
+      ]);
+      await db.insert(suppliers).values([
+        filaPg({ cuit: cuitCompartido, nombre: "Proveedor B", activo: true, createdAt: momento }),
+        filaPg({ cuit: cuitSoloB, nombre: "Solo B", activo: true, createdAt: momento }),
+      ]);
+      await db.insert(supplierInvoices).values([
+        filaPg({
+          id: facB,
+          idempotencyKey: `${keyB}-fac`,
+          supplierCuit: cuitCompartido,
+          nombreProveedor: "Proveedor B",
+          tipo: "factura",
+          fechaIso: "2099-06-15",
+          totalCentavos: 90000n,
+          items: [],
+          creadoPor: "test",
+          createdAt: momento,
+        }),
+        filaPg({
+          idempotencyKey: `${keyB}-fac-2`,
+          supplierCuit: cuitSoloB,
+          nombreProveedor: "Solo B",
+          tipo: "factura",
+          fechaIso: "2099-06-15",
+          totalCentavos: 40000n,
+          items: [],
+          creadoPor: "test",
+          createdAt: momento,
+        }),
       ]);
     });
   });
@@ -220,5 +283,30 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
       tendencia: "subio",
       fuente: "db",
     });
+  });
+
+  it("compras_proveedores aísla proveedores, facturas y pagos por tenant en TENANT_MODE=shared", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const rA = (await lecturas.compras_proveedores!({ tenantId: tenantA }, {})) as {
+      totalCompradoCentavos: string;
+      cantidadFacturas: number;
+      saldoPendienteCentavos: string;
+      porProveedor: Array<{ cuit: string; nombre: string; totalCompradoCentavos: string; saldoPendienteCentavos: string }>;
+      fuente: string;
+    };
+
+    expect(rA.fuente).toBe("db");
+    expect(rA.totalCompradoCentavos).toBe("50000");
+    expect(rA.cantidadFacturas).toBe(1);
+    expect(rA.saldoPendienteCentavos).toBe("35000");
+    expect(rA.porProveedor).toEqual([
+      {
+        cuit: cuitCompartido,
+        nombre: "Proveedor A",
+        totalCompradoCentavos: "50000",
+        cantidadFacturas: 1,
+        saldoPendienteCentavos: "35000",
+      },
+    ]);
   });
 });

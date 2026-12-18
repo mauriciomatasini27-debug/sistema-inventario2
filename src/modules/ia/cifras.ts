@@ -219,6 +219,30 @@ function cifrasCompararVentas(datos: Registro): Cifra[] {
   return cifras;
 }
 
+function cifrasComprasProveedores(datos: Registro): Cifra[] {
+  const cifras: Cifra[] = [];
+  agregar(cifras, "Total comprado", moneda(datos["totalCompradoCentavos"]));
+  agregar(cifras, "Saldo pendiente", moneda(datos["saldoPendienteCentavos"]));
+  const cantidad = entero(datos["cantidadFacturas"]);
+  if (cantidad !== null) cifras.push({ etiqueta: "Facturas", valor: String(cantidad) });
+  const proveedores = datos["porProveedor"];
+  if (Array.isArray(proveedores)) {
+    for (const item of proveedores) {
+      if (!esRegistro(item)) continue;
+      const nombre = texto(item["nombre"]) ?? texto(item["cuit"]);
+      if (nombre === null) continue;
+      const comprado = moneda(item["totalCompradoCentavos"]);
+      const pendiente = moneda(item["saldoPendienteCentavos"]);
+      if (comprado !== null && pendiente !== null) {
+        cifras.push({ etiqueta: nombre, valor: `${comprado} (pend. ${pendiente})` });
+      } else if (comprado !== null || pendiente !== null) {
+        cifras.push({ etiqueta: nombre, valor: comprado ?? pendiente ?? "" });
+      }
+    }
+  }
+  return cifras;
+}
+
 export function cifrasDeHerramienta(
   herramienta: NombreHerramienta,
   datos: unknown,
@@ -230,6 +254,8 @@ export function cifrasDeHerramienta(
       return esRegistro(datos) ? cifrasVentas(datos) : [];
     case "comparar_ventas":
       return esRegistro(datos) ? cifrasCompararVentas(datos) : [];
+    case "compras_proveedores":
+      return esRegistro(datos) ? cifrasComprasProveedores(datos) : [];
     case "deudores":
       return cifrasDeudores(datos);
     case "stock_bajo":

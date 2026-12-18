@@ -23,11 +23,12 @@ describe("DASH-S7 preguntas sugeridas", () => {
     const preguntas = preguntasSugeridas(lecturas, "dueno");
 
     expect(preguntas).toHaveLength(12);
-    expect(conectadas.size).toBe(9);
+    expect(conectadas.size).toBe(10);
     expect(new Set(preguntas.map((p) => p.herramienta))).toEqual(conectadas);
-    expect(preguntas.slice(0, 9).map((p) => p.herramienta)).toEqual([
+    expect(preguntas.slice(0, 10).map((p) => p.herramienta)).toEqual([
       "top_productos",
       "comparar_ventas",
+      "compras_proveedores",
       "ventas_periodo",
       "por_vencer",
       "deudores",
@@ -36,10 +37,9 @@ describe("DASH-S7 preguntas sugeridas", () => {
       "caja_dia",
       "rotacion_lenta",
     ]);
-    expect(preguntas.slice(9).map((p) => p.texto)).toEqual([
+    expect(preguntas.slice(10).map((p) => p.texto)).toEqual([
       "¿Cuáles son los productos más vendidos?",
       "¿Cómo fueron las ventas esta semana vs. la pasada?",
-      "¿Cómo vienen las ventas del mes?",
     ]);
     for (const pregunta of preguntas) {
       expect(conectadas.has(pregunta.herramienta)).toBe(true);

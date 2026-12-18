@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { products, sales, stockLots, stockMovements, ticketLines } from "../../db/schema.js";
+import { supplierInvoices, supplierPayments, suppliers } from "../../db/schema-proveedores.js";
 import { saleReturns, ticketDiscounts } from "../../db/schema-tickets.js";
 import type { LecturasIA } from "../../modules/ia/asistente.js";
 import { mesAR } from "../fecha-ar.js";
@@ -9,6 +10,7 @@ import { dondeTenant } from "../tenant-scope.js";
 import { listarTodosLosDescuentosTicket, listarTodasLasLineasTicket } from "../ticket-memoria.js";
 import { construirResumen } from "../panel-resumen.js";
 import {
+  calcularComprasProveedores,
   calcularRotacionLenta,
   calcularTopProductos,
   compararPeriodosVentas,
@@ -17,18 +19,25 @@ import {
   resolverPeriodosComparativa,
   buscarProductoPorTexto,
   type DevolucionTop,
+  type FacturaCompraInput,
   type LineaVentaTop,
   type MovimientoRotacion,
+  type PagoCompraInput,
   type ParamsComparativaVentas,
+  type ParamsComprasProveedores,
   type ProductoCatalogoCosto,
   type ProductoStock,
+  type ProveedorCompraInput,
 } from "../../modules/ia/lecturas.js";
 import { coincideDifuso, normalizarBusqueda } from "../../modules/inventario/busqueda.js";
 import {
   crearAlmacenDevolucionVistos,
+  crearAlmacenFacturasProv,
   crearAlmacenLotes,
+  crearAlmacenPagosProv,
   crearAlmacenProductos,
   crearAlmacenStock,
+  crearAlmacenSuppliers,
   crearListaMovimientosStock,
 } from "./_almacen.js";
 import { obtenerBalance } from "./caja.js";
@@ -345,6 +354,86 @@ async function leerVentasComparativa(
   };
 }
 
+function comprasProveedoresMemoria(): {
+  proveedores: ProveedorCompraInput[];
+  facturas: FacturaCompraInput[];
+  pagos: PagoCompraInput[];
+  fuente: Fuente;
+} {
+  const proveedores: ProveedorCompraInput[] = [];
+  for (const s of crearAlmacenSuppliers().comoMapaSoloLectura().values()) {
+    proveedores.push({ cuit: s.cuit, nombre: s.nombre });
+  }
+  const facturas: FacturaCompraInput[] = [];
+  for (const f of crearAlmacenFacturasProv().comoMapaSoloLectura().values()) {
+    facturas.push({
+      id: f.id,
+      supplierCuit: f.supplierCuit,
+      nombreProveedor: f.nombreProveedor,
+      tipo: f.tipo,
+      fechaIso: f.fechaIso,
+      totalCentavos: f.totalCentavos,
+      compensatoriaDe: f.compensatoriaDe,
+    });
+  }
+  const pagos: PagoCompraInput[] = [];
+  for (const p of crearAlmacenPagosProv().comoMapaSoloLectura().values()) {
+    pagos.push({
+      facturaId: p.facturaId,
+      supplierCuit: p.supplierCuit,
+      montoCentavos: p.montoCentavos,
+    });
+  }
+  return { proveedores, facturas, pagos, fuente: "memoria" };
+}
+
+async function leerComprasProveedores(): Promise<{
+  proveedores: ProveedorCompraInput[];
+  facturas: FacturaCompraInput[];
+  pagos: PagoCompraInput[];
+  fuente: Fuente;
+}> {
+  const db = dbVivaTenant();
+  if (!db) return comprasProveedoresMemoria();
+  try {
+    const [filasProv, filasFac, filasPag] = await Promise.all([
+      db
+        .select({ cuit: suppliers.cuit, nombre: suppliers.nombre })
+        .from(suppliers)
+        .where(dondeTenant(suppliers.tenantId)),
+      db
+        .select({
+          id: supplierInvoices.id,
+          supplierCuit: supplierInvoices.supplierCuit,
+          nombreProveedor: supplierInvoices.nombreProveedor,
+          tipo: supplierInvoices.tipo,
+          fechaIso: supplierInvoices.fechaIso,
+          totalCentavos: supplierInvoices.totalCentavos,
+          compensatoriaDe: supplierInvoices.compensatoriaDe,
+        })
+        .from(supplierInvoices)
+        .where(dondeTenant(supplierInvoices.tenantId)),
+      db
+        .select({
+          facturaId: supplierPayments.facturaId,
+          supplierCuit: supplierPayments.supplierCuit,
+          montoCentavos: supplierPayments.montoCentavos,
+        })
+        .from(supplierPayments)
+        .where(dondeTenant(supplierPayments.tenantId)),
+    ]);
+    return {
+      proveedores: filasProv,
+      facturas: filasFac,
+      pagos: filasPag,
+      fuente: "db",
+    };
+  } catch (e) {
+    crearAlmacenFacturasProv().anteFalloPersistencia(e);
+    return comprasProveedoresMemoria();
+  }
+}
+
 export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
   const ahora = opts.ahora ?? (() => new Date());
   return {
@@ -441,6 +530,26 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
             periodoB,
           }),
           fuente,
+        };
+      }),
+    compras_proveedores: (ctx, params) =>
+      conTenant(ctx.tenantId, async () => {
+        const p = typeof params === "object" && params !== null ? (params as ParamsComprasProveedores) : {};
+        const datos = await leerComprasProveedores();
+        return {
+          ...calcularComprasProveedores({
+            ahora: ahora(),
+            proveedores: datos.proveedores,
+            facturas: datos.facturas,
+            pagos: datos.pagos,
+            params: {
+              ...(typeof p.desde === "string" ? { desde: p.desde } : {}),
+              ...(typeof p.hasta === "string" ? { hasta: p.hasta } : {}),
+              ...(typeof p.proveedor === "string" ? { proveedor: p.proveedor } : {}),
+              ...(typeof p.limite === "number" ? { limite: p.limite } : {}),
+            },
+          }),
+          fuente: datos.fuente,
         };
       }),
     top_productos: (ctx, params) =>
