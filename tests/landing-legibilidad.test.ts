@@ -59,15 +59,11 @@ function clases(src: string): string[] {
 }
 
 const ARCHIVO: Partial<Record<LandingBeat["id"], string>> = {
-  problema: "Problema.astro",
-  contraste: "Contraste.astro",
   circuito: "Circuito.astro",
+  contraste: "Contraste.astro",
   planes: "Planes.astro",
-  checklist: "Checklist.astro",
-  publico: "Publico.astro",
   faq: "Faq.astro",
   contacto: "Contacto.astro",
-  fiscal: "Nota.astro",
 };
 
 function seccionesCon(variant: "dark" | "linen" | "white"): string[] {

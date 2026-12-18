@@ -41,11 +41,10 @@ export interface Business {
 
 export const business: Business = {
   marca: "ModoOps",
-  heroTitulo: "Stock en tiempo real",
-  heroSubtitulo: "1 almacén, 1 caja y venta celular",
+  heroTitulo: "Tu kiosco en orden, solo con tu celular",
+  heroSubtitulo:
+    "Sin comprar PC ni lector de barras: escaneá con la cámara, cobrá, controlá stock y cerrá la caja desde tu celular. Si tenés PC, también sincroniza.",
   contacto: {
-    // E13-R1: teléfono y email reales 2026-10-12. wa de ejemplo con formato
-    // móvil AR (549 + número). Confirmar que recibe WhatsApp antes del ship.
     telefono: "+54 3547 53-2008",
     email: "mauriciomatasini27@gmail.com",
     wa: "https://wa.me/5493547532008",
@@ -57,8 +56,8 @@ export const business: Business = {
       precioUnico: formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico),
       features: [
         "Solo Dueño (sin empleados adicionales).",
-        "Inventario, caja y venta desde el celular.",
-        "Alertas de stock por email.",
+        "Inventario, caja, escáner con cámara y venta desde el celular o PC.",
+        "Alertas de stock mínimo por email.",
         "Sin consultas de stock por WhatsApp (disponibles en Plus y Pro).",
       ],
     },
@@ -69,9 +68,9 @@ export const business: Business = {
       destacado: true,
       features: [
         "Hasta 2 empleados adicionales al Dueño.",
-        `Todo lo de Básico, más hasta ${CUPOS_WHATSAPP_MENSUALES.plus} consultas de WhatsApp al mes.`,
-        "Alertas de stock por WhatsApp.",
-        `Bot adaptado a tu rubro (kiosco) y Asistente IA (hasta ${CUPO_ASISTENTE_POR_DEFECTO} consultas/mes).`,
+        `Todo lo de Básico, más hasta ${CUPOS_WHATSAPP_MENSUALES.plus} consultas y alertas por WhatsApp al mes.`,
+        `Bot de rubro (kiosco) y Asistente IA (hasta ${CUPO_ASISTENTE_POR_DEFECTO} consultas/mes).`,
+        "Costos y márgenes bloqueados exclusivamente para el Dueño.",
       ],
     },
     {
@@ -79,11 +78,11 @@ export const business: Business = {
       nombre: "Pro",
       precioUnico: "A medida",
       features: [
-        "Todo lo de Plus, con cupo de empleados a medida (más de 2 o ilimitados).",
-        "Módulos de rubro avanzados (PyME / Fábrica / flujos a medida).",
-        `Hasta ${CUPOS_WHATSAPP_MENSUALES.pro} consultas de WhatsApp al mes, alertas y automatizaciones.`,
+        "Todo lo de Plus, con cupo de empleados a medida.",
+        "Módulos avanzados (PyME, fábrica o flujos a medida).",
+        `Hasta ${CUPOS_WHATSAPP_MENSUALES.pro} consultas de WhatsApp al mes y automatizaciones.`,
         "Facturación electrónica con ARCA.",
-        "Acompañamiento, configuración asistida y soporte prioritario.",
+        "Configuración asistida y soporte prioritario.",
       ],
     },
   ],
@@ -91,7 +90,7 @@ export const business: Business = {
 
 export const brand = {
   name: business.marca,
-  tagline: "Sistema de inventario para kioscos y mostrador",
+  tagline: "Sistema de inventario para kioscos y mostrador desde el celular",
 } as const;
 
 export const contact = {
@@ -119,13 +118,13 @@ export type LandingBeat =
       ctas: readonly [typeof ctaPrueba, typeof ctaDemo];
     }
   | {
-      tipo: "problema";
-      id: "problema";
+      tipo: "circuito";
+      id: "circuito";
       variant: "linen";
+      nav: "Cómo funciona";
       title: string;
       lead: string;
-      pains: readonly string[];
-      closing: string;
+      steps: readonly string[];
     }
   | {
       tipo: "contraste";
@@ -135,15 +134,6 @@ export type LandingBeat =
       lead: string;
       rows: readonly { hoy: string; con: string }[];
       highlights: readonly { title: string; detail: string }[];
-    }
-  | {
-      tipo: "circuito";
-      id: "circuito";
-      variant: "linen";
-      nav: "Cómo funciona";
-      title: string;
-      lead: string;
-      steps: readonly string[];
     }
   | {
       tipo: "oferta";
@@ -161,38 +151,9 @@ export type LandingBeat =
       };
     }
   | {
-      tipo: "checklist";
-      id: "checklist";
-      variant: "linen";
-      title: string;
-      lead: string;
-      items: readonly string[];
-      closing: string;
-      cta: string;
-    }
-  | {
-      tipo: "nota";
-      id: "fiscal";
-      variant: "linen";
-      title: string;
-      lead: string;
-      detail: string;
-    }
-  | {
-      tipo: "publico";
-      id: "publico";
-      variant: "white";
-      title: string;
-      lead: string;
-      yesTitle: string;
-      yes: readonly string[];
-      noTitle: string;
-      no: readonly string[];
-    }
-  | {
       tipo: "faq";
       id: "faq";
-      variant: "white";
+      variant: "linen";
       nav: "Preguntas";
       title: string;
       lead: string;
@@ -209,57 +170,43 @@ export const landingBeats: readonly LandingBeat[] = [
   {
     tipo: "hero",
     id: "inicio",
-    firma: `${business.marca} — sistema para kioscos y mostrador`,
+    firma: `${business.marca} — todo tu mostrador en el celular`,
     titulo: business.heroTitulo,
     subtitulo: business.heroSubtitulo,
     ctas: [ctaPrueba, ctaDemo],
-  },
-  {
-    tipo: "problema",
-    id: "problema",
-    variant: "linen",
-    title: "Cuando el kiosco se controla a ojo",
-    lead: "Cuaderno, caja y stock desconectados hacen perder tiempo y plata en el mostrador.",
-    pains: [
-      "Stock desactualizado en el turno pico.",
-      "Carga doble en caja y en planilla.",
-      "Errores de precio en mostrador y reposición.",
-      "Sin dato claro para reponer lo que más rota.",
-    ],
-    closing: "Con un local y equipo chico alcanza con una sola pantalla clara para caja y depósito.",
-  },
-  {
-    tipo: "contraste",
-    id: "contraste",
-    variant: "dark",
-    title: "Hoy vs con ModoOps",
-    lead: "Lo mismo que hacés hoy, sin el doble trabajo.",
-    rows: [
-      { hoy: "La lista, en el cuaderno", con: "El precio sale del sistema" },
-      { hoy: "El precio, de memoria", con: "La caja descuenta del depósito sola" },
-      { hoy: "El cierre, a mano", con: "El cierre de turno canta solo" },
-      { hoy: "El fiado, en papelitos", con: "La cuenta de cada cliente queda anotada" },
-    ],
-    highlights: [
-      { title: "Punto de venta", detail: "1 caja en el local, más cobro desde el celular." },
-      { title: "Depósito único", detail: "1 almacén atado a cada venta." },
-      { title: "Compras y contactos", detail: "Proveedores y reposición por mínimo." },
-      { title: "Venta celular", detail: "Cobro desde el celular en vereda o reparto corto." },
-    ],
   },
   {
     tipo: "circuito",
     id: "circuito",
     variant: "linen",
     nav: "Cómo funciona",
-    title: "Tu mostrador en 5 pasos",
-    lead: "Del reparto a la venta, sin papeles sueltos.",
+    title: "Mirá cómo funciona en vivo",
+    lead: "Usalo 100% desde el celular o alterná con la PC cuando quieras.",
     steps: [
-      "Entra la mercadería al depósito.",
-      "Pasás los precios al mostrador.",
-      "Vendés en caja o con el celular.",
-      "Cobrás o anotás el fiado.",
-      "Cerrás el turno tranquilo.",
+      "Cargás mercadería escaneando con la cámara.",
+      "Actualizás precios sin planillas sueltas.",
+      "Cobrás en segundos con cualquier medio.",
+      "El stock y el fiado se descuentan solos.",
+      "Cerrás caja y consultás al Asistente IA.",
+    ],
+  },
+  {
+    tipo: "contraste",
+    id: "contraste",
+    variant: "dark",
+    title: "Hoy vs con ModoOps",
+    lead: "Menos cuadernos, cero inversión en equipos y todo bajo control.",
+    rows: [
+      { hoy: "Comprar PC, monitor y lector de barras", con: "Usás tu celular y su cámara como escáner" },
+      { hoy: "Precios de memoria y lista en cuaderno", con: "Precios y stock actualizados en vivo" },
+      { hoy: "Cerrar la caja haciendo cuentas a mano", con: "Cada medio de pago conciliado solo" },
+      { hoy: "Fiado en papelitos y faltantes a ojo", con: "Cuenta por cliente y alertas por WhatsApp" },
+    ],
+    highlights: [
+      { title: "Solo con tu celular", detail: "Funciona como app instalada, sin comprar hardware." },
+      { title: "Sin internet", detail: "Seguís vendiendo en corte de señal y sincroniza al volver." },
+      { title: "Asistente IA seguro", detail: "Responde con tus datos reales; márgenes solo para el dueño." },
+      { title: "1 caja, 1 depósito", detail: "Pensado para kioscos y almacenes de mostrador." },
     ],
   },
   {
@@ -267,116 +214,59 @@ export const landingBeats: readonly LandingBeat[] = [
     id: "planes",
     variant: "white",
     nav: "Planes",
-    title: "Planes",
-    lead: "Elegí según tu equipo y cuánto querés usar WhatsApp, el bot y el asistente.",
+    title: "Planes claros, sin letra chica",
+    lead: "Arrancás gratis sin tarjeta y después elegís el plan según tu equipo.",
     nota: `Básico ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico)}, Plus ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus)}, Pro a medida según tu comercio. Suscripción mensual en Pesos argentinos por Mercado Pago. Al vencer la prueba de 14 días sin suscripción, el acceso se pausa al día 15 con 30 días para regularizar antes de la baja automática al día 45 (con 90 días de retención de datos).`,
     garantia: GARANTIA_BAJA,
     empezar: {
       title: "Cómo empezar",
-      lead: "Te das de alta, probás 14 días en el mostrador y después elegís el plan.",
+      lead: "En menos de 5 minutos ya estás cobrando desde tu teléfono.",
       steps: [
         {
           step: "Paso 1",
-          title: "Alta",
-          detail: "Abrís el comercio con tu lista, tus precios y tu caja.",
+          title: "Creás tu comercio",
+          detail: "Ingresás con Google desde el celular y cargás tus primeros productos.",
         },
         {
           step: "Paso 2",
-          title: "Prueba 14 días",
-          detail: "Probás 14 días gratis sobre tu comercio real, sin tarjeta.",
+          title: "Usás todo en tu local",
+          detail: "Probás caja, stock, fiado y asistente sobre tu operación real, sin tarjeta.",
         },
         {
           step: "Paso 3",
-          title: "Elegir plan",
-          detail: "Te quedás con Básico, Plus o Pro según lo que necesites.",
+          title: "Elegís tu plan",
+          detail: "Seguís con Básico, Plus o Pro en pesos por Mercado Pago.",
         },
       ],
     },
   },
   {
-    tipo: "checklist",
-    id: "checklist",
-    variant: "linen",
-    title: "Tu mostrador en orden",
-    lead: "Tildá lo que ya tenés hoy. Lo que falta es tu plan de demo.",
-    items: [
-      "Sé cuánto stock tengo ahora mismo.",
-      "Mis precios salen del sistema, no de memoria.",
-      "El cierre de turno me lleva minutos.",
-      "El fiado de cada cliente está anotado.",
-      "Repongo por mínimo, no a ojo.",
-    ],
-    closing: "Cada tilde que falta es una fuga. Traé tu checklist a la demo.",
-    cta: "Pedir demo con mi checklist",
-  },
-  {
-    tipo: "nota",
-    id: "fiscal",
-    variant: "linen",
-    title: "Facturar tranquilo, con tu contador",
-    lead: "Probamos todo en ambiente de prueba, nunca en tu caja real.",
-    detail:
-      "Sin la firma de tu contador, nada sale en vivo. La Facturación ARCA viene incluida solo en el Plan Pro: si elegís Básico o Plus y la querés integrar, escribinos y te pasamos a Plan Pro.",
-  },
-  {
-    tipo: "publico",
-    id: "publico",
-    variant: "white",
-    title: "Para quién es",
-    lead: "Arrancamos con un local de mostrador. Si después crecés, no te quedás afuera: se anota y se cotiza.",
-    yesTitle: "Sí, si…",
-    yes: [
-      "Kiosco o almacén con mostrador y un solo local.",
-      "Equipo chico con 1 caja principal y venta desde el celular.",
-      "Querés caja, stock y compras en un solo sistema.",
-      "Vendés en local y con celular en vereda o reparto corto.",
-    ],
-    noTitle: "No, si…",
-    no: [
-      "Operás varios locales desde el día uno (se deja anotado para cuando llegue).",
-      "Vendés online o querés conectar otro sistema (se cotiza aparte).",
-      "No podés dedicar tiempo a cargar lista y stock inicial.",
-    ],
-  },
-  {
     tipo: "faq",
     id: "faq",
-    variant: "white",
+    variant: "linen",
     nav: "Preguntas",
     title: "Preguntas frecuentes",
-    lead: "Puesta en marcha, cajas, celular y soporte — en claro.",
+    lead: "Lo esencial para decidir tranquilo.",
     items: [
       {
-        q: "¿Cuánto tarda el alta autoservicio?",
-        a: "El alta es autoservicio desde /alta: creás tu comercio con Google en minutos y probás 14 días gratis sin tarjeta. Si necesitás migración o capacitación asistida, se cotiza aparte.",
+        q: "¿Puedo usar ModoOps solamente con el celular, sin computadora?",
+        a: "Sí. Toda la operación —cargar productos, escanear códigos con la cámara, cobrar, llevar fiado, cerrar caja y consultar al Asistente IA— funciona al 100% desde el celular. Si además tenés una PC en el mostrador, ambos dispositivos se sincronizan sobre la misma caja.",
       },
       {
-        q: "¿Cómo se paga y qué pasa si vence la prueba?",
-        a: "La suscripción se cobra mensualmente en Pesos argentinos por Mercado Pago. Si termina la prueba de 14 días sin suscripción, el acceso se pausa al día 15 con 30 días para regularizar antes de la baja automática al día 45, conservando tus datos hasta 90 días.",
+        q: "¿Qué pasa si se corta internet en el local?",
+        a: "Seguís vendiendo y cobrando sin frenar la fila. El catálogo queda guardado en tu dispositivo y las ventas se sincronizan automáticamente apenas vuelve la señal.",
       },
       {
-        q: "¿Cuántas cajas puedo usar?",
-        a: "El sistema opera con 1 caja única por local, y además podés cobrar desde el celular sobre la misma caja.",
+        q: "¿Cómo funciona el alta, la prueba y mis datos?",
+        a: "El alta es autoservicio desde /alta con tu cuenta de Google, sin tarjeta. Al terminar los 14 días elegís Básico, Plus o Pro con suscripción mensual en Pesos argentinos por Mercado Pago. Si no seguís, el acceso se pausa al día 15 (baja al día 45) y conservamos tus datos hasta 90 días.",
       },
       {
-        q: "¿Vendo con el celular?",
-        a: "Sí, cobrás desde el celular en vereda o reparto corto, con la misma caja del local.",
+        q: "¿Mis empleados pueden ver mis costos o márgenes en el Asistente IA?",
+        a: "No. El Asistente IA es solo lectura (nunca modifica stock ni caja) y bloquea costos y márgenes exclusivamente para el Dueño, tanto en el panel como por WhatsApp.",
       },
       {
-        q: "¿Qué pasa con mi stock actual?",
-        a: "Se carga como stock inicial junto con tu lista, sin frenar la venta del día.",
-      },
-      {
-        q: "¿Qué incluye el soporte?",
-        a: "Soporte por mensaje en horario comercial según tu plan; la configuración inicial es guiada desde el panel y la capacitación asistida se contrata aparte.",
-      },
-      {
-        q: "¿Mis datos?",
-        a: "Tuyos: tu lista, depósito y clientes quedan en tu sistema. Si cerrás la cuenta, conservamos tus datos hasta 90 días antes del borrado o anonimización.",
-      },
-      {
-        q: "¿Y si no sigo?",
-        a: "Te llevás lo avanzado igual, sin ataduras ni letra chica.",
+        q: "¿Incluye facturación electrónica ARCA?",
+        a: "La Facturación ARCA viene incluida en el Plan Pro. Probamos todo primero en ambiente de prueba junto con tu contador antes de emitir en vivo; si arrancás en Básico o Plus y después la necesitás, podés pasar a Pro cuando quieras.",
       },
     ],
   },
@@ -419,28 +309,21 @@ export const footer = {
   copyright: `© ${new Date().getFullYear()} ModoOps. Sistema de inventario para kioscos y mostrador.`,
 } as const;
 
-/** E13-R1: verdadero solo cuando el contacto real reemplaza los placeholders. */
 export const contactConfigured = !(
   business.contacto.wa.includes("000000") || business.contacto.email.includes("example")
 );
 
-/**
- * SEO/OG canónico (E8-R2, ADR-0022).
- * site provisorio hasta dominio real (E8-R3). ogImage PNG porque
- * WhatsApp no renderiza SVG; reemplazar por foto real del local.
- */
 export const seo = {
   site: "https://modoops.com.ar",
-  title: "ModoOps — Stock en tiempo real",
+  title: "ModoOps — Tu kiosco en orden, solo con tu celular",
   description:
-    "Sistema de inventario para kioscos y mostrador: caja, depósito y venta celular en un solo lugar.",
+    "Sistema de inventario para kioscos y mostrador 100% usable desde el celular: escáner con cámara, caja, stock, fiado y Asistente IA.",
   ogImage: "/images/og-inventario.png",
-  ogImageAlt: "ModoOps — Stock en tiempo real",
+  ogImageAlt: "ModoOps — Tu kiosco en orden, solo con tu celular",
   locale: "es_AR",
   twitterCard: "summary_large_image",
 } as const;
 
-/** E9: tracking UTM en WhatsApp (modelo canónico, cookie 90d + fallback sessionStorage). */
 const UTM_STORAGE_KEY = "inventario_utm";
 
 export function parseUtm(search: string): string {

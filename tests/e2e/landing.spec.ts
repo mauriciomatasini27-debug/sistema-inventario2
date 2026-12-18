@@ -1,16 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("landing renderiza los 10 beats en orden", async ({ page }) => {
+test("landing renderiza los 6 beats en orden", async ({ page }) => {
   await page.goto("/");
   for (const id of [
     "#inicio",
-    "#problema",
-    "#contraste",
     "#circuito",
+    "#contraste",
     "#planes",
-    "#checklist",
-    "#fiscal",
-    "#publico",
     "#faq",
     "#contacto",
   ]) {
@@ -19,7 +15,7 @@ test("landing renderiza los 10 beats en orden", async ({ page }) => {
   await expect(page.locator("#solucion")).toHaveCount(0);
   await expect(page.locator("#camino")).toHaveCount(0);
   await expect(page.locator("#como-trabajamos")).toHaveCount(0);
-  await expect(page.locator("#inicio h1")).toContainText("Stock en tiempo real");
+  await expect(page.locator("#inicio h1")).toContainText("celular");
 });
 
 test("hero muestra 2 CTA sin scroll horizontal a 360px", async ({ page }) => {
@@ -38,7 +34,7 @@ test("contacto ofrece formulario o fallback mailto y el panel sigue vivo", async
 }) => {
   await page.goto("/#contacto");
   await expect(page.locator("#contacto")).toBeVisible();
-  const formCount = await page.locator('#contacto form[action*="formspree.io"]').count();
+  const formCount = await page.locator('#contacto form[action="/api/contacto"]').count();
   const fallbackCount = await page.locator('#contacto a[href^="mailto:"]').count();
   expect(formCount + fallbackCount).toBeGreaterThan(0);
   await page.goto("/panel");

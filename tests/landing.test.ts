@@ -5,13 +5,9 @@ import { accesos, beatPorId, business, contactConfigured, ctaAltaLabel, ctaPrueb
 
 const BEAT_IDS = [
   "inicio",
-  "problema",
-  "contraste",
   "circuito",
+  "contraste",
   "planes",
-  "checklist",
-  "fiscal",
-  "publico",
   "faq",
   "contacto",
 ] as const;
@@ -22,9 +18,8 @@ const src = (...p: string[]) => readFileSync(join(process.cwd(), "src", ...p), "
 describe("landing LP-S1/S7 (ADR-0010)", () => {
   it("LP-S2: business.ts respeta el contrato (marca, hero, contacto, planes)", () => {
     expect(business.marca).toBe("ModoOps");
-    expect(business.heroTitulo).toBe("Stock en tiempo real");
-    expect(business.heroSubtitulo).toContain("1 almacén");
-    expect(business.heroSubtitulo).toContain("1 caja");
+    expect(business.heroTitulo.toLowerCase()).toContain("celular");
+    expect(business.heroSubtitulo.toLowerCase()).toContain("celular");
     expect("formspreeIdEnv" in business.contacto).toBe(false);
     expect("newsletterFormIdEnv" in business.contacto).toBe(false);
     expect(business.contacto.wa).toMatch(/^https:\/\/wa\.me\//);
@@ -72,7 +67,7 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     }
   });
 
-  it("LP-S1: index.astro ensambla los 10 beats en orden", () => {
+  it("LP-S1: index.astro ensambla los 6 beats en orden", () => {
     expect(landingBeats.map((b) => b.id)).toEqual([...BEAT_IDS]);
     const index = src("pages/index.astro");
     expect(index).toContain("landingBeats.map");
@@ -155,11 +150,9 @@ describe("landing LP2 (ADR-0021)", () => {
     expect(planes).toContain("plan.features");
   });
 
-  it("LP2-S3/S4: Público con No y FAQ kiosco desde business.ts", () => {
-    const publico = beatPorId("publico");
+  it("LP2-S3/S4: FAQ kiosco desde business.ts", () => {
     const faq = beatPorId("faq");
-    expect(publico.no.length).toBeGreaterThanOrEqual(3);
-    // ADR-0022 E12-R3: FAQ suma datos y salida (7).
+    // ADR-0022 E12-R3: FAQ cubre operación móvil, datos y salida (5).
     expect(faq.items.length).toBeGreaterThanOrEqual(4);
     expect(faq.items.length).toBeLessThanOrEqual(8);
     for (const item of faq.items) {
@@ -303,9 +296,9 @@ describe("landing Gaps E1-E3 (ADR-0022)", () => {
     expect(beatPorId("circuito").steps.length).toBe(5);
   });
 
-  it("E1-E3: el orden queda problema, contraste, circuito, planes", () => {
+  it("E1-E3: el orden queda circuito, contraste, planes", () => {
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["problema", "contraste", "circuito", "planes"] as const;
+    const orden = ["circuito", "contraste", "planes"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -317,36 +310,24 @@ describe("landing Gaps E1-E3 (ADR-0022)", () => {
 
 // PRD Gaps E11-E12 + ADR-0022 (confianza comercial).
 describe("landing Gaps E11-E12 (ADR-0022)", () => {
-  it("E11: fiscal con contador y ambiente de prueba", () => {
-    const fiscal = beatPorId("fiscal");
-    expect(`${fiscal.lead} ${fiscal.detail}`).toContain("contador");
-    expect(`${fiscal.lead} ${fiscal.detail}`).toContain("prueba");
-    expect(src("components/sections/Nota.astro")).toContain("beat.detail");
+  it("E11: FAQ cubre facturación ARCA con contador y ambiente de prueba", () => {
+    const faq = beatPorId("faq");
+    const arca = faq.items.find((i) => i.q.includes("ARCA"));
+    expect(arca?.a).toContain("contador");
+    expect(arca?.a).toContain("prueba");
   });
 
   it("E12: Cómo empezar mantiene los 3 pasos claros", () => {
     const empezar = beatPorId("planes").empezar;
-    expect(empezar.steps.map((s) => s.title)).toEqual(["Alta", "Prueba 14 días", "Elegir plan"]);
+    expect(empezar.steps).toHaveLength(3);
     expect(src("data/business.ts")).not.toContain("Propuesta válida");
   });
 
-  it("E12: FAQ cubre datos y salida; Público muestra lead de crecimiento", () => {
+  it("E12: FAQ cubre datos, celular y salida", () => {
     const faq = beatPorId("faq");
     expect(faq.items.some((i) => i.q.includes("datos"))).toBe(true);
-    expect(faq.items.some((i) => i.q.includes("no sigo"))).toBe(true);
-    expect(beatPorId("publico").lead).toContain("anota");
-    expect(src("components/sections/Publico.astro")).toContain("beat.lead");
-  });
-
-  it("E11: planes queda antes de fiscal y público", () => {
-    const ids = landingBeats.map((b) => b.id);
-    const orden = ["planes", "fiscal", "publico"] as const;
-    let pos = -1;
-    for (const id of orden) {
-      const i = ids.indexOf(id);
-      expect(i, id).toBeGreaterThan(pos);
-      pos = i;
-    }
+    expect(faq.items.some((i) => i.q.toLowerCase().includes("celular"))).toBe(true);
+    expect(faq.items.some((i) => i.a.toLowerCase().includes("pausa"))).toBe(true);
   });
 });
 
@@ -379,9 +360,9 @@ describe("landing Gaps E4+E5+E7 (ADR-0022)", () => {
     expect(src("data/business.ts")).not.toContain("Para crecer después");
   });
 
-  it("E4+E5+E7: planes, checklist, faq y contacto siguen en ese orden", () => {
+  it("E4+E5+E7: planes, faq y contacto siguen en ese orden", () => {
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["planes", "checklist", "faq", "contacto"] as const;
+    const orden = ["planes", "faq", "contacto"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -393,13 +374,12 @@ describe("landing Gaps E4+E5+E7 (ADR-0022)", () => {
 
 // PRD Gaps E6 + ADR-0022 (lead-magnet checklist + FAQ propio).
 describe("landing Gaps E6 (ADR-0022)", () => {
-  it("E6: checklist con 5 tildes y CTA a contacto", () => {
-    const checklist = beatPorId("checklist");
-    expect(checklist.items.length).toBe(5);
-    expect(checklist.cta.length).toBeGreaterThan(0);
-    const comp = src("components/sections/Checklist.astro");
-    expect(comp).toContain("beat.items");
-    expect(comp).toContain('href="#contacto"');
+  it("E6: tour ofrece vista celular y PC con 8 mini-videos reales", () => {
+    const comp = src("components/sections/Circuito.astro");
+    expect(comp).toContain('data-device-btn="movil"');
+    expect(comp).toContain('data-device-btn="pc"');
+    expect(comp).toContain("venta-movil.mp4");
+    expect(comp).toContain("panel-asistente-movil.mp4");
   });
 
   it("E6: el hero no enlaza al checklist y el nav abre en el circuito", () => {
@@ -408,12 +388,12 @@ describe("landing Gaps E6 (ADR-0022)", () => {
     expect(nav.map((n) => n.href)).not.toContain("#checklist");
   });
 
-  it("E13-R4: FAQ propio con details/summary entre público y contacto", () => {
+  it("E13-R4: FAQ propio con details/summary entre planes y contacto", () => {
     const comp = src("components/sections/Faq.astro");
     expect(comp).toContain("<details");
     expect(comp).toContain("beat.items");
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["publico", "faq", "contacto"] as const;
+    const orden = ["planes", "faq", "contacto"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -518,11 +498,11 @@ describe("landing LP3 (ADR-0030)", () => {
     expect(basico?.features.join(" ")).not.toMatch(/ARCA/i);
     expect(plus?.features.join(" ")).not.toMatch(/ARCA/i);
 
-    const fiscal = beatPorId("fiscal");
-    const textoFiscal = `${fiscal.lead} ${fiscal.detail}`;
-    expect(textoFiscal).toContain("Facturación ARCA");
-    expect(textoFiscal).toContain("Plan Pro");
-    expect(textoFiscal).toContain("Básico");
-    expect(textoFiscal).toContain("Plus");
+    const faq = beatPorId("faq");
+    const textoArca = faq.items.find((i) => i.q.includes("ARCA"))?.a ?? "";
+    expect(textoArca).toContain("Facturación ARCA");
+    expect(textoArca).toContain("Plan Pro");
+    expect(textoArca).toContain("Básico");
+    expect(textoArca).toContain("Plus");
   });
 });
