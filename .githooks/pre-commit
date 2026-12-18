@@ -7,5 +7,14 @@ if [ "$rama" = "main" ] && [ "${ALLOW_MAIN_COMMIT:-0}" != "1" ]; then
   exit 1
 fi
 
+if [ ! -e node_modules ]; then
+  git_common="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+  repo_principal="$(cd "${git_common}/.." 2>/dev/null && pwd || true)"
+  if [ -n "$repo_principal" ] && [ -d "${repo_principal}/node_modules" ]; then
+    ln -s "${repo_principal}/node_modules" node_modules
+    trap 'rm -f node_modules' EXIT
+  fi
+fi
+
 node scripts/check-comment-ids.mjs
 npm run check:arch
