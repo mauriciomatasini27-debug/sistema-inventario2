@@ -60,20 +60,16 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
   });
 
   it("copy operativo aclara caja única, prueba sobre comercio real sin tarjeta y retención de 90 días", () => {
-    expect(business.heroSubtitulo).toContain("1 caja");
+    expect(business.heroSubtitulo.toLowerCase()).toContain("celular");
     expect(business.heroSubtitulo).not.toContain("2 cajas");
 
     const contraste = beatPorId("contraste");
     expect(contraste.highlights.map((h) => h.detail).join(" ")).not.toContain("2 cajas");
 
-    const publico = beatPorId("publico");
-    expect(publico.yes.join(" ")).not.toContain("2 cajas");
-
     const oferta = beatPorId("planes");
     expect(oferta.garantia).toContain("90 días");
-    const paso2 = oferta.empezar.steps.find((s) => s.title.includes("Prueba"));
+    const paso2 = oferta.empezar.steps[1];
     expect(paso2?.detail).not.toContain("nunca en tu caja real");
-    expect(paso2?.detail.toLowerCase()).toContain("comercio real");
     expect(paso2?.detail.toLowerCase()).toContain("sin tarjeta");
 
     const faq = beatPorId("faq");

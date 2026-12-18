@@ -50,14 +50,15 @@ function textoPlanes(): string {
   return `Trabajamos con estos planes: ${lista} ${oferta.nota}`;
 }
 
-// P10-110: la Facturación ARCA es exclusiva del Plan Pro; el texto sale del beat fiscal público.
+// P10-110: la Facturación ARCA es exclusiva del Plan Pro; el texto sale de la FAQ pública.
 function textoFacturacionArca(): string {
-  return beatPorId("fiscal").detail;
+  const arca = beatPorId("faq").items.find((i) => /arca/i.test(i.q));
+  return arca?.a ?? "La Facturación ARCA viene incluida en el Plan Pro.";
 }
 
 function textoRubro(): string {
-  const publico = beatPorId("publico");
-  return `Sí: está pensado para ${publico.yes.join(" ")} Arrancamos con un local de mostrador.`;
+  const highlights = beatPorId("contraste").highlights.map((h) => `${h.title}: ${h.detail}`).join(" ");
+  return `Sí: está pensado para kioscos y almacenes de mostrador, usable 100% desde el celular. ${highlights}`;
 }
 
 function textoInicio(): string {
@@ -82,6 +83,13 @@ export function responderLanding(pregunta: string): RespuestaLanding {
     if (qn.length > 10 && (n.includes(qn) || qn.includes(n))) {
       return { texto: item.a, deriva: false, fuente: "faq" };
     }
+  }
+  const claveFaq = ["alta", "datos", "celular", "internet"].find((k) =>
+    new RegExp(`\\b${k}\\b`).test(n),
+  );
+  if (claveFaq) {
+    const match = beatPorId("faq").items.find((i) => sinTildes(i.q).includes(claveFaq));
+    if (match) return { texto: match.a, deriva: false, fuente: "faq" };
   }
   if (/factur|arca/.test(n)) {
     return { texto: textoFacturacionArca(), deriva: false, fuente: "planes" };

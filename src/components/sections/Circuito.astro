@@ -9,60 +9,60 @@ interface Props {
 
 const { beat } = Astro.props;
 
-const SHORT = ['Depósito', 'Mostrador', 'Venta', 'Cobro', 'Cierre'] as const;
+const SHORT = ['Ingreso', 'Precios', 'Cobro', 'Stock', 'Cierre'] as const;
 
 const VISTAS = [
   {
     id: 'venta',
     tab: 'Venta mostrador',
-    titulo: 'Cobrá en segundos desde PC o celular',
-    descripcion: 'Buscá por nombre o escaneá el código de barras, elegí el medio de pago y descontá del depósito automáticamente.',
-    destacado: 'Funciona incluso sin internet y sincroniza al volver la señal.',
-    video: '/videos/landing/venta-escritorio.mp4',
-    poster: '/images/landing/venta-escritorio.png',
+    titulo: 'Escaneá con la cámara y cobrá en segundos',
+    descripcion: 'Buscá por nombre o escaneá el código de barras directo con la cámara de tu celular, elegí el medio de pago y emití el ticket al instante.',
+    destacado: 'No necesitás lector de barras ni PC: funciona incluso sin internet.',
+    videoMovil: '/videos/landing/venta-movil.mp4',
+    posterMovil: '/images/landing/venta-movil.png',
+    videoPc: '/videos/landing/venta-escritorio.mp4',
+    posterPc: '/images/landing/venta-escritorio.png',
     alt: 'Demostración en video de una venta mostrador en ModoOps sumando productos al ticket y eligiendo Mercado Pago para cobrar',
     url: 'modoops.com.ar/venta',
-    width: 1280,
-    height: 760,
   },
   {
     id: 'stock',
     tab: 'Catálogo y stock',
-    titulo: 'Precios, costos y alertas de mínimo en una vista',
-    descripcion: 'Sabé qué productos están por agotarse antes de quedarte sin mercadería y actualizá precios sin planillas sueltas.',
-    destacado: 'Alertas automáticas de stock mínimo por email o WhatsApp.',
-    video: '/videos/landing/panel-stock.mp4',
-    poster: '/images/landing/panel-stock.png',
+    titulo: 'Precios, costos y alertas de mínimo en tu bolsillo',
+    descripcion: 'Recorré tu catálogo, revisá qué productos quedaron bajo el mínimo y actualizá precios al toque mientras recibís mercadería.',
+    destacado: 'Alertas automáticas de reposición por email o WhatsApp.',
+    videoMovil: '/videos/landing/panel-stock-movil.mp4',
+    posterMovil: '/images/landing/panel-stock-movil.png',
+    videoPc: '/videos/landing/panel-stock.mp4',
+    posterPc: '/images/landing/panel-stock.png',
     alt: 'Demostración en video del catálogo de ModoOps recorriendo productos, alertas de mínimo y lista de precios',
     url: 'modoops.com.ar/panel/productos',
-    width: 1280,
-    height: 760,
   },
   {
     id: 'caja',
     tab: 'Caja y cierre',
     titulo: 'Cada peso separado por medio de pago',
-    descripcion: 'Efectivo, Débito, Mercado Pago, QR y Transferencia conciliados en el momento, más vencimientos de caja al día.',
-    destacado: 'Cierre diario sin cuentas en papel ni diferencias sorpresa.',
-    video: '/videos/landing/panel-caja.mp4',
-    poster: '/images/landing/panel-caja.png',
+    descripcion: 'Efectivo, Débito, Mercado Pago, QR y Transferencia conciliados en el momento, con historial de movimientos y vencimientos.',
+    destacado: 'Cerrás el turno en minutos sin cuentas en papel.',
+    videoMovil: '/videos/landing/panel-caja-movil.mp4',
+    posterMovil: '/images/landing/panel-caja-movil.png',
+    videoPc: '/videos/landing/panel-caja.mp4',
+    posterPc: '/images/landing/panel-caja.png',
     alt: 'Demostración en video de la caja de ModoOps registrando un ingreso por Mercado Pago con actualización de saldo',
     url: 'modoops.com.ar/panel/caja',
-    width: 1280,
-    height: 760,
   },
   {
     id: 'asistente',
     tab: 'Asistente IA',
     titulo: 'Preguntale a tu negocio desde el panel o por WhatsApp',
     descripcion: 'Consultá ventas, caja del día, fiado, stock bajo o mercadería quieta en español criollo y con cifras verificadas directo desde tu base.',
-    destacado: 'Solo lectura: nunca toca tu stock ni tu caja. Costos y márgenes visibles únicamente para el dueño.',
-    video: '/videos/landing/panel-asistente.mp4',
-    poster: '/images/landing/panel-asistente.png',
+    destacado: 'Solo lectura: nunca toca stock ni caja. Costos y márgenes visibles únicamente para el dueño.',
+    videoMovil: '/videos/landing/panel-asistente-movil.mp4',
+    posterMovil: '/images/landing/panel-asistente-movil.png',
+    videoPc: '/videos/landing/panel-asistente.mp4',
+    posterPc: '/images/landing/panel-asistente.png',
     alt: 'Demostración en video del Asistente IA de ModoOps respondiendo consultas de stock bajo y saldo de caja con cifras verificadas',
     url: 'modoops.com.ar/panel · Preguntale al negocio',
-    width: 1280,
-    height: 760,
   },
 ] as const;
 ---
@@ -70,28 +70,53 @@ const VISTAS = [
 <Section variant={beat.variant} id={beat.id}>
   <SectionHeading title={beat.title} lead={beat.lead} />
 
-  <div class="tour-producto" data-product-tour>
-    <div class="flex flex-wrap gap-2" role="tablist" aria-label="Pantallas reales de ModoOps">
-      {
-        VISTAS.map((vista, idx) => (
-          <button
-            type="button"
-            role="tab"
-            id={`tour-tab-${vista.id}`}
-            aria-selected={idx === 0 ? 'true' : 'false'}
-            aria-controls={`tour-panel-${vista.id}`}
-            data-tour-tab={vista.id}
-            class:list={[
-              'tour-tab cursor-pointer rounded-[var(--radius-button)] border px-4 py-2 text-sm font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97]',
-              idx === 0
-                ? 'border-void bg-void text-star-white'
-                : 'border-linen bg-star-white text-void hover:border-trust',
-            ]}
-          >
-            {vista.tab}
-          </button>
-        ))
-      }
+  <div class="tour-producto" data-product-tour data-device="movil">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap gap-2" role="tablist" aria-label="Pantallas reales de ModoOps">
+        {
+          VISTAS.map((vista, idx) => (
+            <button
+              type="button"
+              role="tab"
+              id={`tour-tab-${vista.id}`}
+              aria-selected={idx === 0 ? 'true' : 'false'}
+              aria-controls={`tour-panel-${vista.id}`}
+              data-tour-tab={vista.id}
+              class:list={[
+                'tour-tab cursor-pointer rounded-[var(--radius-button)] border px-4 py-2 text-sm font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97]',
+                idx === 0
+                  ? 'border-void bg-void text-star-white'
+                  : 'border-linen bg-star-white text-void hover:border-trust',
+              ]}
+            >
+              {vista.tab}
+            </button>
+          ))
+        }
+      </div>
+
+      <div
+        class="inline-flex w-fit rounded-[var(--radius-button)] border border-linen bg-star-white p-1 shadow-xs"
+        role="group"
+        aria-label="Elegir vista en celular o computadora"
+      >
+        <button
+          type="button"
+          data-device-btn="movil"
+          aria-pressed="true"
+          class="device-btn cursor-pointer rounded-[var(--radius-button)] bg-trust px-3.5 py-1.5 text-xs font-semibold text-star-white transition-[background-color,color] duration-150"
+        >
+          En tu celular
+        </button>
+        <button
+          type="button"
+          data-device-btn="pc"
+          aria-pressed="false"
+          class="device-btn cursor-pointer rounded-[var(--radius-button)] bg-transparent px-3.5 py-1.5 text-xs font-semibold text-ash-gray transition-[background-color,color] duration-150 hover:text-void"
+        >
+          En PC
+        </button>
+      </div>
     </div>
 
     <div class="mt-6">
@@ -103,37 +128,68 @@ const VISTAS = [
             aria-labelledby={`tour-tab-${vista.id}`}
             data-tour-panel={vista.id}
             hidden={idx !== 0}
-            class="tour-panel grid gap-6 lg:grid-cols-[1.45fr_0.85fr] lg:items-center"
+            class="tour-panel grid gap-6 lg:grid-cols-[1.35fr_0.95fr] lg:items-center"
           >
-            <figure class="overflow-hidden rounded-[var(--radius-card)] border border-linen bg-star-white shadow-lg">
-              <div class="flex items-center justify-between gap-2 border-b border-linen bg-canvas px-4 py-2.5" aria-hidden="true">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-dark"></span>
-                  <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-dark"></span>
-                  <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-dark"></span>
-                  <span class="ml-2 truncate text-xs font-medium text-ash-gray">{vista.url}</span>
-                </div>
-                <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-trust">
-                  <span class="h-1.5 w-1.5 rounded-full bg-ok"></span>
-                  <span>Demo real</span>
-                </span>
-              </div>
-              <video
-                data-tour-video
-                autoplay={idx === 0}
-                muted
-                loop
-                playsinline
-                preload={idx === 0 ? 'auto' : 'metadata'}
-                poster={vista.poster}
-                width={vista.width}
-                height={vista.height}
-                aria-label={vista.alt}
-                class="block h-auto w-full object-cover object-top"
+            <div class="tour-stage flex items-center justify-center rounded-[var(--radius-card)] border border-linen bg-canvas/80 p-5 sm:p-7">
+              <figure
+                data-device-view="movil"
+                class="tour-phone overflow-hidden rounded-[2rem] border-[6px] border-void bg-star-white shadow-2xl"
               >
-                <source src={vista.video} type="video/mp4" />
-              </video>
-            </figure>
+                <div class="flex items-center justify-between bg-void px-4 py-1.5 text-[10px] font-medium text-star-white/80" aria-hidden="true">
+                  <span>ModoOps</span>
+                  <span class="h-1.5 w-10 rounded-full bg-ash-gray/60"></span>
+                  <span>100% móvil</span>
+                </div>
+                <video
+                  data-tour-video="movil"
+                  autoplay={idx === 0}
+                  muted
+                  loop
+                  playsinline
+                  preload={idx === 0 ? 'auto' : 'metadata'}
+                  poster={vista.posterMovil}
+                  width="390"
+                  height="760"
+                  aria-label={`${vista.alt} (vista celular)`}
+                  class="block h-auto w-full object-cover object-top"
+                >
+                  <source src={vista.videoMovil} type="video/mp4" />
+                </video>
+              </figure>
+
+              <figure
+                data-device-view="pc"
+                hidden
+                class="tour-desktop w-full overflow-hidden rounded-[var(--radius-card)] border border-linen bg-star-white shadow-lg"
+              >
+                <div class="flex items-center justify-between gap-2 border-b border-linen bg-canvas px-4 py-2.5" aria-hidden="true">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-dark"></span>
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-dark"></span>
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-dark"></span>
+                    <span class="ml-2 truncate text-xs font-medium text-ash-gray">{vista.url}</span>
+                  </div>
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-trust">
+                    <span class="h-1.5 w-1.5 rounded-full bg-ok"></span>
+                    <span>Demo real</span>
+                  </span>
+                </div>
+                <video
+                  data-tour-video="pc"
+                  muted
+                  loop
+                  playsinline
+                  preload="metadata"
+                  poster={vista.posterPc}
+                  width="1280"
+                  height="760"
+                  aria-label={`${vista.alt} (vista computadora)`}
+                  class="block h-auto w-full object-cover object-top"
+                >
+                  <source src={vista.videoPc} type="video/mp4" />
+                </video>
+              </figure>
+            </div>
 
             <div class="galaxy-card rounded-[var(--radius-card)] p-6">
               <p class="landing-overline text-trust">{vista.tab}</p>
@@ -144,9 +200,10 @@ const VISTAS = [
               </p>
               <a
                 href="#planes"
-                class="sg-flame-cta mt-6 inline-flex items-center justify-center rounded-[var(--radius-button)] px-5 py-2.5 text-sm"
+                class="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-trust underline-offset-4 hover:underline"
               >
-                Probar 14 días gratis
+                <span>Ver planes disponibles</span>
+                <span aria-hidden="true">→</span>
               </a>
             </div>
           </div>
@@ -158,7 +215,7 @@ const VISTAS = [
   <ol class="mt-10 grid gap-4 md:grid-cols-5">
     {
       beat.steps.map((step, i) => (
-        <li class="galaxy-card circuito-step rounded-[var(--radius-card)] p-5">
+        <li class="galaxy-card circuito-step reveal rounded-[var(--radius-card)] p-5" style={`transition-delay: ${i * 60}ms;`}>
           <p class="text-sm font-medium text-ash-gray">
             Paso {i + 1} · {SHORT[i] ?? `Paso ${i + 1}`}
           </p>
@@ -176,74 +233,115 @@ const VISTAS = [
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const tabs = Array.from(root.querySelectorAll('[data-tour-tab]'));
     const panels = Array.from(root.querySelectorAll('[data-tour-panel]'));
-    function sincronizarVideos(activoId) {
-      panels.forEach((panel) => {
-        if (!(panel instanceof HTMLElement)) return;
-        const video = panel.querySelector('video[data-tour-video]');
-        if (!(video instanceof HTMLVideoElement)) return;
-        const activo = panel.getAttribute('data-tour-panel') === activoId;
-        if (reduce || !activo) {
-          video.pause();
-          return;
-        }
-        video.currentTime = 0;
-        const promesa = video.play();
-        if (promesa && typeof promesa.catch === 'function') {
-          promesa.catch((err) => {
-            console.warn('No se pudo reproducir el video del recorrido', err);
-          });
-        }
+    const deviceBtns = Array.from(root.querySelectorAll('[data-device-btn]'));
+    let activeTab = 'venta';
+    let activeDevice = 'movil';
+
+    function sincronizar() {
+      root.setAttribute('data-device', activeDevice);
+      deviceBtns.forEach((btn) => {
+        if (!(btn instanceof HTMLButtonElement)) return;
+        const on = btn.getAttribute('data-device-btn') === activeDevice;
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.classList.toggle('bg-trust', on);
+        btn.classList.toggle('text-star-white', on);
+        btn.classList.toggle('bg-transparent', !on);
+        btn.classList.toggle('text-ash-gray', !on);
       });
-    }
-    function activar(id) {
       tabs.forEach((tab) => {
         if (!(tab instanceof HTMLButtonElement)) return;
-        const activo = tab.getAttribute('data-tour-tab') === id;
-        tab.setAttribute('aria-selected', activo ? 'true' : 'false');
-        tab.classList.toggle('border-void', activo);
-        tab.classList.toggle('bg-void', activo);
-        tab.classList.toggle('text-star-white', activo);
-        tab.classList.toggle('border-linen', !activo);
-        tab.classList.toggle('bg-star-white', !activo);
-        tab.classList.toggle('text-void', !activo);
+        const on = tab.getAttribute('data-tour-tab') === activeTab;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.classList.toggle('border-void', on);
+        tab.classList.toggle('bg-void', on);
+        tab.classList.toggle('text-star-white', on);
+        tab.classList.toggle('border-linen', !on);
+        tab.classList.toggle('bg-star-white', !on);
+        tab.classList.toggle('text-void', !on);
       });
       panels.forEach((panel) => {
         if (!(panel instanceof HTMLElement)) return;
-        const activo = panel.getAttribute('data-tour-panel') === id;
-        panel.hidden = !activo;
-        if (activo) {
+        const isPanelOn = panel.getAttribute('data-tour-panel') === activeTab;
+        panel.hidden = !isPanelOn;
+        if (isPanelOn) {
           panel.classList.remove('tour-panel--enter');
           void panel.offsetWidth;
           panel.classList.add('tour-panel--enter');
         }
+        panel.querySelectorAll('[data-device-view]').forEach((fig) => {
+          if (!(fig instanceof HTMLElement)) return;
+          const isDevOn = fig.getAttribute('data-device-view') === activeDevice;
+          fig.hidden = !isDevOn;
+          const video = fig.querySelector('video');
+          if (!(video instanceof HTMLVideoElement)) return;
+          if (reduce || !isPanelOn || !isDevOn) {
+            video.pause();
+            return;
+          }
+          video.currentTime = 0;
+          const promesa = video.play();
+          if (promesa && typeof promesa.catch === 'function') {
+            promesa.catch((err) => {
+              console.warn('No se pudo reproducir el video del recorrido', err);
+            });
+          }
+        });
       });
-      sincronizarVideos(id);
     }
-    if (reduce) {
-      sincronizarVideos('');
-    }
+
     tabs.forEach((tab) => {
       tab.addEventListener('click', () => {
         const id = tab.getAttribute('data-tour-tab');
-        if (id) activar(id);
+        if (id && id !== activeTab) {
+          activeTab = id;
+          sincronizar();
+        }
       });
     });
+
+    deviceBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dev = btn.getAttribute('data-device-btn');
+        if (dev && dev !== activeDevice) {
+          activeDevice = dev;
+          sincronizar();
+        }
+      });
+    });
+
+    if (reduce) {
+      root.querySelectorAll('video').forEach((v) => {
+        if (v instanceof HTMLVideoElement) {
+          v.removeAttribute('autoplay');
+          v.pause();
+        }
+      });
+    }
   })();
 </script>
 
 <style>
+  .tour-phone {
+    width: clamp(14rem, 56vw, 17rem);
+    animation: tour-fade-in 260ms var(--ease-out) both;
+  }
+
+  .tour-desktop {
+    animation: tour-fade-in 260ms var(--ease-out) both;
+  }
+
   .tour-panel--enter {
     animation: tour-fade-in 260ms var(--ease-out) both;
   }
 
   .circuito-step {
-    transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+    transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 420ms var(--ease-out);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .circuito-step:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 22px rgb(26 26 26 / 0.08);
+      transform: translateY(-3px);
+      box-shadow: 0 10px 24px rgb(26 26 26 / 0.08);
     }
   }
 </style>

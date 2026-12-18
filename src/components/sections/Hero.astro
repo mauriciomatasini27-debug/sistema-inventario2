@@ -9,15 +9,15 @@ interface Props {
 const { beat } = Astro.props;
 
 const pruebas = [
-  "14 días gratis sin tarjeta",
+  "Sin comprar PC ni lector",
   "Funciona sin internet",
   "Asistente IA en panel y WhatsApp",
 ] as const;
 ---
 
-<section id={beat.id} class="relative flex min-h-[min(68vh,38rem)] items-center overflow-hidden text-void">
+<section id={beat.id} class="relative flex min-h-[min(74vh,42rem)] items-center overflow-hidden text-void">
   <div
-    class="relative z-10 mx-auto grid w-full max-w-[var(--width-content)] gap-10 px-6 py-[var(--spacing-section)] md:px-10 lg:grid-cols-[1.02fr_1fr] lg:items-center lg:gap-12"
+    class="relative z-10 mx-auto grid w-full max-w-[var(--width-content)] gap-10 px-6 py-[var(--spacing-section)] md:px-10 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-12"
   >
     <div class="hero-copy">
       <p class="landing-overline text-trust">{beat.firma}</p>
@@ -48,47 +48,52 @@ const pruebas = [
       </ul>
     </div>
 
-    <div class="hero-stage relative mx-auto w-full max-w-xl lg:max-w-none" aria-label="Vista previa real de ModoOps">
+    <div class="hero-stage relative mx-auto flex w-full max-w-lg flex-col items-center justify-center lg:max-w-none" aria-label="Vista previa real de ModoOps en celular y computadora">
       <div class="hero-badge inline-flex items-center gap-2 rounded-[var(--radius-button)] border border-linen bg-star-white px-3.5 py-1.5 text-xs font-semibold text-void shadow-md">
         <span class="hero-dot h-2 w-2 rounded-full bg-ok" aria-hidden="true"></span>
-        <span>Panel y mostrador en vivo</span>
+        <span>Solo necesitás tu celular · Opcional en PC</span>
       </div>
 
-      <figure class="hero-desktop mt-3 overflow-hidden rounded-[var(--radius-card)] border border-linen bg-star-white shadow-xl">
-        <div class="flex items-center gap-1.5 border-b border-linen bg-canvas px-4 py-2.5" aria-hidden="true">
-          <span class="h-2.5 w-2.5 rounded-full bg-muted-dark"></span>
-          <span class="h-2.5 w-2.5 rounded-full bg-muted-dark"></span>
-          <span class="h-2.5 w-2.5 rounded-full bg-muted-dark"></span>
-          <span class="ml-2 text-xs font-medium text-ash-gray">modoops.com.ar/panel</span>
-        </div>
-        <img
-          src="/images/landing/panel-inicio.png"
-          alt="Panel de inicio de ModoOps con accesos a caja, productos, fiado y reportes"
-          width="1280"
-          height="760"
-          loading="eager"
-          decoding="async"
-          class="block h-auto w-full object-cover object-top"
-        />
-      </figure>
+      <div class="hero-composition relative mt-5 flex w-full items-center justify-center">
+        <figure class="hero-desktop-back hidden overflow-hidden rounded-[var(--radius-card)] border border-linen bg-star-white shadow-lg sm:block">
+          <div class="flex items-center gap-1.5 border-b border-linen bg-canvas px-3 py-2" aria-hidden="true">
+            <span class="h-2 w-2 rounded-full bg-muted-dark"></span>
+            <span class="h-2 w-2 rounded-full bg-muted-dark"></span>
+            <span class="h-2 w-2 rounded-full bg-muted-dark"></span>
+            <span class="ml-1.5 text-[11px] font-medium text-ash-gray">También en PC</span>
+          </div>
+          <img
+            src="/images/landing/panel-inicio.png"
+            alt="Panel de inicio de ModoOps sincronizado en computadora"
+            width="1280"
+            height="760"
+            loading="eager"
+            decoding="async"
+            class="block h-auto w-full object-cover object-top"
+          />
+        </figure>
 
-      <figure class="hero-mobile hidden overflow-hidden rounded-[1.5rem] border-4 border-void bg-star-white shadow-2xl sm:block">
-        <video
-          data-landing-video
-          autoplay
-          muted
-          loop
-          playsinline
-          preload="metadata"
-          poster="/images/landing/venta-movil.png"
-          width="390"
-          height="760"
-          aria-label="Demostración en video de una venta mostrador desde el celular en ModoOps"
-          class="block h-auto w-full object-cover object-top"
-        >
-          <source src="/videos/landing/venta-movil.mp4" type="video/mp4" />
-        </video>
-      </figure>
+        <figure class="hero-phone-star relative z-10 overflow-hidden rounded-[2rem] border-[6px] border-void bg-star-white shadow-2xl">
+          <div class="flex items-center justify-center bg-void py-1.5" aria-hidden="true">
+            <span class="h-1.5 w-14 rounded-full bg-ash-gray/60"></span>
+          </div>
+          <video
+            data-landing-video
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="auto"
+            poster="/images/landing/venta-movil.png"
+            width="390"
+            height="760"
+            aria-label="Demostración en video de una venta mostrador realizada solamente con el celular en ModoOps"
+            class="block h-auto w-full object-cover object-top"
+          >
+            <source src="/videos/landing/venta-movil.mp4" type="video/mp4" />
+          </video>
+        </figure>
+      </div>
     </div>
   </div>
 </section>
@@ -111,45 +116,47 @@ const pruebas = [
     animation: hero-rise 420ms var(--ease-out) both;
   }
 
-  .hero-stage {
-    padding-bottom: 1.5rem;
+  .hero-composition {
+    min-height: 25rem;
   }
 
-  .hero-desktop {
-    animation: hero-rise 520ms var(--ease-out) 80ms both;
+  .hero-phone-star {
+    width: clamp(14.5rem, 62vw, 17.5rem);
+    animation:
+      hero-rise 520ms var(--ease-out) 80ms both,
+      hero-float 6s ease-in-out 700ms infinite;
     transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
   }
 
-  .hero-mobile {
+  .hero-desktop-back {
     position: absolute;
-    right: -0.5rem;
-    bottom: 0;
-    width: clamp(8.5rem, 28%, 11.25rem);
-    animation:
-      hero-rise 600ms var(--ease-out) 160ms both,
-      hero-float 6s ease-in-out 760ms infinite;
-    transition: transform 240ms var(--ease-out);
+    right: 0;
+    bottom: 1.5rem;
+    width: min(21rem, 66%);
+    opacity: 0.92;
+    animation: hero-rise 620ms var(--ease-out) 180ms both;
+    transition: transform 260ms var(--ease-out), opacity 260ms var(--ease-out);
   }
 
   .hero-dot {
     animation: hero-pulse 2.2s ease-in-out infinite;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .hero-stage:hover .hero-desktop {
-      transform: translateY(-3px);
-      box-shadow: 0 20px 40px rgb(26 26 26 / 0.14);
+  @media (min-width: 640px) {
+    .hero-composition {
+      justify-content: flex-start;
+      padding-left: 0.75rem;
+    }
+
+    .hero-phone-star {
+      width: 15.75rem;
     }
   }
 
-  @media (min-width: 1024px) {
-    .hero-stage {
-      padding-right: 1.5rem;
-      padding-bottom: 2.5rem;
-    }
-
-    .hero-mobile {
-      right: 0;
+  @media (hover: hover) and (pointer: fine) {
+    .hero-stage:hover .hero-desktop-back {
+      transform: translateY(-4px);
+      opacity: 1;
     }
   }
 </style>
