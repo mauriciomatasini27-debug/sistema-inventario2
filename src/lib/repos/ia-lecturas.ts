@@ -11,12 +11,15 @@ import { construirResumen } from "../panel-resumen.js";
 import {
   calcularRotacionLenta,
   calcularTopProductos,
+  compararPeriodosVentas,
   margenDeProducto,
   productosMenorMargen,
+  resolverPeriodosComparativa,
   buscarProductoPorTexto,
   type DevolucionTop,
   type LineaVentaTop,
   type MovimientoRotacion,
+  type ParamsComparativaVentas,
   type ProductoCatalogoCosto,
   type ProductoStock,
 } from "../../modules/ia/lecturas.js";
@@ -312,6 +315,36 @@ async function leerVentasTop(
   }
 }
 
+async function leerVentasComparativa(
+  ahora: Date,
+  desdeMin: Date,
+  hastaMax: Date,
+): Promise<{
+  ventas: Array<{ totalCentavos: bigint; ocurridoEn: Date }>;
+  devoluciones: Array<{ montoCentavos: bigint; ocurridoEn: Date }>;
+  fuente: Fuente;
+}> {
+  const db = dbVivaTenant();
+  if (!db) {
+    const { datos, fuente } = await leerResumenPanel(ahora);
+    return { ventas: [...datos.ventas], devoluciones: [...datos.devoluciones], fuente };
+  }
+  const ventasFilas = await db
+    .select({ total: sales.totalCentavos, ocurrido: sales.clientOccurredAt })
+    .from(sales)
+    .where(dondeTenant(sales.tenantId, and(gte(sales.clientOccurredAt, desdeMin), lt(sales.clientOccurredAt, hastaMax))));
+  const devolucionesFilas = await db
+    .select({ monto: saleReturns.montoCentavos, ocurrido: saleReturns.createdAt })
+    .from(saleReturns)
+    .innerJoin(sales, eq(saleReturns.saleId, sales.id))
+    .where(dondeTenant(sales.tenantId, and(gte(saleReturns.createdAt, desdeMin), lt(saleReturns.createdAt, hastaMax))));
+  return {
+    ventas: ventasFilas.map((f) => ({ totalCentavos: f.total, ocurridoEn: f.ocurrido })),
+    devoluciones: devolucionesFilas.map((f) => ({ montoCentavos: f.monto, ocurridoEn: f.ocurrido })),
+    fuente: "db",
+  };
+}
+
 export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
   const ahora = opts.ahora ?? (() => new Date());
   return {
@@ -388,6 +421,25 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
         return {
           ventasMesCentavos: resumen.ventas_mes_centavos,
           ticketsHoy: resumen.tickets_hoy,
+          fuente,
+        };
+      }),
+    comparar_ventas: (ctx, params) =>
+      conTenant(ctx.tenantId, async () => {
+        const p = typeof params === "object" && params !== null ? (params as ParamsComparativaVentas) : {};
+        const { periodoA, periodoB } = resolverPeriodosComparativa(ahora(), p);
+        const minDesdeStr = periodoA.desde < periodoB.desde ? periodoA.desde : periodoB.desde;
+        const maxHastaStr = periodoA.hasta > periodoB.hasta ? periodoA.hasta : periodoB.hasta;
+        const desdeMin = new Date(`${minDesdeStr}T03:00:00.000Z`);
+        const hastaMax = new Date(new Date(`${maxHastaStr}T03:00:00.000Z`).getTime() + 86_400_000);
+        const { ventas, devoluciones, fuente } = await leerVentasComparativa(ahora(), desdeMin, hastaMax);
+        return {
+          ...compararPeriodosVentas({
+            ventas,
+            devoluciones,
+            periodoA,
+            periodoB,
+          }),
           fuente,
         };
       }),

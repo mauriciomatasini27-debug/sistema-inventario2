@@ -193,7 +193,7 @@ describe("DASH-S7 GET /api/asistente", () => {
     const preguntas = body["preguntas"] as Array<{ texto: string; herramienta: string }>;
     expect(body["incluido"]).toBe(true);
     expect(preguntas).toHaveLength(12);
-    expect(new Set(preguntas.map((p) => p.herramienta)).size).toBe(8);
+    expect(new Set(preguntas.map((p) => p.herramienta)).size).toBe(9);
     expect(preguntas[0]).toEqual({ texto: "¿Qué productos se vendieron más este mes?", herramienta: "top_productos" });
   });
 

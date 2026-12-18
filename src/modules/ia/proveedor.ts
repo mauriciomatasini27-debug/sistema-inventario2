@@ -486,6 +486,7 @@ export function crear_proveedor_llm_desde_env(
 const PALABRAS_FAKE_HERRAMIENTA: ReadonlyArray<readonly [RegExp, string]> = [
   [/caja/, "caja_dia"],
   [/vend[a-z]*\s+m[aá]s|top/, "top_productos"],
+  [/compar[a-z]* ventas|ventas.*vs|mes.*anterior|semana.*pasada/, "comparar_ventas"],
   [/vend[ií]|ventas|facturaci/, "ventas_periodo"],
   [/stock|reponer/, "stock_bajo"],
   [/debe|deudor|fiado/, "deudores"],

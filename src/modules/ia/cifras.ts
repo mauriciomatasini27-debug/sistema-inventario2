@@ -176,6 +176,49 @@ function cifrasRotacionLenta(datos: Registro): Cifra[] {
   });
 }
 
+function monedaConSigno(valor: unknown): string | null {
+  const numero = centavos(valor);
+  if (numero === null) return null;
+  const abs = numero < 0n ? -numero : numero;
+  const prefijo = numero > 0n ? "+" : numero < 0n ? "-" : "";
+  return `${prefijo}${formatARS(abs)}`;
+}
+
+function porcentajeConSigno(valor: unknown): string | null {
+  const num = numeroFinito(valor);
+  if (num === null) return null;
+  const prefijo = num > 0 ? "+" : "";
+  return `${prefijo}${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(num)}%`;
+}
+
+function cifrasCompararVentas(datos: Registro): Cifra[] {
+  const cifras: Cifra[] = [];
+  const periodoA = datos["periodoA"];
+  const periodoB = datos["periodoB"];
+  if (esRegistro(periodoA)) {
+    agregar(
+      cifras,
+      texto(periodoA["etiqueta"]) ?? "Período actual",
+      moneda(periodoA["totalCentavos"]),
+    );
+  }
+  if (esRegistro(periodoB)) {
+    agregar(
+      cifras,
+      texto(periodoB["etiqueta"]) ?? "Período anterior",
+      moneda(periodoB["totalCentavos"]),
+    );
+  }
+  agregar(cifras, "Diferencia", monedaConSigno(datos["diferenciaCentavos"]));
+  const variacion = porcentajeConSigno(datos["variacionPorcentaje"]);
+  if (variacion !== null) {
+    cifras.push({ etiqueta: "Variación", valor: variacion });
+  } else if (datos["variacionPorcentaje"] === null && cifras.length > 0) {
+    cifras.push({ etiqueta: "Variación", valor: "Sin base" });
+  }
+  return cifras;
+}
+
 export function cifrasDeHerramienta(
   herramienta: NombreHerramienta,
   datos: unknown,
@@ -185,6 +228,8 @@ export function cifrasDeHerramienta(
       return esRegistro(datos) ? cifrasCaja(datos) : [];
     case "ventas_periodo":
       return esRegistro(datos) ? cifrasVentas(datos) : [];
+    case "comparar_ventas":
+      return esRegistro(datos) ? cifrasCompararVentas(datos) : [];
     case "deudores":
       return cifrasDeudores(datos);
     case "stock_bajo":

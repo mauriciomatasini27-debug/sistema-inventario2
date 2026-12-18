@@ -195,4 +195,30 @@ describe.skipIf(!hayPG)("IA-P0 aislamiento cross-tenant en lecturas IA (TENANT_M
 
     expect(r).toEqual([{ sku: skuLentoA, nombre: "Lento A", stock: 5, minimo: 10 }]);
   });
+
+  it("comparar_ventas aísla ventas y devoluciones por tenant en TENANT_MODE=shared", async () => {
+    const lecturas = crearLecturasIA({ ahora: () => momento });
+    const rA = await lecturas.comparar_ventas!({ tenantId: tenantA }, { preset: "hoy_vs_ayer" });
+
+    expect(rA).toEqual({
+      periodoA: {
+        desde: "2099-06-15",
+        hasta: "2099-06-15",
+        etiqueta: "2099-06-15",
+        totalCentavos: "40000",
+        tickets: 1,
+      },
+      periodoB: {
+        desde: "2099-06-14",
+        hasta: "2099-06-14",
+        etiqueta: "2099-06-14",
+        totalCentavos: "0",
+        tickets: 0,
+      },
+      diferenciaCentavos: "40000",
+      variacionPorcentaje: null,
+      tendencia: "subio",
+      fuente: "db",
+    });
+  });
 });

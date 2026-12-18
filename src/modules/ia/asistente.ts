@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { RolMensajeIA } from "../../db/schema-ia.js";
-import { mesAR } from "../../lib/fecha-ar.js";
+import { mesAR, parseFechaAR } from "../../lib/fecha-ar.js";
 import { estimarCostoCentavos } from "./costos.js";
 import {
   ErrorProveedorLLMTimeout,
@@ -25,6 +25,7 @@ export const MAX_TURNOS_HISTORIAL = 8;
 export const NOMBRES_HERRAMIENTAS = [
   "top_productos",
   "ventas_periodo",
+  "comparar_ventas",
   "por_vencer",
   "deudores",
   "stock_bajo",
@@ -38,6 +39,7 @@ export type NombreHerramienta = (typeof NOMBRES_HERRAMIENTAS)[number];
 export const ETIQUETA_PROGRESO_HERRAMIENTA: Record<NombreHerramienta, string> = {
   top_productos: "Consultando los productos más vendidos...",
   ventas_periodo: "Consultando ventas del período...",
+  comparar_ventas: "Comparando ventas entre períodos...",
   por_vencer: "Revisando productos próximos a vencer...",
   deudores: "Consultando deudores de fiado...",
   stock_bajo: "Revisando productos con stock bajo...",
@@ -68,7 +70,9 @@ export type LecturasIA = {
 
 const SIN_TILDES = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-const fechaIsoSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (usar YYYY-MM-DD)");
+const fechaIsoSchema = z
+  .string()
+  .refine((s) => parseFechaAR(s) !== null, "Fecha inválida (usar YYYY-MM-DD)");
 
 export function crear_catalogo(lecturas: LecturasIA = {}): HerramientaIA[] {
   const hacer = (
@@ -96,6 +100,19 @@ export function crear_catalogo(lecturas: LecturasIA = {}): HerramientaIA[] {
       }),
       /vend[a-z]*\s+m[aá]s|m[aá]s vendid|top \d|top productos|lo que m[aá]s se vende/,
       false,
+    ),
+    hacer(
+      "comparar_ventas",
+      "Comparar ventas netas entre dos períodos de fechas (solo dueño)",
+      z.object({
+        desdeA: fechaIsoSchema.optional(),
+        hastaA: fechaIsoSchema.optional(),
+        desdeB: fechaIsoSchema.optional(),
+        hastaB: fechaIsoSchema.optional(),
+        preset: z.enum(["semana_vs_anterior", "mes_vs_anterior", "hoy_vs_ayer"]).optional(),
+      }),
+      /compar[a-z]* ventas|ventas.*vs|este mes.*anterior|esta semana.*pasada|hoy.*ayer/,
+      true,
     ),
     hacer(
       "ventas_periodo",
