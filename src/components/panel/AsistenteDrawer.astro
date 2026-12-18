@@ -30,13 +30,26 @@ const { ocultarTrigger = false } = Astro.props;
 <dialog id="asistente-drawer" class="asistente-drawer" aria-labelledby="asistente-titulo">
   <div class="asistente-drawer-panel">
     <header class="asistente-drawer-head">
-      <h2 id="asistente-titulo">Preguntale al negocio</h2>
-      <button type="button" id="asistente-cerrar" class="asistente-cerrar">
-        Cerrar
-      </button>
+      <div class="asistente-drawer-titulo-fila">
+        <h2 id="asistente-titulo">Asistente IA</h2>
+        <div class="asistente-drawer-acciones">
+          <button type="button" id="asistente-nueva" class="asistente-nueva">
+            Nueva
+          </button>
+          <button type="button" id="asistente-cerrar" class="asistente-cerrar">
+            Cerrar
+          </button>
+        </div>
+      </div>
+      <select
+        id="asistente-conversaciones"
+        class="asistente-conversaciones"
+        aria-label="Conversaciones recientes"
+        hidden
+      ></select>
     </header>
     <div class="asistente-drawer-body" id="asistente-chat">
-      <p class="mini">Probá con una de estas preguntas o escribí la tuya.</p>
+      <p class="mini asistente-intro">Probá con una de estas preguntas o escribí la tuya.</p>
       <div class="asistente-chips" id="asistente-chips" role="group" aria-label="Preguntas sugeridas" hidden></div>
       <p class="asistente-chips-aviso" id="asistente-chips-aviso" hidden>Probá con una de estas.</p>
       <div class="asistente-medidor" id="asistente-medidor" hidden>
@@ -53,6 +66,11 @@ const { ocultarTrigger = false } = Astro.props;
           <span class="asistente-medidor-relleno" id="asistente-medidor-relleno"></span>
         </div>
       </div>
+      <div class="asistente-hilo" id="asistente-hilo" aria-live="polite" hidden></div>
+      <p class="mini" id="asistente-estado" role="status"></p>
+      <button type="button" id="asistente-reintentar" class="asistente-reintentar" hidden>
+        Reintentar
+      </button>
       <form id="asistente-form" class="asistente-form">
         <label class="asistente-label" for="asistente-pregunta">Tu pregunta</label>
         <div class="asistente-fila">
@@ -68,13 +86,6 @@ const { ocultarTrigger = false } = Astro.props;
           <button type="submit" id="asistente-enviar">Preguntar</button>
         </div>
       </form>
-      <p class="asistente-respuesta" id="asistente-respuesta" aria-live="polite"></p>
-      <ul class="asistente-cifras" id="asistente-cifras" hidden></ul>
-      <a class="asistente-reporte" id="asistente-reporte" hidden>Ver reporte</a>
-      <p class="mini" id="asistente-estado" role="status"></p>
-      <button type="button" id="asistente-reintentar" class="asistente-reintentar" hidden>
-        Reintentar
-      </button>
     </div>
     <div class="asistente-drawer-body" id="asistente-upsell" hidden>
       <h3 id="asistente-upsell-titulo" data-asistente-upsell-titulo></h3>
@@ -145,9 +156,11 @@ const { ocultarTrigger = false } = Astro.props;
   }
   .asistente-abrir:focus-visible,
   .asistente-cerrar:focus-visible,
+  .asistente-nueva:focus-visible,
+  .asistente-conversaciones:focus-visible,
   .asistente-fila button:focus-visible,
   .asistente-reintentar:focus-visible,
-  .asistente-reporte:focus-visible,
+  :global(.asistente-reporte:focus-visible),
   .asistente-upsell-ver:focus-visible {
     outline: 2px solid var(--texto);
     outline-offset: 2px;
@@ -181,26 +194,52 @@ const { ocultarTrigger = false } = Astro.props;
   }
   .asistente-drawer-head {
     display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--borde);
+  }
+  .asistente-drawer-titulo-fila {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 16px;
-    border-bottom: 1px solid var(--borde);
+    gap: 8px;
   }
   .asistente-drawer-head h2 {
     margin: 0;
-    font-size: 20px;
+    font-size: 18px;
     color: var(--texto);
   }
-  .asistente-cerrar {
+  .asistente-drawer-acciones {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .asistente-cerrar,
+  .asistente-nueva {
     min-height: 44px;
     border: 1px solid var(--borde);
     border-radius: 999px;
-    padding: 8px 16px;
+    padding: 8px 14px;
     background: var(--card);
     color: var(--texto);
     font: inherit;
+    font-size: 14px;
     cursor: pointer;
+  }
+  .asistente-nueva {
+    font-weight: 600;
+  }
+  .asistente-conversaciones {
+    width: 100%;
+    min-height: 40px;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    padding: 6px 10px;
+    background: var(--card);
+    color: var(--texto);
+    font: inherit;
+    font-size: 14px;
   }
   .asistente-drawer-body {
     flex: 1 1 auto;
@@ -210,6 +249,9 @@ const { ocultarTrigger = false } = Astro.props;
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+  .asistente-intro {
+    margin: 0;
   }
   .asistente-chips {
     display: flex;
@@ -267,8 +309,69 @@ const { ocultarTrigger = false } = Astro.props;
     font-weight: 700;
     color: var(--texto);
   }
-  .asistente-form {
+  .asistente-hilo {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-right: 2px;
+  }
+  :global(.asistente-turno) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 100%;
+  }
+  :global(.asistente-turno--usuario) {
+    align-items: flex-end;
+  }
+  :global(.asistente-turno--asistente) {
+    align-items: flex-start;
+  }
+  :global(.asistente-burbuja--usuario) {
     margin: 0;
+    max-width: 88%;
+    padding: 10px 14px;
+    border-radius: 16px 16px 4px 16px;
+    background: color-mix(in srgb, var(--llama) 20%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--llama) 45%, var(--borde));
+    color: var(--texto);
+    font-size: 15px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  :global(.asistente-paso) {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  :global(.asistente-paso-punto) {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--llama);
+    animation: asistentePulso 1.2s ease-in-out infinite;
+  }
+  @keyframes asistentePulso {
+    0%,
+    100% {
+      opacity: 0.4;
+      transform: scale(0.9);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+  }
+  .asistente-form {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--borde);
   }
   .asistente-label {
     display: block;
@@ -282,7 +385,8 @@ const { ocultarTrigger = false } = Astro.props;
     flex-wrap: wrap;
   }
   .asistente-fila input {
-    flex: 1 1 200px;
+    flex: 1 1 180px;
+    min-width: 0;
     min-height: 44px;
     border: 1px solid var(--borde);
     border-radius: 999px;
@@ -331,15 +435,17 @@ const { ocultarTrigger = false } = Astro.props;
     opacity: 0.6;
     cursor: default;
   }
-  .asistente-respuesta {
+  :global(.asistente-respuesta) {
     font-size: 15px;
     margin: 0;
     white-space: pre-wrap;
+    word-break: break-word;
   }
-  .asistente-respuesta.rechazada {
+  :global(.asistente-respuesta.rechazada) {
     color: var(--muted);
   }
-  .asistente-cifras {
+  :global(.asistente-cifras) {
+    width: 100%;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -362,7 +468,7 @@ const { ocultarTrigger = false } = Astro.props;
     text-align: right;
     white-space: nowrap;
   }
-  .asistente-reporte {
+  :global(.asistente-reporte) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -383,16 +489,21 @@ const { ocultarTrigger = false } = Astro.props;
 
 <script>
   import {
+    crearEstadoHilo,
     esEnlaceAsistente,
     esHashAsistente,
     iniciarCargaAsistente,
     MENSAJE_NO_CONFIGURADO,
-    transicion,
+    MENSAJE_SERVIDOR,
+    parsearEventosSSE,
+    transicionHilo,
     vistaChat,
     type EstadoCargaAsistente,
-    type EstadoChat,
-    type EventoChat,
+    type EstadoHiloChat,
+    type EventoHiloChat,
+    type MensajeHilo,
     type RespuestaChat,
+    type ResumenConversacion,
   } from "../../lib/asistente-chat.js";
   import { upsellDeRespuestaAsistente, type PantallaUpsell } from "../../lib/panel-upsell.js";
 
@@ -416,11 +527,23 @@ const { ocultarTrigger = false } = Astro.props;
     reinicia_el: string | null;
     explicacion?: string | undefined;
   }
+  interface MensajeAPI {
+    rol?: unknown;
+    contenido?: unknown;
+    cifras?: unknown;
+    reporte?: unknown;
+  }
   interface RespuestaAPI {
     incluido?: boolean;
     explicacion?: string;
     preguntas?: Pregunta[];
     cupo?: unknown;
+    conversaciones?: unknown;
+    conversacion?: {
+      id?: unknown;
+      mensajes?: unknown;
+    };
+    conversacionId?: unknown;
     codigo?: string;
     error?: string;
     texto?: string;
@@ -434,15 +557,15 @@ const { ocultarTrigger = false } = Astro.props;
   const abrir = document.getElementById("asistente-abrir");
   const drawer = document.getElementById("asistente-drawer");
   const cerrar = document.getElementById("asistente-cerrar");
+  const nuevaBtn = document.getElementById("asistente-nueva");
+  const selectorConv = document.getElementById("asistente-conversaciones");
   const triggerEstado = document.getElementById("asistente-trigger-estado");
   const form = document.getElementById("asistente-form");
   const input = document.getElementById("asistente-pregunta");
   const enviar = document.getElementById("asistente-enviar");
   const chips = document.getElementById("asistente-chips");
   const avisoChips = document.getElementById("asistente-chips-aviso");
-  const respuesta = document.getElementById("asistente-respuesta");
-  const cifras = document.getElementById("asistente-cifras");
-  const reporte = document.getElementById("asistente-reporte");
+  const hiloEl = document.getElementById("asistente-hilo");
   const estado = document.getElementById("asistente-estado");
   const medidor = document.getElementById("asistente-medidor");
   const medidorTexto = document.getElementById("asistente-medidor-texto");
@@ -462,15 +585,15 @@ const { ocultarTrigger = false } = Astro.props;
     !(abrir instanceof HTMLButtonElement) ||
     !(drawer instanceof HTMLDialogElement) ||
     !(cerrar instanceof HTMLButtonElement) ||
+    !(nuevaBtn instanceof HTMLButtonElement) ||
+    !(selectorConv instanceof HTMLSelectElement) ||
     !(triggerEstado instanceof HTMLElement) ||
     !(form instanceof HTMLFormElement) ||
     !(input instanceof HTMLInputElement) ||
     !(enviar instanceof HTMLButtonElement) ||
     !(chips instanceof HTMLElement) ||
     !(avisoChips instanceof HTMLElement) ||
-    !(respuesta instanceof HTMLElement) ||
-    !(cifras instanceof HTMLUListElement) ||
-    !(reporte instanceof HTMLAnchorElement) ||
+    !(hiloEl instanceof HTMLElement) ||
     !(estado instanceof HTMLElement) ||
     !(medidor instanceof HTMLElement) ||
     !(medidorTexto instanceof HTMLElement) ||
@@ -490,10 +613,11 @@ const { ocultarTrigger = false } = Astro.props;
   }
 
   let disparador: HTMLElement = abrir;
-  let chat: EstadoChat = { tipo: "inactivo" };
+  let hilo: EstadoHiloChat = crearEstadoHilo();
   let cupoActual: CupoAPI | null = null;
   let modoUpsell = false;
   let cargaEstado: EstadoCargaAsistente = "pendiente";
+  let consultaActivaAbort: AbortController | null = null;
   const TIMEOUT_MS = 20_000;
 
   async function leerJson(r: Response): Promise<RespuestaAPI> {
@@ -574,6 +698,60 @@ const { ocultarTrigger = false } = Astro.props;
     };
   }
 
+  function leerConversaciones(valor: unknown): ResumenConversacion[] {
+    if (!Array.isArray(valor)) return [];
+    const lista: ResumenConversacion[] = [];
+    for (const item of valor) {
+      if (typeof item !== "object" || item === null) continue;
+      const fila = item as Record<string, unknown>;
+      if (typeof fila["id"] !== "string" || typeof fila["titulo"] !== "string") continue;
+      lista.push({
+        id: fila["id"],
+        titulo: fila["titulo"],
+        updatedAt: typeof fila["updatedAt"] === "string" ? fila["updatedAt"] : "",
+      });
+    }
+    return lista;
+  }
+
+  function leerCifras(valor: unknown): Cifra[] | undefined {
+    if (!Array.isArray(valor)) return undefined;
+    const lista: Cifra[] = [];
+    for (const item of valor) {
+      if (typeof item !== "object" || item === null) continue;
+      const fila = item as Record<string, unknown>;
+      if (typeof fila["etiqueta"] === "string" && typeof fila["valor"] === "string") {
+        lista.push({ etiqueta: fila["etiqueta"], valor: fila["valor"] });
+      }
+    }
+    return lista.length > 0 ? lista : undefined;
+  }
+
+  function leerReporte(valor: unknown): Reporte | undefined {
+    if (typeof valor !== "object" || valor === null) return undefined;
+    const fila = valor as Record<string, unknown>;
+    if (typeof fila["href"] === "string" && typeof fila["etiqueta"] === "string") {
+      return { href: fila["href"], etiqueta: fila["etiqueta"] };
+    }
+    return undefined;
+  }
+
+  function leerMensajesAPI(valor: unknown): MensajeHilo[] {
+    if (!Array.isArray(valor)) return [];
+    const lista: MensajeHilo[] = [];
+    for (const raw of valor as MensajeAPI[]) {
+      if (typeof raw !== "object" || raw === null) continue;
+      if ((raw.rol !== "usuario" && raw.rol !== "asistente") || typeof raw.contenido !== "string") continue;
+      lista.push({
+        rol: raw.rol,
+        contenido: raw.contenido,
+        cifras: leerCifras(raw.cifras),
+        reporte: leerReporte(raw.reporte),
+      });
+    }
+    return lista;
+  }
+
   function pintarMedidor(cupo: CupoAPI | null): void {
     cupoActual = cupo;
     if (cupo === null || !Number.isFinite(cupo.cupo) || cupo.cupo <= 0) {
@@ -605,14 +783,7 @@ const { ocultarTrigger = false } = Astro.props;
     pintarMedidor({ ...cupoActual, usado: cupoActual.cupo, restante: 0, agotado: true });
   }
 
-  function limpiarResultado(): void {
-    respuesta.textContent = "";
-    respuesta.classList.remove("rechazada");
-    cifras.textContent = "";
-    cifras.hidden = true;
-    reporte.hidden = true;
-    reporte.removeAttribute("href");
-    reporte.textContent = "Ver reporte";
+  function limpiarResaltadoChips(): void {
     avisoChips.hidden = true;
     for (const chip of chips.querySelectorAll<HTMLButtonElement>("[data-asistente-chip]")) {
       chip.classList.remove("chip-resaltado");
@@ -628,7 +799,7 @@ const { ocultarTrigger = false } = Astro.props;
       boton.className = "asistente-chip";
       boton.dataset.asistenteChip = "";
       boton.textContent = pregunta.texto;
-      boton.disabled = !vistaChat(chat).puedeEnviar;
+      boton.disabled = !vistaChat(hilo.chat).puedeEnviar;
       boton.addEventListener("click", () => {
         input.value = pregunta.texto;
         void enviarPregunta(pregunta.texto);
@@ -638,72 +809,226 @@ const { ocultarTrigger = false } = Astro.props;
     chips.hidden = chips.children.length === 0;
   }
 
-  function pintarCifras(lista: ReadonlyArray<Cifra> | undefined): void {
-    cifras.textContent = "";
-    if (!Array.isArray(lista)) {
-      cifras.hidden = true;
+  function pintarSelectorConversaciones(): void {
+    selectorConv.textContent = "";
+    if (hilo.conversaciones.length === 0) {
+      selectorConv.hidden = true;
       return;
     }
+    const opcionNueva = document.createElement("option");
+    opcionNueva.value = "";
+    opcionNueva.textContent = "Nueva conversación";
+    selectorConv.appendChild(opcionNueva);
+    for (const conv of hilo.conversaciones) {
+      const opcion = document.createElement("option");
+      opcion.value = conv.id;
+      opcion.textContent = conv.titulo.length > 48 ? `${conv.titulo.slice(0, 45)}…` : conv.titulo;
+      selectorConv.appendChild(opcion);
+    }
+    selectorConv.value = hilo.conversacionId ?? "";
+    selectorConv.hidden = false;
+  }
+
+  function crearNodoCifras(lista: ReadonlyArray<Cifra> | undefined, esUltimo: boolean): HTMLUListElement | null {
+    if (!Array.isArray(lista) || lista.length === 0) return null;
+    const ul = document.createElement("ul");
+    ul.className = "asistente-cifras";
+    if (esUltimo) ul.id = "asistente-cifras";
     for (const cifra of lista) {
-      if (typeof cifra.etiqueta !== "string" || typeof cifra.valor !== "string") continue;
       const item = document.createElement("li");
       const etiqueta = document.createElement("span");
       etiqueta.textContent = cifra.etiqueta;
       const valor = document.createElement("b");
       valor.textContent = cifra.valor;
       item.append(etiqueta, valor);
-      cifras.appendChild(item);
+      ul.appendChild(item);
     }
-    cifras.hidden = cifras.children.length === 0;
+    return ul;
   }
 
-  function pintarReporte(destino: Reporte | undefined): void {
-    if (!destino || typeof destino.href !== "string" || typeof destino.etiqueta !== "string") {
-      reporte.hidden = true;
-      reporte.removeAttribute("href");
+  function crearNodoReporte(destino: Reporte | undefined, esUltimo: boolean): HTMLAnchorElement | null {
+    if (!destino) return null;
+    const enlace = document.createElement("a");
+    enlace.className = "asistente-reporte";
+    if (esUltimo) enlace.id = "asistente-reporte";
+    enlace.href = destino.href;
+    enlace.textContent = `Ver ${destino.etiqueta}`;
+    enlace.addEventListener("click", () => drawer.close());
+    return enlace;
+  }
+
+  function actualizarTurnoVivo(turnoVivo: HTMLElement): void {
+    if (hilo.streaming.fase === "herramienta") {
+      turnoVivo.textContent = "";
+      const paso = document.createElement("p");
+      paso.className = "asistente-paso";
+      paso.id = "asistente-paso";
+      const punto = document.createElement("span");
+      punto.className = "asistente-paso-punto";
+      punto.setAttribute("aria-hidden", "true");
+      const texto = document.createElement("span");
+      texto.textContent = hilo.streaming.mensaje;
+      paso.append(punto, texto);
+      turnoVivo.appendChild(paso);
       return;
     }
-    reporte.href = destino.href;
-    reporte.textContent = `Ver ${destino.etiqueta}`;
-    reporte.hidden = false;
+    if (hilo.streaming.fase === "texto") {
+      const existente = turnoVivo.querySelector<HTMLElement>("#asistente-respuesta");
+      if (existente) {
+        existente.textContent = hilo.streaming.texto;
+        return;
+      }
+      turnoVivo.textContent = "";
+      const p = document.createElement("p");
+      p.className = "asistente-respuesta";
+      p.id = "asistente-respuesta";
+      p.textContent = hilo.streaming.texto;
+      turnoVivo.appendChild(p);
+      return;
+    }
+    if (turnoVivo.children.length === 0) {
+      const paso = document.createElement("p");
+      paso.className = "asistente-paso";
+      paso.id = "asistente-paso";
+      paso.textContent = "Consultando…";
+      turnoVivo.appendChild(paso);
+    }
   }
 
-  function pintarRespuesta(respuestaChat: RespuestaChat): void {
-    respuesta.textContent = respuestaChat.texto;
-    respuesta.classList.toggle("rechazada", respuestaChat.rechazada);
-    if (respuestaChat.fueraDeCatalogo === true) {
+  function pintarHilo(): void {
+    const turnoVivoExistente = document.getElementById("asistente-turno-vivo");
+    if (
+      hilo.chat.tipo === "enviando" &&
+      turnoVivoExistente &&
+      Number(turnoVivoExistente.dataset.totalMensajes) === hilo.mensajes.length
+    ) {
+      actualizarTurnoVivo(turnoVivoExistente);
+      hiloEl.scrollTop = hiloEl.scrollHeight;
+      return;
+    }
+
+    hiloEl.textContent = "";
+    const mensajes = hilo.mensajes;
+    let ultimoAsistenteIdx = -1;
+    for (let i = mensajes.length - 1; i >= 0; i -= 1) {
+      if (mensajes[i]?.rol === "asistente") {
+        ultimoAsistenteIdx = i;
+        break;
+      }
+    }
+    for (let i = 0; i < mensajes.length; i += 1) {
+      const msg = mensajes[i]!;
+      const turno = document.createElement("div");
+      turno.className = `asistente-turno asistente-turno--${msg.rol}`;
+      if (msg.rol === "usuario") {
+        const burbuja = document.createElement("p");
+        burbuja.className = "asistente-burbuja asistente-burbuja--usuario";
+        burbuja.textContent = msg.contenido;
+        turno.appendChild(burbuja);
+      } else {
+        const esUltimo = i === ultimoAsistenteIdx && hilo.chat.tipo !== "enviando";
+        const p = document.createElement("p");
+        p.className = "asistente-respuesta";
+        if (msg.rechazada) p.classList.add("rechazada");
+        if (esUltimo) p.id = "asistente-respuesta";
+        p.textContent = msg.contenido;
+        turno.appendChild(p);
+        const cifrasEl = crearNodoCifras(msg.cifras, esUltimo);
+        if (cifrasEl) turno.appendChild(cifrasEl);
+        const reporteEl = crearNodoReporte(msg.reporte, esUltimo);
+        if (reporteEl) turno.appendChild(reporteEl);
+      }
+      hiloEl.appendChild(turno);
+    }
+
+    if (hilo.chat.tipo === "enviando") {
+      const turnoVivo = document.createElement("div");
+      turnoVivo.id = "asistente-turno-vivo";
+      turnoVivo.dataset.totalMensajes = String(mensajes.length);
+      turnoVivo.className = "asistente-turno asistente-turno--asistente";
+      turnoVivo.setAttribute("aria-busy", "true");
+      actualizarTurnoVivo(turnoVivo);
+      hiloEl.appendChild(turnoVivo);
+    }
+
+    hiloEl.hidden = hiloEl.children.length === 0;
+    if (!hiloEl.hidden) {
+      hiloEl.scrollTop = hiloEl.scrollHeight;
+    }
+
+    const ultimoMsg = ultimoAsistenteIdx >= 0 ? mensajes[ultimoAsistenteIdx] : undefined;
+    if (ultimoMsg?.fueraDeCatalogo === true) {
       avisoChips.hidden = false;
       for (const chip of chips.querySelectorAll<HTMLButtonElement>("[data-asistente-chip]")) {
         chip.classList.add("chip-resaltado");
       }
+    } else {
+      limpiarResaltadoChips();
     }
-    pintarCifras(respuestaChat.cifras);
-    pintarReporte(respuestaChat.reporte);
-    input.value = "";
-    respuesta.scrollIntoView({ block: "nearest" });
   }
 
   function render(): void {
-    const vista = vistaChat(chat);
+    const vista = vistaChat(hilo.chat);
     input.disabled = !vista.puedeEnviar;
     enviar.disabled = !vista.puedeEnviar;
     for (const chip of chips.querySelectorAll<HTMLButtonElement>("[data-asistente-chip]")) {
       chip.disabled = !vista.puedeEnviar;
     }
-    respuesta.setAttribute("aria-busy", vista.ocupado ? "true" : "false");
-    estado.setAttribute("role", chat.tipo === "error" ? "alert" : "status");
-    estado.textContent = chat.tipo === "enviando" ? "Consultando…" : vista.mensaje;
+    pintarSelectorConversaciones();
+    pintarHilo();
+    estado.setAttribute("role", hilo.chat.tipo === "error" ? "alert" : "status");
+    estado.textContent = vista.mensaje;
     reintentar.hidden = !vista.mostrarReintentar;
-    if (chat.tipo === "respondiendo") pintarRespuesta(chat.respuesta);
   }
 
-  function aplicar(evento: EventoChat): void {
-    chat = transicion(chat, evento);
+  function aplicar(evento: EventoHiloChat): void {
+    hilo = transicionHilo(hilo, evento);
     render();
   }
 
+  function respuestaDesdeObjeto(datos: Record<string, unknown>): RespuestaChat {
+    return {
+      texto: typeof datos["texto"] === "string" ? datos["texto"] : "",
+      rechazada: datos["rechazada"] === true,
+      fueraDeCatalogo: datos["fueraDeCatalogo"] === true,
+      cifras: leerCifras(datos["cifras"]),
+      reporte: leerReporte(datos["reporte"]),
+    };
+  }
+
+  function enfocarInputEnEscritorio(): void {
+    // IA-P0-11 [plataforma]: a 360 px el teclado taparía los chips; el foco queda en el primer control.
+    if (window.matchMedia("(min-width: 481px)").matches && !input.disabled) input.focus();
+  }
+
+  function hidratarConversaciones(valor: unknown): void {
+    const lista = leerConversaciones(valor);
+    if (lista.length > 0) {
+      hilo = transicionHilo(hilo, { tipo: "cargar_lista", conversaciones: lista });
+    }
+  }
+
+  function finalizarRespuesta(respuestaChat: RespuestaChat, conversacionId: unknown): void {
+    input.value = "";
+    aplicar({
+      tipo: "respuesta_ok",
+      respuesta: respuestaChat,
+      conversacionId: typeof conversacionId === "string" ? conversacionId : undefined,
+    });
+    // IA-P0-11 [plataforma]: la consulta que gastó la última del mes deja el chat sin cupo sin esperar al 429.
+    if (cupoActual?.agotado === true) {
+      aplicar({
+        tipo: "cupo_agotado",
+        mensaje: mensajeSinCupo(cupoActual.explicacion, cupoActual.reinicia_el),
+        reinicia_el: cupoActual.reinicia_el,
+      });
+    } else {
+      enfocarInputEnEscritorio();
+    }
+  }
+
   async function cargarPreguntas(): Promise<void> {
-    if (chat.tipo === "inactivo") estado.textContent = "Cargando…";
+    if (hilo.chat.tipo === "inactivo") estado.textContent = "Cargando…";
     try {
       const r = await fetch("/api/asistente");
       if (!r.ok) throw new Error("http " + r.status);
@@ -727,6 +1052,7 @@ const { ocultarTrigger = false } = Astro.props;
       }
       pintarChips(Array.isArray(j.preguntas) ? j.preguntas : []);
       mostrarBoton();
+      hidratarConversaciones(j.conversaciones);
       const cupo = leerCupo(j.cupo);
       pintarMedidor(cupo);
       if (cupo?.agotado === true) {
@@ -735,13 +1061,13 @@ const { ocultarTrigger = false } = Astro.props;
           mensaje: mensajeSinCupo(cupo.explicacion, cupo.reinicia_el),
           reinicia_el: cupo.reinicia_el,
         });
-      } else if (chat.tipo === "inactivo") {
+      } else if (hilo.chat.tipo === "inactivo") {
         render();
       }
     } catch (error) {
       cargaEstado = "error";
       console.warn("[asistente] no pudimos verificar el plan", error);
-      if (chat.tipo === "inactivo") {
+      if (hilo.chat.tipo === "inactivo") {
         estado.textContent = "No pudimos cargar las sugerencias. Igual podés escribir tu pregunta.";
       }
       mostrarBoton();
@@ -754,20 +1080,158 @@ const { ocultarTrigger = false } = Astro.props;
     if (paso.debeCargar) void cargarPreguntas();
   }
 
+  function abortarConsultaActiva(): void {
+    if (!consultaActivaAbort) return;
+    consultaActivaAbort.abort();
+    consultaActivaAbort = null;
+    if (hilo.chat.tipo === "enviando") {
+      aplicar({ tipo: "cancelar_envio" });
+    }
+  }
+
+  async function cargarConversacion(conversacionId: string): Promise<void> {
+    abortarConsultaActiva();
+    if (conversacionId === "") {
+      aplicar({ tipo: "nueva_conversacion" });
+      enfocarInputEnEscritorio();
+      return;
+    }
+    estado.textContent = "Cargando conversación…";
+    try {
+      const r = await fetch(`/api/asistente?conversacionId=${encodeURIComponent(conversacionId)}`);
+      if (!r.ok) throw new Error("http " + r.status);
+      const j = await leerJson(r);
+      hidratarConversaciones(j.conversaciones);
+      const mensajes = leerMensajesAPI(j.conversacion?.mensajes);
+      aplicar({ tipo: "seleccionar_conversacion", conversacionId, mensajes });
+      enfocarInputEnEscritorio();
+    } catch (error) {
+      console.warn("[asistente] no pudimos cargar la conversación", error);
+      estado.setAttribute("role", "alert");
+      estado.textContent = "No pudimos cargar esa conversación.";
+      pintarSelectorConversaciones();
+    }
+  }
+
+  function manejarEventoSSE(evento: string, datosCrudos: unknown): boolean {
+    const datos =
+      typeof datosCrudos === "object" && datosCrudos !== null
+        ? (datosCrudos as Record<string, unknown>)
+        : {};
+    if (evento === "herramienta") {
+      const herramienta = typeof datos["herramienta"] === "string" ? datos["herramienta"] : "";
+      const mensaje = typeof datos["mensaje"] === "string" ? datos["mensaje"] : "Consultando…";
+      aplicar({ tipo: "sse_herramienta", herramienta, mensaje });
+      return false;
+    }
+    if (evento === "delta") {
+      const texto = typeof datos["texto"] === "string" ? datos["texto"] : "";
+      aplicar({ tipo: "sse_delta", texto });
+      return false;
+    }
+    if (evento === "error") {
+      const codigo = typeof datos["codigo"] === "string" ? datos["codigo"] : "";
+      const mensaje = typeof datos["error"] === "string" ? datos["error"] : MENSAJE_SERVIDOR;
+      if (codigo === "sin_cupo") {
+        marcarMedidorAgotado();
+        const reinicia = typeof datos["reinicia_el"] === "string" ? datos["reinicia_el"] : null;
+        aplicar({
+          tipo: "respuesta_sin_cupo",
+          mensaje: mensajeSinCupo(mensaje, reinicia),
+          reinicia_el: reinicia,
+        });
+        return true;
+      }
+      if (codigo === "timeout_proveedor") {
+        aplicar({ tipo: "timeout" });
+        return true;
+      }
+      if (datos["reintentable"] === false) {
+        aplicar({ tipo: "fuera_de_plan", mensaje });
+        return true;
+      }
+      aplicar({ tipo: "error_servidor" });
+      return true;
+    }
+    if (evento === "fin") {
+      const respuestaChat = respuestaDesdeObjeto(datos);
+      const cupoFin = leerCupo(datos["cupo"]);
+      if (cupoFin) {
+        pintarMedidor(cupoFin);
+      } else if (!respuestaChat.rechazada) {
+        bajarMedidor();
+      }
+      finalizarRespuesta(respuestaChat, datos["conversacionId"]);
+      return true;
+    }
+    return false;
+  }
+
+  async function consumirSSE(r: Response): Promise<boolean> {
+    if (!r.body) return false;
+    const lector = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let terminado = false;
+    while (!terminado) {
+      const { value, done } = await lector.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const { eventos, resto } = parsearEventosSSE(buffer);
+      buffer = resto;
+      for (const ev of eventos) {
+        if (manejarEventoSSE(ev.evento, ev.datos)) {
+          terminado = true;
+          break;
+        }
+      }
+    }
+    if (!terminado && buffer.trim() !== "") {
+      const { eventos } = parsearEventosSSE(`${buffer}\n\n`);
+      for (const ev of eventos) {
+        if (manejarEventoSSE(ev.evento, ev.datos)) {
+          terminado = true;
+          break;
+        }
+      }
+    }
+    return terminado;
+  }
+
   async function lanzarConsulta(pregunta: string): Promise<void> {
     if (navigator.onLine === false) {
       aplicar({ tipo: "error_red" });
       return;
     }
     const controlador = new AbortController();
-    const timer = setTimeout(() => controlador.abort(), TIMEOUT_MS);
+    consultaActivaAbort = controlador;
+    let vencioTimeout = false;
+    const timer = setTimeout(() => {
+      vencioTimeout = true;
+      controlador.abort();
+    }, TIMEOUT_MS);
     try {
+      const cuerpo = hilo.conversacionId
+        ? { pregunta, conversacionId: hilo.conversacionId }
+        : { pregunta };
       const r = await fetch("/api/asistente", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pregunta }),
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream, application/json",
+        },
+        body: JSON.stringify(cuerpo),
         signal: controlador.signal,
       });
+      const contentType = r.headers.get("content-type") ?? "";
+      if (r.ok && contentType.includes("text/event-stream")) {
+        const terminado = await consumirSSE(r);
+        if (!terminado && !controlador.signal.aborted) {
+          aplicar({ tipo: "error_red" });
+        }
+        return;
+      }
+
       const j = await leerJson(r);
       if (r.status === 429 && j.codigo === "sin_cupo") {
         marcarMedidorAgotado();
@@ -794,27 +1258,12 @@ const { ocultarTrigger = false } = Astro.props;
         aplicar({ tipo: "error_servidor" });
         return;
       }
-      const respuestaChat: RespuestaChat = {
-        texto: typeof j.texto === "string" ? j.texto : "",
-        rechazada: j.rechazada === true,
-        fueraDeCatalogo: j.fueraDeCatalogo === true,
-        cifras: Array.isArray(j.cifras) ? j.cifras : undefined,
-        reporte: j.reporte,
-      };
+      const respuestaChat = respuestaDesdeObjeto(j as Record<string, unknown>);
       if (!respuestaChat.rechazada) bajarMedidor();
-      aplicar({ tipo: "respuesta_ok", respuesta: respuestaChat });
-      // La consulta que gastó la última del mes deja el chat sin cupo sin
-      // esperar al 429 de la próxima: la respuesta queda a la vista.
-      if (cupoActual?.agotado === true) {
-        aplicar({
-          tipo: "cupo_agotado",
-          mensaje: mensajeSinCupo(undefined, cupoActual.reinicia_el),
-          reinicia_el: cupoActual.reinicia_el,
-        });
-      }
+      finalizarRespuesta(respuestaChat, j.conversacionId);
     } catch (error) {
       if (controlador.signal.aborted) {
-        aplicar({ tipo: "timeout" });
+        if (vencioTimeout) aplicar({ tipo: "timeout" });
       } else if (navigator.onLine === false || error instanceof TypeError) {
         aplicar({ tipo: "error_red" });
       } else {
@@ -823,16 +1272,16 @@ const { ocultarTrigger = false } = Astro.props;
       }
     } finally {
       clearTimeout(timer);
+      if (consultaActivaAbort === controlador) consultaActivaAbort = null;
     }
   }
 
   async function enviarPregunta(pregunta: string): Promise<void> {
-    const siguiente = transicion(chat, { tipo: "enviar", pregunta });
-    if (siguiente === chat) return;
-    chat = siguiente;
-    limpiarResultado();
+    const siguiente = transicionHilo(hilo, { tipo: "enviar", pregunta });
+    if (siguiente === hilo) return;
+    hilo = siguiente;
     render();
-    if (chat.tipo === "enviando") await lanzarConsulta(chat.pregunta);
+    if (hilo.chat.tipo === "enviando") await lanzarConsulta(hilo.chat.pregunta);
   }
 
   function abrirDrawer(origen?: HTMLElement): void {
@@ -845,17 +1294,22 @@ const { ocultarTrigger = false } = Astro.props;
       enfocarUpsell();
       return;
     }
-    // A 360 px el teclado taparía los chips: el foco queda en el primer control del drawer.
-    if (window.matchMedia("(min-width: 481px)").matches) input.focus();
+    enfocarInputEnEscritorio();
   }
 
   abrir.addEventListener("click", () => abrirDrawer(abrir));
 
   cerrar.addEventListener("click", () => drawer.close());
 
-  // El reporte de ventas vive en este mismo /panel (#kpi-strip): cerrar el
-  // drawer deja ver el destino del link.
-  reporte.addEventListener("click", () => drawer.close());
+  nuevaBtn.addEventListener("click", () => {
+    abortarConsultaActiva();
+    aplicar({ tipo: "nueva_conversacion" });
+    enfocarInputEnEscritorio();
+  });
+
+  selectorConv.addEventListener("change", () => {
+    void cargarConversacion(selectorConv.value);
+  });
 
   drawer.addEventListener("close", () => {
     if (esHashAsistente(window.location.hash)) {
@@ -888,12 +1342,11 @@ const { ocultarTrigger = false } = Astro.props;
   });
 
   reintentar.addEventListener("click", () => {
-    const siguiente = transicion(chat, { tipo: "reintentar" });
-    if (siguiente === chat || siguiente.tipo !== "enviando") return;
-    chat = siguiente;
-    limpiarResultado();
+    const siguiente = transicionHilo(hilo, { tipo: "reintentar" });
+    if (siguiente === hilo || siguiente.chat.tipo !== "enviando") return;
+    hilo = siguiente;
     render();
-    void lanzarConsulta(siguiente.pregunta);
+    void lanzarConsulta(siguiente.chat.pregunta);
   });
 
   form.addEventListener("submit", (event) => {
