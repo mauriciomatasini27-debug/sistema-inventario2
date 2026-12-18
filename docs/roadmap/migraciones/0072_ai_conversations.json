@@ -1,0 +1,6 @@
+{
+  "tag": "0072_ai_conversations",
+  "fecha": "2026-12-18",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aprobada y aplicada vía MCP de Supabase el 2026-12-18. drizzle.__drizzle_migrations id=75, hash=21ab418cb094e7468744f5e575d66273ef644c2d42f12dd3202cc9978007fedb, created_at=1797379200000; supabase_migrations.schema_migrations version=20261218024432 (0072_ai_conversations). Verificado en public: ai_conversations (6 columnas, RLS habilitado, índices ai_conversations_pkey, ai_conversations_tenant_user_updated_idx, ai_conversations_updated_at_idx) y ai_messages (9 columnas, RLS habilitado, índices ai_messages_pkey, ai_messages_conversation_created_idx, ai_messages_tenant_idx)."
+}
