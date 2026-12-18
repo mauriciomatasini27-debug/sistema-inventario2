@@ -161,6 +161,8 @@ const { ocultarTrigger = false } = Astro.props;
   .asistente-fila button:focus-visible,
   .asistente-reintentar:focus-visible,
   :global(.asistente-reporte:focus-visible),
+  :global(.asistente-copiar:focus-visible),
+  :global(.asistente-md-enlace:focus-visible),
   .asistente-upsell-ver:focus-visible {
     outline: 2px solid var(--texto);
     outline-offset: 2px;
@@ -437,36 +439,130 @@ const { ocultarTrigger = false } = Astro.props;
   }
   :global(.asistente-respuesta) {
     font-size: 15px;
+    line-height: 1.45;
     margin: 0;
-    white-space: pre-wrap;
     word-break: break-word;
+    max-width: 100%;
   }
   :global(.asistente-respuesta.rechazada) {
     color: var(--muted);
   }
+  :global(.asistente-respuesta p) {
+    margin: 0 0 8px;
+  }
+  :global(.asistente-respuesta p:last-child) {
+    margin-bottom: 0;
+  }
+  :global(.asistente-respuesta ul),
+  :global(.asistente-respuesta ol) {
+    margin: 4px 0 8px;
+    padding-left: 20px;
+  }
+  :global(.asistente-respuesta ul:last-child),
+  :global(.asistente-respuesta ol:last-child) {
+    margin-bottom: 0;
+  }
+  :global(.asistente-respuesta li + li) {
+    margin-top: 2px;
+  }
+  :global(.asistente-respuesta code) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9em;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--borde) 45%, transparent);
+  }
+  :global(.asistente-tabla-wrap) {
+    width: 100%;
+    overflow-x: auto;
+    margin: 6px 0;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: inset -12px 0 10px -10px color-mix(in srgb, var(--tinta) 14%, transparent);
+  }
+  :global(.asistente-tabla-wrap table) {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  :global(.asistente-tabla-wrap th),
+  :global(.asistente-tabla-wrap td) {
+    padding: 6px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--borde);
+    white-space: nowrap;
+  }
+  :global(.asistente-tabla-wrap tr:last-child td) {
+    border-bottom: 0;
+  }
+  :global(.asistente-tabla-wrap th) {
+    font-weight: 700;
+    background: color-mix(in srgb, var(--borde) 25%, var(--card));
+  }
+  :global(.asistente-md-enlace) {
+    color: var(--texto);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   :global(.asistente-cifras) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    gap: 8px;
     width: 100%;
     list-style: none;
     margin: 0;
     padding: 0;
     font-variant-numeric: tabular-nums;
-    border: 1px solid var(--borde);
-    border-radius: var(--radio);
   }
   :global(.asistente-cifras li) {
     display: flex;
+    flex-direction: column;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px;
     padding: 10px 12px;
-    font-size: 14px;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    background: color-mix(in srgb, var(--borde) 14%, var(--card));
   }
-  :global(.asistente-cifras li + li) {
-    border-top: 1px solid var(--borde);
+  :global(.asistente-cifras li span) {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.3;
   }
   :global(.asistente-cifras li b) {
+    font-size: 15px;
     font-weight: 700;
-    text-align: right;
+    color: var(--texto);
     white-space: nowrap;
+  }
+  :global(.asistente-turno-acciones) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  :global(.asistente-copiar) {
+    min-height: 36px;
+    border: 1px solid var(--borde);
+    border-radius: 999px;
+    padding: 6px 12px;
+    background: var(--card);
+    color: var(--texto);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  :global(.asistente-copiar[data-copiado="true"]) {
+    border-color: var(--llama);
+    background: color-mix(in srgb, var(--llama) 18%, var(--card));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(.asistente-copiar:hover) {
+      background: var(--tema-fila-hover, color-mix(in srgb, var(--borde) 20%, var(--card)));
+    }
   }
   :global(.asistente-reporte) {
     display: inline-flex;
@@ -505,6 +601,7 @@ const { ocultarTrigger = false } = Astro.props;
     type RespuestaChat,
     type ResumenConversacion,
   } from "../../lib/asistente-chat.js";
+  import { renderizarMarkdownSeguro, sanitizarUrl } from "../../lib/asistente-markdown.js";
   import { upsellDeRespuestaAsistente, type PantallaUpsell } from "../../lib/panel-upsell.js";
 
   interface Cifra {
@@ -731,7 +828,9 @@ const { ocultarTrigger = false } = Astro.props;
     if (typeof valor !== "object" || valor === null) return undefined;
     const fila = valor as Record<string, unknown>;
     if (typeof fila["href"] === "string" && typeof fila["etiqueta"] === "string") {
-      return { href: fila["href"], etiqueta: fila["etiqueta"] };
+      const hrefSeguro = sanitizarUrl(fila["href"]);
+      if (!hrefSeguro) return undefined;
+      return { href: hrefSeguro, etiqueta: fila["etiqueta"] };
     }
     return undefined;
   }
@@ -857,6 +956,33 @@ const { ocultarTrigger = false } = Astro.props;
     return enlace;
   }
 
+  function crearBotonCopiar(texto: string): HTMLButtonElement {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "asistente-copiar";
+    boton.textContent = "Copiar";
+    boton.setAttribute("aria-label", "Copiar respuesta");
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    boton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(texto);
+        boton.textContent = "Copiado";
+        boton.dataset.copiado = "true";
+        boton.setAttribute("aria-label", "Respuesta copiada");
+      } catch (error) {
+        console.warn("[asistente] no pudimos copiar la respuesta", error);
+        boton.textContent = "No se pudo copiar";
+      }
+      if (timerId !== null) clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        boton.textContent = "Copiar";
+        delete boton.dataset.copiado;
+        boton.setAttribute("aria-label", "Copiar respuesta");
+      }, 2000);
+    });
+    return boton;
+  }
+
   function actualizarTurnoVivo(turnoVivo: HTMLElement): void {
     if (hilo.streaming.fase === "herramienta") {
       turnoVivo.textContent = "";
@@ -873,17 +999,18 @@ const { ocultarTrigger = false } = Astro.props;
       return;
     }
     if (hilo.streaming.fase === "texto") {
+      const htmlSeguro = renderizarMarkdownSeguro(hilo.streaming.texto);
       const existente = turnoVivo.querySelector<HTMLElement>("#asistente-respuesta");
       if (existente) {
-        existente.textContent = hilo.streaming.texto;
+        existente.innerHTML = htmlSeguro;
         return;
       }
       turnoVivo.textContent = "";
-      const p = document.createElement("p");
-      p.className = "asistente-respuesta";
-      p.id = "asistente-respuesta";
-      p.textContent = hilo.streaming.texto;
-      turnoVivo.appendChild(p);
+      const cont = document.createElement("div");
+      cont.className = "asistente-respuesta";
+      cont.id = "asistente-respuesta";
+      cont.innerHTML = htmlSeguro;
+      turnoVivo.appendChild(cont);
       return;
     }
     if (turnoVivo.children.length === 0) {
@@ -927,16 +1054,22 @@ const { ocultarTrigger = false } = Astro.props;
         turno.appendChild(burbuja);
       } else {
         const esUltimo = i === ultimoAsistenteIdx && hilo.chat.tipo !== "enviando";
-        const p = document.createElement("p");
-        p.className = "asistente-respuesta";
-        if (msg.rechazada) p.classList.add("rechazada");
-        if (esUltimo) p.id = "asistente-respuesta";
-        p.textContent = msg.contenido;
-        turno.appendChild(p);
+        const resp = document.createElement("div");
+        resp.className = "asistente-respuesta";
+        if (msg.rechazada) resp.classList.add("rechazada");
+        if (esUltimo) resp.id = "asistente-respuesta";
+        resp.innerHTML = renderizarMarkdownSeguro(msg.contenido);
+        turno.appendChild(resp);
         const cifrasEl = crearNodoCifras(msg.cifras, esUltimo);
         if (cifrasEl) turno.appendChild(cifrasEl);
+        const acciones = document.createElement("div");
+        acciones.className = "asistente-turno-acciones";
+        if (msg.contenido.trim() !== "") {
+          acciones.appendChild(crearBotonCopiar(msg.contenido));
+        }
         const reporteEl = crearNodoReporte(msg.reporte, esUltimo);
-        if (reporteEl) turno.appendChild(reporteEl);
+        if (reporteEl) acciones.appendChild(reporteEl);
+        if (acciones.children.length > 0) turno.appendChild(acciones);
       }
       hiloEl.appendChild(turno);
     }
@@ -1309,6 +1442,13 @@ const { ocultarTrigger = false } = Astro.props;
 
   selectorConv.addEventListener("change", () => {
     void cargarConversacion(selectorConv.value);
+  });
+
+  hiloEl.addEventListener("click", (event) => {
+    const enlace = event.target instanceof Element ? event.target.closest("a.asistente-md-enlace") : null;
+    if (!(enlace instanceof HTMLAnchorElement)) return;
+    const href = enlace.getAttribute("href") ?? "";
+    if (href.startsWith("/")) drawer.close();
   });
 
   drawer.addEventListener("close", () => {
