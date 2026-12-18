@@ -6,6 +6,7 @@ modulos: [compras]
 depende_de: [ADR-0044, PRD-IA-01]
 reemplaza: []
 reemplazado_por: ""
+modificado_por: [ADR-0141]
 resumen: |
   Interfaz LlmProvider con adaptadores Claude y GPT con function calling; cupo mensual por plan y registro
   ai_usage(tenant_id, tokens_in, tokens_out, costo_centavos). Núcleo y persistencia hechos 2026-10-16 (IA-S5);

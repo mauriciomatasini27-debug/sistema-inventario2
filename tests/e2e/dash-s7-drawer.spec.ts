@@ -104,17 +104,80 @@ test("sin LLM configurado explica dentro del drawer", async ({ page }) => {
   await expect(page.locator("#asistente-estado")).toHaveText("El asistente IA todavía no está configurado.");
 });
 
-test("plan sin asistente oculta el botón y explica", async ({ page }) => {
-  await page.route("**/api/asistente", (r) =>
-    r.fulfill({ json: { incluido: false, explicacion: "Tu plan no incluye el asistente IA.", preguntas: [] } }),
-  );
+test("plan sin asistente explica al abrir el drawer sin llamarlo antes", async ({ page }) => {
+  let llamadas = 0;
+  await page.route("**/api/asistente", (r) => {
+    llamadas += 1;
+    return r.fulfill({ json: { incluido: false, explicacion: "Tu plan no incluye el asistente IA.", preguntas: [] } });
+  });
   await page.goto("/panel");
-  await expect(page.locator("#asistente-abrir")).toBeHidden();
-  await expect(page.locator("#asistente-trigger-estado")).toHaveText("Tu plan no incluye el asistente IA.");
+  expect(llamadas).toBe(0);
+  await expect(page.locator("#asistente-abrir")).toBeVisible();
+  await page.locator("#asistente-abrir").click();
+  await expect(page.locator("#asistente-drawer")).toBeVisible();
+  await expect(page.locator("#asistente-estado")).toHaveText("Tu plan no incluye el asistente IA.");
 });
+
+test("navegar entre pantallas no consulta /api/asistente hasta abrir por primera vez", async ({ page }) => {
+  let gets = 0;
+  await page.route("**/api/asistente", (r) => {
+    if (r.request().method() === "GET") gets += 1;
+    return r.fulfill({ json: { incluido: true, explicacion: "", preguntas } });
+  });
+
+  await page.goto("/panel");
+  await page.goto("/panel/productos");
+  await page.goto("/panel/caja");
+  expect(gets).toBe(0);
+
+  await expect(page.locator("#asistente-abrir")).toBeVisible();
+  await page.locator("#asistente-abrir").click();
+  await expect(page.locator("#asistente-drawer")).toBeVisible();
+  await expect(page.locator("[data-asistente-chip]")).toHaveCount(10);
+  expect(gets).toBe(1);
+
+  await page.locator("#asistente-cerrar").click();
+  await expect(page.locator("#asistente-drawer")).toBeHidden();
+  await page.locator("#asistente-abrir").click();
+  await expect(page.locator("#asistente-drawer")).toBeVisible();
+  expect(gets).toBe(1);
+});
+
+for (const ancho of [360, 1280] as const) {
+  test(`#asistente y menú Modo abren el drawer a ${ancho} px sin desborde`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 800 });
+    await rutaFeliz(page);
+
+    await page.goto("/panel#asistente");
+    await expect(page.locator("#asistente-drawer")).toBeVisible();
+    await page.locator("#asistente-cerrar").click();
+    await expect(page.locator("#asistente-drawer")).toBeHidden();
+
+    // Un enlace #asistente en el DOM vuelve a abrir el drawer.
+    await page.evaluate(() => {
+      const a = document.createElement("a");
+      a.href = "#asistente";
+      a.textContent = "Ir al asistente";
+      a.id = "test-enlace-asistente";
+      (document.querySelector("main") ?? document.body).prepend(a);
+    });
+    await page.locator("#test-enlace-asistente").click();
+    await expect(page.locator("#asistente-drawer")).toBeVisible();
+    await page.locator("#asistente-cerrar").click();
+
+    // Entrada desde el menú rápido Modo.
+    await page.locator(".modo--fab .modo-abrir").click();
+    await page.locator("[data-modo-asistente]").click();
+    await expect(page.locator("#asistente-drawer")).toBeVisible();
+
+    const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(desborde).toBeLessThanOrEqual(0);
+  });
+}
 
 for (const tema of ["light", "dark"] as const) {
   test(`a 360 px ocupa todo el ancho sin desborde (${tema})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ colorScheme: tema });
     await rutaFeliz(page);
     await page.goto("/panel");

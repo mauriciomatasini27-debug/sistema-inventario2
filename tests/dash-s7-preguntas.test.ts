@@ -23,10 +23,13 @@ describe("DASH-S7 preguntas sugeridas", () => {
     const preguntas = preguntasSugeridas(lecturas, "dueno");
 
     expect(preguntas).toHaveLength(12);
-    expect(conectadas.size).toBe(8);
+    expect(conectadas.size).toBe(11);
     expect(new Set(preguntas.map((p) => p.herramienta))).toEqual(conectadas);
-    expect(preguntas.slice(0, 8).map((p) => p.herramienta)).toEqual([
+    expect(preguntas.slice(0, 11).map((p) => p.herramienta)).toEqual([
       "top_productos",
+      "comparar_ventas",
+      "compras_proveedores",
+      "servicios_gastos",
       "ventas_periodo",
       "por_vencer",
       "deudores",
@@ -35,11 +38,8 @@ describe("DASH-S7 preguntas sugeridas", () => {
       "caja_dia",
       "rotacion_lenta",
     ]);
-    expect(preguntas.slice(8).map((p) => p.texto)).toEqual([
+    expect(preguntas.slice(11).map((p) => p.texto)).toEqual([
       "¿Cuáles son los productos más vendidos?",
-      "¿Cómo vienen las ventas del mes?",
-      "¿Qué productos vencen pronto?",
-      "¿Cómo está el fiado?",
     ]);
     for (const pregunta of preguntas) {
       expect(conectadas.has(pregunta.herramienta)).toBe(true);
@@ -147,5 +147,51 @@ describe("DASH-S7 cifras por herramienta", () => {
     expect(cifrasDeHerramienta("deudores", [{ nombre: "Ana" }])).toEqual([]);
     expect(cifrasDeHerramienta("stock_bajo", [])).toEqual([]);
     expect(cifrasDeHerramienta("por_vencer", [])).toEqual([]);
+    expect(cifrasDeHerramienta("top_productos", { productos: [] })).toEqual([]);
+    expect(cifrasDeHerramienta("margen_producto", { producto: null })).toEqual([]);
+    expect(cifrasDeHerramienta("margen_producto", { productos: [] })).toEqual([]);
+    expect(cifrasDeHerramienta("rotacion_lenta", { productos: [] })).toEqual([]);
+  });
+
+  it("top_productos, margen_producto y rotacion_lenta formatean cifras y casos borde", () => {
+    expect(
+      cifrasDeHerramienta("top_productos", {
+        productos: [{ sku: "SKU-1", nombre: "", cantidad: 2, totalCentavos: "30000" }],
+      }),
+    ).toEqual([{ etiqueta: "SKU-1", valor: "2 u. · $ 300,00" }]);
+
+    expect(
+      cifrasDeHerramienta("margen_producto", {
+        producto: {
+          sku: "SKU-2",
+          nombre: "Azúcar",
+          precioCentavos: "120000",
+          costoCentavos: null,
+          margenCentavos: null,
+          margenPorcentaje: null,
+        },
+      }),
+    ).toEqual([{ etiqueta: "Precio", valor: "$ 1.200,00" }]);
+
+    expect(
+      cifrasDeHerramienta("margen_producto", {
+        productos: [
+          {
+            sku: "SKU-3",
+            nombre: "Fideos",
+            precioCentavos: "100000",
+            costoCentavos: "80000",
+            margenCentavos: "20000",
+            margenPorcentaje: 20,
+          },
+        ],
+      }),
+    ).toEqual([{ etiqueta: "Fideos", valor: "$ 200,00 (20%)" }]);
+
+    expect(
+      cifrasDeHerramienta("rotacion_lenta", {
+        productos: [{ sku: "SKU-4", nombre: "Vinagre", stock: 8, unidadesVendidas: 1, ultimaVentaEl: null }],
+      }),
+    ).toEqual([{ etiqueta: "Vinagre", valor: "8 u. stock · 1 vend." }]);
   });
 });

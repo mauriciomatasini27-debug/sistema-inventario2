@@ -27,6 +27,10 @@ export class RegistroUsoIAMemoria implements RegistroUsoIA {
     this.filas.push(uso);
   }
 
+  async listarDelMes(tenantId: string, mes: string): Promise<readonly UsoIA[]> {
+    return this.filas.filter((f) => f.tenantId === tenantId && f.mes === mes);
+  }
+
   async usoDelMes(tenantId: string, mes: string): Promise<ResumenUsoIA> {
     let consultas = 0;
     let tokensEntrada = 0;

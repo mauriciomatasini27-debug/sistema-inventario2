@@ -505,6 +505,13 @@
       "when": 1797292800000,
       "tag": "0071_tenant_health_telemetria_retencion",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797379200000,
+      "tag": "0072_ai_conversations",
+      "breakpoints": true
     }
   ]
 }

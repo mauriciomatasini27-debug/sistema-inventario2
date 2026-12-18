@@ -1,5 +1,7 @@
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { products, sales, stockLots, stockMovements, ticketLines } from "../../db/schema.js";
+import { supplierInvoices, supplierPayments, suppliers } from "../../db/schema-proveedores.js";
+import { serviceAccounts, utilityBills } from "../../db/schema-servicios.js";
 import { saleReturns, ticketDiscounts } from "../../db/schema-tickets.js";
 import type { LecturasIA } from "../../modules/ia/asistente.js";
 import { mesAR } from "../fecha-ar.js";
@@ -9,22 +11,40 @@ import { dondeTenant } from "../tenant-scope.js";
 import { listarTodosLosDescuentosTicket, listarTodasLasLineasTicket } from "../ticket-memoria.js";
 import { construirResumen } from "../panel-resumen.js";
 import {
+  calcularComprasProveedores,
   calcularRotacionLenta,
+  calcularServiciosGastos,
   calcularTopProductos,
+  compararPeriodosVentas,
   margenDeProducto,
   productosMenorMargen,
+  resolverPeriodosComparativa,
   buscarProductoPorTexto,
+  type CuentaServicioInput,
   type DevolucionTop,
+  type FacturaCompraInput,
+  type FacturaServicioInput,
   type LineaVentaTop,
   type MovimientoRotacion,
+  type PagoCompraInput,
+  type ParamsComparativaVentas,
+  type ParamsComprasProveedores,
+  type ParamsServiciosGastos,
   type ProductoCatalogoCosto,
   type ProductoStock,
+  type ProveedorCompraInput,
 } from "../../modules/ia/lecturas.js";
+import { coincideDifuso, normalizarBusqueda } from "../../modules/inventario/busqueda.js";
 import {
+  crearAlmacenCuentasServicio,
   crearAlmacenDevolucionVistos,
+  crearAlmacenFacturasProv,
+  crearAlmacenFacturasServicio,
   crearAlmacenLotes,
+  crearAlmacenPagosProv,
   crearAlmacenProductos,
   crearAlmacenStock,
+  crearAlmacenSuppliers,
   crearListaMovimientosStock,
 } from "./_almacen.js";
 import { obtenerBalance } from "./caja.js";
@@ -57,6 +77,26 @@ function productoDe(params: unknown): string | undefined {
   return typeof valor === "string" && valor.trim() !== "" ? valor.trim() : undefined;
 }
 
+function fechaDe(params: unknown, clave: "desde" | "hasta"): string | undefined {
+  if (typeof params !== "object" || params === null) return undefined;
+  const valor = (params as Record<string, unknown>)[clave];
+  return typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : undefined;
+}
+
+function rangoFechas(ahora: Date, params: unknown): { desde: Date; hasta: Date; desdeStr?: string; hastaStr?: string } {
+  const base = rangoMes(ahora);
+  const desdeStr = fechaDe(params, "desde");
+  const hastaStr = fechaDe(params, "hasta");
+  const desde = desdeStr ? new Date(`${desdeStr}T03:00:00.000Z`) : base.desde;
+  const hasta = hastaStr ? new Date(new Date(`${hastaStr}T03:00:00.000Z`).getTime() + 86_400_000) : base.hasta;
+  return {
+    desde,
+    hasta,
+    ...(desdeStr ? { desdeStr } : {}),
+    ...(hastaStr ? { hastaStr } : {}),
+  };
+}
+
 function rangoMes(ahora: Date): { desde: Date; hasta: Date } {
   const mes = mesAR(ahora);
   const anio = Number(mes.slice(0, 4));
@@ -80,6 +120,7 @@ async function leerCostosVigentes(): Promise<{ costos: Map<string, bigint>; fuen
     const filas = await db
       .select({ sku: stockLots.sku, costo: stockLots.costoCentavos })
       .from(stockLots)
+      .where(dondeTenant(stockLots.tenantId))
       .orderBy(asc(stockLots.createdAt));
     const costos = new Map<string, bigint>();
     for (const fila of filas) costos.set(fila.sku, fila.costo);
@@ -106,7 +147,8 @@ async function leerCatalogoStock(): Promise<{ productos: ProductoStock[]; fuente
   try {
     const filas = await db
       .select({ sku: products.sku, nombre: products.nombre, stock: products.stockActual })
-      .from(products);
+      .from(products)
+      .where(dondeTenant(products.tenantId));
     return { productos: filas, fuente: "db" };
   } catch (e) {
     crearAlmacenProductos().anteFalloPersistencia(e);
@@ -145,7 +187,7 @@ async function leerMovimientosRotacion(desde: Date): Promise<{ movimientos: Movi
         creadoEn: stockMovements.createdAt,
       })
       .from(stockMovements)
-      .where(and(eq(stockMovements.tipo, "VENTA"), gte(stockMovements.createdAt, desde)));
+      .where(dondeTenant(stockMovements.tenantId, and(eq(stockMovements.tipo, "VENTA"), gte(stockMovements.createdAt, desde))));
     const devoluciones = await db
       .select({
         sku: stockMovements.sku,
@@ -153,8 +195,16 @@ async function leerMovimientosRotacion(desde: Date): Promise<{ movimientos: Movi
         creadoEn: stockMovements.createdAt,
       })
       .from(stockMovements)
-      .innerJoin(saleReturns, eq(saleReturns.idempotencyKey, stockMovements.idemKey))
-      .where(and(eq(stockMovements.tipo, "COMPENSATORIO"), gte(stockMovements.createdAt, desde)));
+      .innerJoin(
+        saleReturns,
+        and(eq(saleReturns.idempotencyKey, stockMovements.idemKey), eq(saleReturns.tenantId, stockMovements.tenantId)),
+      )
+      .where(
+        dondeTenant(
+          stockMovements.tenantId,
+          and(eq(stockMovements.tipo, "COMPENSATORIO"), gte(stockMovements.createdAt, desde)),
+        ),
+      );
     return { movimientos: [...ventas, ...devoluciones].map(aMovimientoRotacion), fuente: "db" };
   } catch (e) {
     crearListaMovimientosStock().anteFalloPersistencia(e);
@@ -224,12 +274,18 @@ async function ventasTopDb(desde: Date, hasta: Date): Promise<{ ventas: LineaVen
   const devolucionesFilas = await db
     .select({ sku: stockMovements.sku, delta: stockMovements.delta })
     .from(stockMovements)
-    .innerJoin(saleReturns, eq(saleReturns.idempotencyKey, stockMovements.idemKey))
+    .innerJoin(
+      saleReturns,
+      and(eq(saleReturns.idempotencyKey, stockMovements.idemKey), eq(saleReturns.tenantId, stockMovements.tenantId)),
+    )
     .where(
-      and(
-        eq(stockMovements.tipo, "COMPENSATORIO"),
-        gte(stockMovements.createdAt, desde),
-        lt(stockMovements.createdAt, hasta),
+      dondeTenant(
+        stockMovements.tenantId,
+        and(
+          eq(stockMovements.tipo, "COMPENSATORIO"),
+          gte(stockMovements.createdAt, desde),
+          lt(stockMovements.createdAt, hasta),
+        ),
       ),
     );
 
@@ -275,13 +331,207 @@ async function leerVentasTop(
   }
 }
 
+async function leerVentasComparativa(
+  ahora: Date,
+  desdeMin: Date,
+  hastaMax: Date,
+): Promise<{
+  ventas: Array<{ totalCentavos: bigint; ocurridoEn: Date }>;
+  devoluciones: Array<{ montoCentavos: bigint; ocurridoEn: Date }>;
+  fuente: Fuente;
+}> {
+  const db = dbVivaTenant();
+  if (!db) {
+    const { datos, fuente } = await leerResumenPanel(ahora);
+    return { ventas: [...datos.ventas], devoluciones: [...datos.devoluciones], fuente };
+  }
+  const ventasFilas = await db
+    .select({ total: sales.totalCentavos, ocurrido: sales.clientOccurredAt })
+    .from(sales)
+    .where(dondeTenant(sales.tenantId, and(gte(sales.clientOccurredAt, desdeMin), lt(sales.clientOccurredAt, hastaMax))));
+  const devolucionesFilas = await db
+    .select({ monto: saleReturns.montoCentavos, ocurrido: saleReturns.createdAt })
+    .from(saleReturns)
+    .innerJoin(sales, eq(saleReturns.saleId, sales.id))
+    .where(dondeTenant(sales.tenantId, and(gte(saleReturns.createdAt, desdeMin), lt(saleReturns.createdAt, hastaMax))));
+  return {
+    ventas: ventasFilas.map((f) => ({ totalCentavos: f.total, ocurridoEn: f.ocurrido })),
+    devoluciones: devolucionesFilas.map((f) => ({ montoCentavos: f.monto, ocurridoEn: f.ocurrido })),
+    fuente: "db",
+  };
+}
+
+function comprasProveedoresMemoria(): {
+  proveedores: ProveedorCompraInput[];
+  facturas: FacturaCompraInput[];
+  pagos: PagoCompraInput[];
+  fuente: Fuente;
+} {
+  const proveedores: ProveedorCompraInput[] = [];
+  for (const s of crearAlmacenSuppliers().comoMapaSoloLectura().values()) {
+    proveedores.push({ cuit: s.cuit, nombre: s.nombre });
+  }
+  const facturas: FacturaCompraInput[] = [];
+  for (const f of crearAlmacenFacturasProv().comoMapaSoloLectura().values()) {
+    facturas.push({
+      id: f.id,
+      supplierCuit: f.supplierCuit,
+      nombreProveedor: f.nombreProveedor,
+      tipo: f.tipo,
+      fechaIso: f.fechaIso,
+      totalCentavos: f.totalCentavos,
+      compensatoriaDe: f.compensatoriaDe,
+    });
+  }
+  const pagos: PagoCompraInput[] = [];
+  for (const p of crearAlmacenPagosProv().comoMapaSoloLectura().values()) {
+    pagos.push({
+      facturaId: p.facturaId,
+      supplierCuit: p.supplierCuit,
+      montoCentavos: p.montoCentavos,
+    });
+  }
+  return { proveedores, facturas, pagos, fuente: "memoria" };
+}
+
+async function leerComprasProveedores(): Promise<{
+  proveedores: ProveedorCompraInput[];
+  facturas: FacturaCompraInput[];
+  pagos: PagoCompraInput[];
+  fuente: Fuente;
+}> {
+  const db = dbVivaTenant();
+  if (!db) return comprasProveedoresMemoria();
+  try {
+    const [filasProv, filasFac, filasPag] = await Promise.all([
+      db
+        .select({ cuit: suppliers.cuit, nombre: suppliers.nombre })
+        .from(suppliers)
+        .where(dondeTenant(suppliers.tenantId)),
+      db
+        .select({
+          id: supplierInvoices.id,
+          supplierCuit: supplierInvoices.supplierCuit,
+          nombreProveedor: supplierInvoices.nombreProveedor,
+          tipo: supplierInvoices.tipo,
+          fechaIso: supplierInvoices.fechaIso,
+          totalCentavos: supplierInvoices.totalCentavos,
+          compensatoriaDe: supplierInvoices.compensatoriaDe,
+        })
+        .from(supplierInvoices)
+        .where(dondeTenant(supplierInvoices.tenantId)),
+      db
+        .select({
+          facturaId: supplierPayments.facturaId,
+          supplierCuit: supplierPayments.supplierCuit,
+          montoCentavos: supplierPayments.montoCentavos,
+        })
+        .from(supplierPayments)
+        .where(dondeTenant(supplierPayments.tenantId)),
+    ]);
+    return {
+      proveedores: filasProv,
+      facturas: filasFac,
+      pagos: filasPag,
+      fuente: "db",
+    };
+  } catch (e) {
+    crearAlmacenFacturasProv().anteFalloPersistencia(e);
+    return comprasProveedoresMemoria();
+  }
+}
+
+function serviciosGastosMemoria(): {
+  cuentas: CuentaServicioInput[];
+  facturas: FacturaServicioInput[];
+  fuente: Fuente;
+} {
+  const cuentas: CuentaServicioInput[] = [];
+  for (const c of crearAlmacenCuentasServicio().comoMapaSoloLectura().values()) {
+    cuentas.push({
+      id: c.id,
+      servicio: c.servicio,
+      proveedor: c.proveedor,
+      alias: c.alias,
+    });
+  }
+  const facturas: FacturaServicioInput[] = [];
+  for (const f of crearAlmacenFacturasServicio().comoMapaSoloLectura().values()) {
+    facturas.push({
+      id: f.id,
+      accountId: f.accountId,
+      periodo: f.periodo,
+      vencimiento: f.vencimiento,
+      montoCentavos: f.montoCentavos,
+      estado: f.estado,
+    });
+  }
+  return { cuentas, facturas, fuente: "memoria" };
+}
+
+async function leerServiciosGastos(): Promise<{
+  cuentas: CuentaServicioInput[];
+  facturas: FacturaServicioInput[];
+  fuente: Fuente;
+}> {
+  const db = dbVivaTenant();
+  if (!db) return serviciosGastosMemoria();
+  try {
+    const [filasCuentas, filasFacturas] = await Promise.all([
+      db
+        .select({
+          id: serviceAccounts.id,
+          servicio: serviceAccounts.servicio,
+          proveedor: serviceAccounts.proveedor,
+          alias: serviceAccounts.alias,
+        })
+        .from(serviceAccounts)
+        .where(dondeTenant(serviceAccounts.tenantId)),
+      db
+        .select({
+          id: utilityBills.id,
+          accountId: utilityBills.accountId,
+          periodo: utilityBills.periodo,
+          vencimiento: utilityBills.vencimiento,
+          montoCentavos: utilityBills.montoCentavos,
+          estado: utilityBills.estado,
+        })
+        .from(utilityBills)
+        .where(dondeTenant(utilityBills.tenantId)),
+    ]);
+    return {
+      cuentas: filasCuentas,
+      facturas: filasFacturas.map((f) => ({
+        ...f,
+        montoCentavos: BigInt(f.montoCentavos),
+        estado: f.estado === "pagada" ? "pagada" : "pendiente",
+      })),
+      fuente: "db",
+    };
+  } catch (e) {
+    crearAlmacenFacturasServicio().anteFalloPersistencia(e);
+    return serviciosGastosMemoria();
+  }
+}
+
 export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
   const ahora = opts.ahora ?? (() => new Date());
   return {
     stock_bajo: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const limite = limiteDe(params, 10, 50);
+        const producto = productoDe(params);
         const catalogo = await listarCatalogoVivo(ctx.tenantId);
+        if (producto !== undefined) {
+          const buscado = normalizarBusqueda(producto);
+          return catalogo
+            .filter(
+              (p) =>
+                normalizarBusqueda(p.sku) === buscado || coincideDifuso([p.sku, p.nombre], producto),
+            )
+            .slice(0, limite)
+            .map((p) => ({ sku: p.sku, nombre: p.nombre, stock: p.stock, minimo: p.umbral }));
+        }
         return catalogo
           .filter((p) => p.umbral > 0 && p.stock <= p.umbral)
           .sort((a, b) => a.stock - b.stock)
@@ -317,9 +567,25 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
         const balance = await obtenerBalance();
         return { totalCentavos: balance.total, porMedio: balance.porMedio, fuente: balance.fuente };
       }),
-    ventas_periodo: (ctx) =>
+    ventas_periodo: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const { datos, fuente } = await leerResumenPanel(ahora());
+        const desdeStr = fechaDe(params, "desde");
+        const hastaStr = fechaDe(params, "hasta");
+        if (desdeStr !== undefined || hastaStr !== undefined) {
+          const { desde, hasta } = rangoFechas(ahora(), params);
+          const ventasEnRango = datos.ventas.filter((v) => v.ocurridoEn >= desde && v.ocurridoEn < hasta);
+          const devEnRango = datos.devoluciones.filter((d) => d.ocurridoEn >= desde && d.ocurridoEn < hasta);
+          const bruto = ventasEnRango.reduce((acc, v) => acc + v.totalCentavos, 0n);
+          const devuelto = devEnRango.reduce((acc, d) => acc + d.montoCentavos, 0n);
+          return {
+            ...(desdeStr ? { desde: desdeStr } : {}),
+            ...(hastaStr ? { hasta: hastaStr } : {}),
+            ventasPeriodoCentavos: (bruto - devuelto).toString(),
+            ticketsPeriodo: ventasEnRango.length,
+            fuente,
+          };
+        }
         const resumen = construirResumen(ahora(), datos);
         return {
           ventasMesCentavos: resumen.ventas_mes_centavos,
@@ -327,10 +593,69 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
           fuente,
         };
       }),
+    comparar_ventas: (ctx, params) =>
+      conTenant(ctx.tenantId, async () => {
+        const p = typeof params === "object" && params !== null ? (params as ParamsComparativaVentas) : {};
+        const { periodoA, periodoB } = resolverPeriodosComparativa(ahora(), p);
+        const minDesdeStr = periodoA.desde < periodoB.desde ? periodoA.desde : periodoB.desde;
+        const maxHastaStr = periodoA.hasta > periodoB.hasta ? periodoA.hasta : periodoB.hasta;
+        const desdeMin = new Date(`${minDesdeStr}T03:00:00.000Z`);
+        const hastaMax = new Date(new Date(`${maxHastaStr}T03:00:00.000Z`).getTime() + 86_400_000);
+        const { ventas, devoluciones, fuente } = await leerVentasComparativa(ahora(), desdeMin, hastaMax);
+        return {
+          ...compararPeriodosVentas({
+            ventas,
+            devoluciones,
+            periodoA,
+            periodoB,
+          }),
+          fuente,
+        };
+      }),
+    compras_proveedores: (ctx, params) =>
+      conTenant(ctx.tenantId, async () => {
+        const p = typeof params === "object" && params !== null ? (params as ParamsComprasProveedores) : {};
+        const datos = await leerComprasProveedores();
+        return {
+          ...calcularComprasProveedores({
+            ahora: ahora(),
+            proveedores: datos.proveedores,
+            facturas: datos.facturas,
+            pagos: datos.pagos,
+            params: {
+              ...(typeof p.desde === "string" ? { desde: p.desde } : {}),
+              ...(typeof p.hasta === "string" ? { hasta: p.hasta } : {}),
+              ...(typeof p.proveedor === "string" ? { proveedor: p.proveedor } : {}),
+              ...(typeof p.limite === "number" ? { limite: p.limite } : {}),
+            },
+          }),
+          fuente: datos.fuente,
+        };
+      }),
+    servicios_gastos: (ctx, params) =>
+      conTenant(ctx.tenantId, async () => {
+        const p = typeof params === "object" && params !== null ? (params as ParamsServiciosGastos) : {};
+        const datos = await leerServiciosGastos();
+        return {
+          ...calcularServiciosGastos({
+            ahora: ahora(),
+            cuentas: datos.cuentas,
+            facturas: datos.facturas,
+            params: {
+              ...(typeof p.desde === "string" ? { desde: p.desde } : {}),
+              ...(typeof p.hasta === "string" ? { hasta: p.hasta } : {}),
+              ...(typeof p.servicio === "string" ? { servicio: p.servicio } : {}),
+              ...(typeof p.proximosDias === "number" ? { proximosDias: p.proximosDias } : {}),
+              ...(typeof p.limite === "number" ? { limite: p.limite } : {}),
+            },
+          }),
+          fuente: datos.fuente,
+        };
+      }),
     top_productos: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const limite = limiteDe(params, 5, 20);
-        const { desde, hasta } = rangoMes(ahora());
+        const { desde, hasta } = rangoFechas(ahora(), params);
         const { ventas, devoluciones, fuente } = await leerVentasTop(desde, hasta);
         return { productos: calcularTopProductos(ventas, devoluciones, limite), fuente };
       }),
@@ -355,12 +680,13 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
     rotacion_lenta: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const dias = diasDe(params, 30, 365, 7);
+        const limite = limiteDe(params, 10, 20);
         const desde = new Date(ahora().getTime() - dias * 86_400_000);
         const catalogo = await leerCatalogoStock();
         const movimientos = await leerMovimientosRotacion(desde);
         const fuente: Fuente = catalogo.fuente === "db" && movimientos.fuente === "db" ? "db" : "memoria";
         return {
-          productos: calcularRotacionLenta(catalogo.productos, movimientos.movimientos, 10),
+          productos: calcularRotacionLenta(catalogo.productos, movimientos.movimientos, limite),
           fuente,
         };
       }),

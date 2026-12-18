@@ -13,6 +13,18 @@ export interface PreguntaSugerida {
 const PLANTILLAS: Record<NombreHerramienta, readonly string[]> = {
   top_productos: ["¿Qué productos se vendieron más este mes?", "¿Cuáles son los productos más vendidos?"],
   ventas_periodo: ["¿Cuánto vendí este mes?", "¿Cómo vienen las ventas del mes?"],
+  comparar_ventas: [
+    "¿Cómo vienen las ventas este mes vs. el anterior?",
+    "¿Cómo fueron las ventas esta semana vs. la pasada?",
+  ],
+  compras_proveedores: [
+    "¿Cuánto compré a proveedores este mes?",
+    "¿Qué facturas de proveedores tengo pendientes?",
+  ],
+  servicios_gastos: [
+    "¿Cuánto gasté en servicios este mes?",
+    "¿Qué facturas de servicios tengo por vencer?",
+  ],
   por_vencer: ["¿Qué está por vencer?", "¿Qué productos vencen pronto?"],
   deudores: ["¿Quién me debe más?", "¿Cómo está el fiado?"],
   stock_bajo: ["¿Qué productos tienen stock bajo?", "¿Qué me falta reponer?"],
