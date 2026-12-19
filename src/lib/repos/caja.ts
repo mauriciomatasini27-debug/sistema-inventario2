@@ -33,6 +33,7 @@ import {
   type VencimientoCaja,
 } from "./_almacen.js";
 import type { Medio } from "../validation.js";
+import { es_categoria_caja, type CategoriaCaja } from "../../modules/cash/caja.js";
 import { asociarQr, type AsociacionQr, type QrCandidato } from "../../modules/cash/qr-asociacion.js";
 import { derivar_balance, type Movimiento, type Rol } from "../../modules/cash/caja.js";
 import { cerrar_jornada, fecha_jornada_ar, type CierreOk } from "../../modules/cash/cierre.js";
@@ -1447,7 +1448,7 @@ export type EgresoCajaInput = {
   montoCentavos: bigint;
   metodo: Medio;
   origen?: string | undefined;
-  categoriaId?: string | undefined;
+  categoriaId: CategoriaCaja;
 };
 
 export type ResultadoEgresoEnTx = {
@@ -1468,12 +1469,15 @@ function aMovimientoEgresoMemoria(input: EgresoCajaInput, origen: string): Store
 }
 
 function aFilaEgreso(input: EgresoCajaInput, origen: string): MovimientoCajaNuevo {
+  if (!es_categoria_caja(input.categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(input.categoriaId)}`);
+  }
   return {
     saleId: null,
     idempotencyKey: input.key,
     tipo: "egreso",
     metodo: input.metodo,
-    categoriaId: input.categoriaId ?? "pago_proveedor",
+    categoriaId: input.categoriaId,
     origen,
     montoCentavos: input.montoCentavos,
   };
@@ -1483,6 +1487,9 @@ export async function registrarEgresoEnTx(
   tx: TxCaja | null,
   input: EgresoCajaInput,
 ): Promise<ResultadoEgresoEnTx> {
+  if (!es_categoria_caja(input.categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(input.categoriaId)}`);
+  }
   const origen = input.origen ?? "retiro";
   const db = dbVivaTenant();
   if (!db) {
@@ -1508,6 +1515,9 @@ export async function registrarEgresoEnTx(
 // repos de facturas y ordenes en lugar de empujar la lista en memoria. DB primero
 // con espejo memoria; en multi sin base propaga BaseNoDisponible.
 export async function registrarEgresoRetiro(input: EgresoCajaInput): Promise<StoredMovement> {
+  if (!es_categoria_caja(input.categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(input.categoriaId)}`);
+  }
   const origen = input.origen ?? "retiro";
   const mov = aMovimientoEgresoMemoria(input, origen);
   const db = dbVivaTenant();

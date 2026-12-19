@@ -93,6 +93,28 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
             <input id="mov-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" value="1000" />
           </label>
         </div>
+        <label>Categoría
+          <select id="mov-categoria" data-campo="categoria_id">
+            <option value="gasto_operativo">Gasto operativo</option>
+            <option value="pago_proveedor">Pago a proveedor</option>
+            <option value="sin_factura">Compra sin factura</option>
+            <option value="alquiler">Alquiler</option>
+            <option value="luz">Luz</option>
+            <option value="gas">Gas</option>
+            <option value="agua">Agua</option>
+            <option value="internet">Internet</option>
+            <option value="telefono">Teléfono</option>
+            <option value="tasas_municipales">Tasas municipales</option>
+            <option value="arca">ARCA / Monotributo</option>
+            <option value="servicios">Otros servicios</option>
+            <option value="sueldos">Sueldos</option>
+            <option value="iibb">Ingresos Brutos (IIBB)</option>
+            <option value="retiro_dueno">Retiro del dueño</option>
+            <option value="retiro_caja">Retiro de caja</option>
+            <option value="cobro_fiado">Cobro de fiado</option>
+            <option value="devolucion_venta">Devolución de venta</option>
+          </select>
+        </label>
         <label>Nota (opcional)
           <input id="mov-nota" data-campo="nota" type="text" maxlength="280" autocomplete="off" />
         </label>
@@ -536,7 +558,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         body: JSON.stringify({
           tipo: $("mov-tipo").value,
           metodo: $("mov-metodo").value,
-          categoria_id: "manual",
+          categoria_id: $("mov-categoria").value,
           origen: $("mov-origen").value,
           monto_centavos: Number($("mov-monto").value),
           ...(nota ? { nota } : {}),

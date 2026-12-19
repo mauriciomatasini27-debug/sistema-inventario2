@@ -21,6 +21,7 @@ import {
   type ConfianzaCampo,
 } from "../../modules/utilities/facturas_servicios.js";
 import { registrarEgresoEnTx } from "./caja.js";
+import type { CategoriaCaja } from "../../modules/cash/caja.js";
 import type { TxCaja } from "./movimientos-caja.js";
 
 // PERS2-S16 (ADR-0058): facturas de servicios (alta idempotente por
@@ -247,7 +248,7 @@ async function ejecutarPagoEnTx(tx: TxCaja, input: PagoServicioInput): Promise<P
     montoCentavos: r.egreso.monto_centavos,
     metodo: r.egreso.metodo,
     origen: r.egreso.origen,
-    categoriaId: categoria_para(input.servicio),
+    categoriaId: categoria_para(input.servicio) as CategoriaCaja,
   });
   return { ok: true, billId: r.factura.id, estado: r.factura.estado };
 }
@@ -277,7 +278,7 @@ export async function pagarFactura(
       montoCentavos: r.egreso.monto_centavos,
       metodo: r.egreso.metodo,
       origen: r.egreso.origen,
-      categoriaId: categoria_para(input.servicio),
+      categoriaId: categoria_para(input.servicio) as CategoriaCaja,
     });
     espejoFactura(r.factura);
     return { ok: true, billId: r.factura.id, estado: r.factura.estado };

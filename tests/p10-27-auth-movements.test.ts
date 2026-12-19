@@ -48,7 +48,7 @@ function movimiento(over: Record<string, unknown> = {}) {
   return {
     tipo: "egreso",
     metodo: "Efectivo",
-    categoria_id: "sueldo_mensual",
+    categoria_id: "sueldos",
     origen: "sueldo",
     monto_centavos: 1000,
     device_code: "caja-01",
@@ -91,7 +91,7 @@ describe("P10-27 POST /api/cash/movements: auth de sesión + membership", () => 
     tenantConMiembro("t-p10-27", "dueno-1", "dueno");
     const plano = sesionDe("visitante", "t-p10-27");
     const r = (await postMovements(
-      req(plano, movimiento({ origen: "retiro", categoria_id: "caja_chica" })),
+      req(plano, movimiento({ origen: "retiro", categoria_id: "retiro_caja" })),
     )) as Response;
     expect(r.status).toBe(403);
     expect(((await r.json()) as { error: string }).error).toBe("No tenés permiso en este comercio.");

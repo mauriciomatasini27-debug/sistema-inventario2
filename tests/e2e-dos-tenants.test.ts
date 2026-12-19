@@ -80,7 +80,7 @@ function cajaBody() {
   return {
     tipo: "ingreso",
     metodo: "Efectivo",
-    categoria_id: "general",
+    categoria_id: "devolucion_venta",
     origen: "devolucion",
     monto_centavos: 7000,
     device_code: "caja-01",

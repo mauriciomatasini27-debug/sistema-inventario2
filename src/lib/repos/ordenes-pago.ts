@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { payees, paymentOrderEvents, paymentOrders } from "../../db/schema-pagos.js";
-import { listarMovimientosCaja } from "./movimientos-caja.js";
+import { supplierInvoices, supplierPayments } from "../../db/schema-proveedores.js";
+import { utilityBills } from "../../db/schema-servicios.js";
+import type { TxCaja } from "./movimientos-caja.js";
 import { tenantActual } from "../tenant-mode.js";
-import { dbVivaTenant, type TenantDb } from "../server-db.js";
+import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { dondeTenant, tenantIdFila } from "../tenant.js";
+import { filaConTenant } from "../tenant-scope.js";
 import {
+  crearAlmacenFacturasProv,
+  crearAlmacenFacturasServicio,
+  crearAlmacenFacturasServicioPorMensaje,
+  crearAlmacenPagosProv,
   crearAlmacenPayees,
   crearAlmacenPaymentOrders,
   crearAlmacenPaymentOrderVistos,
@@ -19,6 +26,7 @@ import type { Payee, PayeeTipo } from "../../modules/payments/beneficiarios.js";
 import { crear_payee } from "../../modules/payments/beneficiarios.js";
 import {
   cancelar_orden,
+  categoria_caja_de_orden,
   confirmar_pago,
   normalizar_categoria_orden,
   preparar_orden,
@@ -32,7 +40,7 @@ import {
   parsear_notif_bancaria,
 } from "../../modules/payments/notifs-bancarias.js";
 import { fechaAR } from "../fecha-ar.js";
-import { registrarEgresoRetiro } from "./caja.js";
+import { registrarEgresoEnTx } from "./caja.js";
 
 // PERS2-S15 (ADR-0057): preparar, cancelar, confirmar pagada y sugerir desde
 // notificacion, con numeracion por tenant. DB primero via dbVivaTenant();
@@ -449,6 +457,12 @@ function cancelarEnMemoria(
   return { status: 200, body: { order_id: r.orden.id, estado: r.orden.estado } };
 }
 
+const VERSION_CONFLICT = Symbol("VERSION_CONFLICT");
+
+export function clavePagoOrden(orderId: string): string {
+  return `op-pago:${orderId}`;
+}
+
 export interface ConfirmarPagoOrdenInput {
   readonly key: string;
   readonly orderId: string;
@@ -460,15 +474,197 @@ export interface ConfirmarPagoOrdenInput {
   readonly actor: string;
 }
 
-// `Ya pague`. Rol fijo dueno: la ruta ya verificó la membership dueño.
-// Registra el egreso en caja por el repo de caja y marca la orden pagada.
-export async function confirmarPagoOrdenRepo(input: ConfirmarPagoOrdenInput): Promise<RespuestaRepo> {
-  const ordenes = crearAlmacenPaymentOrders();
-  const pagosVistos = crearAlmacenPaymentPagosVistos();
-  const enMemoria = ordenes.obtener(input.orderId);
+export interface ConfirmarPagoOrdenOpciones {
+  readonly requerirDb?: boolean;
+  readonly tx?: TxCaja;
+}
+
+async function ejecutarConfirmarPagoOrdenEnTx(
+  tx: TxCaja,
+  input: ConfirmarPagoOrdenInput,
+): Promise<RespuestaRepo> {
+  if (!esUuid(input.orderId)) return { status: 404, body: { error: "orden inexistente" } };
+
+  const filasOrden = await tx
+    .select()
+    .from(paymentOrders)
+    .where(dondeTenant(paymentOrders.tenantId, eq(paymentOrders.id, input.orderId)))
+    .for("update")
+    .limit(1);
+  const filaOrden = filasOrden[0];
+  if (!filaOrden) return { status: 404, body: { error: "orden inexistente" } };
+
+  const orden = ordenDeFila(filaOrden, []);
+  if (orden.estado === "pagada") {
+    return {
+      status: 409,
+      body: {
+        error: "orden ya pagada",
+        order_id: orden.id,
+        estado: orden.estado,
+        cash_movement_id: filaOrden.cashMovementId ?? null,
+        fuente: "db",
+      },
+    };
+  }
+  const r = confirmar_pago({
+    idempotencyKey: input.key,
+    orden,
+    versionEsperada: input.versionEsperada,
+    ...(input.montoPagadoCentavos !== undefined ? { montoPagadoCentavos: input.montoPagadoCentavos } : {}),
+    medio: input.medio,
+    ...(input.nota !== undefined ? { nota: input.nota } : {}),
+    ...(input.comprobanteRef !== undefined ? { comprobanteRef: input.comprobanteRef } : {}),
+    rol: "dueno",
+    actor: input.actor,
+    origen: "web",
+    ahoraMs: Date.now(),
+    vistosPagos: new Map<string, PagoConfirmado>(),
+  });
+  if (!r.ok) return mapearFalloOrden(r);
+
+  const montoEfectivo = r.efecto.egreso.monto_centavos;
+  const categoriaCaja = categoria_caja_de_orden(orden.categoria);
+  const claveOrden = clavePagoOrden(r.efecto.orden.id);
+
+  if (orden.servicioId !== undefined) {
+    if (!esUuid(orden.servicioId)) return { status: 422, body: { error: "servicio_id invalido" } };
+    const filasBill = await tx
+      .select()
+      .from(utilityBills)
+      .where(dondeTenant(utilityBills.tenantId, eq(utilityBills.id, orden.servicioId)))
+      .for("update")
+      .limit(1);
+    const filaBill = filasBill[0];
+    if (!filaBill) return { status: 404, body: { error: "factura de servicio inexistente" } };
+    if (filaBill.estado === "pagada") return { status: 409, body: { error: "factura ya pagada" } };
+    if (montoEfectivo !== BigInt(filaBill.montoCentavos)) {
+      return { status: 422, body: { error: "la factura de servicio exige pago total" } };
+    }
+    const billAct = await tx
+      .update(utilityBills)
+      .set({ estado: "pagada" })
+      .where(dondeTenant(utilityBills.tenantId, and(eq(utilityBills.id, filaBill.id), eq(utilityBills.estado, "pendiente"))))
+      .returning({ id: utilityBills.id });
+    if (!billAct[0]) return { status: 409, body: { error: "factura ya pagada" } };
+  }
+
+  if (orden.supplierInvoiceId !== undefined) {
+    if (!esUuid(orden.supplierInvoiceId)) return { status: 422, body: { error: "supplier_invoice_id invalido" } };
+    const filasFac = await tx
+      .select()
+      .from(supplierInvoices)
+      .where(dondeTenant(supplierInvoices.tenantId, eq(supplierInvoices.id, orden.supplierInvoiceId)))
+      .for("update")
+      .limit(1);
+    const filaFac = filasFac[0];
+    if (!filaFac) return { status: 404, body: { error: "factura de proveedor inexistente" } };
+    if (filaFac.tipo !== "factura") return { status: 422, body: { error: "no se paga una nota" } };
+
+    const pagosFac = await tx
+      .select({ montoCentavos: supplierPayments.montoCentavos })
+      .from(supplierPayments)
+      .where(dondeTenant(supplierPayments.tenantId, eq(supplierPayments.facturaId, filaFac.id)));
+    const compFac = await tx
+      .select({ totalCentavos: supplierInvoices.totalCentavos })
+      .from(supplierInvoices)
+      .where(dondeTenant(supplierInvoices.tenantId, eq(supplierInvoices.compensatoriaDe, filaFac.id)));
+
+    let pagadoPrevio = 0n;
+    for (const p of pagosFac) pagadoPrevio += BigInt(p.montoCentavos);
+    let compensado = 0n;
+    for (const nc of compFac) compensado += BigInt(nc.totalCentavos);
+
+    const saldoPendiente = BigInt(filaFac.totalCentavos) - pagadoPrevio - compensado;
+    if (saldoPendiente <= 0n) return { status: 409, body: { error: "factura ya saldada" } };
+    if (montoEfectivo > saldoPendiente) {
+      return { status: 409, body: { error: "pago excede saldo de la factura" } };
+    }
+
+    const pagoIns = await tx
+      .insert(supplierPayments)
+      .values(filaConTenant({
+        idempotencyKey: claveOrden,
+        facturaId: filaFac.id,
+        supplierCuit: filaFac.supplierCuit,
+        montoCentavos: montoEfectivo,
+        metodo: r.efecto.egreso.metodo,
+        categoriaId: categoriaCaja,
+        creadoPor: input.actor,
+        createdAt: new Date(),
+      }))
+      .onConflictDoNothing({ target: [supplierPayments.tenantId, supplierPayments.idempotencyKey] })
+      .returning({ id: supplierPayments.id });
+    if (!pagoIns[0]) return { status: 409, body: { error: "orden ya pagada" } };
+  }
+
+  const egresoRes = await registrarEgresoEnTx(tx, {
+    key: claveOrden,
+    montoCentavos: montoEfectivo,
+    metodo: r.efecto.egreso.metodo,
+    origen: "retiro",
+    categoriaId: categoriaCaja,
+  });
+
+  const tocadas = await tx
+    .update(paymentOrders)
+    .set({
+      estado: r.efecto.orden.estado,
+      version: r.efecto.orden.version,
+      cashMovementId: egresoRes.movimiento.id,
+      paidAt: new Date(),
+      paidAmountCentavos: r.efecto.orden.montoPagadoCentavos ?? null,
+      paidMethod: r.efecto.orden.medioPagado ?? null,
+      nota: r.efecto.orden.nota ?? null,
+      comprobanteRef: r.efecto.orden.comprobanteRef ?? null,
+      confirmadoPor: input.actor,
+    })
+    .where(
+      dondeTenant(
+        paymentOrders.tenantId,
+        and(eq(paymentOrders.id, r.efecto.orden.id), eq(paymentOrders.version, input.versionEsperada)),
+      ),
+    )
+    .returning({ id: paymentOrders.id });
+  if (!tocadas[0]) throw VERSION_CONFLICT;
+
+  await tx.insert(paymentOrderEvents).values({
+    paymentOrderId: r.efecto.orden.id,
+    deEstado: orden.estado,
+    aEstado: r.efecto.orden.estado,
+    version: r.efecto.orden.version,
+    actor: input.actor,
+    origen: "web",
+  });
+
+  return {
+    status: 200,
+    body: {
+      order_id: r.efecto.orden.id,
+      estado: r.efecto.orden.estado,
+      cash_movement_id: egresoRes.movimiento.id,
+      fuente: "db",
+    },
+  };
+}
+
+// ADR-0153 [plataforma]: confirmacion atomica en una tx con via unica de egreso, cash_movement_id y sin espejo con DB viva.
+export async function confirmarPagoOrdenRepo(
+  input: ConfirmarPagoOrdenInput,
+  opciones: ConfirmarPagoOrdenOpciones = {},
+): Promise<RespuestaRepo> {
   const db = dbVivaTenant();
   if (!db) {
+    if (opciones.requerirDb) throw new BaseNoDisponible();
+    const ordenes = crearAlmacenPaymentOrders();
+    const pagosVistos = crearAlmacenPaymentPagosVistos();
+    const enMemoria = ordenes.obtener(input.orderId);
     if (!enMemoria) return { status: 404, body: { error: "orden inexistente" } };
+    if (enMemoria.estado === "pagada") {
+      return { status: 409, body: { error: "orden ya pagada", order_id: enMemoria.id, estado: enMemoria.estado } };
+    }
+
+    const vistosTmp = new Map(pagosVistos.mapaVivo());
     const r = confirmar_pago({
       idempotencyKey: input.key,
       orden: enMemoria,
@@ -481,101 +677,87 @@ export async function confirmarPagoOrdenRepo(input: ConfirmarPagoOrdenInput): Pr
       actor: input.actor,
       origen: "web",
       ahoraMs: Date.now(),
-      vistosPagos: pagosVistos.mapaVivo(),
+      vistosPagos: vistosTmp,
     });
     if (!r.ok) return mapearFalloOrden(r);
-    ordenes.guardar(input.orderId, r.efecto.orden);
-    await registrarEgresoRetiro({
-      key: input.key,
-      montoCentavos: r.efecto.egreso.monto_centavos,
+
+    const montoEfectivo = r.efecto.egreso.monto_centavos;
+    const categoriaCaja = categoria_caja_de_orden(enMemoria.categoria);
+    const claveOrden = clavePagoOrden(r.efecto.orden.id);
+
+    if (enMemoria.servicioId !== undefined) {
+      if (!esUuid(enMemoria.servicioId)) return { status: 422, body: { error: "servicio_id invalido" } };
+      const facturasServ = crearAlmacenFacturasServicio();
+      const bill = facturasServ.obtener(enMemoria.servicioId);
+      if (!bill) return { status: 404, body: { error: "factura de servicio inexistente" } };
+      if (bill.estado === "pagada") return { status: 409, body: { error: "factura ya pagada" } };
+      if (montoEfectivo !== bill.montoCentavos) {
+        return { status: 422, body: { error: "la factura de servicio exige pago total" } };
+      }
+      const pagada = Object.freeze({ ...bill, estado: "pagada" as const });
+      facturasServ.guardar(pagada.id, pagada);
+      crearAlmacenFacturasServicioPorMensaje().guardar(pagada.messageId, pagada);
+    }
+
+    if (enMemoria.supplierInvoiceId !== undefined) {
+      if (!esUuid(enMemoria.supplierInvoiceId)) return { status: 422, body: { error: "supplier_invoice_id invalido" } };
+      const facturasProv = crearAlmacenFacturasProv();
+      const pagosProv = crearAlmacenPagosProv();
+      const fac = facturasProv.obtener(enMemoria.supplierInvoiceId);
+      if (!fac) return { status: 404, body: { error: "factura de proveedor inexistente" } };
+      if (fac.tipo !== "factura") return { status: 422, body: { error: "no se paga una nota" } };
+      let pagadoPrevio = 0n;
+      for (const p of pagosProv.comoMapaSoloLectura().values()) {
+        if (p.facturaId === fac.id) pagadoPrevio += p.montoCentavos;
+      }
+      let compensado = 0n;
+      for (const f of facturasProv.comoMapaSoloLectura().values()) {
+        if (f.compensatoriaDe === fac.id) compensado += f.totalCentavos;
+      }
+      const saldoPendiente = fac.totalCentavos - pagadoPrevio - compensado;
+      if (saldoPendiente <= 0n) return { status: 409, body: { error: "factura ya saldada" } };
+      if (montoEfectivo > saldoPendiente) {
+        return { status: 409, body: { error: "pago excede saldo de la factura" } };
+      }
+      const ahoraIso = new Date().toISOString();
+      pagosProv.guardar(claveOrden, {
+        id: `pag-${claveOrden}`,
+        idempotencyKey: claveOrden,
+        facturaId: fac.id,
+        supplierCuit: fac.supplierCuit,
+        montoCentavos: montoEfectivo,
+        metodo: r.efecto.egreso.metodo,
+        creadoPor: input.actor,
+        fechaIso: fechaAR(new Date()),
+        creadoEn: ahoraIso,
+      });
+    }
+
+    const egresoRes = await registrarEgresoEnTx(null, {
+      key: claveOrden,
+      montoCentavos: montoEfectivo,
       metodo: r.efecto.egreso.metodo,
+      origen: "retiro",
+      categoriaId: categoriaCaja,
     });
-    return { status: 200, body: { order_id: r.efecto.orden.id, estado: r.efecto.orden.estado } };
+    pagosVistos.guardar(input.key, r.efecto);
+    ordenes.guardar(input.orderId, r.efecto.orden);
+    return {
+      status: 200,
+      body: {
+        order_id: r.efecto.orden.id,
+        estado: r.efecto.orden.estado,
+        cash_movement_id: egresoRes.movimiento.id,
+      },
+    };
   }
 
   try {
-    const orden = enMemoria ?? (await leerOrdenFria(db, input.orderId));
-    if (!orden) return { status: 404, body: { error: "orden inexistente" } };
-    if (pagosVistos.contiene(input.key)) {
-      return { status: 409, body: { error: "idempotency-key repetida" } };
-    }
-    // Replay en frio: el egreso durable con la misma key delata el pago ya hecho.
-    const pagoPrevio = await listarMovimientosCaja(db, { tipo: "clave", idempotencyKey: input.key });
-    if (pagoPrevio[0]) return { status: 409, body: { error: "idempotency-key repetida" } };
-    const vistosTx = new Map<string, PagoConfirmado>();
-    const r = confirmar_pago({
-      idempotencyKey: input.key,
-      orden,
-      versionEsperada: input.versionEsperada,
-      ...(input.montoPagadoCentavos !== undefined ? { montoPagadoCentavos: input.montoPagadoCentavos } : {}),
-      medio: input.medio,
-      ...(input.nota !== undefined ? { nota: input.nota } : {}),
-      ...(input.comprobanteRef !== undefined ? { comprobanteRef: input.comprobanteRef } : {}),
-      rol: "dueno",
-      actor: input.actor,
-      origen: "web",
-      ahoraMs: Date.now(),
-      vistosPagos: vistosTx,
-    });
-    if (!r.ok) return mapearFalloOrden(r);
-    await registrarEgresoRetiro({
-      key: input.key,
-      montoCentavos: r.efecto.egreso.monto_centavos,
-      metodo: r.efecto.egreso.metodo,
-    });
-    const tocadas = await db
-      .update(paymentOrders)
-      .set({
-        estado: r.efecto.orden.estado,
-        version: r.efecto.orden.version,
-        paidAt: new Date(Date.now()),
-        paidAmountCentavos: r.efecto.orden.montoPagadoCentavos ?? null,
-        paidMethod: r.efecto.orden.medioPagado ?? null,
-        nota: r.efecto.orden.nota ?? null,
-        comprobanteRef: r.efecto.orden.comprobanteRef ?? null,
-      })
-      .where(dondeTenant(paymentOrders.tenantId, eq(paymentOrders.id, r.efecto.orden.id)))
-      .returning({ id: paymentOrders.id });
-    if (!tocadas[0]) return { status: 409, body: { error: "version desactualizada" } };
-    await db.insert(paymentOrderEvents).values({
-      paymentOrderId: r.efecto.orden.id,
-      deEstado: orden.estado,
-      aEstado: r.efecto.orden.estado,
-      version: r.efecto.orden.version,
-      actor: input.actor,
-      origen: "web",
-    });
-    ordenes.guardar(r.efecto.orden.id, r.efecto.orden);
-    pagosVistos.guardar(input.key, r.efecto);
-    return {
-      status: 200,
-      body: { order_id: r.efecto.orden.id, estado: r.efecto.orden.estado, fuente: "db" },
-    };
+    if (opciones.tx) return await ejecutarConfirmarPagoOrdenEnTx(opciones.tx, input);
+    return await db.transaction((tx) => ejecutarConfirmarPagoOrdenEnTx(tx, input));
   } catch (e) {
-    ordenes.anteFalloPersistencia(e);
-    if (!enMemoria) return { status: 404, body: { error: "orden inexistente" } };
-    const r = confirmar_pago({
-      idempotencyKey: input.key,
-      orden: enMemoria,
-      versionEsperada: input.versionEsperada,
-      ...(input.montoPagadoCentavos !== undefined ? { montoPagadoCentavos: input.montoPagadoCentavos } : {}),
-      medio: input.medio,
-      ...(input.nota !== undefined ? { nota: input.nota } : {}),
-      ...(input.comprobanteRef !== undefined ? { comprobanteRef: input.comprobanteRef } : {}),
-      rol: "dueno",
-      actor: input.actor,
-      origen: "web",
-      ahoraMs: Date.now(),
-      vistosPagos: pagosVistos.mapaVivo(),
-    });
-    if (!r.ok) return mapearFalloOrden(r);
-    ordenes.guardar(input.orderId, r.efecto.orden);
-    await registrarEgresoRetiro({
-      key: input.key,
-      montoCentavos: r.efecto.egreso.monto_centavos,
-      metodo: r.efecto.egreso.metodo,
-    });
-    return { status: 200, body: { order_id: r.efecto.orden.id, estado: r.efecto.orden.estado } };
+    if (e === VERSION_CONFLICT) return { status: 409, body: { error: "version desactualizada" } };
+    throw e;
   }
 }
 

@@ -1,3 +1,4 @@
+import { es_categoria_caja } from "../modules/cash/caja.js";
 import { z } from "zod";
 import { CATEGORIAS_ORDEN } from "../modules/payments/ordenes.js";
 import { MAX_GRAMOS, MAX_UNIDADES } from "./cantidades.js";
@@ -61,7 +62,7 @@ export const postSalesSchema = z.object({
 export const cashMovementSchema = z.object({
   tipo: z.enum(["ingreso", "egreso"]),
   metodo: medioSchema,
-  categoria_id: z.string().min(1).max(64),
+  categoria_id: z.string().min(1).max(64).refine(es_categoria_caja, "categoria_id fuera del catálogo de caja"),
   origen: z.enum(["venta", "retiro", "sueldo", "devolucion", "cobro_fiado"]),
   sale_id: z.string().uuid().optional(),
   monto_centavos: z.number().int().positive(),

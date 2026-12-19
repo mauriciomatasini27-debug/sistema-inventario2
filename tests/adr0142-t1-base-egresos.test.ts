@@ -58,6 +58,7 @@ describe("ADR-0142 T1 memoria: registrarEgresoEnTx y compatibilidad registrarEgr
       montoCentavos: 1000n,
       metodo: "Transferencia",
       origen: "legacy",
+      categoriaId: "pago_proveedor",
     });
     expect(mov.idempotency_key).toBe(key);
     expect(store.movements.filter((m) => m.idempotency_key === key)).toHaveLength(1);

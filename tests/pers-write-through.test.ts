@@ -44,7 +44,7 @@ describe("persistencia write-through PERS-S1 (sin DB no rompe)", () => {
     const body = {
       tipo: "egreso",
       metodo: "Efectivo",
-      categoria_id: "retiro_otro",
+      categoria_id: "retiro_caja",
       origen: "retiro",
       monto_centavos: 5000,
       device_code: "caja-01",

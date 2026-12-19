@@ -56,7 +56,7 @@ function movimientoQrBody(seq: number) {
   return {
     tipo: "ingreso",
     metodo: "QR",
-    categoria_id: "general",
+    categoria_id: "cobro_fiado",
     origen: "cobro_fiado",
     monto_centavos: 1500,
     device_code: "caja-01",
