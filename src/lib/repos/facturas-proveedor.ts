@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
-import { dbVivaTenant, type TenantDb } from "../server-db.js";
+import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import type { Medio } from "../validation.js";
 import {
   crearAlmacenBorradores,
@@ -37,15 +37,15 @@ import {
 } from "../../modules/purchases/matching.js";
 import { normalizarCuit } from "../../modules/purchases/proveedores.js";
 import {
+  facturaDeFila,
   itemsADb,
   leerBorradorPorId,
   leerBorradorPorKey,
-  leerFacturaPorId,
   leerFacturasPorCuit,
   leerOrdenCompleta,
   leerOrdenesDb,
-  leerPagoPorKey,
   leerPagosPorCuit,
+  pagoDeFila,
   unionOrdenes,
 } from "../compras-db.js";
 import {
@@ -55,7 +55,8 @@ import {
   supplierMatchLog,
   supplierPayments,
 } from "../../db/schema-proveedores.js";
-import { registrarEgresoRetiro } from "./caja.js";
+import { registrarEgresoEnTx } from "./caja.js";
+import type { TxCaja } from "./movimientos-caja.js";
 
 // PERS2-S14 (ADR-0057): borradores, confirmacion, descarte, matching, cuenta
 // corriente y pagos a proveedores. DB primero via dbVivaTenant(); solo en
@@ -614,6 +615,16 @@ function aJson(cuenta: { totalFacturadoCentavos: bigint; totalPagadoCentavos: bi
   };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function esUuid(valor: string): boolean {
+  return UUID_RE.test(valor);
+}
+
+export function clavePagoProveedor(key: string): string {
+  return `prov-pago:${key}`;
+}
+
 export interface PagoProveedorInput {
   readonly key: string;
   readonly facturaId?: string | undefined;
@@ -625,114 +636,143 @@ export interface PagoProveedorInput {
   readonly ahoraIso: string;
 }
 
-async function espejoPago(
-  pago: PagoProveedor,
-  montoCentavos: bigint,
-  metodo: Medio,
-  pagosProv: AlmacenVivo<PagoProveedor>,
-): Promise<void> {
-  pagosProv.guardar(pago.idempotencyKey, pago);
-  await registrarEgresoRetiro({ key: pago.idempotencyKey, montoCentavos, metodo });
+export interface RegistrarPagoProveedorOpciones {
+  readonly requerirDb?: boolean;
+  readonly tx?: TxCaja;
 }
 
-// Pago a proveedor + egreso caja. DB-first con pre-check por idempotency-key
-// (409 real aunque la memoria este fria); el egreso va por el repo de caja.
-// Sin DB o ante error, la via memoria historica.
-export async function registrarPagoProveedorRepo(input: PagoProveedorInput): Promise<RespuestaRepo> {
-  const facturasProv = crearAlmacenFacturasProv();
-  const pagosProv = crearAlmacenPagosProv();
-  const cuit = normalizarCuit(input.supplierCuit);
-
-  const db = dbVivaTenant();
-  if (!db) {
-    return viaMemoria(
-      input.facturaId,
-      input.key,
-      cuit,
-      input,
-      [...pagosProv.comoMapaSoloLectura().values()],
-      facturasProv,
-      pagosProv,
-    );
-  }
-
-  try {
-    const factura =
-      input.facturaId !== undefined
-        ? ((facturasProv.obtener(input.facturaId) ??
-            (await leerFacturaPorId(db, input.facturaId))?.factura) ??
-          null)
-        : null;
-    if (input.facturaId !== undefined && !factura) {
-      return { status: 404, body: { error: "factura inexistente" } };
-    }
-    const pagosPrevios = [...pagosProv.comoMapaSoloLectura().values()];
-    const vistosP = new Set(pagosPrevios.map((p) => p.id));
-    for (const p of await leerPagosPorCuit(db, cuit)) {
-      if (!vistosP.has(p.id)) pagosPrevios.push(p);
-    }
-    const comando: RegistrarPagoInput = {
+async function ejecutarPagoProveedorEnTx(
+  tx: TxCaja,
+  input: PagoProveedorInput,
+  cuit: string,
+): Promise<RespuestaRepo> {
+  const previosKey = await tx
+    .select()
+    .from(supplierPayments)
+    .where(dondeTenant(supplierPayments.tenantId, eq(supplierPayments.idempotencyKey, input.key)))
+    .limit(1);
+  if (previosKey[0]) {
+    const pagoPrevio = pagoDeFila(previosKey[0], input.facturaId ?? null);
+    const r2 = registrarPago({
       idempotencyKey: input.key,
-      ...(factura ? { factura } : {}),
       supplierCuit: cuit,
       montoCentavos: input.montoCentavos,
       metodo: input.metodo,
       fechaIso: input.fechaIso,
       creadoPor: input.creadoPor,
       ahoraIso: input.ahoraIso,
-      vistos: pagosProv.comoMapaSoloLectura(),
-      pagosPrevios,
-    };
-    const r = registrarPago(comando);
-    if (r.status !== 201) return { status: r.status, body: { error: r.error } };
-
-    // Pre-check: replay en frio responde 409 con el mensaje exacto del dominio
-    // (re-evalua contra la fila durable como vistos).
-    const previo = await leerPagoPorKey(db, input.key);
-    if (previo) {
-      const r2 = registrarPago({
-        ...comando,
-        vistos: new Map([[input.key, previo.pago]]),
-      });
-      return {
-        status: 409,
-        body: { error: r2.status !== 201 ? r2.error : "idempotency-key repetida" },
-      };
-    }
-
-    const filas = await db
-      .insert(supplierPayments)
-      .values(filaConTenant({
-        idempotencyKey: input.key,
-        facturaId: factura ? await facturaUuid(db, factura) : null,
-        supplierCuit: r.pago.supplierCuit,
-        montoCentavos: r.pago.montoCentavos,
-        metodo: r.pago.metodo,
-        categoriaId: "pago_proveedor",
-        creadoPor: r.pago.creadoPor,
-        createdAt: new Date(r.pago.creadoEn),
-      }))
-      .onConflictDoNothing({ target: [supplierPayments.tenantId, supplierPayments.idempotencyKey] })
-      .returning({ id: supplierPayments.id });
-    if (!filas[0]) {
-      // Carrera entre pre-check e insert: 409 con el mensaje del dominio.
-      const rival = await leerPagoPorKey(db, input.key);
-      const r2 = registrarPago({
-        ...comando,
-        vistos: new Map(rival ? [[input.key, rival.pago]] : []),
-      });
-      return {
-        status: 409,
-        body: { error: r2.status !== 201 ? r2.error : "idempotency-key repetida" },
-      };
-    }
-    await espejoPago(r.pago, r.egresoCaja.montoCentavos, r.egresoCaja.metodo, pagosProv);
+      vistos: new Map([[input.key, pagoPrevio]]),
+      pagosPrevios: [],
+    });
     return {
-      status: 201,
-      body: { pago_id: r.pago.id, monto_centavos: r.pago.montoCentavos.toString(), fuente: "db" },
+      status: 409,
+      body: { error: r2.status !== 201 ? r2.error : "idempotency-key repetida" },
     };
-  } catch (e) {
-    pagosProv.anteFalloPersistencia(e);
+  }
+
+  let factura: Factura | null = null;
+  let facturaRowUuid: string | null = null;
+  if (input.facturaId !== undefined) {
+    const whereFactura = input.facturaId.startsWith("fac-")
+      ? dondeTenant(supplierInvoices.tenantId, eq(supplierInvoices.idempotencyKey, input.facturaId.slice(4)))
+      : esUuid(input.facturaId)
+        ? dondeTenant(supplierInvoices.tenantId, eq(supplierInvoices.id, input.facturaId))
+        : null;
+    if (!whereFactura) return { status: 404, body: { error: "factura inexistente" } };
+
+    const filasFactura = await tx
+      .select()
+      .from(supplierInvoices)
+      .where(whereFactura)
+      .for("update")
+      .limit(1);
+    const filaFactura = filasFactura[0];
+    if (!filaFactura) return { status: 404, body: { error: "factura inexistente" } };
+
+    facturaRowUuid = filaFactura.id;
+    factura = facturaDeFila(filaFactura, `borr-${filaFactura.idempotencyKey}`, null);
+    if (factura.supplierCuit !== cuit) return { status: 422, body: { error: "pago de otro proveedor" } };
+    if (factura.tipo !== "factura") return { status: 422, body: { error: "no se paga una nota" } };
+
+    const pagosFactura = await tx
+      .select({ montoCentavos: supplierPayments.montoCentavos })
+      .from(supplierPayments)
+      .where(dondeTenant(supplierPayments.tenantId, eq(supplierPayments.facturaId, filaFactura.id)));
+    const compensatorias = await tx
+      .select({ totalCentavos: supplierInvoices.totalCentavos })
+      .from(supplierInvoices)
+      .where(dondeTenant(supplierInvoices.tenantId, eq(supplierInvoices.compensatoriaDe, filaFactura.id)));
+
+    let pagadoPrevio = 0n;
+    for (const p of pagosFactura) pagadoPrevio += BigInt(p.montoCentavos);
+    let compensado = 0n;
+    for (const nc of compensatorias) compensado += BigInt(nc.totalCentavos);
+
+    const saldoPendiente = BigInt(filaFactura.totalCentavos) - pagadoPrevio - compensado;
+    if (saldoPendiente <= 0n) return { status: 409, body: { error: "factura ya saldada" } };
+    if (input.montoCentavos > saldoPendiente) {
+      return { status: 409, body: { error: "pago excede saldo de la factura" } };
+    }
+  }
+
+  const comando: RegistrarPagoInput = {
+    idempotencyKey: input.key,
+    ...(factura ? { factura } : {}),
+    supplierCuit: cuit,
+    montoCentavos: input.montoCentavos,
+    metodo: input.metodo,
+    fechaIso: input.fechaIso,
+    creadoPor: input.creadoPor,
+    ahoraIso: input.ahoraIso,
+    vistos: new Map(),
+    pagosPrevios: [],
+  };
+  const r = registrarPago(comando);
+  if (r.status !== 201) return { status: r.status, body: { error: r.error } };
+
+  const filas = await tx
+    .insert(supplierPayments)
+    .values(filaConTenant({
+      idempotencyKey: input.key,
+      facturaId: facturaRowUuid,
+      supplierCuit: r.pago.supplierCuit,
+      montoCentavos: r.pago.montoCentavos,
+      metodo: r.pago.metodo,
+      categoriaId: "pago_proveedor",
+      creadoPor: r.pago.creadoPor,
+      createdAt: new Date(r.pago.creadoEn),
+    }))
+    .onConflictDoNothing({ target: [supplierPayments.tenantId, supplierPayments.idempotencyKey] })
+    .returning({ id: supplierPayments.id });
+  if (!filas[0]) {
+    return { status: 409, body: { error: "idempotency-key repetida" } };
+  }
+
+  await registrarEgresoEnTx(tx, {
+    key: clavePagoProveedor(input.key),
+    montoCentavos: r.egresoCaja.montoCentavos,
+    metodo: r.egresoCaja.metodo,
+    origen: "retiro",
+    categoriaId: "pago_proveedor",
+  });
+
+  return {
+    status: 201,
+    body: { pago_id: r.pago.id, monto_centavos: r.pago.montoCentavos.toString(), fuente: "db" },
+  };
+}
+
+// ADR-0153 [plataforma]: pago a proveedor y egreso en una tx con FOR UPDATE, saldo neto de NC y sin espejo con DB viva.
+export async function registrarPagoProveedorRepo(
+  input: PagoProveedorInput,
+  opciones: RegistrarPagoProveedorOpciones = {},
+): Promise<RespuestaRepo> {
+  const cuit = normalizarCuit(input.supplierCuit);
+  const db = dbVivaTenant();
+  if (!db) {
+    if (opciones.requerirDb) throw new BaseNoDisponible();
+    const facturasProv = crearAlmacenFacturasProv();
+    const pagosProv = crearAlmacenPagosProv();
     return viaMemoria(
       input.facturaId,
       input.key,
@@ -743,15 +783,8 @@ export async function registrarPagoProveedorRepo(input: PagoProveedorInput): Pro
       pagosProv,
     );
   }
-}
-
-async function facturaUuid(db: TenantDb, factura: Factura): Promise<string | null> {
-  const filas = await db
-    .select({ id: supplierInvoices.id })
-    .from(supplierInvoices)
-    .where(dondeTenant(supplierInvoices.tenantId, eq(supplierInvoices.idempotencyKey, factura.idempotencyKey)))
-    .limit(1);
-  return filas[0]?.id ?? null;
+  if (opciones.tx) return ejecutarPagoProveedorEnTx(opciones.tx, input, cuit);
+  return db.transaction((tx) => ejecutarPagoProveedorEnTx(tx, input, cuit));
 }
 
 async function viaMemoria(
@@ -767,6 +800,21 @@ async function viaMemoria(
   if (facturaId !== undefined && !factura) {
     return { status: 404, body: { error: "factura inexistente" } };
   }
+  if (factura && !pagosProv.obtener(key)) {
+    let pagado = 0n;
+    for (const p of pagosPrevios) {
+      if (p.facturaId === factura.id) pagado += p.montoCentavos;
+    }
+    let compensado = 0n;
+    for (const f of facturasProv.comoMapaSoloLectura().values()) {
+      if (f.compensatoriaDe === factura.id) compensado += f.totalCentavos;
+    }
+    const saldoPendiente = factura.totalCentavos - pagado - compensado;
+    if (saldoPendiente <= 0n) return { status: 409, body: { error: "factura ya saldada" } };
+    if (input.montoCentavos > saldoPendiente) {
+      return { status: 409, body: { error: "pago excede saldo de la factura" } };
+    }
+  }
   const r = registrarPago({
     idempotencyKey: key,
     ...(factura ? { factura } : {}),
@@ -780,7 +828,14 @@ async function viaMemoria(
     pagosPrevios,
   });
   if (r.status !== 201) return { status: r.status, body: { error: r.error } };
-  await espejoPago(r.pago, r.egresoCaja.montoCentavos, r.egresoCaja.metodo, pagosProv);
+  await registrarEgresoEnTx(null, {
+    key: clavePagoProveedor(r.pago.idempotencyKey),
+    montoCentavos: r.egresoCaja.montoCentavos,
+    metodo: r.egresoCaja.metodo,
+    origen: "retiro",
+    categoriaId: "pago_proveedor",
+  });
+  pagosProv.guardar(r.pago.idempotencyKey, r.pago);
   return { status: 201, body: { pago_id: r.pago.id, monto_centavos: r.pago.montoCentavos.toString() } };
 }
 

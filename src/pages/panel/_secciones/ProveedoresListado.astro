@@ -584,7 +584,7 @@ const medios = medioSchema.options;
           ponerEstado(estado, "Revisá los campos marcados.", true);
           return;
         }
-        if (r.status === 422 && j.error === "pago excede saldo de la factura") {
+        if ((r.status === 409 || r.status === 422) && (j.error === "pago excede saldo de la factura" || j.error === "factura ya saldada")) {
           ponerEstado(estado, "El pago supera el saldo de la factura.", true);
           return;
         }
