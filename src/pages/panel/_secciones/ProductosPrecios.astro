@@ -3,13 +3,14 @@ import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
 import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
 import { resolverRolEfectivo } from "../../../lib/control.js";
 import { rolParaNav } from "../../../lib/panel-modulos.js";
+import { estaActivoBetaIaPrecios } from "../../../lib/flags-tenant.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
-
 
 const nav = rolParaNav(resolverRolEfectivo(Astro.request));
 const harness = modoHarnessCatalogo(Astro.url, import.meta.env.DEV);
 const tenant = tenantDeRequest(Astro.request);
 const tenantId = tenant.ok ? tenant.tenantId : "";
+const betaIaPrecios = nav.rol === "dueno" && estaActivoBetaIaPrecios(tenantId);
 ---
   {/* PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá. */}
   <p class="atajo-config">
@@ -19,6 +20,7 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
     <section class="card" data-harness={harness}>
       <h2>Precios vigentes</h2>
       <TablaCatalogo client:visible columnas="precios" etiqueta="Precios vigentes" rol={nav.rol} />
+      <div class="alerta-margen-neto" id="alerta-margen-neto" role="alert" hidden></div>
       <div class="estado" id="estado-precios" role="status">Cargando…</div>
     </section>
 
@@ -44,6 +46,31 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
       </form>
     </section>
   </div>
+  {betaIaPrecios && (
+    <section class="card" id="precios-recomendados-beta" data-beta-ia-precios="1">
+      <h2>Precios recomendados (90 días)</h2>
+      <p class="aviso-manual">
+        Referencia informativa según costos, tasas y gastos fijos de los últimos 90 días. El cambio de precio de venta sigue siendo manual y confirmado por el dueño.
+      </p>
+      <div class="estado tnum" id="rec-resumen-carga" role="status">Cargando recomendaciones…</div>
+      <ul class="rec-advertencias" id="rec-advertencias" hidden></ul>
+      <div class="rec-tabla-wrap">
+        <table class="rec-tabla" aria-label="Precios recomendados con y sin retiro">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Vigente</th>
+              <th>Sugerido sin retiro</th>
+              <th>Sugerido con retiro</th>
+              <th>Carga sobre precio</th>
+              <th>Confianza</th>
+            </tr>
+          </thead>
+          <tbody id="rec-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  )}
 
 <style>
   .atajo-config { margin: 0; font-size: 14px; }
@@ -58,6 +85,20 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
   .preview-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
   .preview-acciones button { min-height: 44px; }
   .tnum { font-variant-numeric: tabular-nums; }
+  .alerta-margen-neto {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--alerta-bg, #fef2f2);
+    color: var(--alerta-fg, #991b1b);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .aviso-manual { margin: 0 0 8px; font-size: 13px; color: var(--texto-sec, #475569); }
+  .rec-advertencias { margin: 8px 0; padding-left: 18px; font-size: 13px; color: var(--aviso-fg, #92400e); }
+  .rec-tabla-wrap { overflow-x: auto; margin-top: 10px; }
+  .rec-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .rec-tabla th, .rec-tabla td { padding: 8px; text-align: left; border-bottom: 1px solid var(--borde, #e2e8f0); }
 </style>
 
 <script>
@@ -86,6 +127,21 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
       option.textContent = p.sku + " · " + p.nombre;
       select.appendChild(option);
     });
+    const conAlerta = items.filter(
+      (p) => p.alerta_margen_neto === true || (typeof p.margen_neto_bp === "number" && p.margen_neto_bp <= 0),
+    );
+    const alertaEl = $("alerta-margen-neto");
+    if (alertaEl) {
+      if (conAlerta.length > 0) {
+        const skus = conAlerta.slice(0, 5).map((p) => p.sku).join(", ");
+        const extra = conAlerta.length > 5 ? ` y ${conAlerta.length - 5} más` : "";
+        alertaEl.textContent = `Alerta de margen neto ≤ 0 en ${conAlerta.length} producto(s): ${skus}${extra}.`;
+        alertaEl.hidden = false;
+      } else {
+        alertaEl.textContent = "";
+        alertaEl.hidden = true;
+      }
+    }
     $("estado-precios").textContent = mensaje(
       derivarEstado({ cargando: false, error: false, items: items.length }),
       "Todavía no hay productos cargados.",
@@ -252,5 +308,72 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
     }
   });
 
+  const bpTexto = (bp) => (typeof bp === "number" && Number.isFinite(bp) ? `${(bp / 100).toFixed(2).replace(".", ",")}%` : "—");
+
+  const cargarRecomendaciones = async () => {
+    const seccion = $("precios-recomendados-beta");
+    if (!seccion) return;
+    const resumenEl = $("rec-resumen-carga");
+    const advEl = $("rec-advertencias");
+    const tbody = $("rec-tbody");
+    try {
+      const r = await fetch("/api/prices/recommendations");
+      if (!r.ok) {
+        if (resumenEl) resumenEl.textContent = "No se pudieron cargar las recomendaciones.";
+        return;
+      }
+      const data = await r.json();
+      const tasas = data.tasas || {};
+      const ventana = data.ventana || {};
+      const productos = Array.isArray(data.productos) ? data.productos : [];
+      if (resumenEl) {
+        resumenEl.textContent =
+          `Ventana ${ventana.desde ?? "—"} a ${ventana.hasta ?? "—"} · ` +
+          `Impuestos ${bpTexto(tasas.impuestos_bp)} · Comisiones ${bpTexto(tasas.comisiones_bp)} · ` +
+          `Margen neto objetivo ${bpTexto(tasas.margen_neto_objetivo_bp)}.`;
+      }
+      const primera = productos[0];
+      const advertencias = primera?.sin_retiro?.advertencias || [];
+      if (advEl) {
+        advEl.textContent = "";
+        if (advertencias.length > 0) {
+          advertencias.forEach((txt) => {
+            const li = document.createElement("li");
+            li.textContent = txt;
+            advEl.appendChild(li);
+          });
+          advEl.hidden = false;
+        } else {
+          advEl.hidden = true;
+        }
+      }
+      if (tbody) {
+        tbody.textContent = "";
+        productos.forEach((p) => {
+          const tr = document.createElement("tr");
+          const celdas = [
+            `${p.sku} · ${p.nombre}`,
+            formatearPesos(p.precio_vigente_centavos),
+            p.sin_retiro?.precio_sugerido_centavos != null ? formatearPesos(p.sin_retiro.precio_sugerido_centavos) : p.sin_retiro?.estado ?? "—",
+            p.con_retiro?.precio_sugerido_centavos != null ? formatearPesos(p.con_retiro.precio_sugerido_centavos) : p.con_retiro?.estado ?? "—",
+            `Sin retiro: ${bpTexto(p.sin_retiro?.carga_total_bp)} / Con retiro: ${bpTexto(p.con_retiro?.carga_total_bp)}`,
+            p.sin_retiro?.confianza ?? "—",
+          ];
+          celdas.forEach((valor, idx) => {
+            const td = document.createElement("td");
+            if (idx > 0) td.className = "tnum";
+            td.textContent = valor;
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      }
+    } catch (error) {
+      console.warn("[panel/precios] recomendaciones", error);
+      if (resumenEl) resumenEl.textContent = "No se pudieron cargar las recomendaciones.";
+    }
+  };
+
   cargarPrecios();
+  void cargarRecomendaciones();
 </script>

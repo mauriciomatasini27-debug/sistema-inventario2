@@ -139,6 +139,33 @@ function cifrasDeListaProductos(
   return cifras;
 }
 
+function porcentajeBp(valor: unknown): string | null {
+  const num = numeroFinito(valor);
+  if (num === null) return null;
+  return `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 }).format(num / 100)}%`;
+}
+
+function cifrasRecomendarPrecio(datos: Registro): Cifra[] {
+  const producto = datos["producto"];
+  if (!esRegistro(producto)) return [];
+  const cifras: Cifra[] = [];
+  agregar(cifras, "Precio vigente", moneda(producto["precioVigenteCentavos"]));
+  agregar(cifras, "Costo", moneda(producto["costoCentavos"]));
+  const sinRetiro = producto["sinRetiro"];
+  if (esRegistro(sinRetiro)) {
+    agregar(cifras, "Sugerido (sin retiro)", moneda(sinRetiro["precioSugeridoCentavos"]));
+    agregar(cifras, "Carga sobre precio (sin retiro)", porcentajeBp(sinRetiro["cargaTotalBp"]));
+  }
+  const conRetiro = producto["conRetiro"];
+  if (esRegistro(conRetiro)) {
+    agregar(cifras, "Sugerido (con retiro)", moneda(conRetiro["precioSugeridoCentavos"]));
+    agregar(cifras, "Carga sobre precio (con retiro)", porcentajeBp(conRetiro["cargaTotalBp"]));
+  }
+  const confianza = texto(producto["confianza"]);
+  if (confianza !== null) cifras.push({ etiqueta: "Confianza", valor: confianza });
+  return cifras;
+}
+
 function cifrasMargen(datos: Registro): Cifra[] {
   const producto = datos["producto"];
   if (esRegistro(producto)) {
@@ -293,6 +320,8 @@ export function cifrasDeHerramienta(
       return esRegistro(datos) ? cifrasTopProductos(datos) : [];
     case "margen_producto":
       return esRegistro(datos) ? cifrasMargen(datos) : [];
+    case "recomendar_precio_producto":
+      return esRegistro(datos) ? cifrasRecomendarPrecio(datos) : [];
     case "rotacion_lenta":
       return esRegistro(datos) ? cifrasRotacionLenta(datos) : [];
     default:

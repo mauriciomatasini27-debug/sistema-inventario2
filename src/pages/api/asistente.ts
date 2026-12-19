@@ -11,6 +11,7 @@ import {
   crearRepoConversacionesIA,
   ventanaUltimosTurnos,
 } from "../../lib/repos/ia-conversaciones.js";
+import { estaActivoBetaIaPrecios } from "../../lib/flags-tenant.js";
 import { crearLecturasIA } from "../../lib/repos/ia-lecturas.js";
 import { fechaAR, mesAR } from "../../lib/fecha-ar.js";
 import { medidorAsistente } from "../../lib/plan-panel.js";
@@ -145,7 +146,7 @@ export const GET: APIRoute = async ({ request }) => {
   try {
     const inc = await planIncluye(tenantId, "asistente_ia");
     const preguntas = inc.incluida
-      ? preguntasSugeridas(crearLecturasIA(), membresia.rol)
+      ? preguntasSugeridas(crearLecturasIA({ betaIaPrecios: estaActivoBetaIaPrecios(tenantId) }), membresia.rol)
       : [];
     // DASH-S9: el medidor del drawer sale de la misma fórmula que /panel/plan y
     // el bloqueo del POST, con el uso del mes en hora AR.
@@ -301,7 +302,7 @@ export const POST: APIRoute = async ({ request }) => {
   const asistente = crearAsistente({
     proveedor,
     registro,
-    lecturas: crearLecturasIA(),
+    lecturas: crearLecturasIA({ betaIaPrecios: estaActivoBetaIaPrecios(tenantId) }),
     cupoConsultasPorMes: cupo,
     canal: "panel",
   });

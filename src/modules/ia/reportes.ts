@@ -16,6 +16,7 @@ const REPORTES: Record<NombreHerramienta, ReporteOrigen> = {
   deudores: { href: "/panel/fiado", etiqueta: "fiado" },
   stock_bajo: { href: "/panel/productos", etiqueta: "stock" },
   margen_producto: { href: "/panel/productos?seccion=precios", etiqueta: "precios" },
+  recomendar_precio_producto: { href: "/panel/productos?seccion=precios", etiqueta: "precios" },
   caja_dia: { href: "/panel/caja", etiqueta: "caja" },
   rotacion_lenta: { href: "/panel/reportes", etiqueta: "reportes" },
 };

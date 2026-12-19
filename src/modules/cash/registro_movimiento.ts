@@ -37,6 +37,7 @@ function espejoMemoria(i: RegistrarMovimientoInput): StoredMovement {
     metodo: i.metodo,
     monto_centavos: String(i.monto_centavos),
     origen: i.origen,
+    categoria_id: i.categoria_id,
     ...(i.sale_id !== undefined ? { sale_id: i.sale_id } : {}),
     ...(i.nota !== undefined ? { nota: i.nota } : {}),
     ...(i.actor !== undefined ? { actor: i.actor } : {}),

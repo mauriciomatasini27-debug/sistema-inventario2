@@ -12,6 +12,9 @@ export interface ProductoCatalogo {
   costo_referencia_centavos?: number | string | null;
   recargo_bp?: number | null;
   ganancia_centavos?: number | string | null;
+  margen_neto_bp?: number | null;
+  ganancia_neta_centavos?: number | string | null;
+  alerta_margen_neto?: boolean;
 }
 
 export type RolCatalogo = "dueno" | "empleado";

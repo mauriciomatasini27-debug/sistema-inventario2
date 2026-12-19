@@ -4,7 +4,7 @@ import { BaseNoDisponible } from "../../lib/server-db.js";
 import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
 import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
-import { leerCostosReferenciaPorSkus } from "../../lib/repos/precios.js";
+import { leerCostosReferenciaPorSkus, leerPriceSettings } from "../../lib/repos/precios.js";
 import { fichaProducto, MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
 import {
   actualizarProducto,
@@ -92,12 +92,13 @@ export const GET: APIRoute = async ({ request, url }) => {
 
     const rolEfectivo = resolverRolEfectivo(request);
     const ocultaCosto = rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado";
-    const [stocks, movimientos, lotes, costosRef, codigosPorSku] = await Promise.all([
+    const [stocks, movimientos, lotes, costosRef, codigosPorSku, settingsPrecios] = await Promise.all([
       leerStockActualPorSkus(fichas.map((f) => f.sku)),
       listarMovimientos(),
       listarLotes(),
       ocultaCosto ? Promise.resolve(new Map<string, bigint>()) : leerCostosReferenciaPorSkus(fichas.map((f) => f.sku)),
       leerCodigosPorSkus(fichas.map((f) => f.sku)),
+      ocultaCosto ? Promise.resolve(null) : leerPriceSettings(),
     ]);
     const restantePorSku = new Map<string, number>();
     for (const lote of lotes) {
@@ -124,6 +125,12 @@ export const GET: APIRoute = async ({ request, url }) => {
         const ficha = fichaProducto({
           costoCentavos: costo,
           precioCentavos: BigInt(p.precioCentavos),
+          ...(settingsPrecios
+            ? {
+                impuestosBp: settingsPrecios.settings.impuestosBp,
+                comisionesBp: settingsPrecios.settings.comisionesBp,
+              }
+            : {}),
         });
         return {
           ...p,
@@ -132,6 +139,9 @@ export const GET: APIRoute = async ({ request, url }) => {
           costo_referencia_centavos: ocultaCosto ? null : Number(costo),
           recargo_bp: ocultaCosto ? null : ficha.markupBp,
           ganancia_centavos: ocultaCosto ? null : Number(ficha.gananciaCentavos),
+          margen_neto_bp: ocultaCosto ? null : ficha.margenNetoBp,
+          ganancia_neta_centavos: ocultaCosto ? null : Number(ficha.gananciaNetaCentavos),
+          alerta_margen_neto: ocultaCosto ? false : ficha.alertaMargenNeto,
         };
       }),
       kpis: {
