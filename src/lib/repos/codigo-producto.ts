@@ -2,6 +2,17 @@
 // para no caer en su fallback en memoria y escribir el código a medias.
 export class FalloBorradoCodigo extends Error {}
 
+export type TipoCodigoProducto = "interno" | "unidad" | "caja";
+
+export const CODIGO_INTERNO_INICIAL = 1001;
+
+export interface CodigoProductoDetalle {
+  readonly sku: string;
+  readonly codigo: string;
+  readonly tipo: TipoCodigoProducto;
+  readonly multiplicador: number;
+}
+
 export type ResultadoCodigo = { ok: true } | { ok: false; codigo: "CODIGO_DUPLICADO" };
 
 export interface PersistenciaCodigos {
@@ -13,6 +24,18 @@ export interface PersistenciaCodigos {
 
 export function normalizarCodigo(valor: string | undefined): string | null {
   return valor?.trim().toUpperCase() || null;
+}
+
+export async function siguienteCodigoInternoLibre(
+  reservarSiguiente: () => Promise<number>,
+  existeCodigo: (codigo: string) => Promise<boolean>,
+  maxIntentos = 500,
+): Promise<string> {
+  for (let i = 0; i < maxIntentos; i += 1) {
+    const candidato = String(await reservarSiguiente());
+    if (!(await existeCodigo(candidato))) return candidato;
+  }
+  throw new Error("No se pudo reservar un código interno libre.");
 }
 
 export type ValidacionCodigo =

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { resetStore, store } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
-import { locationAuditLog, locations, products } from "../src/db/schema.js";
+import { locationAuditLog, locations, productCodes, products } from "../src/db/schema.js";
 import { asignarUbicacionMasiva } from "../src/lib/repos/catalogo.js";
 import { POST as postLocations } from "../src/pages/api/locations.js";
 import { POST as postAsignar } from "../src/pages/api/locations/asignar.js";
@@ -130,6 +130,7 @@ describe.skipIf(!hayPG)("CAT-S5 PG: location_id persiste y FK deja null al borra
     await conTenant("tenant-a", async () => {
       const db = getTenantDb();
       await db.delete(locationAuditLog).where(eq(locationAuditLog.sku, skuPG));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuPG));
       await db.delete(products).where(eq(products.sku, skuPG));
       await db.delete(locations).where(eq(locations.nombre, nombreUbiPG));
     });

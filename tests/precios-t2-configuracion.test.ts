@@ -8,7 +8,7 @@ import { control, resetStore, store } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
-import { products } from "../src/db/schema.js";
+import { productCodes, products } from "../src/db/schema.js";
 import {
   costHistory,
   priceAdjustments,
@@ -460,6 +460,9 @@ describe.skipIf(!hayPG)("T2 #544 · Postgres (tx, aislamiento por tenant e idemp
       .delete(productMarkups)
       .where(and(eq(productMarkups.tenantId, tenantA), inArray(productMarkups.sku, skusA)));
     await db
+      .delete(productCodes)
+      .where(and(eq(productCodes.tenantId, tenantA), inArray(productCodes.sku, skusA)));
+    await db
       .delete(products)
       .where(and(eq(products.tenantId, tenantA), inArray(products.sku, skusA)));
     await db
@@ -468,6 +471,9 @@ describe.skipIf(!hayPG)("T2 #544 · Postgres (tx, aislamiento por tenant e idemp
     await db
       .delete(productMarkups)
       .where(and(eq(productMarkups.tenantId, tenantB), eq(productMarkups.sku, skuOtra)));
+    await db
+      .delete(productCodes)
+      .where(and(eq(productCodes.tenantId, tenantB), eq(productCodes.sku, skuOtra)));
     await db
       .delete(products)
       .where(and(eq(products.tenantId, tenantB), eq(products.sku, skuOtra)));

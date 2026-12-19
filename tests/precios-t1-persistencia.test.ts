@@ -7,7 +7,7 @@ import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { altaProducto } from "../src/lib/repos/catalogo.js";
-import { products } from "../src/db/schema.js";
+import { productCodes, products } from "../src/db/schema.js";
 import {
   costHistory,
   priceAdjustments,
@@ -387,6 +387,10 @@ describe.skipIf(!hayPG)("T1 #540 · Postgres multi-tenant (transacciones, aislam
       await db.delete(productMarkups).where(eq(productMarkups.sku, skuAlta));
       await db.delete(productMarkups).where(eq(productMarkups.sku, skuVacio));
       await db.delete(productMarkups).where(eq(productMarkups.sku, skuRollback));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuAj));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuAlta));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuVacio));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuRollback));
       await db.delete(products).where(eq(products.sku, skuAj));
       await db.delete(products).where(eq(products.sku, skuAlta));
       await db.delete(products).where(eq(products.sku, skuVacio));

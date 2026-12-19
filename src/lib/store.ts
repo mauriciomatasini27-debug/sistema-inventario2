@@ -188,6 +188,8 @@ function crearEstado() {
   // viva hay write-through best-effort a products/product_codes.
   productos: new Map<string, FichaCatalogo>(),
   codigos: new Map<string, string>(),
+  codigosMeta: new Map<string, { tipo: "interno" | "unidad" | "caja"; multiplicador: number }>(),
+  nextCodigoInterno: 1001,
   fotosProducto: new Map<string, Array<{ id: string; url: string; ancho: number; alto: number; bytes: number }>>(),
   // N1 CAT-S3: lotes en memoria (id -> lote). FEFO puro en inventario.ts.
   lotes: new Map<string, { id: string; sku: string; cantidad: number; cantidadRestante: number; venceEl: string | null; costoCentavos: string }>(),
@@ -371,6 +373,8 @@ export function resetStore() {
   s.altasAlVender.clear();
   s.productos.clear();
   s.codigos.clear();
+  s.codigosMeta.clear();
+  s.nextCodigoInterno = 1001;
   s.fotosProducto.clear();
   s.lotes.clear();
   s.importaciones.clear();
@@ -611,4 +615,25 @@ export const control = {
 
 export function resetControl() {
   resetStore();
+}
+
+export function obtenerMetaCodigoMemoria(codigo: string): { tipo: "interno" | "unidad" | "caja"; multiplicador: number } | undefined {
+  return store.codigosMeta.get(codigo);
+}
+
+export function guardarMetaCodigoMemoria(
+  codigo: string,
+  meta: { tipo: "interno" | "unidad" | "caja"; multiplicador: number },
+): void {
+  store.codigosMeta.set(codigo, meta);
+}
+
+export function borrarMetaCodigoMemoria(codigo: string): void {
+  store.codigosMeta.delete(codigo);
+}
+
+export function tomarSiguienteCodigoInternoMemoria(): number {
+  const actual = store.nextCodigoInterno;
+  store.nextCodigoInterno = actual + 1;
+  return actual;
 }

@@ -1422,8 +1422,14 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
           }
         };
       }
-      toast.success("Producto guardado.");
-      estado.textContent = "Producto " + skuCreado + " guardado.";
+      const codigoAsignado = typeof j.codigo === "string" && j.codigo.trim() !== "" ? j.codigo.trim() : null;
+      const mensajeGuardado = !codigo && codigoAsignado
+        ? "Producto guardado · Código interno " + codigoAsignado
+        : "Producto guardado.";
+      toast.success(mensajeGuardado);
+      estado.textContent = codigoAsignado
+        ? "Producto " + nombre + " guardado (código " + codigoAsignado + ")."
+        : "Producto " + skuCreado + " guardado.";
       form.reset();
       actualizarAvisoCostoAlta(0);
       pintarChipsAlta(0, 0);

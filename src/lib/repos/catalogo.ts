@@ -11,7 +11,11 @@ import { listarTodasLasLineasTicket } from "../ticket-memoria.js";
 import { normalizarSector } from "../../modules/inventario/sectores.js";
 import { nombresUbicacionesRubro } from "../../modules/onboarding/ubicaciones-rubro.js";
 import {
+  borrarMetaCodigoMemoria,
   crearAlmacenCodigos,
+  guardarMetaCodigoMemoria,
+  obtenerMetaCodigoMemoria,
+  tomarSiguienteCodigoInternoMemoria,
   crearAlmacenFotosProducto,
   crearAlmacenPrecios,
   crearAlmacenProductos,
@@ -26,10 +30,14 @@ import {
 } from "./_almacen.js";
 import { esColumnaPorPesoFaltante } from "./drift-por-peso.js";
 import {
+  CODIGO_INTERNO_INICIAL,
   FalloBorradoCodigo,
   normalizarCodigo,
   reemplazarCodigo,
+  siguienteCodigoInternoLibre,
+  type CodigoProductoDetalle,
   type PersistenciaCodigos,
+  type TipoCodigoProducto,
 } from "./codigo-producto.js";
 
 // PERS2-S23 (ADR-0062): catálogo DB-first, memoria solo en single sin base.
@@ -300,7 +308,30 @@ async function presentarDb(db: TenantDb, fichas: FichaProducto[]): Promise<Ficha
 
 // Por qué espejo: la memoria del proceso sigue hasta el retiro (P2.2).
 
-export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: FichaListado; fuente: "db" | "memoria" } | null> {
+function normalizarTipoCodigo(valor: unknown): TipoCodigoProducto {
+  return valor === "interno" || valor === "caja" ? valor : "unidad";
+}
+
+function normalizarMultiplicador(valor: unknown): number {
+  return typeof valor === "number" && Number.isInteger(valor) && valor >= 1 ? valor : 1;
+}
+
+function metaCodigoMemoria(cod: string): { codigo: string; tipo: TipoCodigoProducto; multiplicador: number } {
+  const meta = obtenerMetaCodigoMemoria(cod);
+  return {
+    codigo: cod,
+    tipo: normalizarTipoCodigo(meta?.tipo),
+    multiplicador: normalizarMultiplicador(meta?.multiplicador),
+  };
+}
+
+export async function buscarProductoPorCodigo(
+  codigo: string,
+): Promise<{
+  ficha: FichaListado;
+  codigoMatch: { codigo: string; tipo: TipoCodigoProducto; multiplicador: number };
+  fuente: "db" | "memoria";
+} | null> {
   const productos = crearAlmacenProductos();
   const codigos = crearAlmacenCodigos();
   const cod = normalizarCodigo(codigo);
@@ -308,7 +339,11 @@ export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: 
   const enMemoria = codigos.obtener(cod);
   const memoria = enMemoria ? (productos.obtener(enMemoria) ?? null) : null;
   const db = dbVivaTenant();
-  if (!db) return memoria ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), fuente: "memoria" } : null;
+  if (!db) {
+    return memoria
+      ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), codigoMatch: metaCodigoMemoria(cod), fuente: "memoria" }
+      : null;
+  }
   try {
     const wCod = dondeTenant(productCodes.tenantId, eq(productCodes.codigo, cod));
     const filas = await db
@@ -317,7 +352,16 @@ export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: 
       .where(wCod ?? eq(productCodes.codigo, cod))
       .limit(1);
     const fila = filas[0];
-    if (!fila) return memoria ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), fuente: "memoria" } : null;
+    if (!fila) {
+      return memoria
+        ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), codigoMatch: metaCodigoMemoria(cod), fuente: "memoria" }
+        : null;
+    }
+    const codigoMatch = {
+      codigo: fila.codigo,
+      tipo: normalizarTipoCodigo((fila as { tipo?: unknown }).tipo),
+      multiplicador: normalizarMultiplicador((fila as { multiplicador?: unknown }).multiplicador),
+    };
     const wProd = dondeTenant(products.tenantId, eq(products.sku, fila.sku));
     const prods = await db
       .select({ sku: products.sku, nombre: products.nombre, precioCentavos: products.precioCentavos, sector: products.sector })
@@ -325,7 +369,11 @@ export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: 
       .where(wProd ?? eq(products.sku, fila.sku))
       .limit(1);
     const p = prods[0];
-    if (!p) return memoria ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), fuente: "memoria" } : null;
+    if (!p) {
+      return memoria
+        ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), codigoMatch: metaCodigoMemoria(cod), fuente: "memoria" }
+        : null;
+    }
     // Por qué ubicación de memoria primero: el espejo es la escritura más
     // reciente del proceso; la DB solo rellena fichas sin espejo.
     const enMem = productos.obtener(p.sku);
@@ -349,10 +397,12 @@ export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: 
       estado: enMem?.estado ?? "activo",
     };
     const recientes = await fotosRecientesDb(db, [ficha.sku]);
-    return { ficha: conPresentacion(ficha, recientes.get(ficha.sku) ?? fotoMemoria(ficha.sku)), fuente: "db" };
+    return { ficha: conPresentacion(ficha, recientes.get(ficha.sku) ?? fotoMemoria(ficha.sku)), codigoMatch, fuente: "db" };
   } catch (e) {
     productos.anteFalloPersistencia(e);
-    return memoria ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), fuente: "memoria" } : null;
+    return memoria
+      ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), codigoMatch: metaCodigoMemoria(cod), fuente: "memoria" }
+      : null;
   }
 }
 
@@ -520,8 +570,87 @@ export interface AltaProductoInput {
   readonly creadoPor?: string | undefined;
 }
 
+export async function leerCodigosDetallePorSkus(skus: readonly string[]): Promise<Map<string, CodigoProductoDetalle[]>> {
+  const claves = [...new Set(skus.map((s) => s.trim().toUpperCase()).filter((s) => s !== ""))];
+  const resultado = new Map<string, CodigoProductoDetalle[]>();
+  if (claves.length === 0) return resultado;
+  const db = dbVivaTenant();
+  if (!db) {
+    const codigos = crearAlmacenCodigos().mapaVivo();
+    const buscados = new Set(claves);
+    for (const [codigo, sku] of codigos) {
+      const clave = sku.trim().toUpperCase();
+      if (!buscados.has(clave)) continue;
+      const meta = metaCodigoMemoria(codigo);
+      const lista = resultado.get(clave) ?? [];
+      lista.push({ sku: clave, ...meta });
+      resultado.set(clave, lista);
+    }
+    return resultado;
+  }
+  const filtroTenant = dondeTenant(productCodes.tenantId, inArray(productCodes.sku, claves));
+  const filas = await db
+    .select({
+      sku: productCodes.sku,
+      codigo: productCodes.codigo,
+      tipo: productCodes.tipo,
+      multiplicador: productCodes.multiplicador,
+    })
+    .from(productCodes)
+    .where(filtroTenant ?? inArray(productCodes.sku, claves));
+  for (const fila of filas) {
+    const clave = fila.sku.trim().toUpperCase();
+    const lista = resultado.get(clave) ?? [];
+    lista.push({
+      sku: clave,
+      codigo: fila.codigo,
+      tipo: normalizarTipoCodigo(fila.tipo),
+      multiplicador: normalizarMultiplicador(fila.multiplicador),
+    });
+    resultado.set(clave, lista);
+  }
+  return resultado;
+}
+
+async function reservarCodigoInternoMemoria(codigos: AlmacenVivo<string>): Promise<string> {
+  return siguienteCodigoInternoLibre(
+    async () => {
+      return tomarSiguienteCodigoInternoMemoria();
+    },
+    async (candidato) => codigos.contiene(candidato),
+  );
+}
+
+async function reservarCodigoInternoDb(
+  tx: Parameters<Parameters<TenantDb["transaction"]>[0]>[0],
+  tid: string | null,
+): Promise<string> {
+  return siguienteCodigoInternoLibre(
+    async () => {
+      if (tid) {
+        const res = await tx.execute(
+          sql`insert into tenant_code_sequences (tenant_id, next_code) values (${tid}::uuid, ${CODIGO_INTERNO_INICIAL + 1}) on conflict (tenant_id) do update set next_code = tenant_code_sequences.next_code + 1, updated_at = now() returning (next_code - 1) as codigo`,
+        );
+        const fila = (res as unknown as { rows?: Array<{ codigo?: unknown }> }).rows?.[0] ?? (res as unknown as Array<{ codigo?: unknown }>)[0];
+        const n = Number(fila?.codigo);
+        if (Number.isInteger(n) && n >= 1) return n;
+      }
+      return tomarSiguienteCodigoInternoMemoria();
+    },
+    async (candidato) => {
+      const wCod = dondeTenant(productCodes.tenantId, eq(productCodes.codigo, candidato));
+      const filas = await tx
+        .select({ codigo: productCodes.codigo })
+        .from(productCodes)
+        .where(wCod ?? eq(productCodes.codigo, candidato))
+        .limit(1);
+      return filas.length > 0;
+    },
+  );
+}
+
 export type AltaProductoResultado =
-  | { ok: true; ficha: FichaProducto; fuente: "db" | "memoria" }
+  | { ok: true; ficha: FichaProducto; codigo: string | null; fuente: "db" | "memoria" }
   | { ok: false; codigo: "SKU_DUPLICADO" | "CODIGO_DUPLICADO" | "UBICACION_DESCONOCIDA" | "UMBRAL_INVALIDO"; error: string };
 
 export async function altaProducto(input: AltaProductoInput): Promise<AltaProductoResultado> {
@@ -571,9 +700,11 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
 
   const db = dbVivaTenant();
   if (!db) {
-    espejoProducto(ficha, cod, input.foto, productos, existencias, precios, sectores, codigos, fotos);
+    const tipoCodigo: TipoCodigoProducto = cod ? "unidad" : "interno";
+    const codFinal = cod ?? (await reservarCodigoInternoMemoria(codigos));
+    espejoProducto(ficha, codFinal, input.foto, productos, existencias, precios, sectores, codigos, fotos, tipoCodigo, 1);
     espejarPreciosAltaEnMemoria(preciosAlta);
-    return { ok: true, ficha, fuente: "memoria" };
+    return { ok: true, ficha, codigo: codFinal, fuente: "memoria" };
   }
   try {
     const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
@@ -590,6 +721,8 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
     // ADR-0116 C3: en shared el alta pega tenant_id; uniques globales siguen hasta el cierre.
     const tid = tenantIdAlSellar();
     const ahora = new Date();
+    const tipoCodigo: TipoCodigoProducto = cod ? "unidad" : "interno";
+    let codFinal = cod;
     await db.transaction(async (tx) => {
       if (tid) {
         await tx.execute(
@@ -600,9 +733,10 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
           sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}) on conflict do nothing`,
         );
       }
-      if (cod) {
-        await tx.insert(productCodes).values(filaConTenant({ codigo: cod, sku, padre: null })).onConflictDoNothing();
-      }
+      codFinal = cod ?? (await reservarCodigoInternoDb(tx, tid ?? null));
+      await tx.insert(productCodes).values(
+        filaConTenant({ codigo: codFinal, sku, padre: null, tipo: tipoCodigo, multiplicador: 1 }),
+      );
       if (input.foto) {
         await tx
           .insert(productPhotos)
@@ -622,14 +756,19 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
     }
     if (ficha.porPeso) await fijarPorPesoDb(db, sku, true);
     if (ficha.controlaVencimiento) await fijarControlaVencimientoDb(db, sku, true);
-    espejoProducto(ficha, cod, input.foto, productos, existencias, precios, sectores, codigos, fotos);
+    espejoProducto(ficha, codFinal, input.foto, productos, existencias, precios, sectores, codigos, fotos, tipoCodigo, 1);
     espejarPreciosAltaEnMemoria(preciosAlta);
-    return { ok: true, ficha, fuente: "db" };
+    return { ok: true, ficha, codigo: codFinal, fuente: "db" };
   } catch (e) {
+    if (typeof (e as { code?: unknown })?.code === "string" && (e as { code: string }).code === "23505") {
+      return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
+    }
     productos.anteFalloPersistencia(e);
-    espejoProducto(ficha, cod, input.foto, productos, existencias, precios, sectores, codigos, fotos);
+    const tipoCodigo: TipoCodigoProducto = cod ? "unidad" : "interno";
+    const codFallback = cod ?? (await reservarCodigoInternoMemoria(codigos));
+    espejoProducto(ficha, codFallback, input.foto, productos, existencias, precios, sectores, codigos, fotos, tipoCodigo, 1);
     espejarPreciosAltaEnMemoria(preciosAlta);
-    return { ok: true, ficha, fuente: "memoria" };
+    return { ok: true, ficha, codigo: codFallback, fuente: "memoria" };
   }
 }
 
@@ -657,10 +796,12 @@ function persistenciaCodigosDb(db: TenantDb, codigos: AlmacenVivo<string>): Pers
       const wCod = dondeTenant(productCodes.tenantId, eq(productCodes.codigo, codigo));
       await db.delete(productCodes).where(wCod ?? eq(productCodes.codigo, codigo));
       codigos.mapaVivo().delete(codigo);
+      borrarMetaCodigoMemoria(codigo);
     },
     async guardar(sku, codigo) {
-      await db.insert(productCodes).values(filaConTenant({ codigo, sku, padre: null })).onConflictDoNothing();
+      await db.insert(productCodes).values(filaConTenant({ codigo, sku, padre: null, tipo: "unidad", multiplicador: 1 }));
       codigos.guardar(codigo, sku);
+      guardarMetaCodigoMemoria(codigo, { tipo: "unidad", multiplicador: 1 });
     },
   };
 }
@@ -676,9 +817,11 @@ function persistenciaCodigosMemoria(codigos: AlmacenVivo<string>): PersistenciaC
     },
     async borrar(_sku, codigo) {
       codigos.mapaVivo().delete(codigo);
+      borrarMetaCodigoMemoria(codigo);
     },
     async guardar(sku, codigo) {
       codigos.guardar(codigo, sku);
+      guardarMetaCodigoMemoria(codigo, { tipo: "unidad", multiplicador: 1 });
     },
   };
 }
@@ -693,17 +836,101 @@ function espejoProducto(
   sectores: AlmacenVivo<string>,
   codigos: AlmacenVivo<string>,
   fotos: AlmacenVivo<Array<{ id: string; url: string; ancho: number; alto: number; bytes: number }>>,
+  tipoCodigo: TipoCodigoProducto = "unidad",
+  multiplicador = 1,
 ): void {
   productos.guardar(ficha.sku, ficha);
   if (!existencias.contiene(ficha.sku)) existencias.guardar(ficha.sku, 0);
   precios.guardar(ficha.sku, ficha.precioCentavos);
   sectores.guardar(ficha.sku, ficha.sector);
-  if (cod) codigos.guardar(cod, ficha.sku);
+  if (cod) {
+    codigos.guardar(cod, ficha.sku);
+    guardarMetaCodigoMemoria(cod, { tipo: tipoCodigo, multiplicador });
+  }
   if (foto) {
     const arr = fotos.obtener(ficha.sku) ?? [];
     arr.push({ id: randomUUID(), url: foto.url, ancho: foto.ancho, alto: foto.alto, bytes: foto.bytes });
     fotos.guardar(ficha.sku, arr);
   }
+}
+
+export type AgregarCodigoResultado =
+  | { ok: true; detalle: CodigoProductoDetalle }
+  | { ok: false; codigo: "DESCONOCIDO" | "CODIGO_DUPLICADO" | "INVALIDO"; error: string };
+
+export async function agregarCodigoProducto(
+  skuInput: string,
+  input: { codigo: string; tipo?: TipoCodigoProducto; multiplicador?: number },
+): Promise<AgregarCodigoResultado> {
+  const sku = skuInput.trim().toUpperCase();
+  const cod = normalizarCodigo(input.codigo);
+  const tipo = normalizarTipoCodigo(input.tipo);
+  const multiplicador = normalizarMultiplicador(input.multiplicador);
+  if (!sku || !cod) return { ok: false, codigo: "INVALIDO", error: "sku o codigo invalido" };
+
+  const productos = crearAlmacenProductos();
+  const codigos = crearAlmacenCodigos();
+  const db = dbVivaTenant();
+  if (!db) {
+    if (!productos.contiene(sku)) return { ok: false, codigo: "DESCONOCIDO", error: "desconocido" };
+    const dueno = codigos.obtener(cod) ?? null;
+    if (dueno !== null && dueno !== sku) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
+    codigos.guardar(cod, sku);
+    guardarMetaCodigoMemoria(cod, { tipo, multiplicador });
+    return { ok: true, detalle: { sku, codigo: cod, tipo, multiplicador } };
+  }
+  const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
+  const existeProd = await db
+    .select({ sku: products.sku })
+    .from(products)
+    .where(wSku ?? eq(products.sku, sku))
+    .limit(1);
+  if (existeProd.length === 0) return { ok: false, codigo: "DESCONOCIDO", error: "desconocido" };
+
+  const dueno = await persistenciaCodigosDb(db, codigos).dueno(cod);
+  if (dueno !== null && dueno !== sku) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
+  if (dueno === null) {
+    try {
+      await db.insert(productCodes).values(filaConTenant({ codigo: cod, sku, padre: null, tipo, multiplicador }));
+    } catch (e) {
+      if (typeof (e as { code?: unknown })?.code === "string" && (e as { code: string }).code === "23505") {
+        return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
+      }
+      throw e;
+    }
+  } else {
+    const wUpd = dondeTenant(productCodes.tenantId, and(eq(productCodes.sku, sku), eq(productCodes.codigo, cod)));
+    await db
+      .update(productCodes)
+      .set({ tipo, multiplicador })
+      .where(wUpd ?? and(eq(productCodes.sku, sku), eq(productCodes.codigo, cod)));
+  }
+  codigos.guardar(cod, sku);
+  guardarMetaCodigoMemoria(cod, { tipo, multiplicador });
+  return { ok: true, detalle: { sku, codigo: cod, tipo, multiplicador } };
+}
+
+export async function quitarCodigoProducto(skuInput: string, codigoInput: string): Promise<{ ok: true } | { ok: false }> {
+  const sku = skuInput.trim().toUpperCase();
+  const cod = normalizarCodigo(codigoInput);
+  if (!sku || !cod) return { ok: false };
+  const codigos = crearAlmacenCodigos();
+  const db = dbVivaTenant();
+  if (!db) {
+    if (codigos.obtener(cod) !== sku) return { ok: false };
+    codigos.mapaVivo().delete(cod);
+    borrarMetaCodigoMemoria(cod);
+    return { ok: true };
+  }
+  const wCod = dondeTenant(productCodes.tenantId, and(eq(productCodes.sku, sku), eq(productCodes.codigo, cod)));
+  const borrados = await db
+    .delete(productCodes)
+    .where(wCod ?? and(eq(productCodes.sku, sku), eq(productCodes.codigo, cod)))
+    .returning({ codigo: productCodes.codigo });
+  if (borrados.length === 0) return { ok: false };
+  codigos.mapaVivo().delete(cod);
+  borrarMetaCodigoMemoria(cod);
+  return { ok: true };
 }
 
 export interface ParcheProducto {
