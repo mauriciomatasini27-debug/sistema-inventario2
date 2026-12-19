@@ -29,6 +29,7 @@ export const products = pgTable(
   precioCentavos: bigint("precio_centavos", { mode: "bigint" }).notNull(),
   porPeso: boolean("por_peso").notNull().default(false),
   controlaVencimiento: boolean("controla_vencimiento").notNull().default(false),
+  archivado: boolean("archivado").notNull().default(false),
   stockActual: integer("stock_actual").notNull().default(0),
   sector: text("sector").notNull().default("general"),
   // PRD-STOCK-01 STOCK-S2 (ADR-0106): origen del producto; NULL en los
