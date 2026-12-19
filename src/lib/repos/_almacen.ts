@@ -709,6 +709,8 @@ export interface PriceSettingsMem {
   direccion: "arriba";
   topeSubaBp: number;
   topeBajaBp: number;
+  impuestosBp: number;
+  comisionesBp: number;
   actualizadoPor: string | null;
   updatedAt: string;
 }

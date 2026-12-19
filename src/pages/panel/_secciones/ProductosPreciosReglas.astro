@@ -29,6 +29,8 @@ const markupPct = settings.markupDefectoBp / 100;
 const pasoActual = Number(settings.pasoCentavos);
 const topeSubaPct = settings.topeSubaBp / 100;
 const topeBajaPct = settings.topeBajaBp / 100;
+const impuestosPct = settings.impuestosBp / 100;
+const comisionesPct = settings.comisionesBp / 100;
 ---
   <p class="aviso-offline" id="aviso-offline" role="status" hidden>
     Necesitás conexión para cambiar la configuración
@@ -79,6 +81,17 @@ const topeBajaPct = settings.topeBajaBp / 100;
           <label>
             Tope de baja (%)
             <input id="config-tope-baja" class="tnum" data-campo="tope_baja_bp" type="number" min="0.01" max="90" step="0.01" inputmode="decimal" value={topeBajaPct} />
+          </label>
+        </div>
+
+        <div class="fila">
+          <label>
+            Impuestos sobre venta (%)
+            <input id="config-impuestos" class="tnum" data-campo="impuestos_bp" type="number" min="0" max="59.99" step="0.01" inputmode="decimal" value={impuestosPct} />
+          </label>
+          <label>
+            Comisiones de cobro (%)
+            <input id="config-comisiones" class="tnum" data-campo="comisiones_bp" type="number" min="0" max="59.99" step="0.01" inputmode="decimal" value={comisionesPct} />
           </label>
         </div>
 
@@ -414,12 +427,18 @@ const topeBajaPct = settings.topeBajaBp / 100;
     const markupPct = numero(markup);
     const subaPct = numero(topeSuba);
     const bajaPct = numero(topeBaja);
+    const impPct = impuestos ? numero(impuestos) : 0;
+    const comPct = comisiones ? numero(comisiones) : 0;
     if (markupPct < 0.01 || markupPct > 1000) {
       estado(estadoConfig, "El porcentaje de recargo debe estar entre 0,01% y 1000%.");
       return;
     }
     if (subaPct < 0.01 || subaPct > 300 || bajaPct < 0.01 || bajaPct > 90) {
       estado(estadoConfig, "Revisá los topes: suba hasta 300% y baja hasta 90%.");
+      return;
+    }
+    if (impPct < 0 || impPct >= 60 || comPct < 0 || comPct >= 60) {
+      estado(estadoConfig, "Impuestos y comisiones deben estar entre 0% y 59,99%.");
       return;
     }
     estado(estadoConfig, "Guardando…");
@@ -434,6 +453,8 @@ const topeBajaPct = settings.topeBajaBp / 100;
           paso_centavos: pasoActual(),
           tope_suba_bp: Math.round(subaPct * 100),
           tope_baja_bp: Math.round(bajaPct * 100),
+          impuestos_bp: Math.round(impPct * 100),
+          comisiones_bp: Math.round(comPct * 100),
           ...(motivoTexto ? { motivo: motivoTexto } : {}),
         }),
       });

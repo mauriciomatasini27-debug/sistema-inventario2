@@ -178,20 +178,23 @@ describe("GP5 ficha y markup fijo", () => {
     expect(f.margenBp).toBe(3_333);
   });
 
-  it("valida impuestos+comisiones+ganancia < 60%", () => {
+  it("valida cargaBp alineado a margenBp (< 60%) y calcula margen neto", () => {
     const ok = fichaProducto({
       costoCentavos: 10_000n,
-      precioCentavos: 12_000n,
-      impuestosPct: 10,
-      comisionesPct: 5,
+      precioCentavos: 20_000n,
+      impuestosBp: 1_000,
+      comisionesBp: 500,
     });
+    expect(ok.cargaBp).toBe(5_000);
     expect(ok.cargaOk).toBe(true);
+    expect(ok.margenNetoBp).toBe(3_500);
     const mal = fichaProducto({
       costoCentavos: 10_000n,
-      precioCentavos: 15_000n,
-      impuestosPct: 20,
-      comisionesPct: 10,
+      precioCentavos: 30_000n,
+      impuestosBp: 500,
+      comisionesBp: 300,
     });
+    expect(mal.cargaBp).toBe(6_667);
     expect(mal.cargaOk).toBe(false);
   });
 
@@ -258,20 +261,22 @@ describe("GP7 config + GP8/GP10", () => {
   });
 });
 
-describe("GP6 recomendación determinista", () => {
+describe("GP6 recomendación determinista (90 días)", () => {
   it("misma entrada => misma salida; con/sin retiro difieren", () => {
     const base = {
       costoCentavos: 6_000n,
-      gastosMensualesCentavos: 300_000n,
-      unidadesMensuales: 100,
+      ventasNetasCentavos: 1_000_000n,
+      gastosFijosCentavos: 200_000n,
+      margenNetoObjetivoBp: 2_000,
     } as const;
     const sin = recomendarPrecio({ ...base, incluirRetiro: false });
     const sin2 = recomendarPrecio({ ...base, incluirRetiro: false });
     expect(sin).toEqual(sin2);
     const con = recomendarPrecio({ ...base, incluirRetiro: true, retiroDuenoCentavos: 100_000n });
-    expect(con.precioSugeridoCentavos).toBeGreaterThan(sin.precioSugeridoCentavos);
-    // 6000 + 300000/100 = 9000 => techo $10 = 9000.
-    expect(sin.precioSugeridoCentavos).toBe(9_000n);
+    expect(sin.estado).toBe("ok");
+    expect(con.estado).toBe("ok");
+    expect(con.precioSugeridoCentavos!).toBeGreaterThan(sin.precioSugeridoCentavos!);
+    expect(sin.precioSugeridoCentavos).toBe(10_000n);
     expect(sin.conRetiro).toBe(false);
     expect(con.conRetiro).toBe(true);
   });

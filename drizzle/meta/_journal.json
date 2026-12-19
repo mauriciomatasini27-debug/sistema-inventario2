@@ -512,6 +512,13 @@
       "when": 1797379200000,
       "tag": "0072_ai_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797465600000,
+      "tag": "0073_price_settings_impuestos_comisiones",
+      "breakpoints": true
     }
   ]
 }
