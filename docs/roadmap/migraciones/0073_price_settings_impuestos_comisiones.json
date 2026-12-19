@@ -1,0 +1,6 @@
+{
+  "tag": "0073_price_settings_impuestos_comisiones",
+  "fecha": "2026-12-19",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada con npm run db:migrate sobre la base real (0073_price_settings_impuestos_comisiones: ok)."
+}
