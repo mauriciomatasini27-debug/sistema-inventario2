@@ -59,6 +59,7 @@ function fichaDeFila(
   umbrales: { minStock: number | null; reorderQty: number | null } | null = null,
   porPeso = false,
   controlaVencimiento = false,
+  archivado = false,
 ): FichaProducto {
   return {
     sku: f.sku,
@@ -67,7 +68,7 @@ function fichaDeFila(
     porPeso,
     sector,
     locationId,
-    archivado: false,
+    archivado,
     controlaVencimiento,
     estado: "activo",
     minStock: umbrales?.minStock ?? null,
@@ -196,6 +197,37 @@ async function fijarControlaVencimientoDb(db: TenantDb, sku: string, controlaVen
   }
 }
 
+function esColumnaArchivadoFaltante(e: unknown): boolean {
+  if (typeof (e as { code?: unknown }).code === "string" && (e as { code: string }).code === "42703") return true;
+  const msg = e instanceof Error ? e.message : String(e);
+  return msg.includes("archivado");
+}
+
+async function archivadosDb(db: TenantDb, skus: readonly string[]): Promise<Map<string, boolean>> {
+  const mapa = new Map<string, boolean>();
+  if (skus.length === 0) return mapa;
+  try {
+    const wSkus = dondeTenant(products.tenantId, inArray(products.sku, [...skus]));
+    const filas = await db
+      .select({ sku: products.sku, archivado: products.archivado })
+      .from(products)
+      .where(wSkus ?? inArray(products.sku, [...skus]));
+    for (const f of filas) mapa.set(f.sku, f.archivado);
+  } catch (e) {
+    if (!esColumnaArchivadoFaltante(e)) throw e;
+  }
+  return mapa;
+}
+
+async function fijarArchivadoDb(db: TenantDb, sku: string, archivado: boolean): Promise<void> {
+  try {
+    const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
+    await db.update(products).set({ archivado }).where(wSku ?? eq(products.sku, sku));
+  } catch (e) {
+    if (!esColumnaArchivadoFaltante(e)) throw e;
+  }
+}
+
 async function productoTieneVentas(db: TenantDb | null, sku: string): Promise<boolean> {
   if (!db) return listarTodasLasLineasTicket().some((l) => l.product_id === sku);
   const filas = await db
@@ -303,6 +335,7 @@ export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: 
     const umDb = enMem ? null : (await umbralesDb(db, [p.sku])).get(p.sku) ?? null;
     const ppDb = enMem ? undefined : (await porPesoDb(db, [p.sku])).get(p.sku);
     const cvDb = enMem ? undefined : (await controlaVencimientoDb(db, [p.sku])).get(p.sku);
+    const archDb = enMem ? undefined : (await archivadosDb(db, [p.sku])).get(p.sku);
     const ficha: FichaProducto = {
       ...fichaDeFila(
         p,
@@ -311,6 +344,7 @@ export async function buscarProductoPorCodigo(codigo: string): Promise<{ ficha: 
         enMem ? { minStock: enMem.minStock, reorderQty: enMem.reorderQty } : umDb,
         enMem?.porPeso ?? ppDb,
         enMem?.controlaVencimiento ?? cvDb ?? false,
+        enMem?.archivado ?? archDb ?? false,
       ),
       estado: enMem?.estado ?? "activo",
     };
@@ -362,6 +396,10 @@ export async function listarProductos(q: string): Promise<{ fichas: FichaListado
       db,
       filas.map((f) => f.sku),
     );
+    const archDb = await archivadosDb(
+      db,
+      filas.map((f) => f.sku),
+    );
     for (const f of filas) {
       if (!union.has(f.sku)) {
         union.set(
@@ -373,6 +411,7 @@ export async function listarProductos(q: string): Promise<{ fichas: FichaListado
             umDb.get(f.sku) ?? null,
             ppDb.get(f.sku) ?? false,
             cvDb.get(f.sku) ?? false,
+            archDb.get(f.sku) ?? false,
           ),
         );
       }
@@ -738,6 +777,7 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
             (await umbralesDb(db, [fila.sku])).get(fila.sku) ?? null,
             (await porPesoDb(db, [fila.sku])).get(fila.sku) ?? false,
             (await controlaVencimientoDb(db, [fila.sku])).get(fila.sku) ?? false,
+            (await archivadosDb(db, [fila.sku])).get(fila.sku) ?? false,
           )
         : null);
     if (!base) return { ok: false, codigo: "DESCONOCIDO", error: "desconocido" };
@@ -787,6 +827,7 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
       await fijarUmbralesDb(db, sku, { minStock: next.minStock, reorderQty: next.reorderQty });
     }
     if (parche.porPeso !== undefined) await fijarPorPesoDb(db, sku, next.porPeso ?? false);
+    if (parche.archivado !== undefined) await fijarArchivadoDb(db, sku, next.archivado);
     return { ok: true, ficha: next };
   } catch (e) {
     if (e instanceof FalloBorradoCodigo) throw e;
@@ -1018,7 +1059,7 @@ export async function asignarUbicacionMasiva(input: AsignacionMasivaInput): Prom
           no_encontrados.push(sku);
           continue;
         }
-        base = fichaDeFila(fila, normalizarSector(fila.sector), (await ubicacionesDb(db, [fila.sku])).get(fila.sku) ?? null, (await umbralesDb(db, [fila.sku])).get(fila.sku) ?? null, (await porPesoDb(db, [fila.sku])).get(fila.sku) ?? false);
+        base = fichaDeFila(fila, normalizarSector(fila.sector), (await ubicacionesDb(db, [fila.sku])).get(fila.sku) ?? null, (await umbralesDb(db, [fila.sku])).get(fila.sku) ?? null, (await porPesoDb(db, [fila.sku])).get(fila.sku) ?? false, (await controlaVencimientoDb(db, [fila.sku])).get(fila.sku) ?? false, (await archivadosDb(db, [fila.sku])).get(fila.sku) ?? false);
       }
       if (!base) {
         no_encontrados.push(sku);
