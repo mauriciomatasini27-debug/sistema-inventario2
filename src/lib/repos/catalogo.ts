@@ -140,21 +140,6 @@ function fichaCompletaDeFila(f: {
   };
 }
 
-function esColumnaLocationFaltante(e: unknown): boolean {
-  if (typeof (e as { code?: unknown }).code === "string" && (e as { code: string }).code === "42703") return true;
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.includes("location_id");
-}
-
-async function fijarLocationDb(db: TenantDb, sku: string, locationId: string | null): Promise<void> {
-  try {
-    const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
-    await db.update(products).set({ locationId }).where(wSku ?? eq(products.sku, sku));
-  } catch (e) {
-    if (!esColumnaLocationFaltante(e)) throw e;
-  }
-}
-
 async function productoTieneVentas(db: TenantDb | null, sku: string): Promise<boolean> {
   if (!db) return listarTodasLasLineasTicket().some((l) => l.product_id === sku);
   const filas = await db
@@ -1153,28 +1138,32 @@ export async function asignarUbicacionMasiva(input: AsignacionMasivaInput): Prom
   }
   const db = dbVivaTenant();
   const actor = input.actor?.trim() || "sistema";
+  const skusUnicos: string[] = [];
+  const vistos = new Set<string>();
+  for (const crudo of input.skus) {
+    const sku = crudo.trim().toUpperCase();
+    if (!sku || vistos.has(sku)) continue;
+    vistos.add(sku);
+    skusUnicos.push(sku);
+  }
+  if (skusUnicos.length === 0) return { ok: true, asignados: 0, no_encontrados: [] };
+
   const no_encontrados: string[] = [];
   let asignados = 0;
-  const vistos = new Set<string>();
   try {
-    for (const crudo of input.skus) {
-      const sku = crudo.trim().toUpperCase();
-      if (!sku || vistos.has(sku)) continue;
-      vistos.add(sku);
-      const enMemoria = productos.obtener(sku);
-      let base: FichaProducto | null = null;
-      if (db) {
-        const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
-        const filas = await db
-          .select(COLUMNAS_FICHA_PRODUCTO)
-          .from(products)
-          .where(wSku ?? eq(products.sku, sku))
-          .limit(1);
-        const fila = filas[0];
-        base = fila ? fichaCompletaDeFila(fila) : (enMemoria ?? null);
-      } else {
-        base = enMemoria ?? null;
-      }
+    const porSkuDb = new Map<string, FichaProducto>();
+    if (db) {
+      const wSkus = dondeTenant(products.tenantId, inArray(products.sku, skusUnicos));
+      const filas = await db
+        .select(COLUMNAS_FICHA_PRODUCTO)
+        .from(products)
+        .where(wSkus ?? inArray(products.sku, skusUnicos));
+      for (const f of filas) porSkuDb.set(f.sku.toUpperCase(), fichaCompletaDeFila(f));
+    }
+
+    const aCambiar: Array<{ sku: string; base: FichaProducto; antes: string | null }> = [];
+    for (const sku of skusUnicos) {
+      const base = db ? (porSkuDb.get(sku) ?? productos.obtener(sku) ?? null) : (productos.obtener(sku) ?? null);
       if (!base) {
         no_encontrados.push(sku);
         continue;
@@ -1183,16 +1172,27 @@ export async function asignarUbicacionMasiva(input: AsignacionMasivaInput): Prom
         asignados += 1;
         continue;
       }
-      const antes = base.locationId;
-      productos.guardar(sku, { ...base, locationId: input.locationId });
-      if (db) {
-        await fijarLocationDb(db, sku, input.locationId);
-        await db.insert(locationAuditLog).values(
-          filaConTenant({ sku, antes, despues: input.locationId, actor }),
-        );
-      }
-      auditoria.agregar({ accion: "ubicacion_asignada", sku, antes, despues: input.locationId, actor });
+      aCambiar.push({ sku, base, antes: base.locationId });
       asignados += 1;
+    }
+
+    if (aCambiar.length > 0 && db) {
+      const skusCambiar = aCambiar.map((x) => x.sku);
+      const wCambiar = dondeTenant(products.tenantId, inArray(products.sku, skusCambiar));
+      await db.transaction(async (tx) => {
+        await tx
+          .update(products)
+          .set({ locationId: input.locationId })
+          .where(wCambiar ?? inArray(products.sku, skusCambiar));
+        await tx.insert(locationAuditLog).values(
+          aCambiar.map((x) => filaConTenant({ sku: x.sku, antes: x.antes, despues: input.locationId, actor })),
+        );
+      });
+    }
+
+    for (const x of aCambiar) {
+      productos.guardar(x.sku, { ...x.base, locationId: input.locationId });
+      auditoria.agregar({ accion: "ubicacion_asignada", sku: x.sku, antes: x.antes, despues: input.locationId, actor });
     }
     return { ok: true, asignados, no_encontrados };
   } catch (e) {

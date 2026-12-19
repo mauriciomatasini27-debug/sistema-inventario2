@@ -4,8 +4,8 @@ import { products, stockImports } from "../../db/schema.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { altaProducto } from "./catalogo.js";
-import { asegurarLoteGenerico } from "./lote-generico.js";
-import { escribirPreciosAltaEnTx } from "./precios.js";
+import { asegurarLoteGenerico, asegurarLotesGenericosEnTx } from "./lote-generico.js";
+import { escribirPreciosAltaBatchEnTx } from "./precios.js";
 import { aplicarMovimiento } from "./stock.js";
 import { crearAlmacenProductos, importacionesEnMemoria } from "./_almacen.js";
 
@@ -171,23 +171,22 @@ export async function aplicarImportacionStock(
           )
           .onConflictDoNothing();
         // PRECIOS-01-T6 [rol]: importar no aplica el recargo por defecto; el precio de la planilla queda fijo a mano sin costo.
-        for (const fila of nuevas) {
-          await escribirPreciosAltaEnTx(
-            tx,
-            {
-              sku: fila.sku,
-              precioCentavos: fila.precioCentavos,
-              modoPrecio: "manual",
-              creadoPor: entrada.creadoPor,
-              motivo: "importacion",
-            },
-            creadoEn,
-          );
-        }
+        await escribirPreciosAltaBatchEnTx(
+          tx,
+          nuevas.map((fila) => ({
+            sku: fila.sku,
+            precioCentavos: fila.precioCentavos,
+            modoPrecio: "manual" as const,
+            creadoPor: entrada.creadoPor,
+            motivo: "importacion",
+          })),
+          creadoEn,
+        );
       }
 
+      const lotesPorSku = await asegurarLotesGenericosEnTx(skus, tx);
       for (const fila of entrada.filasValidas) {
-        const idLote = await asegurarLoteGenerico(fila.sku, tx);
+        const idLote = lotesPorSku.get(fila.sku) ?? (await asegurarLoteGenerico(fila.sku, tx));
         await aplicarMovimiento({
           idemKey: `import:${idImportacion}:${fila.sku}`,
           sku: fila.sku,
