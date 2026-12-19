@@ -334,9 +334,12 @@ export const productCodes = pgTable(
     codigo: text("codigo").notNull(),
     sku: text("sku").notNull(),
     padre: text("padre"),
+    tipo: text("tipo").notNull().default("unidad"),
+    multiplicador: integer("multiplicador").notNull().default(1),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.codigo] }),
+    index("product_codes_tenant_sku_idx").on(t.tenantId, t.sku),
     foreignKey({
       name: "product_codes_tenant_sku_products_fk",
       columns: [t.tenantId, t.sku],
@@ -344,6 +347,12 @@ export const productCodes = pgTable(
     }),
   ],
 );
+
+export const tenantCodeSequences = pgTable("tenant_code_sequences", {
+  tenantId: uuid("tenant_id").primaryKey(),
+  nextCode: integer("next_code").notNull().default(1001),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const stockLots = pgTable(
   "stock_lots",

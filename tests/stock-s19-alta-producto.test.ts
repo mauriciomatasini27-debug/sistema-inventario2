@@ -204,6 +204,8 @@ describe.skipIf(!hayPG)("STOCK-S19 multi PG: aislamiento entre comercios", () =>
     await conTenant("tenant-a", async () => {
       const db = getTenantDb();
       await db.delete(productCodes).where(eq(productCodes.codigo, codigoCompartido));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuCompartido));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuVence));
       await db.delete(products).where(eq(products.sku, skuCompartido));
       await db.delete(products).where(eq(products.sku, skuVence));
     });

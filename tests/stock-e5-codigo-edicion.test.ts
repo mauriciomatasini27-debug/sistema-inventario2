@@ -199,12 +199,13 @@ describe.skipIf(!hayPG)("STOCK-E5 multi PG: PATCH edita product_codes", () => {
     const cod = codDe("p2");
     await crear(skuA, { codigo: cod });
     await crear(skuB);
+    const previosB = await codigosDe(skuB);
     const p = await patchear(skuB, { codigo: cod });
     expect(p.status).toBe(409);
     const j = (await p.json()) as { error: string };
     expect(j.error).toBe("codigo duplicado");
     expect(await codigosDe(skuA)).toEqual([{ codigo: cod }]);
-    expect(await codigosDe(skuB)).toEqual([]);
+    expect(await codigosDe(skuB)).toEqual(previosB);
   });
 
   it("cadena vacia limpia el codigo", async () => {
@@ -290,7 +291,7 @@ describe("STOCK-E5 /api/products validación EAN y codigo en ?panel=1", () => {
     const j1 = (await res1.json()) as { productos: Array<{ sku: string; codigo?: string | null }> };
     const porSku1 = new Map(j1.productos.map((p) => [p.sku, p.codigo]));
     expect(porSku1.get("P-CON-COD")).toBe("7790040123458");
-    expect(porSku1.get("P-SIN-COD")).toBeNull();
+    expect(porSku1.get("P-SIN-COD")).toBe("1001");
 
     await patchProducts(patch("http://local/api/products?sku=P-CON-COD", { codigo: "" }));
     const res2 = await getProducts(ctx("http://local/api/products?panel=1"));

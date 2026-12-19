@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { BaseNoDisponible } from "../../lib/server-db.js";
@@ -10,10 +11,11 @@ import {
   actualizarProducto,
   altaProducto,
   buscarProductoPorCodigo,
-  leerCodigosPorSkus,
+  leerCodigosDetallePorSkus,
   leerStockActualPorSkus,
   listarProductos,
 } from "../../lib/repos/catalogo.js";
+import { generarSkuInterno } from "../../modules/stock/alta-producto-panel.js";
 import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
 import { listarMovimientos } from "../../lib/repos/stock.js";
 import { listarLotes } from "../../lib/repos/lotes.js";
@@ -58,7 +60,7 @@ function respuestaSiCodigoInvalido(codigo: string | undefined): Response | null 
 }
 
 const crearSchema = z.object({
-  sku: z.string().min(1).max(64),
+  sku: z.string().min(1).max(64).optional(),
   nombre: z.string().max(200).refine((n) => n.trim().length > 0, MENSAJE_NOMBRE_REQUERIDO),
   precio_centavos: z.number().int().min(0),
   por_peso: z.boolean().default(false),
@@ -83,7 +85,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   try {
     if (codigo) {
       const r = await buscarProductoPorCodigo(codigo);
-      if (r) return Response.json({ productos: [conCamposHttp(r.ficha)], fuente: r.fuente });
+      if (r) return Response.json({ productos: [conCamposHttp(r.ficha)], codigo_match: r.codigoMatch, fuente: r.fuente });
       return Response.json({ productos: [], alta_corta: { codigo } });
     }
     const { fichas, fuente } = await listarProductos(q);
@@ -92,12 +94,12 @@ export const GET: APIRoute = async ({ request, url }) => {
 
     const rolEfectivo = resolverRolEfectivo(request);
     const ocultaCosto = rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado";
-    const [stocks, movimientos, lotes, costosRef, codigosPorSku, settingsPrecios] = await Promise.all([
+    const [stocks, movimientos, lotes, costosRef, codigosDetallePorSku, settingsPrecios] = await Promise.all([
       leerStockActualPorSkus(fichas.map((f) => f.sku)),
       listarMovimientos(),
       listarLotes(),
       ocultaCosto ? Promise.resolve(new Map<string, bigint>()) : leerCostosReferenciaPorSkus(fichas.map((f) => f.sku)),
-      leerCodigosPorSkus(fichas.map((f) => f.sku)),
+      leerCodigosDetallePorSkus(fichas.map((f) => f.sku)),
       ocultaCosto ? Promise.resolve(null) : leerPriceSettings(),
     ]);
     const restantePorSku = new Map<string, number>();
@@ -134,7 +136,11 @@ export const GET: APIRoute = async ({ request, url }) => {
         });
         return {
           ...p,
-          codigo: codigosPorSku.get(p.sku.toUpperCase()) ?? null,
+          codigo:
+            codigosDetallePorSku.get(p.sku.toUpperCase())?.find((c) => c.tipo !== "caja")?.codigo ??
+            codigosDetallePorSku.get(p.sku.toUpperCase())?.[0]?.codigo ??
+            null,
+          codigos: codigosDetallePorSku.get(p.sku.toUpperCase()) ?? [],
           stock_disponible: derivado.celdas.get(p.sku) ?? null,
           costo_referencia_centavos: ocultaCosto ? null : Number(costo),
           recargo_bp: ocultaCosto ? null : ficha.markupBp,
@@ -178,9 +184,10 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const ses = resolverSesion(request);
   let r: Awaited<ReturnType<typeof altaProducto>>;
+  const skuEfectivo = b.sku?.trim() || (b.codigo?.trim() ? b.codigo.trim().toUpperCase() : generarSkuInterno(randomUUID()));
   try {
     r = await altaProducto({
-      sku: b.sku,
+      sku: skuEfectivo,
       nombre: b.nombre,
       precioCentavos: b.precio_centavos,
       porPeso: b.por_peso,
@@ -213,7 +220,7 @@ export const POST: APIRoute = async ({ request }) => {
       ultimaActividadAt: new Date().toISOString(),
     });
   }
-  return Response.json(conCamposHttp(r.ficha), { status: 201 });
+  return Response.json({ ...conCamposHttp(r.ficha), codigo: r.codigo }, { status: 201 });
 };
 
 // PATCH /api/products?sku= — actualiza nombre/precio/sector/archivado.

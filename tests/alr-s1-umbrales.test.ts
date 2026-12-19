@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { resetStore, store, control } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
-import { products } from "../src/db/schema.js";
+import { productCodes, products } from "../src/db/schema.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { GET as getProducts, POST as postProducts, PATCH as patchProducts } from "../src/pages/api/products.js";
 import { POST as postAlertas } from "../src/pages/api/jobs/alertas-stock.js";
@@ -239,6 +239,8 @@ describe.skipIf(!hayPG)("ALR-S1 PG A/B: min_stock y reorder_qty persisten y el j
     fijarMulti();
     await conTenant("tenant-a", async () => {
       const db = getTenantDb();
+      await db.delete(productCodes).where(eq(productCodes.sku, skuPGA));
+      await db.delete(productCodes).where(eq(productCodes.sku, skuPGB));
       await db.delete(products).where(eq(products.sku, skuPGA));
       await db.delete(products).where(eq(products.sku, skuPGB));
     });

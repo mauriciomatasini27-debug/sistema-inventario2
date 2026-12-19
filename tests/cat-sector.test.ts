@@ -6,7 +6,7 @@ import { SECTOR_RE } from "../src/modules/inventario/sectores.js";
 import { resetStore } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
-import { products, stockCountLines, stockCounts, stockMovements } from "../src/db/schema.js";
+import { productCodes, products, stockCountLines, stockCounts, stockMovements } from "../src/db/schema.js";
 import { GET as getProducts, POST as postProducts, PATCH as patchProducts } from "../src/pages/api/products.js";
 import { POST as postConteo } from "../src/pages/api/stock/conteo.js";
 import { filaPg } from "./helpers/pg-tenant-fixture.js";
@@ -95,6 +95,7 @@ describe.skipIf(!hayPG)("CAT-S7/S8/S11 multi con PG: sector durable por tenant",
         for (const c of conteos) await db.delete(stockCountLines).where(eq(stockCountLines.countId, c.id));
         await db.delete(stockCounts).where(inArray(stockCounts.idemKey, [keyConteo, keyOtroSector]));
         await db.delete(stockMovements).where(inArray(stockMovements.sku, [sku, skuTipado]));
+        await db.delete(productCodes).where(inArray(productCodes.sku, [sku, skuTipado]));
         await db.delete(products).where(inArray(products.sku, [sku, skuTipado]));
       });
     }

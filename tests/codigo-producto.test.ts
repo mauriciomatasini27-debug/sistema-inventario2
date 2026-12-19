@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { normalizarCodigo, reemplazarCodigo, type PersistenciaCodigos } from "../src/lib/repos/codigo-producto.js";
+import {
+  normalizarCodigo,
+  reemplazarCodigo,
+  siguienteCodigoInternoLibre,
+  type PersistenciaCodigos,
+} from "../src/lib/repos/codigo-producto.js";
 
 function persistenciaFalsa(extra: Partial<PersistenciaCodigos> = {}): PersistenciaCodigos {
   return {
@@ -65,5 +70,15 @@ describe("Código de producto", () => {
     });
     expect(await reemplazarCodigo("SKU-1", "c-nuevo", persistencia)).toEqual({ ok: true });
     expect(operaciones).toEqual(["borrar:C-VIEJO", "guardar:C-NUEVO"]);
+  });
+
+  it("siguienteCodigoInternoLibre salta códigos ya tomados manualmente", async () => {
+    let seq = 1001;
+    const ocupados = new Set(["1001", "1002"]);
+    const libre = await siguienteCodigoInternoLibre(
+      async () => seq++,
+      async (cod) => ocupados.has(cod),
+    );
+    expect(libre).toBe("1003");
   });
 });

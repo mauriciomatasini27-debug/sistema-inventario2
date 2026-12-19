@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { locations, products } from "../src/db/schema.js";
+import { locations, productCodes, products, tenantCodeSequences } from "../src/db/schema.js";
 import { priceAdjustments, pricingAuditLog } from "../src/db/schema-precios.js";
 import { getTenantDb } from "../src/lib/db.js";
 import { altaUbicacion, listarUbicaciones } from "../src/lib/repos/catalogo.js";
@@ -158,7 +158,9 @@ describe.skipIf(!hayPG)("P10-117 PostgreSQL shared: aislamiento multi-tenant con
     const db = getTenantDb(tenantA);
     await db.delete(pricingAuditLog).where(inArray(pricingAuditLog.tenantId, [tenantA, tenantB]));
     await db.delete(priceAdjustments).where(inArray(priceAdjustments.tenantId, [tenantA, tenantB]));
+    await db.delete(productCodes).where(inArray(productCodes.tenantId, [tenantA, tenantB]));
     await db.delete(products).where(inArray(products.tenantId, [tenantA, tenantB]));
+    await db.delete(tenantCodeSequences).where(inArray(tenantCodeSequences.tenantId, [tenantA, tenantB]));
     await db.delete(locations).where(inArray(locations.tenantId, [tenantA, tenantB]));
     if (prevMode === undefined) delete process.env.TENANT_MODE;
     else process.env.TENANT_MODE = prevMode;
