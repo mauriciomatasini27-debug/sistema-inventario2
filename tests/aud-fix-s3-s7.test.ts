@@ -31,7 +31,7 @@ describe("AUD-FIX-S3..S7: campos huérfanos", () => {
         body: {
           tipo: "ingreso",
           metodo: "Efectivo",
-          categoria_id: "general",
+          categoria_id: "devolucion_venta",
           origen: "devolucion",
           monto_centavos: 1000,
           nota: "ajuste de arqueo",

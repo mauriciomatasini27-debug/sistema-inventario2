@@ -1,7 +1,7 @@
-import { asc, eq, type SQL } from "drizzle-orm";
+import { asc, eq, inArray, type SQL } from "drizzle-orm";
 import { cashMovements } from "../../db/schema.js";
 import type { TenantDb } from "../server-db.js";
-import { dondeTenant, filaConTenant, tenantIdAlSellar } from "../tenant-scope.js";
+import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 
 type InsertCaja = typeof cashMovements.$inferInsert;
 
@@ -16,14 +16,35 @@ export type FiltroMovimientoCaja =
   | { readonly tipo: "venta"; readonly saleId: string }
   | { readonly tipo: "metodo"; readonly metodo: string };
 
-type TxCaja = Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
+export type TxCaja = Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
 export type SesionCaja = TenantDb | TxCaja;
 
-// 23505 se propaga: releer adentro de la tx abortada fallaría.
-export async function insertarMovimientosCaja(db: SesionCaja, filas: readonly MovimientoCajaNuevo[]): Promise<void> {
-  if (filas.length === 0) return;
+export type ResultadoInsertarMovimientosCaja = {
+  readonly estado: "aplicado" | "ya_aplicado";
+  readonly movimientos: FilaMovimientoCaja[];
+};
+
+export async function insertarMovimientosCaja(
+  db: SesionCaja,
+  filas: readonly MovimientoCajaNuevo[],
+): Promise<ResultadoInsertarMovimientosCaja> {
+  if (filas.length === 0) return { estado: "aplicado", movimientos: [] };
   const lote: InsertCaja[] = filas.map((fila) => filaConTenant(fila));
-  await db.insert(cashMovements).values(lote);
+  const insertados = await db
+    .insert(cashMovements)
+    .values(lote)
+    .onConflictDoNothing({ target: [cashMovements.tenantId, cashMovements.idempotencyKey] })
+    .returning();
+  if (insertados.length === lote.length) {
+    return { estado: "aplicado", movimientos: insertados };
+  }
+  const claves = lote.map((f) => f.idempotencyKey);
+  const existentes = await db
+    .select()
+    .from(cashMovements)
+    .where(dondeTenant(cashMovements.tenantId, inArray(cashMovements.idempotencyKey, claves)))
+    .orderBy(asc(cashMovements.createdAt), asc(cashMovements.id));
+  return { estado: "ya_aplicado", movimientos: existentes };
 }
 
 export async function listarMovimientosCaja(

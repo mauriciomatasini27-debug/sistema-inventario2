@@ -76,7 +76,7 @@ describe("ADR-0116 C5 caja shared en memoria", () => {
         key,
         tipo: "ingreso",
         metodo: "Efectivo",
-        categoria_id: "general",
+        categoria_id: "gasto_operativo",
         origen: "ajuste",
         monto_centavos: monto,
       });

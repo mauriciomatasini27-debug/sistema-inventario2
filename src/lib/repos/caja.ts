@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { cashDueItems, cashQrReceipts } from "../../db/schema.js";
-import { insertarMovimientosCaja, listarMovimientosCaja, type FilaMovimientoCaja } from "./movimientos-caja.js";
+import { insertarMovimientosCaja, listarMovimientosCaja, type FilaMovimientoCaja, type MovimientoCajaNuevo, type TxCaja } from "./movimientos-caja.js";
 import {
   cashAuditLog,
   cashDrawerDrops,
@@ -33,6 +33,7 @@ import {
   type VencimientoCaja,
 } from "./_almacen.js";
 import type { Medio } from "../validation.js";
+import { es_categoria_caja, type CategoriaCaja } from "../../modules/cash/caja.js";
 import { asociarQr, type AsociacionQr, type QrCandidato } from "../../modules/cash/qr-asociacion.js";
 import { derivar_balance, type Movimiento, type Rol } from "../../modules/cash/caja.js";
 import { cerrar_jornada, fecha_jornada_ar, type CierreOk } from "../../modules/cash/cierre.js";
@@ -1442,25 +1443,83 @@ function pagarVencimientoMemoria(
   return { status: 200, id: input.id, egresoId: mov.id };
 }
 
-// Egreso manual de pagos a proveedores (PERS2-S14/S15, ADR-0057): lo usan los
-// repos de facturas y ordenes en lugar de empujar la lista en memoria. DB primero
-// con espejo memoria; en multi sin base propaga BaseNoDisponible.
-export async function registrarEgresoRetiro(input: {
+export type EgresoCajaInput = {
   key: string;
   montoCentavos: bigint;
   metodo: Medio;
   origen?: string | undefined;
-  categoriaId?: string | undefined;
-}): Promise<StoredMovement> {
-  const mov: StoredMovement = {
+  categoriaId: CategoriaCaja;
+};
+
+export type ResultadoEgresoEnTx = {
+  readonly estado: "aplicado" | "ya_aplicado";
+  readonly movimiento: StoredMovement;
+};
+
+function aMovimientoEgresoMemoria(input: EgresoCajaInput, origen: string): StoredMovement {
+  return {
     id: randomUUID(),
     tipo: "egreso",
     metodo: input.metodo,
     monto_centavos: input.montoCentavos.toString(),
-    origen: input.origen ?? "retiro",
+    origen,
     idempotency_key: input.key,
     ocurrido_en: new Date().toISOString(),
   };
+}
+
+function aFilaEgreso(input: EgresoCajaInput, origen: string): MovimientoCajaNuevo {
+  if (!es_categoria_caja(input.categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(input.categoriaId)}`);
+  }
+  return {
+    saleId: null,
+    idempotencyKey: input.key,
+    tipo: "egreso",
+    metodo: input.metodo,
+    categoriaId: input.categoriaId,
+    origen,
+    montoCentavos: input.montoCentavos,
+  };
+}
+
+export async function registrarEgresoEnTx(
+  tx: TxCaja | null,
+  input: EgresoCajaInput,
+): Promise<ResultadoEgresoEnTx> {
+  if (!es_categoria_caja(input.categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(input.categoriaId)}`);
+  }
+  const origen = input.origen ?? "retiro";
+  const db = dbVivaTenant();
+  if (!db) {
+    const movimientos = crearListaMovimientos();
+    const existente = movimientos.listar().find((m) => m.idempotency_key === input.key);
+    if (existente) return { estado: "ya_aplicado", movimiento: existente };
+    const mov = aMovimientoEgresoMemoria(input, origen);
+    movimientos.agregar(mov);
+    return { estado: "aplicado", movimiento: mov };
+  }
+  if (!tx) {
+    throw new Error("registrarEgresoEnTx requiere una transacción activa con base de datos viva");
+  }
+  const res = await insertarMovimientosCaja(tx, [aFilaEgreso(input, origen)]);
+  const fila = res.movimientos[0];
+  if (!fila) {
+    throw new Error("insertarMovimientosCaja no devolvió fila de movimiento");
+  }
+  return { estado: res.estado, movimiento: filaAMovimientoStore(fila) };
+}
+
+// Egreso manual de pagos a proveedores (PERS2-S14/S15, ADR-0057): lo usan los
+// repos de facturas y ordenes en lugar de empujar la lista en memoria. DB primero
+// con espejo memoria; en multi sin base propaga BaseNoDisponible.
+export async function registrarEgresoRetiro(input: EgresoCajaInput): Promise<StoredMovement> {
+  if (!es_categoria_caja(input.categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(input.categoriaId)}`);
+  }
+  const origen = input.origen ?? "retiro";
+  const mov = aMovimientoEgresoMemoria(input, origen);
   const db = dbVivaTenant();
   const movimientos = crearListaMovimientos();
   if (!db) {
@@ -1468,15 +1527,7 @@ export async function registrarEgresoRetiro(input: {
     return mov;
   }
   try {
-    await insertarMovimientosCaja(db, [{
-      saleId: null,
-      idempotencyKey: input.key,
-      tipo: "egreso",
-      metodo: input.metodo,
-      categoriaId: input.categoriaId ?? "pago_proveedor",
-      origen: mov.origen,
-      montoCentavos: input.montoCentavos,
-    }]);
+    await insertarMovimientosCaja(db, [aFilaEgreso(input, origen)]);
   } catch (e) {
     movimientos.anteFalloPersistencia(e);
   }

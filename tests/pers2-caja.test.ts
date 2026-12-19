@@ -64,7 +64,7 @@ function movimientoBody(seq: number) {
   return {
     tipo: "ingreso",
     metodo: "Efectivo",
-    categoria_id: "general",
+    categoria_id: "devolucion_venta",
     origen: "devolucion",
     monto_centavos: 15000,
     device_code: "caja-01",
