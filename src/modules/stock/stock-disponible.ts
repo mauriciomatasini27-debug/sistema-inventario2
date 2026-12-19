@@ -1,4 +1,4 @@
-const MOTIVO_SOBREVENTA = "sobreventa";
+export const MOTIVO_SOBREVENTA = "sobreventa";
 
 export interface MovimientoHistorial {
   readonly sku: string;
@@ -31,11 +31,10 @@ export function sumarHistorial(movimientos: readonly MovimientoHistorial[]): Map
   return suma;
 }
 
-export function derivarStockCatalogo(
+export function derivarStockCatalogoDesdeHistorial(
   productos: readonly FilaStockCatalogo[],
-  movimientos: readonly MovimientoHistorial[],
+  historial: ReadonlyMap<string, number>,
 ): ResultadoStockCatalogo {
-  const historial = sumarHistorial(movimientos);
   const celdas = new Map<string, number | null>();
   let sinVerificar = 0;
   let bajoMinimo = 0;
@@ -43,7 +42,7 @@ export function derivarStockCatalogo(
 
   for (const p of productos) {
     if (p.minStock !== null && p.minStock !== undefined) conMinimo += 1;
-    const disponible = historial.get(p.sku);
+    const disponible = historial.get(p.sku) ?? historial.get(p.sku.toUpperCase());
     const coincideLotes = p.restanteLotes === undefined || p.restanteLotes === disponible;
     if (disponible === undefined || disponible !== p.stockActual || !coincideLotes) {
       celdas.set(p.sku, null);
@@ -55,4 +54,11 @@ export function derivarStockCatalogo(
   }
 
   return { celdas, sinVerificar, bajoMinimo, total: productos.length, conMinimo };
+}
+
+export function derivarStockCatalogo(
+  productos: readonly FilaStockCatalogo[],
+  movimientos: readonly MovimientoHistorial[],
+): ResultadoStockCatalogo {
+  return derivarStockCatalogoDesdeHistorial(productos, sumarHistorial(movimientos));
 }

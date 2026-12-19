@@ -405,7 +405,8 @@ export async function listarMovimientos(): Promise<StoredStockMovement[]> {
   const db = dbVivaTenant();
   if (!db) return [...enMemoria];
   try {
-    const filas = await db.select().from(stockMovements);
+    const w = dondeTenant(stockMovements.tenantId);
+    const filas = w ? await db.select().from(stockMovements).where(w) : await db.select().from(stockMovements);
     const union = new Map<string, StoredStockMovement>();
     for (const m of enMemoria) union.set(`${m.tipo}:${m.idemKey}:${m.sku}`, m);
     for (const f of filas) {
@@ -422,6 +423,55 @@ export async function listarMovimientos(): Promise<StoredStockMovement[]> {
   } catch (e) {
     movimientos.anteFalloPersistencia(e);
     return [...enMemoria];
+  }
+}
+
+function clavesSku(skus: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const s of skus) {
+    const trimmed = s.trim();
+    if (!trimmed) continue;
+    out.add(trimmed);
+    out.add(trimmed.toUpperCase());
+  }
+  return [...out];
+}
+
+function sumarMovimientosMemoria(lista: readonly StoredStockMovement[], clavesSet: ReadonlySet<string>): Map<string, number> {
+  const suma = new Map<string, number>();
+  for (const m of lista) {
+    if (m.motivo === MOTIVO_SOBREVENTA) continue;
+    if (!clavesSet.has(m.sku) && !clavesSet.has(m.sku.toUpperCase())) continue;
+    suma.set(m.sku, (suma.get(m.sku) ?? 0) + m.delta);
+  }
+  return suma;
+}
+
+export async function sumarMovimientosPorSkus(skus: readonly string[]): Promise<Map<string, number>> {
+  const claves = clavesSku(skus);
+  if (claves.length === 0) return new Map();
+  const clavesSet = new Set(claves);
+  const movimientos = crearListaMovimientosStock();
+  const db = dbVivaTenant();
+  if (!db) return sumarMovimientosMemoria(movimientos.listar(), clavesSet);
+  try {
+    const sinSobreventa = sql`${stockMovements.motivo} IS DISTINCT FROM ${MOTIVO_SOBREVENTA}`;
+    const filtro = and(inArray(stockMovements.sku, claves), sinSobreventa);
+    const w = dondeTenant(stockMovements.tenantId, filtro);
+    const filas = await db
+      .select({
+        sku: stockMovements.sku,
+        total: sql<number>`coalesce(sum(${stockMovements.delta}), 0)`,
+      })
+      .from(stockMovements)
+      .where(w ?? filtro)
+      .groupBy(stockMovements.sku);
+    const suma = new Map<string, number>();
+    for (const f of filas) suma.set(f.sku, Number(f.total));
+    return suma;
+  } catch (e) {
+    movimientos.anteFalloPersistencia(e);
+    return sumarMovimientosMemoria(movimientos.listar(), clavesSet);
   }
 }
 

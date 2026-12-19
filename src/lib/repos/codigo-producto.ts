@@ -66,7 +66,12 @@ export function validarCodigoProducto(valor: string | undefined): ValidacionCodi
 }
 
 function esConflictoUnico(error: unknown): boolean {
-  return typeof (error as { code?: unknown })?.code === "string" && (error as { code: string }).code === "23505";
+  let cur: unknown = error;
+  for (let i = 0; i < 4 && cur && typeof cur === "object"; i += 1) {
+    if ((cur as { code?: unknown }).code === "23505") return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 export async function reemplazarCodigo(

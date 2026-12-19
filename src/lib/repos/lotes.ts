@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { stockLots, stockMovements } from "../../db/schema.js";
 import { dbVivaTenant } from "../server-db.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
@@ -32,6 +32,49 @@ export async function listarLotes(): Promise<LoteVista[]> {
   } catch (e) {
     almacenLotes.anteFalloPersistencia(e);
     return [...almacenLotes.comoMapaSoloLectura().values()].map((l) => ({ id: l.id, sku: l.sku, cantidadRestante: l.cantidadRestante, venceEl: l.venceEl }));
+  }
+}
+
+function sumarLotesMemoria(lotes: Iterable<{ sku: string; cantidadRestante: number }>, clavesSet: ReadonlySet<string>): Map<string, number> {
+  const suma = new Map<string, number>();
+  for (const lote of lotes) {
+    const skuUpper = lote.sku.toUpperCase();
+    if (!clavesSet.has(lote.sku) && !clavesSet.has(skuUpper)) continue;
+    suma.set(skuUpper, (suma.get(skuUpper) ?? 0) + lote.cantidadRestante);
+  }
+  return suma;
+}
+
+export async function sumarRestanteLotesPorSkus(skus: readonly string[]): Promise<Map<string, number>> {
+  const clavesSet = new Set<string>();
+  for (const s of skus) {
+    const trimmed = s.trim();
+    if (!trimmed) continue;
+    clavesSet.add(trimmed);
+    clavesSet.add(trimmed.toUpperCase());
+  }
+  if (clavesSet.size === 0) return new Map();
+  const claves = [...clavesSet];
+  const almacenLotes = crearAlmacenLotes();
+  const db = dbVivaTenant();
+  if (!db) return sumarLotesMemoria(almacenLotes.comoMapaSoloLectura().values(), clavesSet);
+  try {
+    const filtro = inArray(stockLots.sku, claves);
+    const w = dondeTenant(stockLots.tenantId, filtro);
+    const filas = await db
+      .select({
+        sku: stockLots.sku,
+        total: sql<number>`coalesce(sum(${stockLots.cantidadRestante}), 0)`,
+      })
+      .from(stockLots)
+      .where(w ?? filtro)
+      .groupBy(stockLots.sku);
+    const suma = new Map<string, number>();
+    for (const f of filas) suma.set(f.sku.toUpperCase(), Number(f.total));
+    return suma;
+  } catch (e) {
+    almacenLotes.anteFalloPersistencia(e);
+    return sumarLotesMemoria(almacenLotes.comoMapaSoloLectura().values(), clavesSet);
   }
 }
 
