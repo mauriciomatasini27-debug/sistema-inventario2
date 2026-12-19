@@ -64,6 +64,7 @@ function normalizarSku(sku: string): string {
 
 function espejarPreciosAjuste(previa: LineaPrevia[]): void {
   const preciosMem = crearAlmacenPrecios();
+  const productosMem = crearAlmacenProductos();
   for (const linea of previa) {
     const skuNorm = normalizarSku(linea.sku);
     const nuevo = Number(linea.nuevoCentavos);
@@ -71,6 +72,8 @@ function espejarPreciosAjuste(previa: LineaPrevia[]): void {
     if (linea.sku !== skuNorm && preciosMem.contiene(linea.sku)) {
       preciosMem.guardar(linea.sku, nuevo);
     }
+    const ficha = productosMem.obtener(skuNorm) ?? (linea.sku !== skuNorm ? productosMem.obtener(linea.sku) : undefined);
+    if (ficha) productosMem.guardar(ficha.sku, { ...ficha, precioCentavos: nuevo });
   }
 }
 
@@ -513,13 +516,11 @@ export async function leerCostosReferenciaPorSkus(skus: ReadonlyArray<string>): 
   try {
     const w = dondeTenant(costHistory.tenantId, inArray(costHistory.sku, normalizados));
     const filas = await db
-      .select({ sku: costHistory.sku, costoCentavos: costHistory.costoCentavos })
+      .selectDistinctOn([costHistory.sku], { sku: costHistory.sku, costoCentavos: costHistory.costoCentavos })
       .from(costHistory)
       .where(w ?? inArray(costHistory.sku, normalizados))
-      .orderBy(desc(costHistory.createdAt));
-    for (const f of filas) {
-      if (!res.has(f.sku)) res.set(f.sku, f.costoCentavos);
-    }
+      .orderBy(costHistory.sku, desc(costHistory.createdAt));
+    for (const f of filas) res.set(f.sku, f.costoCentavos);
     return res;
   } catch (e) {
     lista.anteFalloPersistencia(e);

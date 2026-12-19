@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { locationAuditLog, productCodes, products, locations, productPhotos, ticketLines } from "../../db/schema.js";
 import { pricingAuditLog } from "../../db/schema-precios.js";
 import { escribirPreciosAltaEnTx, espejarPreciosAltaEnMemoria } from "./precios.js";
@@ -28,7 +28,6 @@ import {
   type FichaCatalogo,
   type UbicacionCatalogo,
 } from "./_almacen.js";
-import { esColumnaPorPesoFaltante } from "./drift-por-peso.js";
 import {
   CODIGO_INTERNO_INICIAL,
   FalloBorradoCodigo,
@@ -56,31 +55,88 @@ function esChoqueUnicoUbicacion(e: unknown): boolean {
   return msg.includes("locations_nombre_lower_unique");
 }
 
+class CodigoDuplicadoTx extends Error {}
+
+function extraerChoqueUnico(e: unknown): { constraint: string; tabla: string; mensaje: string } | null {
+  let cur: unknown = e;
+  for (let i = 0; i < 4 && cur && typeof cur === "object"; i += 1) {
+    const obj = cur as {
+      code?: unknown;
+      constraint?: unknown;
+      constraint_name?: unknown;
+      table?: unknown;
+      table_name?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (obj.code === "23505") {
+      const constraint =
+        typeof obj.constraint === "string"
+          ? obj.constraint
+          : typeof obj.constraint_name === "string"
+            ? obj.constraint_name
+            : "";
+      const tabla =
+        typeof obj.table === "string"
+          ? obj.table
+          : typeof obj.table_name === "string"
+            ? obj.table_name
+            : "";
+      const mensaje = typeof obj.message === "string" ? obj.message : "";
+      return { constraint, tabla, mensaje };
+    }
+    cur = obj.cause;
+  }
+  return null;
+}
+
+function esChoqueSku(choque: { constraint: string; tabla: string; mensaje: string }): boolean {
+  if (choque.tabla === "products") return true;
+  const texto = `${choque.constraint} ${choque.mensaje}`.toLowerCase();
+  return texto.includes("products_tenant_sku") || texto.includes("products_sku");
+}
+
 function espejarUbicacion(u: Ubicacion, ubicaciones: AlmacenVivo<Ubicacion>): void {
   ubicaciones.guardar(u.id, u);
 }
 
-function fichaDeFila(
-  f: { sku: string; nombre: string; precioCentavos: bigint },
-  sector: string,
-  locationId: string | null = null,
-  umbrales: { minStock: number | null; reorderQty: number | null } | null = null,
-  porPeso = false,
-  controlaVencimiento = false,
-  archivado = false,
-): FichaProducto {
+const COLUMNAS_FICHA_PRODUCTO = {
+  sku: products.sku,
+  nombre: products.nombre,
+  precioCentavos: products.precioCentavos,
+  sector: products.sector,
+  locationId: products.locationId,
+  minStock: products.minStock,
+  reorderQty: products.reorderQty,
+  porPeso: products.porPeso,
+  controlaVencimiento: products.controlaVencimiento,
+  archivado: products.archivado,
+};
+
+function fichaCompletaDeFila(f: {
+  sku: string;
+  nombre: string;
+  precioCentavos: bigint;
+  sector: string;
+  locationId: string | null;
+  minStock: number | null;
+  reorderQty: number | null;
+  porPeso: boolean;
+  controlaVencimiento: boolean;
+  archivado: boolean;
+}): FichaProducto {
   return {
     sku: f.sku,
     nombre: f.nombre,
     precioCentavos: Number(f.precioCentavos),
-    porPeso,
-    sector,
-    locationId,
-    archivado,
-    controlaVencimiento,
+    porPeso: f.porPeso,
+    sector: normalizarSector(f.sector),
+    locationId: f.locationId,
+    archivado: f.archivado,
+    controlaVencimiento: f.controlaVencimiento,
     estado: "activo",
-    minStock: umbrales?.minStock ?? null,
-    reorderQty: umbrales?.reorderQty ?? null,
+    minStock: f.minStock,
+    reorderQty: f.reorderQty,
   };
 }
 
@@ -90,149 +146,12 @@ function esColumnaLocationFaltante(e: unknown): boolean {
   return msg.includes("location_id");
 }
 
-async function ubicacionesDb(db: TenantDb, skus: readonly string[]): Promise<Map<string, string | null>> {
-  const mapa = new Map<string, string | null>();
-  if (skus.length === 0) return mapa;
-  try {
-    const wSkus = dondeTenant(products.tenantId, inArray(products.sku, [...skus]));
-    const filas = await db
-      .select({ sku: products.sku, locationId: products.locationId })
-      .from(products)
-      .where(wSkus ?? inArray(products.sku, [...skus]));
-    for (const f of filas) mapa.set(f.sku, f.locationId);
-  } catch (e) {
-    if (!esColumnaLocationFaltante(e)) throw e;
-  }
-  return mapa;
-}
-
 async function fijarLocationDb(db: TenantDb, sku: string, locationId: string | null): Promise<void> {
   try {
     const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
     await db.update(products).set({ locationId }).where(wSku ?? eq(products.sku, sku));
   } catch (e) {
     if (!esColumnaLocationFaltante(e)) throw e;
-  }
-}
-
-// Por qué defensivo: mismo drift conocido que location_id; una base de
-// tenant sin la migración 0027 no trae min_stock/reorder_qty y los umbrales
-// quedan solo en el espejo en memoria en vez de romper la lectura.
-function esColumnaUmbralFaltante(e: unknown): boolean {
-  if (typeof (e as { code?: unknown }).code === "string" && (e as { code: string }).code === "42703") return true;
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.includes("min_stock") || msg.includes("reorder_qty");
-}
-
-async function umbralesDb(db: TenantDb, skus: readonly string[]): Promise<Map<string, { minStock: number | null; reorderQty: number | null }>> {
-  const mapa = new Map<string, { minStock: number | null; reorderQty: number | null }>();
-  if (skus.length === 0) return mapa;
-  try {
-    const wSkus = dondeTenant(products.tenantId, inArray(products.sku, [...skus]));
-    const filas = await db
-      .select({ sku: products.sku, minStock: products.minStock, reorderQty: products.reorderQty })
-      .from(products)
-      .where(wSkus ?? inArray(products.sku, [...skus]));
-    for (const f of filas) mapa.set(f.sku, { minStock: f.minStock, reorderQty: f.reorderQty });
-  } catch (e) {
-    if (!esColumnaUmbralFaltante(e)) throw e;
-  }
-  return mapa;
-}
-
-async function fijarUmbralesDb(db: TenantDb, sku: string, umbrales: { minStock: number | null; reorderQty: number | null }): Promise<void> {
-  try {
-    const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
-    await db.update(products).set(umbrales).where(wSku ?? eq(products.sku, sku));
-  } catch (e) {
-    if (!esColumnaUmbralFaltante(e)) throw e;
-  }
-}
-
-async function porPesoDb(db: TenantDb, skus: readonly string[]): Promise<Map<string, boolean>> {
-  const mapa = new Map<string, boolean>();
-  if (skus.length === 0) return mapa;
-  try {
-    const wSkus = dondeTenant(products.tenantId, inArray(products.sku, [...skus]));
-    const filas = await db
-      .select({ sku: products.sku, porPeso: products.porPeso })
-      .from(products)
-      .where(wSkus ?? inArray(products.sku, [...skus]));
-    for (const f of filas) mapa.set(f.sku, f.porPeso);
-  } catch (e) {
-    if (!esColumnaPorPesoFaltante(e)) throw e;
-  }
-  return mapa;
-}
-
-async function fijarPorPesoDb(db: TenantDb, sku: string, porPeso: boolean): Promise<void> {
-  try {
-    const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
-    await db.update(products).set({ porPeso }).where(wSku ?? eq(products.sku, sku));
-  } catch (e) {
-    if (!esColumnaPorPesoFaltante(e)) throw e;
-  }
-}
-
-function esColumnaControlaVencimientoFaltante(e: unknown): boolean {
-  if (typeof (e as { code?: unknown }).code === "string" && (e as { code: string }).code === "42703") return true;
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.includes("controla_vencimiento");
-}
-
-async function controlaVencimientoDb(db: TenantDb, skus: readonly string[]): Promise<Map<string, boolean>> {
-  const mapa = new Map<string, boolean>();
-  if (skus.length === 0) return mapa;
-  try {
-    const wSkus = dondeTenant(products.tenantId, inArray(products.sku, [...skus]));
-    const filas = await db
-      .select({ sku: products.sku, controlaVencimiento: products.controlaVencimiento })
-      .from(products)
-      .where(wSkus ?? inArray(products.sku, [...skus]));
-    for (const f of filas) mapa.set(f.sku, f.controlaVencimiento);
-  } catch (e) {
-    if (!esColumnaControlaVencimientoFaltante(e)) throw e;
-  }
-  return mapa;
-}
-
-async function fijarControlaVencimientoDb(db: TenantDb, sku: string, controlaVencimiento: boolean): Promise<void> {
-  try {
-    const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
-    await db.update(products).set({ controlaVencimiento }).where(wSku ?? eq(products.sku, sku));
-  } catch (e) {
-    if (!esColumnaControlaVencimientoFaltante(e)) throw e;
-  }
-}
-
-function esColumnaArchivadoFaltante(e: unknown): boolean {
-  if (typeof (e as { code?: unknown }).code === "string" && (e as { code: string }).code === "42703") return true;
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.includes("archivado");
-}
-
-async function archivadosDb(db: TenantDb, skus: readonly string[]): Promise<Map<string, boolean>> {
-  const mapa = new Map<string, boolean>();
-  if (skus.length === 0) return mapa;
-  try {
-    const wSkus = dondeTenant(products.tenantId, inArray(products.sku, [...skus]));
-    const filas = await db
-      .select({ sku: products.sku, archivado: products.archivado })
-      .from(products)
-      .where(wSkus ?? inArray(products.sku, [...skus]));
-    for (const f of filas) mapa.set(f.sku, f.archivado);
-  } catch (e) {
-    if (!esColumnaArchivadoFaltante(e)) throw e;
-  }
-  return mapa;
-}
-
-async function fijarArchivadoDb(db: TenantDb, sku: string, archivado: boolean): Promise<void> {
-  try {
-    const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
-    await db.update(products).set({ archivado }).where(wSku ?? eq(products.sku, sku));
-  } catch (e) {
-    if (!esColumnaArchivadoFaltante(e)) throw e;
   }
 }
 
@@ -286,13 +205,11 @@ async function fotosRecientesDb(db: TenantDb, skus: readonly string[]): Promise<
   if (skus.length === 0) return recientes;
   const wSkus = dondeTenant(productPhotos.tenantId, inArray(productPhotos.sku, [...skus]));
   const filas = await db
-    .select({ sku: productPhotos.sku, url: productPhotos.url })
+    .selectDistinctOn([productPhotos.sku], { sku: productPhotos.sku, url: productPhotos.url })
     .from(productPhotos)
     .where(wSkus ?? inArray(productPhotos.sku, [...skus]))
-    .orderBy(desc(productPhotos.createdAt));
-  for (const f of filas) {
-    if (!recientes.has(f.sku)) recientes.set(f.sku, f.url);
-  }
+    .orderBy(productPhotos.sku, desc(productPhotos.createdAt));
+  for (const f of filas) recientes.set(f.sku, f.url);
   return recientes;
 }
 
@@ -364,7 +281,7 @@ export async function buscarProductoPorCodigo(
     };
     const wProd = dondeTenant(products.tenantId, eq(products.sku, fila.sku));
     const prods = await db
-      .select({ sku: products.sku, nombre: products.nombre, precioCentavos: products.precioCentavos, sector: products.sector })
+      .select(COLUMNAS_FICHA_PRODUCTO)
       .from(products)
       .where(wProd ?? eq(products.sku, fila.sku))
       .limit(1);
@@ -374,28 +291,7 @@ export async function buscarProductoPorCodigo(
         ? { ficha: conPresentacion(memoria, fotoMemoria(memoria.sku)), codigoMatch: metaCodigoMemoria(cod), fuente: "memoria" }
         : null;
     }
-    // Por qué ubicación de memoria primero: el espejo es la escritura más
-    // reciente del proceso; la DB solo rellena fichas sin espejo.
-    const enMem = productos.obtener(p.sku);
-    const ubicDb = enMem ? null : (await ubicacionesDb(db, [p.sku])).get(p.sku) ?? null;
-    // Por qué umbrales con la misma precedencia: el espejo trae la
-    // escritura más reciente del proceso; la DB rellena lo sin espejo.
-    const umDb = enMem ? null : (await umbralesDb(db, [p.sku])).get(p.sku) ?? null;
-    const ppDb = enMem ? undefined : (await porPesoDb(db, [p.sku])).get(p.sku);
-    const cvDb = enMem ? undefined : (await controlaVencimientoDb(db, [p.sku])).get(p.sku);
-    const archDb = enMem ? undefined : (await archivadosDb(db, [p.sku])).get(p.sku);
-    const ficha: FichaProducto = {
-      ...fichaDeFila(
-        p,
-        enMem?.sector ?? normalizarSector(p.sector),
-        enMem?.locationId ?? ubicDb,
-        enMem ? { minStock: enMem.minStock, reorderQty: enMem.reorderQty } : umDb,
-        enMem?.porPeso ?? ppDb,
-        enMem?.controlaVencimiento ?? cvDb ?? false,
-        enMem?.archivado ?? archDb ?? false,
-      ),
-      estado: enMem?.estado ?? "activo",
-    };
+    const ficha: FichaProducto = fichaCompletaDeFila(p);
     const recientes = await fotosRecientesDb(db, [ficha.sku]);
     return { ficha: conPresentacion(ficha, recientes.get(ficha.sku) ?? fotoMemoria(ficha.sku)), codigoMatch, fuente: "db" };
   } catch (e) {
@@ -421,51 +317,11 @@ export async function listarProductos(q: string): Promise<{ fichas: FichaListado
   try {
     const wLista = dondeTenant(products.tenantId);
     const filas = wLista
-      ? await db
-          .select({ sku: products.sku, nombre: products.nombre, precioCentavos: products.precioCentavos, sector: products.sector })
-          .from(products)
-          .where(wLista)
-      : await db
-          .select({ sku: products.sku, nombre: products.nombre, precioCentavos: products.precioCentavos, sector: products.sector })
-          .from(products);
+      ? await db.select(COLUMNAS_FICHA_PRODUCTO).from(products).where(wLista)
+      : await db.select(COLUMNAS_FICHA_PRODUCTO).from(products);
     const union = new Map<string, FichaProducto>();
     for (const p of productos.comoMapaSoloLectura().values()) union.set(p.sku, p);
-    const ubicDb = await ubicacionesDb(
-      db,
-      filas.map((f) => f.sku),
-    );
-    const umDb = await umbralesDb(
-      db,
-      filas.map((f) => f.sku),
-    );
-    const ppDb = await porPesoDb(
-      db,
-      filas.map((f) => f.sku),
-    );
-    const cvDb = await controlaVencimientoDb(
-      db,
-      filas.map((f) => f.sku),
-    );
-    const archDb = await archivadosDb(
-      db,
-      filas.map((f) => f.sku),
-    );
-    for (const f of filas) {
-      if (!union.has(f.sku)) {
-        union.set(
-          f.sku,
-          fichaDeFila(
-            f,
-            normalizarSector(f.sector),
-            ubicDb.get(f.sku) ?? null,
-            umDb.get(f.sku) ?? null,
-            ppDb.get(f.sku) ?? false,
-            cvDb.get(f.sku) ?? false,
-            archDb.get(f.sku) ?? false,
-          ),
-        );
-      }
-    }
+    for (const f of filas) union.set(f.sku, fichaCompletaDeFila(f));
     let lista = [...union.values()];
     if (lista.length === 0 && existencias.contiene("demo-sku-1")) {
       lista = [{ sku: "demo-sku-1", nombre: "Demo", precioCentavos: precios.obtener("demo-sku-1") ?? 15000, sector: "general", locationId: null, archivado: false, controlaVencimiento: false, estado: "activo", minStock: null, reorderQty: null }];
@@ -661,14 +517,7 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
   const sectores = crearAlmacenSectores();
   const fotos = crearAlmacenFotosProducto();
   const sku = input.sku.trim().toUpperCase();
-  if (productos.contiene(sku) || existencias.contiene(sku) || existencias.contiene(input.sku)) {
-    if (productos.contiene(sku)) return { ok: false, codigo: "SKU_DUPLICADO", error: "sku duplicado" };
-  }
   const cod = normalizarCodigo(input.codigo);
-  if (cod) {
-    const dueno = await persistenciaCodigosMemoria(codigos).dueno(cod);
-    if (dueno !== null) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
-  }
   // Por qué validar ubicación: products.location_id referencia locations;
   // un id inexistente se rechaza con 422 en vez de romper la FK.
   if (input.locationId !== undefined && !(await ubicacionExiste(input.locationId))) {
@@ -700,6 +549,11 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
 
   const db = dbVivaTenant();
   if (!db) {
+    if (productos.contiene(sku)) return { ok: false, codigo: "SKU_DUPLICADO", error: "sku duplicado" };
+    if (cod) {
+      const dueno = await persistenciaCodigosMemoria(codigos).dueno(cod);
+      if (dueno !== null) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
+    }
     const tipoCodigo: TipoCodigoProducto = cod ? "unidad" : "interno";
     const codFinal = cod ?? (await reservarCodigoInternoMemoria(codigos));
     espejoProducto(ficha, codFinal, input.foto, productos, existencias, precios, sectores, codigos, fotos, tipoCodigo, 1);
@@ -715,24 +569,29 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
       .limit(1);
     if (previoSku[0]) return { ok: false, codigo: "SKU_DUPLICADO", error: "sku duplicado" };
     if (cod) {
-      const dueno = await persistenciaCodigosDb(db, codigos).dueno(cod);
+      const dueno = await persistenciaCodigosTx(db).dueno(cod);
       if (dueno !== null) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
     }
-    // ADR-0116 C3: en shared el alta pega tenant_id; uniques globales siguen hasta el cierre.
     const tid = tenantIdAlSellar();
     const ahora = new Date();
     const tipoCodigo: TipoCodigoProducto = cod ? "unidad" : "interno";
     let codFinal = cod;
     await db.transaction(async (tx) => {
-      if (tid) {
-        await tx.execute(
-          sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector, tenant_id) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}, ${tid}::uuid) on conflict do nothing`,
-        );
-      } else {
-        await tx.execute(
-          sql`insert into products (sku, nombre, precio_centavos, stock_actual, sector) values (${sku}, ${input.nombre}, ${input.precioCentavos}, 0, ${ficha.sector}) on conflict do nothing`,
-        );
-      }
+      await tx.insert(products).values(
+        filaConTenant({
+          sku,
+          nombre: ficha.nombre,
+          precioCentavos: BigInt(ficha.precioCentavos),
+          stockActual: 0,
+          sector: ficha.sector,
+          locationId: ficha.locationId,
+          minStock: ficha.minStock,
+          reorderQty: ficha.reorderQty,
+          porPeso: ficha.porPeso ?? false,
+          controlaVencimiento: ficha.controlaVencimiento ?? false,
+          archivado: false,
+        }),
+      );
       codFinal = cod ?? (await reservarCodigoInternoDb(tx, tid ?? null));
       await tx.insert(productCodes).values(
         filaConTenant({ codigo: codFinal, sku, padre: null, tipo: tipoCodigo, multiplicador: 1 }),
@@ -746,21 +605,13 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
       }
       await escribirPreciosAltaEnTx(tx, preciosAlta, ahora);
     });
-    // Por qué update separado: el insert crudo omite location_id a
-    // propósito (drift de bases sin la 0021); fijarLocationDb tolera eso.
-    if (ficha.locationId !== null) await fijarLocationDb(db, sku, ficha.locationId);
-    // Por qué separado como location_id: el insert crudo tampoco lleva los
-    // umbrales (drift de bases sin la 0027); fijarUmbralesDb tolera eso.
-    if (ficha.minStock !== null || ficha.reorderQty !== null) {
-      await fijarUmbralesDb(db, sku, { minStock: ficha.minStock, reorderQty: ficha.reorderQty });
-    }
-    if (ficha.porPeso) await fijarPorPesoDb(db, sku, true);
-    if (ficha.controlaVencimiento) await fijarControlaVencimientoDb(db, sku, true);
     espejoProducto(ficha, codFinal, input.foto, productos, existencias, precios, sectores, codigos, fotos, tipoCodigo, 1);
     espejarPreciosAltaEnMemoria(preciosAlta);
     return { ok: true, ficha, codigo: codFinal, fuente: "db" };
   } catch (e) {
-    if (typeof (e as { code?: unknown })?.code === "string" && (e as { code: string }).code === "23505") {
+    const choque = extraerChoqueUnico(e);
+    if (choque) {
+      if (esChoqueSku(choque)) return { ok: false, codigo: "SKU_DUPLICADO", error: "sku duplicado" };
       return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
     }
     productos.anteFalloPersistencia(e);
@@ -772,14 +623,21 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
   }
 }
 
-function persistenciaCodigosDb(db: TenantDb, codigos: AlmacenVivo<string>): PersistenciaCodigos {
+type EjecutorDb = TenantDb | Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
+
+function persistenciaCodigosTx(
+  db: EjecutorDb,
+  hooks?: { onBorrar?: (codigo: string) => void; onGuardar?: (codigo: string) => void },
+): PersistenciaCodigos {
   return {
     async codigoViejo(sku) {
-      const wSku = dondeTenant(productCodes.tenantId, eq(productCodes.sku, sku));
+      const filtro = and(eq(productCodes.sku, sku), ne(productCodes.tipo, "caja"));
+      const wSku = dondeTenant(productCodes.tenantId, filtro);
       const filas = await db
         .select({ codigo: productCodes.codigo })
         .from(productCodes)
-        .where(wSku ?? eq(productCodes.sku, sku))
+        .where(wSku ?? filtro)
+        .orderBy(asc(productCodes.codigo))
         .limit(1);
       return filas[0]?.codigo ?? null;
     },
@@ -795,13 +653,11 @@ function persistenciaCodigosDb(db: TenantDb, codigos: AlmacenVivo<string>): Pers
     async borrar(_sku, codigo) {
       const wCod = dondeTenant(productCodes.tenantId, eq(productCodes.codigo, codigo));
       await db.delete(productCodes).where(wCod ?? eq(productCodes.codigo, codigo));
-      codigos.mapaVivo().delete(codigo);
-      borrarMetaCodigoMemoria(codigo);
+      hooks?.onBorrar?.(codigo);
     },
     async guardar(sku, codigo) {
       await db.insert(productCodes).values(filaConTenant({ codigo, sku, padre: null, tipo: "unidad", multiplicador: 1 }));
-      codigos.guardar(codigo, sku);
-      guardarMetaCodigoMemoria(codigo, { tipo: "unidad", multiplicador: 1 });
+      hooks?.onGuardar?.(codigo);
     },
   };
 }
@@ -809,8 +665,14 @@ function persistenciaCodigosDb(db: TenantDb, codigos: AlmacenVivo<string>): Pers
 function persistenciaCodigosMemoria(codigos: AlmacenVivo<string>): PersistenciaCodigos {
   return {
     async codigoViejo(sku) {
-      for (const [cod, dueno] of codigos.comoMapaSoloLectura()) if (dueno === sku) return cod;
-      return null;
+      const candidatos: string[] = [];
+      for (const [cod, dueno] of codigos.comoMapaSoloLectura()) {
+        if (dueno !== sku) continue;
+        if (obtenerMetaCodigoMemoria(cod)?.tipo === "caja") continue;
+        candidatos.push(cod);
+      }
+      candidatos.sort();
+      return candidatos[0] ?? null;
     },
     async dueno(codigo) {
       return codigos.obtener(codigo) ?? null;
@@ -887,13 +749,13 @@ export async function agregarCodigoProducto(
     .limit(1);
   if (existeProd.length === 0) return { ok: false, codigo: "DESCONOCIDO", error: "desconocido" };
 
-  const dueno = await persistenciaCodigosDb(db, codigos).dueno(cod);
+  const dueno = await persistenciaCodigosTx(db).dueno(cod);
   if (dueno !== null && dueno !== sku) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
   if (dueno === null) {
     try {
       await db.insert(productCodes).values(filaConTenant({ codigo: cod, sku, padre: null, tipo, multiplicador }));
     } catch (e) {
-      if (typeof (e as { code?: unknown })?.code === "string" && (e as { code: string }).code === "23505") {
+      if (extraerChoqueUnico(e)) {
         return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
       }
       throw e;
@@ -989,56 +851,76 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
   try {
     const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
     const filas = await db
-      .select({ sku: products.sku, nombre: products.nombre, precioCentavos: products.precioCentavos, sector: products.sector })
+      .select(COLUMNAS_FICHA_PRODUCTO)
       .from(products)
       .where(wSku ?? eq(products.sku, sku))
       .limit(1);
     const fila = filas[0];
-    const base =
-      enMemoria ??
-      (fila
-        ? fichaDeFila(
-            fila,
-            normalizarSector(fila.sector),
-            (await ubicacionesDb(db, [fila.sku])).get(fila.sku) ?? null,
-            (await umbralesDb(db, [fila.sku])).get(fila.sku) ?? null,
-            (await porPesoDb(db, [fila.sku])).get(fila.sku) ?? false,
-            (await controlaVencimientoDb(db, [fila.sku])).get(fila.sku) ?? false,
-            (await archivadosDb(db, [fila.sku])).get(fila.sku) ?? false,
-          )
-        : null);
+    const base = fila ? fichaCompletaDeFila(fila) : (enMemoria ?? null);
     if (!base) return { ok: false, codigo: "DESCONOCIDO", error: "desconocido" };
     if (await flagPorPesoCambiaConVentas(base, parche, db, sku)) {
       return { ok: false, codigo: "FLAG_IRREVERSIBLE", error: "No se puede cambiar 'se vende por peso': los tickets históricos quedarían sin sentido." };
     }
-    if (parche.codigo !== undefined) {
-      const r = await reemplazarCodigo(sku, parche.codigo, persistenciaCodigosDb(db, codigos));
-      if (!r.ok) return { ok: false, codigo: r.codigo, error: "codigo duplicado" };
-    }
     const precioAntes = base.precioCentavos;
-    const next = aplicarParche(base, parche, productos, precios, sectores);
-    await db
-      .update(products)
-      .set({
-        nombre: next.nombre,
-        precioCentavos: BigInt(next.precioCentavos),
-        ...(parche.sector !== undefined ? { sector: next.sector } : {}),
-      })
-      .where(wSku ?? eq(products.sku, sku));
-    if (parche.actor && parche.precioCentavos !== undefined && parche.precioCentavos !== precioAntes) {
-      const actor = parche.actor;
-      await db.insert(pricingAuditLog).values(
-        filaConTenant({
-          actor,
-          ajusteId: null,
+    const next = calcularFichaParcheada(base, parche);
+    const auditarPrecio = Boolean(parche.actor && parche.precioCentavos !== undefined && parche.precioCentavos !== precioAntes);
+    let codigoBorrado: string | null = null;
+    let codigoGuardado: string | null = null;
+    await db.transaction(async (tx) => {
+      if (parche.codigo !== undefined) {
+        const r = await reemplazarCodigo(
           sku,
-          motivo: "edicion directa de producto",
-          antes: { texto: String(precioAntes) },
-          despues: { texto: String(next.precioCentavos) },
-        }),
-      );
+          parche.codigo,
+          persistenciaCodigosTx(tx, {
+            onBorrar: (c) => {
+              codigoBorrado = c;
+            },
+            onGuardar: (c) => {
+              codigoGuardado = c;
+            },
+          }),
+        );
+        if (!r.ok) throw new CodigoDuplicadoTx();
+      }
+      await tx
+        .update(products)
+        .set({
+          nombre: next.nombre,
+          precioCentavos: BigInt(next.precioCentavos),
+          ...(parche.sector !== undefined ? { sector: next.sector } : {}),
+          ...(parche.locationId !== undefined ? { locationId: next.locationId } : {}),
+          ...(parche.minStock !== undefined || parche.reorderQty !== undefined
+            ? { minStock: next.minStock, reorderQty: next.reorderQty }
+            : {}),
+          ...(parche.porPeso !== undefined ? { porPeso: next.porPeso ?? false } : {}),
+          ...(parche.archivado !== undefined ? { archivado: next.archivado } : {}),
+        })
+        .where(wSku ?? eq(products.sku, sku));
+      if (auditarPrecio && parche.actor) {
+        await tx.insert(pricingAuditLog).values(
+          filaConTenant({
+            actor: parche.actor,
+            ajusteId: null,
+            sku,
+            motivo: "edicion directa de producto",
+            antes: { texto: String(precioAntes) },
+            despues: { texto: String(next.precioCentavos) },
+          }),
+        );
+      }
+    });
+    if (codigoBorrado) {
+      codigos.mapaVivo().delete(codigoBorrado);
+      borrarMetaCodigoMemoria(codigoBorrado);
+    }
+    if (codigoGuardado) {
+      codigos.guardar(codigoGuardado, sku);
+      guardarMetaCodigoMemoria(codigoGuardado, { tipo: "unidad", multiplicador: 1 });
+    }
+    espejarParcheMemoria(next, parche, productos, precios, sectores);
+    if (auditarPrecio && parche.actor) {
       crearListaPricingAuditLog().agregar({
-        actor,
+        actor: parche.actor,
         ajusteId: null,
         sku,
         antes: { texto: String(precioAntes) },
@@ -1047,16 +929,9 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
         createdAt: new Date().toISOString(),
       });
     }
-    if (parche.locationId !== undefined) await fijarLocationDb(db, sku, parche.locationId);
-    // Por qué separado: fijarUmbralesDb tolera bases sin la 0027 igual
-    // que fijarLocationDb tolera las sin la 0021.
-    if (parche.minStock !== undefined || parche.reorderQty !== undefined) {
-      await fijarUmbralesDb(db, sku, { minStock: next.minStock, reorderQty: next.reorderQty });
-    }
-    if (parche.porPeso !== undefined) await fijarPorPesoDb(db, sku, next.porPeso ?? false);
-    if (parche.archivado !== undefined) await fijarArchivadoDb(db, sku, next.archivado);
     return { ok: true, ficha: next };
   } catch (e) {
+    if (e instanceof CodigoDuplicadoTx) return { ok: false, codigo: "CODIGO_DUPLICADO", error: "codigo duplicado" };
     if (e instanceof FalloBorradoCodigo) throw e;
     productos.anteFalloPersistencia(e);
     if (!enMemoria) return { ok: false, codigo: "DESCONOCIDO", error: "desconocido" };
@@ -1064,14 +939,8 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
   }
 }
 
-function aplicarParche(
-  p: FichaProducto,
-  parche: ParcheProducto,
-  productos: AlmacenVivo<FichaProducto>,
-  precios: AlmacenVivo<number>,
-  sectores: AlmacenVivo<string>,
-): FichaProducto {
-  const next: FichaProducto = {
+function calcularFichaParcheada(p: FichaProducto, parche: ParcheProducto): FichaProducto {
+  return {
     ...p,
     ...(parche.nombre ? { nombre: parche.nombre } : {}),
     ...(parche.precioCentavos !== undefined ? { precioCentavos: parche.precioCentavos } : {}),
@@ -1082,9 +951,29 @@ function aplicarParche(
     ...(parche.minStock !== undefined ? { minStock: parche.minStock } : {}),
     ...(parche.reorderQty !== undefined ? { reorderQty: parche.reorderQty } : {}),
   };
-  productos.guardar(p.sku, next);
-  if (parche.precioCentavos !== undefined) precios.guardar(p.sku, parche.precioCentavos);
-  if (parche.sector !== undefined) sectores.guardar(p.sku, next.sector);
+}
+
+function espejarParcheMemoria(
+  next: FichaProducto,
+  parche: ParcheProducto,
+  productos: AlmacenVivo<FichaProducto>,
+  precios: AlmacenVivo<number>,
+  sectores: AlmacenVivo<string>,
+): void {
+  productos.guardar(next.sku, next);
+  if (parche.precioCentavos !== undefined) precios.guardar(next.sku, parche.precioCentavos);
+  if (parche.sector !== undefined) sectores.guardar(next.sku, next.sector);
+}
+
+function aplicarParche(
+  p: FichaProducto,
+  parche: ParcheProducto,
+  productos: AlmacenVivo<FichaProducto>,
+  precios: AlmacenVivo<number>,
+  sectores: AlmacenVivo<string>,
+): FichaProducto {
+  const next = calcularFichaParcheada(p, parche);
+  espejarParcheMemoria(next, parche, productos, precios, sectores);
   return next;
 }
 
@@ -1273,20 +1162,18 @@ export async function asignarUbicacionMasiva(input: AsignacionMasivaInput): Prom
       if (!sku || vistos.has(sku)) continue;
       vistos.add(sku);
       const enMemoria = productos.obtener(sku);
-      let base: FichaProducto | null = enMemoria ?? null;
-      if (!base && db) {
+      let base: FichaProducto | null = null;
+      if (db) {
         const wSku = dondeTenant(products.tenantId, eq(products.sku, sku));
         const filas = await db
-          .select({ sku: products.sku, nombre: products.nombre, precioCentavos: products.precioCentavos, sector: products.sector })
+          .select(COLUMNAS_FICHA_PRODUCTO)
           .from(products)
           .where(wSku ?? eq(products.sku, sku))
           .limit(1);
         const fila = filas[0];
-        if (!fila) {
-          no_encontrados.push(sku);
-          continue;
-        }
-        base = fichaDeFila(fila, normalizarSector(fila.sector), (await ubicacionesDb(db, [fila.sku])).get(fila.sku) ?? null, (await umbralesDb(db, [fila.sku])).get(fila.sku) ?? null, (await porPesoDb(db, [fila.sku])).get(fila.sku) ?? false, (await controlaVencimientoDb(db, [fila.sku])).get(fila.sku) ?? false, (await archivadosDb(db, [fila.sku])).get(fila.sku) ?? false);
+        base = fila ? fichaCompletaDeFila(fila) : (enMemoria ?? null);
+      } else {
+        base = enMemoria ?? null;
       }
       if (!base) {
         no_encontrados.push(sku);

@@ -17,9 +17,9 @@ import {
 } from "../../lib/repos/catalogo.js";
 import { generarSkuInterno } from "../../modules/stock/alta-producto-panel.js";
 import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
-import { listarMovimientos } from "../../lib/repos/stock.js";
-import { listarLotes } from "../../lib/repos/lotes.js";
-import { derivarStockCatalogo } from "../../modules/stock/stock-disponible.js";
+import { sumarMovimientosPorSkus } from "../../lib/repos/stock.js";
+import { sumarRestanteLotesPorSkus } from "../../lib/repos/lotes.js";
+import { derivarStockCatalogoDesdeHistorial } from "../../modules/stock/stock-disponible.js";
 import { puedeEditarUmbrales } from "../../modules/inventario/escaneo.js";
 
 export const prerender = false;
@@ -94,20 +94,16 @@ export const GET: APIRoute = async ({ request, url }) => {
 
     const rolEfectivo = resolverRolEfectivo(request);
     const ocultaCosto = rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado";
-    const [stocks, movimientos, lotes, costosRef, codigosDetallePorSku, settingsPrecios] = await Promise.all([
-      leerStockActualPorSkus(fichas.map((f) => f.sku)),
-      listarMovimientos(),
-      listarLotes(),
-      ocultaCosto ? Promise.resolve(new Map<string, bigint>()) : leerCostosReferenciaPorSkus(fichas.map((f) => f.sku)),
-      leerCodigosDetallePorSkus(fichas.map((f) => f.sku)),
+    const skus = fichas.map((f) => f.sku);
+    const [stocks, historialPorSku, restantePorSku, costosRef, codigosDetallePorSku, settingsPrecios] = await Promise.all([
+      leerStockActualPorSkus(skus),
+      sumarMovimientosPorSkus(skus),
+      sumarRestanteLotesPorSkus(skus),
+      ocultaCosto ? Promise.resolve(new Map<string, bigint>()) : leerCostosReferenciaPorSkus(skus),
+      leerCodigosDetallePorSkus(skus),
       ocultaCosto ? Promise.resolve(null) : leerPriceSettings(),
     ]);
-    const restantePorSku = new Map<string, number>();
-    for (const lote of lotes) {
-      const sku = lote.sku.toUpperCase();
-      restantePorSku.set(sku, (restantePorSku.get(sku) ?? 0) + lote.cantidadRestante);
-    }
-    const derivado = derivarStockCatalogo(
+    const derivado = derivarStockCatalogoDesdeHistorial(
       fichas.map((f) => {
         const stockActual = stocks.get(f.sku.toUpperCase()) ?? stocks.get(f.sku) ?? 0;
         const restanteLotes = restantePorSku.get(f.sku.toUpperCase());
@@ -118,7 +114,7 @@ export const GET: APIRoute = async ({ request, url }) => {
           ...(restanteLotes === undefined ? {} : { restanteLotes }),
         };
       }),
-      movimientos,
+      historialPorSku,
     );
     return Response.json({
       // PRECIOS-01-T6 [rol]: el Empleado recibe Precio pero nunca Costo, Recargo ni Ganancia porque con dos de ellos reconstruiría el costo.
