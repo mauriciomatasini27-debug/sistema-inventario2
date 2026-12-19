@@ -1,0 +1,6 @@
+{
+  "tag": "0075_product_codes_tipo_y_secuencia",
+  "fecha": "2026-12-19",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase: product_codes.tipo, product_codes.multiplicador (CHECK >= 1), índice product_codes_tenant_sku_idx, tabla tenant_code_sequences y fila en drizzle.__drizzle_migrations con hash f5ac50d181b8c6c45a3ff9d95689754de9fedf48e1f2c4dbea0561a7996dd457."
+}
