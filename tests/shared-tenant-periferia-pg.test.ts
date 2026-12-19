@@ -74,7 +74,7 @@ describe.skipIf(!hayPG)("P1-81 periferia shared en Postgres", () => {
   });
 
   it("fiado: B no ve clientes ni saldos de A", async () => {
-    const tel = "+54911" + randomUUID().replace(/-/g, "").slice(0, 8);
+    const tel = "+54911" + String(Math.floor(10_000_000 + Math.random() * 90_000_000));
     const alta = await conTenant(tenantA, () => altaClienteRapida({ nombre: `Cli-${randomUUID().slice(0, 6)}`, telefono: tel }));
     expect(alta.ok).toBe(true);
     if (!alta.ok) return;

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { ctx } from "./helpers/ctx.js";
+import { asegurarBasePrivada } from "./helpers/pg-privada.js";
 import { control, resetStore, store } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
@@ -356,10 +357,12 @@ describe("T1 #540 · price_settings, cost_history, product_markups y ajustes (si
 const hayPG = Boolean(process.env.PG_TEST_URL_A && process.env.PG_TEST_URL_B);
 const sufijo = `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6)}`;
 
-function fijarMulti() {
+async function fijarMultiPrivada() {
+  const urlA = await asegurarBasePrivada("precios_t1_a", process.env.PG_TEST_URL_A ?? "");
+  const urlB = await asegurarBasePrivada("precios_t1_b", process.env.PG_TEST_URL_B ?? "");
   process.env.TENANT_MODE = "multi";
-  process.env["TENANT_DATABASE_URL_tenant-a"] = process.env.PG_TEST_URL_A ?? "";
-  process.env["TENANT_DATABASE_URL_tenant-b"] = process.env.PG_TEST_URL_B ?? "";
+  process.env["TENANT_DATABASE_URL_tenant-a"] = urlA;
+  process.env["TENANT_DATABASE_URL_tenant-b"] = urlB;
 }
 
 describe.skipIf(!hayPG)("T1 #540 · Postgres multi-tenant (transacciones, aislamiento y concurrencia)", () => {
@@ -369,8 +372,8 @@ describe.skipIf(!hayPG)("T1 #540 · Postgres multi-tenant (transacciones, aislam
   const skuRollback = `T1-RB-${sufijo}`.toUpperCase();
   const idemKey = `t1-idem-${sufijo}`;
 
-  beforeAll(() => {
-    fijarMulti();
+  beforeAll(async () => {
+    await fijarMultiPrivada();
     resetStore();
   });
 
