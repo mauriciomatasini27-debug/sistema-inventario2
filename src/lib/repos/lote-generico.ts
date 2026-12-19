@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { stockLots } from "../../db/schema.js";
 import { idLoteGenerico } from "../../modules/inventario/lote-generico.js";
 import { dbVivaTenant, type TenantDb } from "../server-db.js";
@@ -85,6 +85,63 @@ export async function asegurarLoteGenerico(sku: string, tx?: DbLotes, teorico?: 
     });
   }
   return id;
+}
+
+export async function asegurarLotesGenericosEnTx(
+  skus: readonly string[],
+  tx: DbLotes,
+): Promise<Map<string, string>> {
+  const resultado = new Map<string, string>();
+  const entradas: Array<{ sku: string; id: string }> = [];
+  for (const sku of skus) {
+    if (!sku || resultado.has(sku)) continue;
+    const id = idLoteGenerico(sku);
+    resultado.set(sku, id);
+    entradas.push({ sku, id });
+  }
+  if (entradas.length === 0) return resultado;
+
+  await tx
+    .insert(stockLots)
+    .values(
+      entradas.map(({ sku, id }) =>
+        filaConTenant({
+          id,
+          sku,
+          cantidad: 0,
+          cantidadRestante: 0,
+          venceEl: null,
+          costoCentavos: 0n,
+        }),
+      ),
+    )
+    .onConflictDoNothing();
+
+  const ids = entradas.map((e) => e.id);
+  const wIds = dondeTenant(stockLots.tenantId, inArray(stockLots.id, ids)) ?? inArray(stockLots.id, ids);
+  const filas = await tx
+    .select({
+      id: stockLots.id,
+      sku: stockLots.sku,
+      cantidad: stockLots.cantidad,
+      cantidadRestante: stockLots.cantidadRestante,
+    })
+    .from(stockLots)
+    .where(wIds);
+  const almacenLotes = crearAlmacenLotes();
+  for (const f of filas) {
+    if (!almacenLotes.contiene(f.id)) {
+      almacenLotes.guardar(f.id, {
+        id: f.id,
+        sku: f.sku,
+        cantidad: f.cantidad,
+        cantidadRestante: f.cantidadRestante,
+        venceEl: null,
+        costoCentavos: "0",
+      });
+    }
+  }
+  return resultado;
 }
 
 async function lotesReales(sku: string, db?: DbLotes): Promise<RestanteLote[]> {

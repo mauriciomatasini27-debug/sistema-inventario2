@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { BaseNoDisponible } from "../../lib/server-db.js";
@@ -179,8 +179,16 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });
   }
   const ses = resolverSesion(request);
+  const idemKey = request.headers.get("Idempotency-Key")?.trim() || null;
+  const skuDerivadoPorIdem = Boolean(!b.sku?.trim() && !b.codigo?.trim() && idemKey);
   let r: Awaited<ReturnType<typeof altaProducto>>;
-  const skuEfectivo = b.sku?.trim() || (b.codigo?.trim() ? b.codigo.trim().toUpperCase() : generarSkuInterno(randomUUID()));
+  const skuEfectivo =
+    b.sku?.trim() ||
+    (b.codigo?.trim()
+      ? b.codigo.trim().toUpperCase()
+      : generarSkuInterno(
+          idemKey ? createHash("sha256").update(`product-idem:${idemKey}`).digest("hex") : randomUUID(),
+        ));
   try {
     r = await altaProducto({
       sku: skuEfectivo,
@@ -204,6 +212,15 @@ export const POST: APIRoute = async ({ request }) => {
     throw e;
   }
   if (!r.ok) {
+    if (r.codigo === "SKU_DUPLICADO" && skuDerivadoPorIdem) {
+      const { fichas } = await listarProductos(skuEfectivo);
+      const existente = fichas.find((f) => f.sku === skuEfectivo);
+      if (existente) {
+        const cods = await leerCodigosDetallePorSkus([skuEfectivo]);
+        const codExistente = cods.get(skuEfectivo)?.[0]?.codigo ?? null;
+        return Response.json({ ...conCamposHttp(existente), codigo: codExistente }, { status: 200 });
+      }
+    }
     if (r.codigo === "UBICACION_DESCONOCIDA") return Response.json({ error: "ubicacion desconocida" }, { status: 422 });
     if (r.codigo === "UMBRAL_INVALIDO") return Response.json({ error: r.error }, { status: 422 });
     return Response.json({ error: r.codigo === "SKU_DUPLICADO" ? "sku duplicado" : "codigo duplicado" }, { status: 409 });

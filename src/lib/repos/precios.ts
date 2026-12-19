@@ -1047,6 +1047,55 @@ export async function escribirPreciosAltaEnTx(
     .onConflictDoNothing();
 }
 
+export async function escribirPreciosAltaBatchEnTx(
+  tx: TenantTx,
+  inputs: readonly PreciosAltaInput[],
+  ahora: Date,
+): Promise<void> {
+  if (inputs.length === 0) return;
+  const costos: Array<ReturnType<typeof filaConTenant<{
+    sku: string;
+    costoCentavos: bigint;
+    precioVigenteCentavos: bigint;
+    motivo: string;
+    creadoPor: string;
+    createdAt: Date;
+  }>>> = [];
+  const markups: Array<ReturnType<typeof filaConTenant<{
+    sku: string;
+    modo: "markup_fijo" | "manual";
+    markupBp: number | null;
+    precioManualCentavos: bigint | null;
+    updatedAt: Date;
+  }>>> = [];
+  for (const input of inputs) {
+    const p = resolverPreciosAlta(input);
+    if (p.tieneCosto && p.costoCentavos !== null) {
+      costos.push(
+        filaConTenant({
+          sku: p.sku,
+          costoCentavos: p.costoCentavos,
+          precioVigenteCentavos: p.precioCentavos,
+          motivo: input.motivo ?? "alta_producto",
+          creadoPor: p.creadoPor,
+          createdAt: ahora,
+        }),
+      );
+    }
+    markups.push(
+      filaConTenant({
+        sku: p.sku,
+        modo: p.modoFinal,
+        markupBp: p.markupBpFinal,
+        precioManualCentavos: p.precioManualFinal,
+        updatedAt: ahora,
+      }),
+    );
+  }
+  if (costos.length > 0) await tx.insert(costHistory).values(costos);
+  await tx.insert(productMarkups).values(markups).onConflictDoNothing();
+}
+
 export function espejarPreciosAltaEnMemoria(input: PreciosAltaInput): void {
   const p = resolverPreciosAlta(input);
   const ahoraIso = new Date().toISOString();
