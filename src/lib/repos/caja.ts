@@ -73,6 +73,7 @@ function filaAMovimientoStore(f: FilaMovimientoCaja): StoredMovement {
     metodo: f.metodo as Medio,
     monto_centavos: f.montoCentavos.toString(),
     origen: f.origen,
+    categoria_id: f.categoriaId,
     ...(f.saleId !== null ? { sale_id: f.saleId } : {}),
     ...(f.nota !== null ? { nota: f.nota } : {}),
     idempotency_key: f.idempotencyKey,
@@ -1463,6 +1464,7 @@ function aMovimientoEgresoMemoria(input: EgresoCajaInput, origen: string): Store
     metodo: input.metodo,
     monto_centavos: input.montoCentavos.toString(),
     origen,
+    categoria_id: input.categoriaId,
     idempotency_key: input.key,
     ocurrido_en: new Date().toISOString(),
   };

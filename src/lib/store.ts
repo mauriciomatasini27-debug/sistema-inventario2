@@ -45,6 +45,7 @@ export interface StoredMovement {
   metodo: Medio;
   monto_centavos: string;
   origen: string;
+  categoria_id?: string;
   sale_id?: string;
   nota?: string;
   idempotency_key: string;

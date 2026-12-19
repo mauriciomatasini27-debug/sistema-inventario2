@@ -323,7 +323,7 @@ function rangoInstantesAR(periodo: PeriodoComparativa): { desde: Date; hasta: Da
   return { desde, hasta };
 }
 
-function sumarNetoEnPeriodo(
+export function sumarNetoEnPeriodo(
   ventas: readonly VentaComparativaInput[],
   devoluciones: readonly DevolucionComparativaInput[],
   periodo: PeriodoComparativa,

@@ -229,8 +229,31 @@ function celdaCatalogo(
       return <td className="tnum recargo">{recargoTexto(p.recargo_bp)}</td>;
     case "precio":
       return <CeldaPrecio centavos={p.precioCentavos} porPeso={p.porPeso} />;
-    case "ganancia":
-      return <CeldaMonto centavos={p.ganancia_centavos} />;
+    case "ganancia": {
+      const tieneNeto = p.margen_neto_bp !== undefined && p.margen_neto_bp !== null;
+      const alerta = p.alerta_margen_neto === true || (tieneNeto && (p.margen_neto_bp as number) <= 0);
+      if (!tieneNeto) return <CeldaMonto centavos={p.ganancia_centavos} />;
+      return (
+        <td className={alerta ? "tnum monto margen-neto-alerta" : "tnum monto"}>
+          <NumberFlow
+            value={pesosDesdeCentavos(p.ganancia_neta_centavos ?? p.ganancia_centavos ?? 0)}
+            locales={LOCALE_PRECIO}
+            format={FORMATO_PRECIO}
+            respectMotionPreference
+            transformTiming={{ duration: 240, easing: "ease-out" }}
+            opacityTiming={{ duration: 160 }}
+          />
+          <small className="margen-neto-detalle">
+            {" "}Margen neto: {recargoTexto(p.margen_neto_bp)}
+          </small>
+          {alerta ? (
+            <span className="badge-alerta-margen" role="alert">
+              Margen neto ≤ 0
+            </span>
+          ) : null}
+        </td>
+      );
+    }
     case "stock":
       return (
         <td

@@ -32,6 +32,7 @@ export const NOMBRES_HERRAMIENTAS = [
   "deudores",
   "stock_bajo",
   "margen_producto",
+  "recomendar_precio_producto",
   "caja_dia",
   "rotacion_lenta",
 ] as const;
@@ -48,6 +49,7 @@ export const ETIQUETA_PROGRESO_HERRAMIENTA: Record<NombreHerramienta, string> = 
   deudores: "Consultando deudores de fiado...",
   stock_bajo: "Revisando productos con stock bajo...",
   margen_producto: "Calculando margen y costo...",
+  recomendar_precio_producto: "Calculando precio recomendado con los últimos 90 días...",
   caja_dia: "Consultando la caja del día...",
   rotacion_lenta: "Analizando productos con rotación lenta...",
 };
@@ -179,6 +181,16 @@ export function crear_catalogo(lecturas: LecturasIA = {}): HerramientaIA[] {
       "Margen y costo de un producto (solo dueño)",
       z.object({ producto: z.string().trim().min(1).max(100).optional() }),
       /margen|rentabilidad|cuanto me cuesta|costo|ganancia por producto/,
+      true,
+    ),
+    hacer(
+      "recomendar_precio_producto",
+      "Precio sugerido de un producto según costos, tasas y gastos fijos de 90 días, con y sin retiro del dueño (solo dueño)",
+      z.object({
+        producto: z.string().trim().min(1).max(100),
+        margenNetoObjetivoBp: z.number().int().min(0).max(5999).optional(),
+      }),
+      /precio\s+(?:me\s+)?recomend|recomendar\s+precio|precio\s+sugerid|a\s+cu[aá]nto\s+(?:vender|poner|cobrar)|cu[aá]nto\s+cobrar/,
       true,
     ),
     hacer(

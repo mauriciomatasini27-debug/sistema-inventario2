@@ -28,6 +28,7 @@ const PLANTILLAS: Record<NombreHerramienta, readonly string[]> = {
   por_vencer: ["¿Qué está por vencer?", "¿Qué productos vencen pronto?"],
   deudores: ["¿Quién me debe más?", "¿Cómo está el fiado?"],
   stock_bajo: ["¿Qué productos tienen stock bajo?", "¿Qué me falta reponer?"],
+  recomendar_precio_producto: ["¿Qué precio me recomendás para un producto?"],
   margen_producto: ["¿Cuál es el margen del producto?"],
   caja_dia: ["¿Cuánto hay en caja?", "¿Cómo está la caja del día?"],
   rotacion_lenta: ["¿Qué productos no rotan?", "¿Qué está estancado?"],

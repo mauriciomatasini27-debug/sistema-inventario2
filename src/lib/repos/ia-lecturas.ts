@@ -49,6 +49,7 @@ import {
 } from "./_almacen.js";
 import { obtenerBalance } from "./caja.js";
 import { listarProductos } from "./catalogo.js";
+import { recomendarPreciosCatalogo } from "./precios-recomendacion.js";
 import { listarClientesConSaldo } from "./fiado.js";
 import { clasificarLotes, listarLotes } from "./lotes.js";
 import { leerResumenPanel } from "./panel.js";
@@ -514,8 +515,9 @@ async function leerServiciosGastos(): Promise<{
   }
 }
 
-export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
+export function crearLecturasIA(opts: { ahora?: () => Date; betaIaPrecios?: boolean } = {}): LecturasIA {
   const ahora = opts.ahora ?? (() => new Date());
+  const betaIaPrecios = opts.betaIaPrecios ?? false;
   return {
     stock_bajo: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
@@ -677,6 +679,77 @@ export function crearLecturasIA(opts: { ahora?: () => Date } = {}): LecturasIA {
         }
         return { productos: productosMenorMargen(items), fuente };
       }),
+    ...(betaIaPrecios
+      ? {
+          recomendar_precio_producto: (ctx, params) =>
+            conTenant(ctx.tenantId, async () => {
+              const texto = productoDe(params);
+              const margenRaw =
+                typeof params === "object" && params !== null && "margenNetoObjetivoBp" in params
+                  ? (params as { margenNetoObjetivoBp?: unknown }).margenNetoObjetivoBp
+                  : undefined;
+              const margenNetoObjetivoBp =
+                typeof margenRaw === "number" && Number.isInteger(margenRaw) ? margenRaw : undefined;
+              const resultado = await recomendarPreciosCatalogo({
+                ahora: ahora(),
+                ...(margenNetoObjetivoBp !== undefined ? { margenNetoObjetivoBp } : {}),
+              });
+              const candidatos: ProductoCatalogoCosto[] = resultado.productos.map((p) => ({
+                sku: p.sku,
+                nombre: p.nombre,
+                precioCentavos: p.precioVigenteCentavos,
+                costoCentavos: p.costoCentavos,
+              }));
+              const elegido = texto ? buscarProductoPorTexto(candidatos, texto) : candidatos[0] ?? null;
+              const item = elegido
+                ? resultado.productos.find((p) => p.sku === elegido.sku) ?? null
+                : null;
+              if (!item) {
+                return { producto: null, fuente: resultado.fuente };
+              }
+              const serializar = (r: typeof item.sinRetiro) => ({
+                estado: r.estado,
+                precioBrutoCentavos: r.precioBrutoCentavos === null ? null : r.precioBrutoCentavos.toString(),
+                precioSugeridoCentavos: r.precioSugeridoCentavos === null ? null : r.precioSugeridoCentavos.toString(),
+                cargaFijaBp: r.cargaFijaBp,
+                cargaTotalBp: r.cargaTotalBp,
+                denominadorBp: r.denominadorBp,
+                conRetiro: r.conRetiro,
+                confianza: r.confianza,
+                advertencias: [...r.advertencias],
+              });
+              return {
+                producto: {
+                  sku: item.sku,
+                  nombre: item.nombre,
+                  precioVigenteCentavos: item.precioVigenteCentavos.toString(),
+                  costoCentavos: item.costoCentavos.toString(),
+                  sinRetiro: serializar(item.sinRetiro),
+                  conRetiro: serializar(item.conRetiro),
+                  cargaSobrePrecio: {
+                    impuestosBp: resultado.tasas.impuestosBp,
+                    comisionesBp: resultado.tasas.comisionesBp,
+                    margenNetoObjetivoBp: item.margenNetoObjetivoBp,
+                    cargaFijaSinRetiroBp: item.sinRetiro.cargaFijaBp,
+                    cargaFijaConRetiroBp: item.conRetiro.cargaFijaBp,
+                    cargaTotalSinRetiroBp: item.sinRetiro.cargaTotalBp,
+                    cargaTotalConRetiroBp: item.conRetiro.cargaTotalBp,
+                  },
+                  confianza: item.sinRetiro.confianza,
+                  advertencias: [...item.sinRetiro.advertencias],
+                },
+                ventana: {
+                  desde: resultado.ventana.desde,
+                  hasta: resultado.ventana.hasta,
+                  gastosFijosCentavos: resultado.ventana.gastosFijosCentavos.toString(),
+                  retiroDuenoCentavos: resultado.ventana.retiroDuenoCentavos.toString(),
+                  ventasNetasCentavos: resultado.ventana.ventasNetasCentavos.toString(),
+                },
+                fuente: resultado.fuente,
+              };
+            }),
+        }
+      : {}),
     rotacion_lenta: (ctx, params) =>
       conTenant(ctx.tenantId, async () => {
         const dias = diasDe(params, 30, 365, 7);
