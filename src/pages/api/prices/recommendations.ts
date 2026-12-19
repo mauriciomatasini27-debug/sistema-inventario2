@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { resolverSesion } from "../../../lib/control.js";
-import { estaActivoBetaIaPrecios, FLAG_BETA_IA_PRECIOS } from "../../../lib/flags-tenant.js";
+import { estaActivoBetaIaPreciosAsync, FLAG_BETA_IA_PRECIOS } from "../../../lib/flags-tenant.js";
 import { recomendarPreciosCatalogo } from "../../../lib/repos/precios-recomendacion.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
@@ -34,7 +34,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   const sesion = resolverSesion(request);
   const tenant = tenantDeRequest(request);
   const tenantId = sesion?.tenantId ?? (tenant.ok ? tenant.tenantId : null);
-  if (!estaActivoBetaIaPrecios(tenantId)) {
+  if (!(await estaActivoBetaIaPreciosAsync(tenantId))) {
     return Response.json(
       {
         error: `La función ${FLAG_BETA_IA_PRECIOS} no está habilitada para este comercio.`,
