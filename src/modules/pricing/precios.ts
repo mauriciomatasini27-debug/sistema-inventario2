@@ -26,6 +26,8 @@ export const BAJA_MAX_BP = 9_000;
 
 // GP7: carga total (impuestos + comisiones + margen) debe ser < 60%.
 export const CARGA_MAX_PCT = 60;
+export const CARGA_MAX_BP = CARGA_MAX_PCT * 100;
+export const TASA_BP_MAX = CARGA_MAX_BP - 1;
 
 export const MARKUP_DEFECTO_BP = 3_000;
 export const MARKUP_MIN_BP = 1;
@@ -78,6 +80,8 @@ export interface Settings {
   readonly direccion: "arriba";
   readonly topeSubaBp: number;
   readonly topeBajaBp: number;
+  readonly impuestosBp: number;
+  readonly comisionesBp: number;
 }
 
 export const SETTINGS_DEFECTO: Settings = Object.freeze({
@@ -86,6 +90,8 @@ export const SETTINGS_DEFECTO: Settings = Object.freeze({
   direccion: "arriba",
   topeSubaBp: SUBA_MAX_BP,
   topeBajaBp: BAJA_MAX_BP,
+  impuestosBp: 0,
+  comisionesBp: 0,
 });
 
 // Snapshot GP4: alimenta ticket_lines (precio/costo congelados). El ticket
@@ -105,6 +111,11 @@ export interface FichaProducto {
   readonly margenBp: number | null;
   readonly cargaBp: number | null;
   readonly cargaOk: boolean;
+  readonly impuestosBp: number;
+  readonly comisionesBp: number;
+  readonly margenNetoBp: number | null;
+  readonly gananciaNetaCentavos: bigint;
+  readonly alertaMargenNeto: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,13 +157,15 @@ export const settingsSchema = z.object({
   direccion: z.literal("arriba"),
   tope_suba_bp: z.number().int().min(1).max(SUBA_MAX_BP),
   tope_baja_bp: z.number().int().min(1).max(BAJA_MAX_BP),
+  impuestos_bp: z.number().int().min(0).max(TASA_BP_MAX).default(0),
+  comisiones_bp: z.number().int().min(0).max(TASA_BP_MAX).default(0),
 });
 
 export const fichaInputSchema = z.object({
   costo_centavos: z.number().int().min(0).max(999_999_999),
   precio_centavos: z.number().int().min(0).max(999_999_999),
-  impuestos_pct: z.number().finite().min(0).max(100).default(0),
-  comisiones_pct: z.number().finite().min(0).max(100).default(0),
+  impuestos_bp: z.number().int().min(0).max(TASA_BP_MAX).default(0),
+  comisiones_bp: z.number().int().min(0).max(TASA_BP_MAX).default(0),
 });
 
 export const snapshotLineaSchema = z.object({
@@ -490,29 +503,44 @@ function pctBp(parte: bigint, todo: bigint): number | null {
 
 export function fichaProducto(args: {
   readonly costoCentavos: bigint;
-  readonly precioCentavos: bigint;
-  readonly impuestosPct?: number;
-  readonly comisionesPct?: number;
+  readonly precioCentavos: bigint | null;
+  readonly impuestosBp?: number;
+  readonly comisionesBp?: number;
 }): FichaProducto {
-  if (args.costoCentavos < 0n || args.precioCentavos < 0n) {
+  const precio = args.precioCentavos ?? 0n;
+  if (args.costoCentavos < 0n || precio < 0n) {
     throw new Error("ficha con montos negativos");
   }
-  const impuestos = args.impuestosPct ?? 0;
-  const comisiones = args.comisionesPct ?? 0;
-  if (!Number.isFinite(impuestos) || !Number.isFinite(comisiones) || impuestos < 0 || comisiones < 0) {
+  const impuestosBp = args.impuestosBp ?? 0;
+  const comisionesBp = args.comisionesBp ?? 0;
+  if (
+    !Number.isInteger(impuestosBp) ||
+    !Number.isInteger(comisionesBp) ||
+    impuestosBp < 0 ||
+    comisionesBp < 0 ||
+    impuestosBp >= CARGA_MAX_BP ||
+    comisionesBp >= CARGA_MAX_BP
+  ) {
     throw new Error("impuestos/comisiones inválidos");
   }
-  const ganancia = args.precioCentavos - args.costoCentavos;
+  const ganancia = precio - args.costoCentavos;
   const markupBp = args.costoCentavos > 0n ? pctBp(ganancia, args.costoCentavos) : null;
-  const margenBp = args.precioCentavos > 0n ? pctBp(ganancia, args.precioCentavos) : null;
-  const cargaBp =
-    margenBp === null ? null : Math.round(impuestos * 100) + Math.round(comisiones * 100) + margenBp;
+  const margenBp = precio > 0n ? pctBp(ganancia, precio) : null;
+  const cargaBp = margenBp;
+  const margenNetoBp = margenBp === null ? null : margenBp - impuestosBp - comisionesBp;
+  const deduccionCentavos = (precio * BigInt(impuestosBp + comisionesBp) + 5_000n) / 10_000n;
+  const gananciaNetaCentavos = ganancia - deduccionCentavos;
   return Object.freeze({
     gananciaCentavos: ganancia,
     markupBp,
     margenBp,
     cargaBp,
-    cargaOk: cargaBp === null ? true : cargaBp < CARGA_MAX_PCT * 100,
+    cargaOk: cargaBp === null ? true : cargaBp < CARGA_MAX_BP,
+    impuestosBp,
+    comisionesBp,
+    margenNetoBp,
+    gananciaNetaCentavos,
+    alertaMargenNeto: margenNetoBp !== null && margenNetoBp <= 0,
   });
 }
 
@@ -711,11 +739,19 @@ export function actualizarSettings(args: {
   }
   const topeSuba = args.parche.topeSubaBp ?? base.topeSubaBp;
   const topeBaja = args.parche.topeBajaBp ?? base.topeBajaBp;
+  const impuestosBp = args.parche.impuestosBp ?? base.impuestosBp;
+  const comisionesBp = args.parche.comisionesBp ?? base.comisionesBp;
   if (!Number.isInteger(topeSuba) || topeSuba < 1 || topeSuba > SUBA_MAX_BP) {
     return { status: 422, error: "tope suba inválido" };
   }
   if (!Number.isInteger(topeBaja) || topeBaja < 1 || topeBaja > BAJA_MAX_BP) {
     return { status: 422, error: "tope baja inválido" };
+  }
+  if (!Number.isInteger(impuestosBp) || impuestosBp < 0 || impuestosBp >= CARGA_MAX_BP) {
+    return { status: 422, error: "impuestos_bp inválido (0–5999)" };
+  }
+  if (!Number.isInteger(comisionesBp) || comisionesBp < 0 || comisionesBp >= CARGA_MAX_BP) {
+    return { status: 422, error: "comisiones_bp inválido (0–5999)" };
   }
   const settings: Settings = Object.freeze({
     markupDefectoBp,
@@ -723,13 +759,15 @@ export function actualizarSettings(args: {
     direccion: "arriba" as const,
     topeSubaBp: topeSuba,
     topeBajaBp: topeBaja,
+    impuestosBp,
+    comisionesBp,
   });
   const auditoria: AuditoriaPrecios = Object.freeze({
     id: `settings:${args.ahoraIso}`,
     quien: args.quien,
     cuando: args.ahoraIso,
-    antes: `markup_bp=${base.markupDefectoBp},paso=${base.pasoCentavos}`,
-    despues: `markup_bp=${settings.markupDefectoBp},paso=${settings.pasoCentavos}`,
+    antes: `markup_bp=${base.markupDefectoBp},paso=${base.pasoCentavos},impuestos_bp=${base.impuestosBp},comisiones_bp=${base.comisionesBp}`,
+    despues: `markup_bp=${settings.markupDefectoBp},paso=${settings.pasoCentavos},impuestos_bp=${settings.impuestosBp},comisiones_bp=${settings.comisionesBp}`,
     motivo: args.motivo ?? "config precios ADR-0134",
   });
   return { status: 200, settings, auditoria };

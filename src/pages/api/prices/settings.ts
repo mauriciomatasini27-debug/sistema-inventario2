@@ -3,7 +3,7 @@ import { z } from "zod";
 import { exigirOnlineParaSensible } from "../../../lib/offline-gate.js";
 import { guardarPriceSettings, leerPriceSettings } from "../../../lib/repos/precios.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
-import { MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../../modules/pricing/precios.js";
+import { MARKUP_MAX_BP, MARKUP_MIN_BP, TASA_BP_MAX } from "../../../modules/pricing/precios.js";
 import { exigirDueno } from "./_auth.js";
 
 export const prerender = false;
@@ -16,6 +16,8 @@ const putSettingsSchema = z.object({
   direccion: z.literal("arriba").optional(),
   tope_suba_bp: z.number().int().min(1).max(30_000).optional(),
   tope_baja_bp: z.number().int().min(1).max(9_000).optional(),
+  impuestos_bp: z.number().int().min(0).max(TASA_BP_MAX).optional(),
+  comisiones_bp: z.number().int().min(0).max(TASA_BP_MAX).optional(),
   motivo: z.string().min(1).max(200).optional(),
 });
 
@@ -30,6 +32,8 @@ export const GET: APIRoute = async ({ request }) => {
       direccion: r.settings.direccion,
       tope_suba_bp: r.settings.topeSubaBp,
       tope_baja_bp: r.settings.topeBajaBp,
+      impuestos_bp: r.settings.impuestosBp,
+      comisiones_bp: r.settings.comisionesBp,
       existe_fila: r.existeFila,
       fuente: r.fuente,
     });
@@ -68,6 +72,8 @@ export const PUT: APIRoute = async ({ request }) => {
         ...(b.direccion !== undefined ? { direccion: b.direccion } : {}),
         ...(b.tope_suba_bp !== undefined ? { topeSubaBp: b.tope_suba_bp } : {}),
         ...(b.tope_baja_bp !== undefined ? { topeBajaBp: b.tope_baja_bp } : {}),
+        ...(b.impuestos_bp !== undefined ? { impuestosBp: b.impuestos_bp } : {}),
+        ...(b.comisiones_bp !== undefined ? { comisionesBp: b.comisiones_bp } : {}),
       },
       quien: auth.quien,
       ahoraIso: new Date().toISOString(),
@@ -80,6 +86,8 @@ export const PUT: APIRoute = async ({ request }) => {
       direccion: r.settings.direccion,
       tope_suba_bp: r.settings.topeSubaBp,
       tope_baja_bp: r.settings.topeBajaBp,
+      impuestos_bp: r.settings.impuestosBp,
+      comisiones_bp: r.settings.comisionesBp,
       fuente: r.fuente,
     });
   } catch (e) {

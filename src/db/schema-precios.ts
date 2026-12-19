@@ -56,6 +56,8 @@ export const priceSettings = pgTable(
     direccion: text("direccion").notNull().default("arriba"),
     topeSubaBp: integer("tope_suba_bp").notNull().default(30_000),
     topeBajaBp: integer("tope_baja_bp").notNull().default(9_000),
+    impuestosBp: integer("impuestos_bp").notNull().default(0),
+    comisionesBp: integer("comisiones_bp").notNull().default(0),
     actualizadoPor: text("actualizado_por"),
     updatedAt: timestamp("updated_at"),
   },
