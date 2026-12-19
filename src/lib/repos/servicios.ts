@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { serviceAccounts, utilityBills } from "../../db/schema-servicios.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { dondeTenant, tenantIdFila } from "../tenant.js";
@@ -21,7 +20,8 @@ import {
   type OrigenExtraccion,
   type ConfianzaCampo,
 } from "../../modules/utilities/facturas_servicios.js";
-import { registrarEgresoRetiro } from "./caja.js";
+import { registrarEgresoEnTx } from "./caja.js";
+import type { TxCaja } from "./movimientos-caja.js";
 
 // PERS2-S16 (ADR-0058): facturas de servicios (alta idempotente por
 // message-id, vencimientos, pago con su egreso). DB primero via
@@ -185,13 +185,14 @@ export async function listarFacturas(): Promise<FacturaServicio[]> {  const db =
   }
 }
 
-async function leerFacturaEnDb(db: TenantDb, billId: string): Promise<FacturaServicio | null> {
-  const filas = await db.select().from(utilityBills).where(dondeTenant(utilityBills.tenantId, eq(utilityBills.id, billId))).limit(1);
-  const f = filas[0];
-  if (!f) return null;
-  const factura = filaAFactura(f);
-  espejoFactura(factura);
-  return factura;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function esUuid(valor: string): boolean {
+  return UUID_RE.test(valor);
+}
+
+export function clavePagoServicio(billId: string): string {
+  return `servicio-pago:${billId}`;
 }
 
 export interface PagoServicioInput {
@@ -203,29 +204,27 @@ export interface PagoServicioInput {
   readonly notaExtra?: string | undefined;
 }
 
+export interface PagarFacturaOpciones {
+  readonly requerirDb?: boolean;
+  readonly tx?: TxCaja;
+}
+
 export type PagarFacturaResultado =
   | { ok: true; billId: string; estado: EstadoGuardado }
   | { ok: false; codigo: "NO_ENCONTRADA"; error: string }
   | { ok: false; codigo: "YA_PAGADA"; error: string }
   | { ok: false; codigo: "NO_VALIDO"; status: 422; error: string };
 
-// Pago CS5.1: transicion pendiente->pagada + egreso gasto_operativo (por
-// caja.ts). En multi sin base propaga BaseNoDisponible.
-export async function pagarFactura(input: PagoServicioInput): Promise<PagarFacturaResultado> {
-  const db = dbVivaTenant();
-  const facturas = crearAlmacenFacturasServicio();
-  let factura: FacturaServicio | null;
-  if (!db) {
-    factura = facturas.obtener(input.billId) ?? null;
-  } else {
-    try {
-      factura = await leerFacturaEnDb(db, input.billId);
-    } catch (e) {
-      facturas.anteFalloPersistencia(e);
-      factura = facturas.obtener(input.billId) ?? null;
-    }
-  }
-  if (!factura) return { ok: false, codigo: "NO_ENCONTRADA", error: "factura inexistente" };
+async function ejecutarPagoEnTx(tx: TxCaja, input: PagoServicioInput): Promise<PagarFacturaResultado> {
+  const filas = await tx
+    .select()
+    .from(utilityBills)
+    .where(dondeTenant(utilityBills.tenantId, eq(utilityBills.id, input.billId)))
+    .for("update")
+    .limit(1);
+  const fila = filas[0];
+  if (!fila) return { ok: false, codigo: "NO_ENCONTRADA", error: "factura inexistente" };
+  const factura = filaAFactura(fila);
   const r = pagar_servicio(factura, {
     servicio: input.servicio,
     proveedor: input.proveedor,
@@ -236,40 +235,56 @@ export async function pagarFactura(input: PagoServicioInput): Promise<PagarFactu
   if (r.status === 409) return { ok: false, codigo: "YA_PAGADA", error: r.error };
   if (r.status !== 200) return { ok: false, codigo: "NO_VALIDO", status: 422, error: r.error };
 
+  const actualizadas = await tx
+    .update(utilityBills)
+    .set({ estado: "pagada" })
+    .where(dondeTenant(utilityBills.tenantId, and(eq(utilityBills.id, r.factura.id), eq(utilityBills.estado, "pendiente"))))
+    .returning({ id: utilityBills.id });
+  if (!actualizadas[0]) return { ok: false, codigo: "YA_PAGADA", error: "factura ya pagada" };
+
+  await registrarEgresoEnTx(tx, {
+    key: clavePagoServicio(r.factura.id),
+    montoCentavos: r.egreso.monto_centavos,
+    metodo: r.egreso.metodo,
+    origen: r.egreso.origen,
+    categoriaId: categoria_para(input.servicio),
+  });
+  return { ok: true, billId: r.factura.id, estado: r.factura.estado };
+}
+
+// ADR-0153 [plataforma]: pago total en una tx con clave determinista y sin espejo en memoria con DB viva.
+export async function pagarFactura(
+  input: PagoServicioInput,
+  opciones: PagarFacturaOpciones = {},
+): Promise<PagarFacturaResultado> {
+  const db = dbVivaTenant();
   if (!db) {
-    espejoFactura(r.factura);
-    await registrarEgresoRetiro({
-      key: randomUUID(),
+    if (opciones.requerirDb) throw new BaseNoDisponible();
+    const facturas = crearAlmacenFacturasServicio();
+    const factura = facturas.obtener(input.billId) ?? null;
+    if (!factura) return { ok: false, codigo: "NO_ENCONTRADA", error: "factura inexistente" };
+    const r = pagar_servicio(factura, {
+      servicio: input.servicio,
+      proveedor: input.proveedor,
+      numeroCuenta: input.numeroCuenta,
+      medio: input.medio,
+      ...(input.notaExtra !== undefined ? { notaExtra: input.notaExtra } : {}),
+    });
+    if (r.status === 409) return { ok: false, codigo: "YA_PAGADA", error: r.error };
+    if (r.status !== 200) return { ok: false, codigo: "NO_VALIDO", status: 422, error: r.error };
+    await registrarEgresoEnTx(null, {
+      key: clavePagoServicio(r.factura.id),
       montoCentavos: r.egreso.monto_centavos,
       metodo: r.egreso.metodo,
       origen: r.egreso.origen,
       categoriaId: categoria_para(input.servicio),
     });
+    espejoFactura(r.factura);
     return { ok: true, billId: r.factura.id, estado: r.factura.estado };
   }
-  try {
-    await db.update(utilityBills).set({ estado: "pagada" }).where(dondeTenant(utilityBills.tenantId, eq(utilityBills.id, r.factura.id)));
-    await registrarEgresoRetiro({
-      key: randomUUID(),
-      montoCentavos: r.egreso.monto_centavos,
-      metodo: r.egreso.metodo,
-      origen: r.egreso.origen,
-      categoriaId: categoria_para(input.servicio),
-    });
-    espejoFactura(r.factura);
-    return { ok: true, billId: r.factura.id, estado: r.factura.estado };
-  } catch (e) {
-    facturas.anteFalloPersistencia(e);
-    espejoFactura(r.factura);
-    await registrarEgresoRetiro({
-      key: randomUUID(),
-      montoCentavos: r.egreso.monto_centavos,
-      metodo: r.egreso.metodo,
-      origen: r.egreso.origen,
-      categoriaId: categoria_para(input.servicio),
-    });
-    return { ok: true, billId: r.factura.id, estado: r.factura.estado };
-  }
+  if (!esUuid(input.billId)) return { ok: false, codigo: "NO_ENCONTRADA", error: "factura inexistente" };
+  if (opciones.tx) return ejecutarPagoEnTx(opciones.tx, input);
+  return db.transaction((tx) => ejecutarPagoEnTx(tx, input));
 }
 
 // Cuentas para el job de vencimientos (PERS2-S19): service_accounts del
