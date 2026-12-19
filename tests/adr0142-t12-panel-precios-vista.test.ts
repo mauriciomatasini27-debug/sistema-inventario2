@@ -147,7 +147,7 @@ describe("ADR-0142 T12 (#692): vista de precios recomendados y alertas de margen
     const astro = readFileSync(resolve("src/pages/panel/_secciones/ProductosPrecios.astro"), "utf8");
     const tabla = readFileSync(resolve("src/components/panel/TablaCatalogo.tsx"), "utf8");
 
-    expect(astro).toContain('const betaIaPrecios = nav.rol === "dueno" && estaActivoBetaIaPrecios(tenantId);');
+    expect(astro).toContain('const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync(tenantId));');
     expect(astro).toContain("{betaIaPrecios && (");
     expect(astro).toContain('id="precios-recomendados-beta"');
     expect(astro).toContain("Sugerido sin retiro");

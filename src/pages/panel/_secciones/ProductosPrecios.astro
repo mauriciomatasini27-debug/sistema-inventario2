@@ -3,14 +3,14 @@ import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
 import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
 import { resolverRolEfectivo } from "../../../lib/control.js";
 import { rolParaNav } from "../../../lib/panel-modulos.js";
-import { estaActivoBetaIaPrecios } from "../../../lib/flags-tenant.js";
+import { estaActivoBetaIaPreciosAsync } from "../../../lib/flags-tenant.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
 
 const nav = rolParaNav(resolverRolEfectivo(Astro.request));
 const harness = modoHarnessCatalogo(Astro.url, import.meta.env.DEV);
 const tenant = tenantDeRequest(Astro.request);
 const tenantId = tenant.ok ? tenant.tenantId : "";
-const betaIaPrecios = nav.rol === "dueno" && estaActivoBetaIaPrecios(tenantId);
+const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync(tenantId));
 ---
   {/* PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá. */}
   <p class="atajo-config">

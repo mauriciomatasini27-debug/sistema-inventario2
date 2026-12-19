@@ -239,15 +239,18 @@ describe("ADR-0142 T11 (#691): agregación móvil 90d y endpoint GET /api/prices
   });
 });
 
-const hayPG = Boolean(process.env.TENANT_DATABASE_URL);
+const PG_URL = process.env.PG_TEST_URL ?? process.env.PG_TEST_URL_A ?? "";
+const hayPG = Boolean(PG_URL);
 
 describe.skipIf(!hayPG)("ADR-0142 T11 (#691) PostgreSQL real: agregación 90d, exclusiones y aislamiento multi-tenant", () => {
   const tidA = randomUUID();
   const tidB = randomUUID();
   const prevMode = process.env.TENANT_MODE;
+  const prevUrl = process.env.TENANT_DATABASE_URL;
 
   beforeEach(() => {
     process.env.TENANT_MODE = "shared";
+    process.env.TENANT_DATABASE_URL = PG_URL;
     resetAdmin();
   });
 
@@ -263,6 +266,8 @@ describe.skipIf(!hayPG)("ADR-0142 T11 (#691) PostgreSQL real: agregación 90d, e
     }
     if (prevMode === undefined) delete process.env.TENANT_MODE;
     else process.env.TENANT_MODE = prevMode;
+    if (prevUrl === undefined) delete process.env.TENANT_DATABASE_URL;
+    else process.env.TENANT_DATABASE_URL = prevUrl;
   });
 
   it("agrega en Postgres por tenant, excluye mercadería/iibb y aisla entre tenant A y B", async () => {

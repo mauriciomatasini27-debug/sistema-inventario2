@@ -5,6 +5,7 @@
 
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getControlDb } from "./db.js";
+import { leerVarEntorno } from "./env.js";
 import type { ActoAdmin } from "../modules/admin/actos.js";
 import type { ErrorWebhookMp } from "../modules/admin/salud-tecnica.js";
 import type { EventoOutboxConversion } from "../modules/ventas/outbox-conversiones.js";
@@ -542,6 +543,46 @@ export async function leerEventosVidaAdminBatch(limite = TOPE_HIDRATAR): Promise
     return salida;
   } catch {
     return [];
+  }
+}
+
+const UUID_OVERRIDE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function leerOverrideAdmin(
+  tenantId: string,
+  flag: string,
+): Promise<{ ok: true; override: AdminOverrideMem | null } | { ok: false }> {
+  if (!UUID_OVERRIDE_RE.test(tenantId) || !leerVarEntorno("CONTROL_DATABASE_URL")) {
+    return { ok: false };
+  }
+  try {
+    const filas = await getControlDb()
+      .select()
+      .from(tenantFeatureOverrides)
+      .where(
+        and(
+          eq(tenantFeatureOverrides.tenantId, tenantId),
+          eq(tenantFeatureOverrides.flag, flag),
+        ),
+      )
+      .limit(1);
+    const f = filas[0];
+    if (!f) return { ok: true, override: null };
+    const creadoEn = isoFecha(f.creadoEn) ?? new Date().toISOString();
+    const override: AdminOverrideMem = {
+      tenantId: f.tenantId,
+      flag: f.flag,
+      valor: f.valor,
+      motivo: f.motivo,
+      expiraEn: isoFecha(f.expiraEn),
+      ...(f.creadoPor ? { creadoPor: f.creadoPor } : {}),
+      creadoEn,
+    };
+    adminStore.overrides.set(`${tenantId}:${flag}`, override);
+    return { ok: true, override };
+  } catch (err) {
+    console.warn("[admin-db] leerOverrideAdmin falló, usando memoria", err);
+    return { ok: false };
   }
 }
 
