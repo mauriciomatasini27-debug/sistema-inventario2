@@ -82,6 +82,22 @@ _Avoid_: precio final, precio de lista, precio al público
 Porcentaje que se suma sobre el Costo de un producto para obtener su Precio de venta sugerido o vigente.
 _Avoid_: margen sobre costo, porcentaje de stock
 
+**Margen bruto**:
+Parte del Precio de venta que queda después de descontar el Costo, expresada como porcentaje del Precio de venta.
+_Avoid_: ganancia, margen (a secas), recargo
+
+**Margen neto**:
+Parte del Precio de venta que queda después de descontar el Costo, los impuestos sobre la venta y las comisiones de cobro. Puede ser negativo cuando el producto se vende a pérdida real.
+_Avoid_: ganancia real, utilidad, margen (a secas)
+
+**Carga sobre precio**:
+Parte del Precio de venta que no es Costo: gastos fijos, impuestos sobre la venta, comisiones de cobro y Margen neto. Tiene un tope máximo por encima del cual no se recomienda precio.
+_Avoid_: carga operativa, carga (a secas), costo extra
+
+**Ventas netas**:
+Total vendido por el comercio en un período, ya con descuentos aplicados, menos las devoluciones del mismo período.
+_Avoid_: facturación, ingresos, ventas brutas
+
 ### Stock y lotes
 
 **Historial de stock**:
@@ -107,6 +123,16 @@ _Avoid_: rotación por vencimiento, primero en vencer primero
 **Sobreventa**:
 Venta confirmada por una cantidad mayor a la que había disponible al registrarla. Se contabiliza en caja y fiado, pero no representa una salida de stock.
 _Avoid_: stock negativo, venta en descubierto
+
+## Caja
+
+**Movimiento de caja**:
+Registro de un ingreso o egreso de dinero del comercio por cualquier medio de pago (efectivo, débito, Mercado Pago, QR o transferencia). No equivale a una entrada o salida del cajón de efectivo.
+_Avoid_: movimiento de efectivo, egreso de caja (como salida de efectivo), cash movement
+
+**Grupo contable**:
+Clasificación exclusiva de cada egreso según cómo impacta en el precio: mercadería, gasto fijo, variable de venta o retiro del dueño. Cada categoría de egreso pertenece a exactamente un grupo.
+_Avoid_: tipo de gasto, rubro, categoría (cuando se refiere al grupo)
 
 ## Roles
 

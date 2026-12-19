@@ -57,6 +57,10 @@ function reglasDominio(i: RegistrarMovimientoInput): RegistroMovimientoFallo | n
   return null;
 }
 
+function respuestaDuplicado(fila: FilaMovimientoCaja | undefined): RegistroMovimientoFallo {
+  return { ok: false, codigo: "DUPLICADO", status: 409, original: fila ? filaMovimientoJson(fila) : null };
+}
+
 export async function registrar_movimiento_db_first(
   i: RegistrarMovimientoInput,
 ): Promise<{ ok: true; mov: StoredMovement; fuente: "db" | "memoria" } | RegistroMovimientoFallo> {
@@ -81,7 +85,7 @@ export async function registrar_movimiento_db_first(
   }
 
   try {
-    await insertarMovimientosCaja(db, [{
+    const res = await insertarMovimientosCaja(db, [{
       saleId: i.sale_id ?? null,
       idempotencyKey: i.key,
       tipo: i.tipo,
@@ -91,12 +95,14 @@ export async function registrar_movimiento_db_first(
       montoCentavos: BigInt(i.monto_centavos),
       nota: i.nota ?? null,
     }]);
+    if (res.estado === "ya_aplicado") {
+      return respuestaDuplicado(res.movimientos[0]);
+    }
   } catch (e) {
     if (esConflictoUnico(e)) {
       try {
         const previo = await listarMovimientosCaja(db, { tipo: "clave", idempotencyKey: i.key });
-        const fila = previo[0];
-        return { ok: false, codigo: "DUPLICADO", status: 409, original: fila ? filaMovimientoJson(fila) : null };
+        return respuestaDuplicado(previo[0]);
       } catch {
         return { ok: true, mov: espejoMemoria(i), fuente: "memoria" };
       }
