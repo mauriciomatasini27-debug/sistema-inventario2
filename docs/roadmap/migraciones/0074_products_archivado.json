@@ -1,0 +1,6 @@
+{
+  "tag": "0074_products_archivado",
+  "fecha": "2026-12-19",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase: columna products.archivado boolean NOT NULL DEFAULT false y fila en drizzle.__drizzle_migrations con hash 0d03cba27b0930ac629ea08b0d76495bf62d3f4a14a7fa66b801edbd93442c1f."
+}
