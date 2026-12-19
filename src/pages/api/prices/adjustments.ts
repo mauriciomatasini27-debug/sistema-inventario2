@@ -42,7 +42,7 @@ export const POST: APIRoute = async ({ request }) => {
       aplicaEn: b.aplica_en ?? null,
       confirmado: b.confirmado,
       online,
-      creadoPor: b.creado_por,
+      creadoPor: ctx.googleSub,
       ahoraIso: new Date().toISOString(),
       ...(b.paso_centavos !== undefined ? { pasoCentavos: BigInt(b.paso_centavos) } : {}),
       items: b.items.map((i) => ({ sku: i.sku, vigenteCentavos: BigInt(i.vigente_centavos), costoCentavos: BigInt(i.costo_centavos ?? 0) })),

@@ -243,6 +243,10 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   if (tocaUmbrales && !puedeEditarUmbrales(rol)) {
     return Response.json({ error: "solo dueno o encargado editan umbrales" }, { status: 403 });
   }
+  if (parsed.data.precio_centavos !== undefined && rol !== "dueno") {
+    return Response.json({ error: "solo el dueño puede cambiar precios" }, { status: 403 });
+  }
+  const ses = resolverSesion(request);
   let r: Awaited<ReturnType<typeof actualizarProducto>>;
   try {
     const parche: Record<string, any> = {
@@ -254,6 +258,7 @@ export const PATCH: APIRoute = async ({ request, url }) => {
       ...(parsed.data.archivado !== undefined ? { archivado: parsed.data.archivado } : {}),
       ...(parsed.data.min_stock !== undefined ? { minStock: parsed.data.min_stock } : {}),
       ...(parsed.data.reorder_qty !== undefined ? { reorderQty: parsed.data.reorder_qty } : {}),
+      actor: ses?.googleSub ?? "dueno",
     };
     if (parsed.data.codigo !== undefined) parche.codigo = parsed.data.codigo;
     r = await actualizarProducto(sku, parche);
