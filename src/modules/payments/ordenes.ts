@@ -21,30 +21,51 @@
 // supplierInvoiceId es OPACO: Lane E vive en src/modules/purchases;
 // el adaptador resolverá el vínculo sin cambiar este dominio.
 
-import { registrar_movimiento, type Movimiento, type Rol } from "../cash/caja.js";
+import { es_categoria_caja, registrar_movimiento, type CategoriaCaja, type Movimiento, type Rol } from "../cash/caja.js";
 import type { Medio } from "../../lib/validation.js";
 import { contiene_secreto, dominio_permitido, es_medio, type Payee, type PayeeTipo } from "./beneficiarios.js";
 
 export type EstadoOrden = "preparada" | "pagada" | "vencida" | "cancelada";
 export type InstruccionTipo = "link" | "transferencia" | "codigo_pago" | "efectivo";
-export type CategoriaEgreso = "pago_proveedores" | "sin_factura" | "alquiler" | "luz" | "gas" | "servicios" | "impuestos";
+export type CategoriaEgreso =
+  | "pago_proveedores"
+  | "sin_factura"
+  | "alquiler"
+  | "luz"
+  | "gas"
+  | "servicios"
+  | "arca"
+  | "iibb";
 export type OrigenActor = "web" | "bot" | "sistema";
 
 const INSTRUCCIONES: ReadonlyArray<InstruccionTipo> = ["link", "transferencia", "codigo_pago", "efectivo"];
-const CATEGORIAS: ReadonlyArray<CategoriaEgreso> = [
+export const CATEGORIAS_ORDEN = [
   "pago_proveedores",
   "sin_factura",
   "alquiler",
   "luz",
   "gas",
   "servicios",
-  "impuestos",
-];
+  "arca",
+  "iibb",
+] as const;
+const CATEGORIAS: ReadonlyArray<CategoriaEgreso> = CATEGORIAS_ORDEN;
 
 export const DIA_MS = 86_400_000;
 
 function es_categoria(c: string): c is CategoriaEgreso {
   return (CATEGORIAS as ReadonlyArray<string>).includes(c);
+}
+
+export function normalizar_categoria_orden(raw: string): CategoriaEgreso {
+  if (raw === "impuestos") return "arca";
+  return es_categoria(raw) ? raw : "pago_proveedores";
+}
+
+export function categoria_caja_de_orden(categoria: string): CategoriaCaja {
+  const normalizada = normalizar_categoria_orden(categoria);
+  if (normalizada === "pago_proveedores") return "pago_proveedor";
+  return es_categoria_caja(normalizada) ? normalizada : "pago_proveedor";
 }
 
 export interface EventoOrden {
@@ -286,7 +307,7 @@ export function confirmar_pago(input: ConfirmarPagoInput): ConfirmarPagoResult {
       metodo: input.medio,
       monto_centavos: monto,
       origen: "retiro",
-      categoria_id: input.orden.categoria,
+      categoria_id: categoria_caja_de_orden(input.orden.categoria),
       ...(nota !== undefined ? { nota } : { nota: `Orden ${input.orden.numero} — ${input.orden.concepto}`.slice(0, 280) }),
       rol: input.rol,
       tipo_retiro: "gasto_operativo",

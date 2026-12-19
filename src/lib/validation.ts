@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CATEGORIAS_ORDEN } from "../modules/payments/ordenes.js";
 import { MAX_GRAMOS, MAX_UNIDADES } from "./cantidades.js";
 
 export const medioSchema = z.enum([
@@ -302,7 +303,7 @@ export const prepareOrderSchema = z.object({
   instruccion: z.enum(["link", "transferencia", "codigo_pago", "efectivo"]),
   link_url: z.string().url().max(512).optional(),
   referencia: z.string().min(1).max(64).optional(),
-  categoria: z.enum(["pago_proveedores", "sin_factura", "alquiler", "luz", "gas", "servicios", "impuestos"]).optional(),
+  categoria: z.enum(CATEGORIAS_ORDEN).optional(),
   nota: z.string().max(280).optional(),
   creado_por: z.string().min(1).max(128),
 });

@@ -11,6 +11,64 @@ export type Rol = "dueno" | "empleado";
 
 export type TipoRetiro = "retiro_dueno" | "retiro_caja" | "gasto_operativo";
 
+export type GrupoContable =
+  | "mercaderia"
+  | "gasto_fijo"
+  | "variable_venta"
+  | "retiro_dueno"
+  | "sin_grupo";
+
+export const GRUPOS_CONTABLES = Object.freeze({
+  pago_proveedor: "mercaderia",
+  sin_factura: "mercaderia",
+  luz: "gasto_fijo",
+  gas: "gasto_fijo",
+  agua: "gasto_fijo",
+  internet: "gasto_fijo",
+  telefono: "gasto_fijo",
+  alquiler: "gasto_fijo",
+  tasas_municipales: "gasto_fijo",
+  arca: "gasto_fijo",
+  servicios: "gasto_fijo",
+  sueldos: "gasto_fijo",
+  gasto_operativo: "gasto_fijo",
+  iibb: "variable_venta",
+  retiro_dueno: "retiro_dueno",
+} as const);
+
+export const CATEGORIAS_OPERATIVAS_CAJA = Object.freeze([
+  "venta",
+  "venta_mostrador",
+  "cobro_fiado",
+  "devolucion_venta",
+  "reversion",
+  "vencimiento",
+  "retiro_caja",
+] as const);
+
+export type CategoriaEgresoCaja = keyof typeof GRUPOS_CONTABLES;
+export type CategoriaOperativaCaja = (typeof CATEGORIAS_OPERATIVAS_CAJA)[number];
+export type CategoriaCaja = CategoriaEgresoCaja | CategoriaOperativaCaja;
+
+export const CATALOGO_CATEGORIAS_CAJA: ReadonlySet<string> = new Set<string>([
+  ...Object.keys(GRUPOS_CONTABLES),
+  ...CATEGORIAS_OPERATIVAS_CAJA,
+]);
+
+export function es_categoria_caja(categoria: string): categoria is CategoriaCaja {
+  return CATALOGO_CATEGORIAS_CAJA.has(categoria);
+}
+
+export function grupo_contable_de(categoria: string): GrupoContable {
+  return Object.hasOwn(GRUPOS_CONTABLES, categoria)
+    ? (GRUPOS_CONTABLES as Record<string, GrupoContable>)[categoria]!
+    : "sin_grupo";
+}
+
+export function es_gasto_fijo(categoria: string): boolean {
+  return grupo_contable_de(categoria) === "gasto_fijo";
+}
+
 export interface MovimientoInput {
   tipo: TipoMov;
   metodo: Medio;
@@ -29,6 +87,7 @@ export interface Movimiento {
   metodo: Medio;
   monto_centavos: bigint;
   origen: OrigenMov;
+  categoria_id?: string | undefined;
   tipo_retiro?: TipoRetiro | undefined;
 }
 
@@ -50,6 +109,7 @@ export function registrar_movimiento(input: MovimientoInput): Movimiento {
     metodo: input.metodo,
     monto_centavos: input.monto_centavos,
     origen: input.origen,
+    categoria_id: input.categoria_id,
     ...(input.tipo_retiro !== undefined ? { tipo_retiro: input.tipo_retiro } : {}),
   };
 }

@@ -20,6 +20,7 @@ import { crear_payee } from "../../modules/payments/beneficiarios.js";
 import {
   cancelar_orden,
   confirmar_pago,
+  normalizar_categoria_orden,
   preparar_orden,
   type EventoOrden,
   type InstruccionTipo,
@@ -138,7 +139,7 @@ function ordenDeFila(
         : {}),
     ...(f.supplierInvoiceId !== null ? { supplierInvoiceId: f.supplierInvoiceId } : {}),
     ...(f.servicioId !== null ? { servicioId: f.servicioId } : {}),
-    categoria: (f.categoria ?? "pago_proveedores") as PaymentOrder["categoria"],
+    categoria: normalizar_categoria_orden(f.categoria ?? "pago_proveedores"),
     estado: (f.estado ?? "preparada") as PaymentOrder["estado"],
     version: f.version ?? 1,
     idempotencyKey: f.idempotencyKey,
