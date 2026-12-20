@@ -15,6 +15,7 @@ import {
   leerStockActualPorSkus,
   listarProductos,
 } from "../../lib/repos/catalogo.js";
+import { buscarEnCatalogoMaestroPorCodigo } from "../../lib/repos/catalogo-maestro.js";
 import { generarSkuInterno } from "../../modules/stock/alta-producto-panel.js";
 import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
 import { sumarMovimientosPorSkus } from "../../lib/repos/stock.js";
@@ -86,6 +87,26 @@ export const GET: APIRoute = async ({ request, url }) => {
     if (codigo) {
       const r = await buscarProductoPorCodigo(codigo);
       if (r) return Response.json({ productos: [conCamposHttp(r.ficha)], codigo_match: r.codigoMatch, fuente: r.fuente });
+      const sug = await buscarEnCatalogoMaestroPorCodigo(codigo);
+      if (sug) {
+        return Response.json({
+          productos: [],
+          alta_corta: {
+            codigo,
+            sugerencia_maestro: {
+              ean: sug.ean,
+              nombre: sug.nombre,
+              marca: sug.marca,
+              descripcion_completa: sug.descripcionCompleta,
+              sector: sug.sector,
+              contenido_neto: sug.contenidoNeto,
+              controla_vencimiento: sug.controlaVencimiento,
+              por_peso: sug.porPeso,
+              fuente: sug.fuente,
+            },
+          },
+        });
+      }
       return Response.json({ productos: [], alta_corta: { codigo } });
     }
     const { fichas, fuente } = await listarProductos(q);

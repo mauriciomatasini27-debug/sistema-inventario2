@@ -578,3 +578,41 @@ export const mpWebhookEvents = pgTable("mp_webhook_events", {
   estado: text("estado").notNull(),
   creadoEn: timestamp("creado_en").notNull().defaultNow(),
 });
+
+export const catalogMasterProducts = pgTable(
+  "catalog_master_products",
+  {
+    gtin14: text("gtin14").primaryKey(),
+    ean: text("ean").notNull(),
+    nombre: text("nombre").notNull(),
+    marca: text("marca"),
+    descripcionCompleta: text("descripcion_completa"),
+    sector: text("sector").notNull().default("general"),
+    contenidoNeto: text("contenido_neto"),
+    controlaVencimiento: boolean("controla_vencimiento").notNull().default(false),
+    porPeso: boolean("por_peso").notNull().default(false),
+    rubros: jsonb("rubros").$type<string[]>().notNull().default([]),
+    fuente: text("fuente").notNull().default("curado"),
+    sourceUrl: text("source_url"),
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("catalog_master_products_ean_idx").on(t.ean)],
+);
+
+export const catalogMasterOff = pgTable(
+  "catalog_master_off",
+  {
+    gtin14: text("gtin14").primaryKey(),
+    ean: text("ean").notNull(),
+    nombre: text("nombre").notNull(),
+    marca: text("marca"),
+    descripcionCompleta: text("descripcion_completa"),
+    sector: text("sector").notNull().default("general"),
+    contenidoNeto: text("contenido_neto"),
+    controlaVencimiento: boolean("controla_vencimiento").notNull().default(true),
+    porPeso: boolean("por_peso").notNull().default(false),
+    sourceUrl: text("source_url"),
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("catalog_master_off_ean_idx").on(t.ean)],
+);
