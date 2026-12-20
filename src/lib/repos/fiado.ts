@@ -3,6 +3,7 @@ import { customerMovements, customers } from "../../db/schema-credito.js";
 import { insertarMovimientosCaja } from "./movimientos-caja.js";
 import {
   SERIE_MOSTRADOR,
+  productCodes,
   products,
   sales,
   ticketCounters,
@@ -37,6 +38,8 @@ import { UMBRAL_MORA_DIAS, derivar_saldo, dias_atraso, situacion_mora, type Situ
 import { PLAZO_DEFECTO_DIAS, crear_cliente } from "../../modules/credit/clientes.js";
 import { registrarIngresoCobro } from "./caja.js";
 import { costosVigentesMemoria, costosVigentesPorSku } from "./lotes.js";
+import { escribirPreciosAltaEnTx } from "./precios.js";
+import type { LineaVentaInput } from "../../modules/sales/registro_venta.js";
 
 // PERS2-S17 (ADR-0058): fiado (venta a cuenta, cobros, saldo por cliente).
 
@@ -48,6 +51,7 @@ export interface LineaFiado {
   readonly sku: string;
   readonly qty: number;
   readonly precioCentavos: number;
+  readonly alta?: LineaVentaInput["alta"];
 }
 
 export interface VentaACuentaInput {
@@ -222,6 +226,55 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
         saldoCentavos,
         ahora.getTime(),
       );
+      if (tenantId) {
+        for (const l of input.lineas) {
+          if (!l.alta) continue;
+          const sector = l.alta.sector?.trim() || "general";
+          const ins = await tx
+            .insert(products)
+            .values({
+              sku: l.sku,
+              nombre: l.alta.nombre,
+              precioCentavos: BigInt(l.precioCentavos),
+              stockActual: 0,
+              sector,
+              controlaVencimiento: l.alta.controla_vencimiento ?? false,
+              porPeso: l.alta.por_peso ?? false,
+              origen: "alta_al_vender",
+              tenantId,
+            })
+            .onConflictDoNothing({ target: [products.tenantId, products.sku] })
+            .returning({ id: products.id });
+          if (ins.length > 0) {
+            const cod = l.alta.codigo?.trim().toUpperCase();
+            if (cod) {
+              await tx
+                .insert(productCodes)
+                .values({ tenantId, codigo: cod, sku: l.sku })
+                .onConflictDoNothing();
+            }
+            if (
+              l.alta.costo_centavos !== undefined ||
+              l.alta.markup_bp !== undefined ||
+              l.alta.modo_precio !== undefined
+            ) {
+              const modoPrecio = l.alta.modo_precio ?? (l.alta.markup_bp !== undefined ? "markup_fijo" : "manual");
+              await escribirPreciosAltaEnTx(
+                tx,
+                {
+                  sku: l.sku,
+                  precioCentavos: l.precioCentavos,
+                  costoCentavos: l.alta.costo_centavos,
+                  modoPrecio,
+                  markupBp: l.alta.markup_bp,
+                  motivo: "alta_al_vender",
+                },
+                ahora,
+              );
+            }
+          }
+        }
+      }
       return aplicarVentaLotes(tx, {
         skus: input.lineas.map((l) => l.sku),
         offline: false,

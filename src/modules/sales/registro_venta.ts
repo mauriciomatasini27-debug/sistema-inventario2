@@ -1,6 +1,7 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import { getTenantDb } from "../../lib/db.js";
 import {
+  crearAlmacenCodigos,
   crearAlmacenLotes,
   crearAlmacenProductos,
   crearAlmacenStock,
@@ -12,6 +13,7 @@ import { dondeTenant, tenantIdAlSellar, tenantIdShared } from "../../lib/tenant-
 import { aplicarEnMemoria, aplicarVentaLotes, MOTIVO_SOBREVENTA } from "../../lib/repos/stock.js";
 import { BaseNoDisponible, dbVivaTenant } from "../../lib/server-db.js";
 import {
+  productCodes,
   products,
   sales,
   stockMovements,
@@ -52,6 +54,11 @@ export interface LineaVentaInput {
   readonly porPeso?: boolean | undefined;
   readonly alta?: {
     readonly nombre: string;
+    readonly codigo?: string | undefined;
+    readonly sector?: string | undefined;
+    readonly controla_vencimiento?: boolean | undefined;
+    readonly por_peso?: boolean | undefined;
+    readonly modo_precio?: "markup_fijo" | "manual" | undefined;
     readonly costo_centavos?: number | undefined;
     readonly markup_bp?: number | undefined;
   } | undefined;
@@ -267,26 +274,35 @@ function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>, creadoPor?: 
   for (const l of lineas) {
     if (!l.alta) continue;
     const sku = l.product_id;
+    const sector = l.alta.sector?.trim() || "general";
     if (!store.productos.has(sku) && !store.stock.has(sku)) {
       store.altasAlVender.add(sku);
       store.productos.set(sku, {
         sku,
         nombre: l.alta.nombre,
         precioCentavos: l.precio_centavos,
-        sector: "general",
+        sector,
         locationId: null,
         archivado: false,
-        controlaVencimiento: false,
+        controlaVencimiento: l.alta.controla_vencimiento ?? false,
+        porPeso: l.alta.por_peso ?? false,
         estado: "activo",
         minStock: null,
         reorderQty: null,
       });
-      if (l.alta.costo_centavos !== undefined || l.alta.markup_bp !== undefined) {
+      const cod = l.alta.codigo?.trim().toUpperCase();
+      if (cod) crearAlmacenCodigos().guardar(cod, sku);
+      if (
+        l.alta.costo_centavos !== undefined ||
+        l.alta.markup_bp !== undefined ||
+        l.alta.modo_precio !== undefined
+      ) {
+        const modoPrecio = l.alta.modo_precio ?? (l.alta.markup_bp !== undefined ? "markup_fijo" : "manual");
         espejarPreciosAltaEnMemoria({
           sku,
           precioCentavos: l.precio_centavos,
           costoCentavos: l.alta.costo_centavos,
-          modoPrecio: l.alta.markup_bp !== undefined ? "markup_fijo" : "manual",
+          modoPrecio,
           markupBp: l.alta.markup_bp,
           motivo: "alta_al_vender",
           ...(creadoPor !== undefined ? { creadoPor } : {}),
@@ -295,7 +311,7 @@ function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>, creadoPor?: 
     }
     if (!store.stock.has(sku)) store.stock.set(sku, 0);
     if (!store.prices.has(sku)) store.prices.set(sku, l.precio_centavos);
-    if (!store.productSectores.has(sku)) store.productSectores.set(sku, "general");
+    if (!store.productSectores.has(sku)) store.productSectores.set(sku, sector);
   }
 }
 
@@ -424,6 +440,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
       const skusSinStockInicial = new Set<string>();
       for (const linea of i.lineas) {
         if (!linea.alta) continue;
+        const sector = linea.alta.sector?.trim() || "general";
         const insertado = await tx
           .insert(products)
           .values({
@@ -431,6 +448,9 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
             nombre: linea.alta.nombre,
             precioCentavos: BigInt(linea.precio_centavos),
             stockActual: 0,
+            sector,
+            controlaVencimiento: linea.alta.controla_vencimiento ?? false,
+            porPeso: linea.alta.por_peso ?? false,
             origen: "alta_al_vender",
             tenantId,
           })
@@ -438,14 +458,26 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
           .returning({ id: products.id });
         if (insertado.length > 0) {
           skusSinStockInicial.add(linea.product_id);
-          if (linea.alta.costo_centavos !== undefined || linea.alta.markup_bp !== undefined) {
+          const cod = linea.alta.codigo?.trim().toUpperCase();
+          if (cod) {
+            await tx
+              .insert(productCodes)
+              .values({ tenantId, codigo: cod, sku: linea.product_id })
+              .onConflictDoNothing();
+          }
+          if (
+            linea.alta.costo_centavos !== undefined ||
+            linea.alta.markup_bp !== undefined ||
+            linea.alta.modo_precio !== undefined
+          ) {
+            const modoPrecio = linea.alta.modo_precio ?? (linea.alta.markup_bp !== undefined ? "markup_fijo" : "manual");
             await escribirPreciosAltaEnTx(
               tx,
               {
                 sku: linea.product_id,
                 precioCentavos: linea.precio_centavos,
                 costoCentavos: linea.alta.costo_centavos,
-                modoPrecio: linea.alta.markup_bp !== undefined ? "markup_fijo" : "manual",
+                modoPrecio,
                 markupBp: linea.alta.markup_bp,
                 motivo: "alta_al_vender",
                 ...(i.creadoPor !== undefined ? { creadoPor: i.creadoPor } : {}),

@@ -20,6 +20,19 @@ export interface ConfigCatalogoLocal {
   direccion: "arriba";
 }
 
+export interface RecomendacionCatalogoLocal {
+  ventas_netas_centavos: number;
+  gastos_fijos_centavos: number;
+  retiro_dueno_centavos: number;
+  impuestos_bp: number;
+  comisiones_bp: number;
+  markup_defecto_bp: number;
+  margen_neto_objetivo_bp: number;
+  paso_centavos: number;
+  dias_historia_limpia: number;
+  incluye_pre_despliegue: boolean;
+}
+
 // PRECIOS-S12 [plataforma]: valores de fábrica (30% y $10) si el snapshot falta, es viejo o no trae config.
 export const CONFIG_CALCULADORA_FABRICA: Readonly<ConfigCatalogoLocal> = Object.freeze({
   markup_defecto_bp: 3000,
@@ -56,6 +69,7 @@ export interface SnapshotCatalogoLocal {
   codigos: Record<string, string>;
   // PRECIOS-S12 [plataforma]: config opcional; si falta o es vieja, la calculadora cae a los valores de fábrica (30% y $10).
   config?: ConfigCatalogoLocal | undefined;
+  recomendacion?: RecomendacionCatalogoLocal | undefined;
 }
 
 export interface StorageCatalogo {
@@ -193,6 +207,46 @@ function configDesdeCatalogo(catalogo: Record<string, unknown>): ConfigCatalogoL
   };
 }
 
+function esRecomendacionValida(v: unknown): v is RecomendacionCatalogoLocal {
+  if (!esRecord(v)) return false;
+  const nums = [
+    "ventas_netas_centavos",
+    "gastos_fijos_centavos",
+    "retiro_dueno_centavos",
+    "impuestos_bp",
+    "comisiones_bp",
+    "markup_defecto_bp",
+    "margen_neto_objetivo_bp",
+    "paso_centavos",
+    "dias_historia_limpia",
+  ] as const;
+  for (const k of nums) {
+    const val = v[k];
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 0) return false;
+  }
+  if ((v["paso_centavos"] as number) <= 0) return false;
+  if (typeof v["incluye_pre_despliegue"] !== "boolean") return false;
+  return true;
+}
+
+function recomendacionDesdeCatalogo(catalogo: Record<string, unknown>): RecomendacionCatalogoLocal | undefined {
+  if (!Object.hasOwn(catalogo, "recomendacion")) return undefined;
+  const crudo = catalogo["recomendacion"];
+  if (!esRecomendacionValida(crudo)) return undefined;
+  return {
+    ventas_netas_centavos: crudo.ventas_netas_centavos,
+    gastos_fijos_centavos: crudo.gastos_fijos_centavos,
+    retiro_dueno_centavos: crudo.retiro_dueno_centavos,
+    impuestos_bp: crudo.impuestos_bp,
+    comisiones_bp: crudo.comisiones_bp,
+    markup_defecto_bp: crudo.markup_defecto_bp,
+    margen_neto_objetivo_bp: crudo.margen_neto_objetivo_bp,
+    paso_centavos: crudo.paso_centavos,
+    dias_historia_limpia: crudo.dias_historia_limpia,
+    incluye_pre_despliegue: crudo.incluye_pre_despliegue,
+  };
+}
+
 function snapshotDesdeValor(valor: unknown): SnapshotCatalogoLocal | null {
   if (!esRecord(valor)) return null;
   if (valor["version"] !== VERSION_CATALOGO) return null;
@@ -219,7 +273,15 @@ function snapshotDesdeValor(valor: unknown): SnapshotCatalogoLocal | null {
   if (!esRecord(crudosCodigos)) return null;
   const codigos = codigosLimpios(crudosCodigos, productos);
   const config = configDesdeCatalogo(valor);
-  return { version: VERSION_CATALOGO, descargadoEl, productos, codigos, ...(config ? { config } : {}) };
+  const recomendacion = recomendacionDesdeCatalogo(valor);
+  return {
+    version: VERSION_CATALOGO,
+    descargadoEl,
+    productos,
+    codigos,
+    ...(config ? { config } : {}),
+    ...(recomendacion ? { recomendacion } : {}),
+  };
 }
 
 /**
@@ -264,6 +326,7 @@ export async function descargarCatalogo(deps: DepsDescargarCatalogo): Promise<Re
     return { ok: false, motivo: "respuesta_invalida" };
   }
   const config = configDesdeCatalogo(catalogo);
+  const recomendacion = recomendacionDesdeCatalogo(catalogo);
 
   const fecha = deps.ahora ? deps.ahora() : new Date();
   const snapshot: SnapshotCatalogoLocal = {
@@ -272,6 +335,7 @@ export async function descargarCatalogo(deps: DepsDescargarCatalogo): Promise<Re
     productos,
     codigos,
     ...(config ? { config } : {}),
+    ...(recomendacion ? { recomendacion } : {}),
   };
   try {
     deps.storage.setItem(clave, JSON.stringify(snapshot));

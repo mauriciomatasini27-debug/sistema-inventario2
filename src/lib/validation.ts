@@ -21,6 +21,11 @@ export const salesLineSchema = z
     alta: z
       .object({
         nombre: z.string().trim().min(1).max(120),
+        codigo: z.string().trim().min(1).max(64).optional(),
+        sector: z.string().trim().min(1).max(64).optional(),
+        controla_vencimiento: z.boolean().optional(),
+        por_peso: z.boolean().optional(),
+        modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
         costo_centavos: z.number().int().min(0).max(999_999_999).optional(),
         markup_bp: z.number().int().min(1).max(100_000).optional(),
       })

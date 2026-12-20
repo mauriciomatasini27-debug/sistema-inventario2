@@ -191,6 +191,7 @@ export async function resolverLectura(args: {
       );
       if (resuelto.estado !== "desconocido") return resuelto;
       sugerenciaMaestro = sugerenciaMaestroDe(cuerpoCodigo);
+      if (sugerenciaMaestro) return { estado: "desconocido", sugerenciaMaestro };
     }
     const porNombre = await args.fetch("/api/products?q=" + encodeURIComponent(args.raw.trim()));
     if (!porNombre.ok) {

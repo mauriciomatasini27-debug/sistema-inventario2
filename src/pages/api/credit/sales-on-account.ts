@@ -40,7 +40,12 @@ export const POST: APIRoute = async ({ request }) => {
     r = await ventaACuenta({
       key,
       customerId: b.customer_id,
-      lineas: b.lineas.map((l) => ({ sku: l.product_id, qty: l.qty, precioCentavos: l.precio_centavos })),
+      lineas: b.lineas.map((l) => ({
+        sku: l.product_id,
+        qty: l.qty,
+        precioCentavos: l.precio_centavos,
+        ...(l.alta !== undefined ? { alta: l.alta } : {}),
+      })),
       deviceCode: b.device_code,
       seqLocal: b.seq_local,
       rol: acceso.rol,
