@@ -1,0 +1,6 @@
+{
+  "tag": "0077_cash_due_items_categoria",
+  "fecha": "2026-12-20",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase: columna categoria_id (text NOT NULL DEFAULT 'vencimiento') en cash_due_items, y fila en drizzle.__drizzle_migrations con hash fa668cd2c4ed310b1f6b82463d751106081cf5553fb30b2f5f63cdb00f3ef8db."
+}
