@@ -1,4 +1,4 @@
-import { asc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
 import { cashMovements } from "../../db/schema.js";
 import type { TenantDb } from "../server-db.js";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
@@ -14,7 +14,8 @@ export type FiltroMovimientoCaja =
   | { readonly tipo: "id"; readonly id: string }
   | { readonly tipo: "clave"; readonly idempotencyKey: string }
   | { readonly tipo: "venta"; readonly saleId: string }
-  | { readonly tipo: "metodo"; readonly metodo: string };
+  | { readonly tipo: "metodo"; readonly metodo: string }
+  | { readonly tipo: "rango_egresos"; readonly desde: Date; readonly hasta: Date };
 
 export type TxCaja = Parameters<Parameters<TenantDb["transaction"]>[0]>[0];
 export type SesionCaja = TenantDb | TxCaja;
@@ -70,6 +71,12 @@ function predicado(f: FiltroMovimientoCaja): SQL | undefined {
       return eq(cashMovements.saleId, f.saleId);
     case "metodo":
       return eq(cashMovements.metodo, f.metodo);
+    case "rango_egresos":
+      return and(
+        eq(cashMovements.tipo, "egreso"),
+        gte(cashMovements.createdAt, f.desde),
+        lt(cashMovements.createdAt, f.hasta),
+      );
     default: {
       const _nunca: never = f;
       return _nunca;

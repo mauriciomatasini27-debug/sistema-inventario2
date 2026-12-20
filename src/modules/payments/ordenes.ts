@@ -33,7 +33,13 @@ export type CategoriaEgreso =
   | "alquiler"
   | "luz"
   | "gas"
+  | "agua"
+  | "internet"
+  | "telefono"
+  | "tasas_municipales"
   | "servicios"
+  | "sueldos"
+  | "gasto_operativo"
   | "arca"
   | "iibb";
 export type OrigenActor = "web" | "bot" | "sistema";
@@ -45,7 +51,13 @@ export const CATEGORIAS_ORDEN = [
   "alquiler",
   "luz",
   "gas",
+  "agua",
+  "internet",
+  "telefono",
+  "tasas_municipales",
   "servicios",
+  "sueldos",
+  "gasto_operativo",
   "arca",
   "iibb",
 ] as const;

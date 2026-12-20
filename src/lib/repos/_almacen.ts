@@ -75,6 +75,7 @@ export interface VencimientoCaja {
   venceEl: string;
   montoCentavos: string;
   estado: string;
+  categoriaId?: string;
   // CAJA-S3: marca idempotente del aviso, fecha de pago y egreso asociado.
   avisadoEl?: string | null;
   pagadoEl?: string | null;

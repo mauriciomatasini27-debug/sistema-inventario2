@@ -514,6 +514,7 @@ export const cashDueItems = pgTable("cash_due_items", {
   venceEl: timestamp("vence_el").notNull(),
   montoCentavos: bigint("monto_centavos", { mode: "bigint" }).notNull(),
   estado: text("estado").notNull().default("pendiente"),
+  categoriaId: text("categoria_id").notNull().default("vencimiento"),
   // CAJA-S3 (migración 0023): marca idempotente del aviso a 3d, fecha de
   // pago y movimiento asociado (SET NULL al borrarlo).
   avisadoEl: timestamp("avisado_el"),
