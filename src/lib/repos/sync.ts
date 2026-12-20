@@ -7,7 +7,10 @@ import {
   MENSAJE_NECESITA_CONEXION,
   esOperacionSoloOnline,
 } from "../../offline/sensibles.js";
-import type { ConfigCatalogoLocal } from "../../offline/catalogo-local.js";
+import type { ConfigCatalogoLocal, RecomendacionCatalogoLocal } from "../../offline/catalogo-local.js";
+import { margenObjetivoPorDefectoBp } from "../../modules/pricing/agregacion-90d.js";
+import { leerPriceSettings } from "./precios.js";
+import { obtenerResumenVentana90d } from "./precios-recomendacion.js";
 import { postSalesSchema } from "../validation.js";
 import { tenantActual } from "../tenant-mode.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
@@ -272,6 +275,7 @@ export interface LoteSync {
     codes: Record<string, string>;
     por_peso: Record<string, boolean>;
     config?: ConfigCatalogoLocal;
+    recomendacion?: RecomendacionCatalogoLocal;
   };
   readonly total: number;
   readonly fuente: "db" | "memoria";
@@ -412,15 +416,50 @@ function loteEnMemoria(
 // acá se cierra para llamadas directas al repo). El cursor es el offset de
 // inserción: el outbox es append-only y el orden (createdAt, opId) lo vuelve
 // estable entre páginas; cursorNuevo avanza monótono como inicio + leídos.
-export async function leerLote(start: number, limite: number): Promise<LoteSync> {
+async function cargarRecomendacionLocal(): Promise<RecomendacionCatalogoLocal | undefined> {
+  try {
+    const [ventanaRes, settingsRes] = await Promise.all([obtenerResumenVentana90d(), leerPriceSettings()]);
+    const v = ventanaRes.resumen;
+    const s = settingsRes.settings;
+    return {
+      ventas_netas_centavos: Number(v.ventasNetasCentavos),
+      gastos_fijos_centavos: Number(v.gastosFijosCentavos),
+      retiro_dueno_centavos: Number(v.retiroDuenoCentavos),
+      impuestos_bp: s.impuestosBp,
+      comisiones_bp: s.comisionesBp,
+      markup_defecto_bp: s.markupDefectoBp,
+      margen_neto_objetivo_bp: margenObjetivoPorDefectoBp(s.markupDefectoBp),
+      paso_centavos: Number(s.pasoCentavos),
+      dias_historia_limpia: v.diasHistoriaLimpia,
+      incluye_pre_despliegue: v.incluyePreDespliegue,
+    };
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) throw e;
+    return undefined;
+  }
+}
+
+export async function leerLote(
+  start: number,
+  limite: number,
+  opciones?: { readonly incluirRecomendacion?: boolean },
+): Promise<LoteSync> {
   const tope = Math.min(Math.max(limite, 0), 50);
   const buzon = crearAlmacenOutbox();
   const promociones = crearAlmacenPromociones();
   const stock = crearAlmacenStock();
   const precios = crearAlmacenPrecios();
   const productos = crearAlmacenProductos();
+  const incluirRec = opciones?.incluirRecomendacion === true;
   const db = dbVivaTenant();
-  if (!db) return loteEnMemoria(start, tope, buzon, promociones, stock, precios, productos);
+  if (!db) {
+    const lote = loteEnMemoria(start, tope, buzon, promociones, stock, precios, productos);
+    if (!incluirRec) return lote;
+    const recomendacion = await cargarRecomendacionLocal();
+    return recomendacion
+      ? { ...lote, catalogo: { ...lote.catalogo, recomendacion } }
+      : lote;
+  }
   try {
     const filas = await db
       .select()
@@ -432,11 +471,13 @@ export async function leerLote(start: number, limite: number): Promise<LoteSync>
     const totalFilas = await db.select({ n: sql`count(*)` }).from(outbox).where(dondeTenant(outbox.tenantId));
     const total = Number(totalFilas[0]?.n ?? 0);
     const mapas = await db.select().from(idMappings).where(dondeTenant(idMappings.tenantId));
+    const catalogo = await catalogoDesdeDb(db);
+    const recomendacion = incluirRec ? await cargarRecomendacionLocal() : undefined;
     return {
       movimientos: filas.map((f) => ({ op_id: f.opId, payload: f.payload })),
       cursorNuevo: String(start + filas.length),
       mappings: mapas.map((m) => ({ op_id: m.opId, prov: m.idProvisorio, def: m.idDefinitivo })),
-      catalogo: await catalogoDesdeDb(db),
+      catalogo: recomendacion ? { ...catalogo, recomendacion } : catalogo,
       total,
       fuente: "db",
     };

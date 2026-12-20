@@ -6,6 +6,11 @@ import { aplicar_descuentos, type DescuentoSpec, type DescuentoSpecPayload } fro
 
 export type AltaLineaCarrito = {
   readonly nombre: string;
+  readonly codigo?: string | undefined;
+  readonly sector?: string | undefined;
+  readonly controla_vencimiento?: boolean | undefined;
+  readonly por_peso?: boolean | undefined;
+  readonly modo_precio?: "markup_fijo" | "manual" | undefined;
   readonly costo_centavos?: number | undefined;
   readonly markup_bp?: number | undefined;
 };
@@ -102,6 +107,11 @@ function normalizar(linea: LineaCarrito): LineaCarrito {
     ...base,
     alta: {
       nombre: linea.alta.nombre.trim(),
+      ...(linea.alta.codigo !== undefined && linea.alta.codigo.trim() !== "" ? { codigo: linea.alta.codigo.trim() } : {}),
+      ...(linea.alta.sector !== undefined && linea.alta.sector.trim() !== "" ? { sector: linea.alta.sector.trim() } : {}),
+      ...(linea.alta.controla_vencimiento !== undefined ? { controla_vencimiento: linea.alta.controla_vencimiento } : {}),
+      ...(linea.alta.por_peso !== undefined ? { por_peso: linea.alta.por_peso } : {}),
+      ...(linea.alta.modo_precio !== undefined ? { modo_precio: linea.alta.modo_precio } : {}),
       ...(linea.alta.costo_centavos !== undefined ? { costo_centavos: linea.alta.costo_centavos } : {}),
       ...(linea.alta.markup_bp !== undefined ? { markup_bp: linea.alta.markup_bp } : {}),
     },

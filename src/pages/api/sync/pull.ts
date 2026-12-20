@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { syncPullQuerySchema } from "../../../lib/validation.js";
+import { resolverRolEfectivo } from "../../../lib/control.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { leerLote } from "../../../lib/repos/sync.js";
 
@@ -24,7 +25,9 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   try {
-    const lote = await leerLote(start, limite);
+    const rolEf = resolverRolEfectivo(request);
+    const esDueno = rolEf.estado === "legado" || (rolEf.estado === "sesion" && rolEf.rol === "dueno");
+    const lote = await leerLote(start, limite, { incluirRecomendacion: esDueno });
     return Response.json(
       {
         movimientos: lote.movimientos,
