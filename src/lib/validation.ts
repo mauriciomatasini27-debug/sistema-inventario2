@@ -260,6 +260,11 @@ export const closeOrderSchema = z.object({
   quien: z.string().min(1).max(128),
 });
 // O2.2 borradores proveedor (FP1-FP12): foto al bot -> OCR -> confirma 1 toque.
+export const itemBorradorSchema = z.object({
+  sku: z.string().min(1).max(64).nullable(),
+  cantidad: z.number().int().min(1).max(100_000),
+  subtotal_centavos: z.number().int().min(1).max(999_999_999),
+});
 export const draftIngestSchema = z.object({
   origen: z.enum(["wa", "gmail", "wa_proveedor"]),
   bytes_ref: z.string().min(1).max(512),
@@ -268,6 +273,7 @@ export const draftIngestSchema = z.object({
   nombre_proveedor: z.string().max(80).optional(),
   fecha_texto: z.string().max(10).optional(),
   total_texto: z.string().max(32).optional(),
+  items: z.array(itemBorradorSchema).max(200).optional(),
   foto_pendiente: z.boolean().default(false),
 });
 export const draftResolveSchema = z.object({
@@ -402,6 +408,7 @@ export const ocrEditarSchema = z.object({
   nombre_proveedor: z.string().max(80).optional(),
   fecha_texto: z.string().max(10).optional(),
   total_texto: z.string().max(32).optional(),
+  items: z.array(itemBorradorSchema).max(200).optional(),
 });
 export const ocrConfirmarSchema = z.object({
   quien: z.string().min(1).max(128),

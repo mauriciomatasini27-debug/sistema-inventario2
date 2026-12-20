@@ -28,6 +28,15 @@ export const POST: APIRoute = async ({ request }) => {
       ...(b.nombre_proveedor !== undefined ? { nombreProveedor: b.nombre_proveedor } : {}),
       ...(b.fecha_texto !== undefined ? { fechaTexto: b.fecha_texto } : {}),
       ...(b.total_texto !== undefined ? { totalTexto: b.total_texto } : {}),
+      ...(b.items !== undefined
+        ? {
+            items: b.items.map((it) => ({
+              sku: it.sku,
+              cantidad: it.cantidad,
+              subtotalCentavos: BigInt(it.subtotal_centavos),
+            })),
+          }
+        : {}),
       fotoPendiente: b.foto_pendiente,
       ahoraIso,
     });

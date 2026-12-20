@@ -1119,6 +1119,116 @@ export function espejarPreciosAltaEnMemoria(input: PreciosAltaInput): void {
   });
 }
 
+export interface CostoCompraEntrada {
+  readonly sku: string;
+  readonly costoCentavos: bigint;
+  readonly qty?: number | undefined;
+  readonly motivo: string;
+}
+
+function consolidarCostosCompra(
+  entradas: readonly CostoCompraEntrada[],
+): Array<{ sku: string; costoCentavos: bigint; motivo: string }> {
+  const porSku = new Map<string, { sumaSubtotal: bigint; sumaQty: bigint; motivo: string }>();
+  for (const e of entradas) {
+    const sku = normalizarSku(e.sku);
+    if (!sku || e.costoCentavos <= 0n) continue;
+    const qty = BigInt(e.qty !== undefined && e.qty > 0 ? Math.trunc(e.qty) : 1);
+    const prev = porSku.get(sku);
+    if (!prev) {
+      porSku.set(sku, { sumaSubtotal: e.costoCentavos * qty, sumaQty: qty, motivo: e.motivo });
+    } else {
+      prev.sumaSubtotal += e.costoCentavos * qty;
+      prev.sumaQty += qty;
+    }
+  }
+  const out: Array<{ sku: string; costoCentavos: bigint; motivo: string }> = [];
+  for (const [sku, acc] of porSku.entries()) {
+    const costo = (acc.sumaSubtotal + acc.sumaQty / 2n) / acc.sumaQty;
+    if (costo > 0n) out.push({ sku, costoCentavos: costo, motivo: acc.motivo });
+  }
+  return out;
+}
+
+export async function escribirCostosCompraEnTx(
+  tx: TenantTx,
+  entradas: readonly CostoCompraEntrada[],
+  creadoPor: string,
+  ahora: Date,
+): Promise<number> {
+  const consolidados = consolidarCostosCompra(entradas);
+  if (consolidados.length === 0) return 0;
+  const skus = consolidados.map((c) => c.sku);
+  const existentes = await tx
+    .select({ sku: products.sku, precioCentavos: products.precioCentavos })
+    .from(products)
+    .where(dondeTenant(products.tenantId, inArray(products.sku, skus)));
+  const precioPorSku = new Map<string, bigint>();
+  for (const p of existentes) {
+    precioPorSku.set(normalizarSku(p.sku), BigInt(p.precioCentavos));
+  }
+  const filas: Array<ReturnType<typeof filaConTenant<{
+    sku: string;
+    costoCentavos: bigint;
+    precioVigenteCentavos: bigint;
+    motivo: string;
+    creadoPor: string;
+    createdAt: Date;
+  }>>> = [];
+  for (const c of consolidados) {
+    const precioVigente = precioPorSku.get(c.sku);
+    if (precioVigente === undefined) continue;
+    filas.push(
+      filaConTenant({
+        sku: c.sku,
+        costoCentavos: c.costoCentavos,
+        precioVigenteCentavos: precioVigente,
+        motivo: c.motivo,
+        creadoPor,
+        createdAt: ahora,
+      }),
+    );
+  }
+  if (filas.length === 0) return 0;
+  await tx.insert(costHistory).values(filas);
+  return filas.length;
+}
+
+export function espejarCostosCompraEnMemoria(
+  entradas: readonly CostoCompraEntrada[],
+  creadoPor: string,
+  ahoraIso: string,
+): number {
+  const consolidados = consolidarCostosCompra(entradas);
+  if (consolidados.length === 0) return 0;
+  const preciosMem = crearAlmacenPrecios();
+  const productosMem = crearAlmacenProductos();
+  const lista = crearListaCostHistory();
+  let insertados = 0;
+  for (const c of consolidados) {
+    const precioDirecto = preciosMem.obtener(c.sku);
+    let precioVigente = precioDirecto !== undefined ? BigInt(precioDirecto) : undefined;
+    if (precioVigente === undefined) {
+      const ficha =
+        productosMem.obtener(c.sku) ??
+        [...productosMem.comoMapaSoloLectura().values()].find((p) => normalizarSku(p.sku) === c.sku);
+      if (ficha) precioVigente = BigInt(ficha.precioCentavos);
+    }
+    if (precioVigente === undefined) continue;
+    lista.agregar({
+      id: nuevoIdCostoMemoria(),
+      sku: c.sku,
+      costoCentavos: c.costoCentavos,
+      precioVigenteCentavos: precioVigente,
+      motivo: c.motivo,
+      creadoPor,
+      createdAt: ahoraIso,
+    });
+    insertados++;
+  }
+  return insertados;
+}
+
 export interface PreciosIngresoInput {
   readonly sku: string;
   readonly costoCentavos: number;
