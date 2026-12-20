@@ -1,0 +1,6 @@
+{
+  "tag": "0076_catalog_master_products",
+  "fecha": "2026-12-20",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase: tablas catalog_master_products y catalog_master_off, índices catalog_master_products_ean_idx y catalog_master_off_ean_idx, y fila en drizzle.__drizzle_migrations con hash 63114990256b9ca97533cf75abe75f86cd3019d06a8771c8a464a9d8fc1718af."
+}
