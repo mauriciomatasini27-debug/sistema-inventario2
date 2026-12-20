@@ -153,3 +153,35 @@ export function recomendarPrecio(insumos: InsumosRecomendacion): Recomendacion {
     advertencias: Object.freeze(advertencias),
   });
 }
+
+export interface RecomendacionConFallback {
+  readonly recomendacion: Recomendacion;
+  readonly usoFallbackMarkup: boolean;
+}
+
+export function recomendarPrecioConFallback(
+  insumos: InsumosRecomendacion & { readonly markupDefectoBp: number },
+): RecomendacionConFallback {
+  const base = recomendarPrecio(insumos);
+  if (base.estado !== "datos_insuficientes" || insumos.costoCentavos <= 0n || insumos.markupDefectoBp <= 0) {
+    return Object.freeze({ recomendacion: base, usoFallbackMarkup: false });
+  }
+  const paso = insumos.pasoCentavos ?? PASO_DEFECTO;
+  const precioBrutoCentavos = dividirMitadArriba(
+    insumos.costoCentavos * BigInt(10_000 + insumos.markupDefectoBp),
+    10_000n,
+  );
+  const precioSugeridoCentavos = redondearArriba(precioBrutoCentavos, paso);
+  return Object.freeze({
+    usoFallbackMarkup: true,
+    recomendacion: Object.freeze({
+      ...base,
+      precioBrutoCentavos,
+      precioSugeridoCentavos,
+      advertencias: Object.freeze([
+        ...base.advertencias,
+        "Estimado con el recargo por defecto hasta juntar ventas en caja.",
+      ]),
+    }),
+  });
+}

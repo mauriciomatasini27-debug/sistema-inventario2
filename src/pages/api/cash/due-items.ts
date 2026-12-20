@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { crearVencimiento, esMedioValido, listarVencimientos, obtenerVencimiento, pagarVencimiento } from "../../../lib/repos/caja.js";
+import { es_categoria_caja, type CategoriaCaja } from "../../../modules/cash/caja.js";
 import { vencimientosAAvisar } from "../../../modules/cash/vencimientos.js";
 import type { Medio } from "../../../lib/validation.js";
 
@@ -23,7 +24,7 @@ export const GET: APIRoute = async ({ url }) => {
     if (!d) return Response.json({ error: "desconocido" }, { status: 404 });
     if (d.estado === "pagada") return Response.json({ error: "ya pagada" }, { status: 409 });
     return Response.json({
-      precarga: { concepto: d.concepto, monto_centavos: Number(d.montoCentavos), metodo: "Efectivo", categoria_id: "vencimiento", origen: `vencimiento:${d.id}` },
+      precarga: { concepto: d.concepto, monto_centavos: Number(d.montoCentavos), metodo: "Efectivo", categoria_id: d.categoriaId ?? "vencimiento", origen: `vencimiento:${d.id}` },
     });
   }
   const ahora = Date.now();
@@ -48,11 +49,23 @@ export const POST: APIRoute = async ({ request }) => {
   } catch {
     return Response.json({ error: "json invalido" }, { status: 422 });
   }
-  const parsed = z.object({ concepto: z.string().min(1).max(200), vence_el: z.string().datetime(), monto_centavos: z.number().int().min(1) }).safeParse(body);
+  const parsed = z.object({ concepto: z.string().min(1).max(200), vence_el: z.string().datetime(), monto_centavos: z.number().int().min(1), categoria_id: z.string().min(1).max(40).optional() }).safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
+  let categoriaId: CategoriaCaja | undefined;
+  if (parsed.data.categoria_id !== undefined) {
+    if (!es_categoria_caja(parsed.data.categoria_id)) {
+      return Response.json({ error: "categoria_id invalida" }, { status: 422 });
+    }
+    categoriaId = parsed.data.categoria_id;
+  }
   let d: Awaited<ReturnType<typeof crearVencimiento>>;
   try {
-    d = await crearVencimiento({ concepto: parsed.data.concepto, venceEl: parsed.data.vence_el, montoCentavos: parsed.data.monto_centavos });
+    d = await crearVencimiento({
+      concepto: parsed.data.concepto,
+      venceEl: parsed.data.vence_el,
+      montoCentavos: parsed.data.monto_centavos,
+      ...(categoriaId !== undefined ? { categoriaId } : {}),
+    });
   } catch (e) {
     if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
     throw e;

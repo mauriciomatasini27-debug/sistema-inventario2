@@ -1,10 +1,11 @@
 import { and, eq, gte, lt } from "drizzle-orm";
 import { sales } from "../../db/schema.js";
+import { cashReversals } from "../../db/schema-caja.js";
 import { saleReturns } from "../../db/schema-tickets.js";
 import { leerVarEntorno } from "../env.js";
 import { dbVivaTenant } from "../server-db.js";
 import { dondeTenant } from "../tenant-scope.js";
-import { crearListaMovimientos } from "./_almacen.js";
+import { crearAlmacenReversiones, crearListaMovimientos } from "./_almacen.js";
 import { listarProductos } from "./catalogo.js";
 import { listarMovimientosCaja } from "./movimientos-caja.js";
 import { leerResumenPanel } from "./panel.js";
@@ -59,8 +60,10 @@ async function leerMovimientosYVentas90d(ahora: Date): Promise<{
   const db = dbVivaTenant();
   if (!db) {
     const { datos } = await leerResumenPanel(ahora);
+    const revertidosMem = crearAlmacenReversiones().comoMapaSoloLectura();
     const movsMem: MovimientoEgreso90d[] = crearListaMovimientos()
       .listar()
+      .filter((m) => !revertidosMem.has(m.id))
       .map((m) => ({
         tipo: m.tipo,
         categoriaId: m.categoria_id ?? m.origen,
@@ -75,7 +78,7 @@ async function leerMovimientosYVentas90d(ahora: Date): Promise<{
     };
   }
 
-  const [ventasFilas, devolucionesFilas, cajaFilas] = await Promise.all([
+  const [ventasFilas, devolucionesFilas, cajaFilas, reversionesFilas] = await Promise.all([
     db
       .select({ total: sales.totalCentavos, ocurrido: sales.clientOccurredAt })
       .from(sales)
@@ -85,18 +88,26 @@ async function leerMovimientosYVentas90d(ahora: Date): Promise<{
       .from(saleReturns)
       .innerJoin(sales, eq(saleReturns.saleId, sales.id))
       .where(dondeTenant(sales.tenantId, and(gte(saleReturns.createdAt, instanteDesde), lt(saleReturns.createdAt, instanteHasta)))),
-    listarMovimientosCaja(db),
+    listarMovimientosCaja(db, { tipo: "rango_egresos", desde: instanteDesde, hasta: instanteHasta }),
+    db
+      .select({ revierteA: cashReversals.revierteA })
+      .from(cashReversals)
+      .where(dondeTenant(cashReversals.tenantId)),
   ]);
+
+  const revertidos = new Set(reversionesFilas.map((r) => r.revierteA));
 
   return {
     ventas: ventasFilas.map((f) => ({ totalCentavos: f.total, ocurridoEn: f.ocurrido })),
     devoluciones: devolucionesFilas.map((f) => ({ montoCentavos: f.monto, ocurridoEn: f.ocurrido })),
-    movimientos: cajaFilas.map((f) => ({
-      tipo: f.tipo,
-      categoriaId: f.categoriaId,
-      montoCentavos: f.montoCentavos,
-      ocurridoEn: f.createdAt,
-    })),
+    movimientos: cajaFilas
+      .filter((f) => !revertidos.has(f.id))
+      .map((f) => ({
+        tipo: f.tipo,
+        categoriaId: f.categoriaId,
+        montoCentavos: f.montoCentavos,
+        ocurridoEn: f.createdAt,
+      })),
     fuente: "db",
   };
 }

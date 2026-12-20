@@ -1215,6 +1215,7 @@ function filaAVencimiento(f: FilaVencimiento): VencimientoCaja {
     venceEl: f.venceEl.toISOString(),
     montoCentavos: f.montoCentavos.toString(),
     estado: f.estado,
+    categoriaId: f.categoriaId,
     avisadoEl: f.avisadoEl ? f.avisadoEl.toISOString() : null,
     pagadoEl: f.pagadoEl ? f.pagadoEl.toISOString() : null,
     cashMovementId: f.cashMovementId,
@@ -1304,9 +1305,13 @@ export async function marcarAvisados(ids: string[], ahoraIso: string): Promise<s
   }
 }
 
-export async function crearVencimiento(input: { concepto: string; venceEl: string; montoCentavos: number }): Promise<VencimientoCaja> {
+export async function crearVencimiento(input: { concepto: string; venceEl: string; montoCentavos: number; categoriaId?: CategoriaCaja }): Promise<VencimientoCaja> {
+  const categoriaId: CategoriaCaja = input.categoriaId ?? "vencimiento";
+  if (!es_categoria_caja(categoriaId)) {
+    throw new Error(`categoria_id fuera del catalogo de caja: ${String(categoriaId)}`);
+  }
   const id = randomUUID();
-  const d: VencimientoCaja = { id, concepto: input.concepto, venceEl: input.venceEl, montoCentavos: String(input.montoCentavos), estado: "pendiente" };
+  const d: VencimientoCaja = { id, concepto: input.concepto, venceEl: input.venceEl, montoCentavos: String(input.montoCentavos), estado: "pendiente", categoriaId };
   const vencimientos = crearAlmacenVencimientosCaja();
   const db = dbVivaTenant();
   if (!db) {
@@ -1316,7 +1321,7 @@ export async function crearVencimiento(input: { concepto: string; venceEl: strin
   try {
     await db
       .insert(cashDueItems)
-      .values(filaConTenant({ id, concepto: d.concepto, venceEl: new Date(d.venceEl), montoCentavos: BigInt(d.montoCentavos), estado: "pendiente" }));
+      .values(filaConTenant({ id, concepto: d.concepto, venceEl: new Date(d.venceEl), montoCentavos: BigInt(d.montoCentavos), estado: "pendiente", categoriaId }));
     vencimientos.guardar(id, d);
     return d;
   } catch (e) {
@@ -1389,6 +1394,7 @@ export async function pagarVencimiento(input: { id: string; key: string; metodo?
         if (!existentes[0]) return { status: 404 as const, error: "desconocido" };
         return { status: 409 as const, error: "ya_pagado" };
       }
+      const categoriaId: CategoriaCaja = es_categoria_caja(fila.categoriaId) ? fila.categoriaId : "vencimiento";
       const movId = randomUUID();
       await insertarMovimientosCaja(tx, [{
         id: movId,
@@ -1396,7 +1402,7 @@ export async function pagarVencimiento(input: { id: string; key: string; metodo?
         idempotencyKey: input.key,
         tipo: "egreso",
         metodo,
-        categoriaId: "vencimiento",
+        categoriaId,
         origen: `vencimiento:${input.id}`,
         montoCentavos: fila.montoCentavos,
       }]);
@@ -1409,12 +1415,14 @@ export async function pagarVencimiento(input: { id: string; key: string; metodo?
     if (salida.status !== 200) return salida;
     const pagada = { ...filaAVencimiento(salida.fila), cashMovementId: salida.egresoId };
     vencimientos.guardar(input.id, pagada);
+    const categoriaMem: CategoriaCaja = es_categoria_caja(salida.fila.categoriaId) ? salida.fila.categoriaId : "vencimiento";
     movimientos.agregar({
       id: salida.egresoId,
       tipo: "egreso",
       metodo,
       monto_centavos: salida.fila.montoCentavos.toString(),
       origen: `vencimiento:${input.id}`,
+      categoria_id: categoriaMem,
       idempotency_key: input.key,
       ocurrido_en: ahoraIso,
     });
@@ -1438,7 +1446,8 @@ function pagarVencimientoMemoria(
   if (!d) return { status: 404, error: "desconocido" };
   if (d.estado === "pagada") return { status: 409, error: "ya_pagado" };
   const ahoraIso = new Date().toISOString();
-  const mov = { id: randomUUID(), tipo: "egreso" as const, metodo: input.metodo, monto_centavos: d.montoCentavos, origen: `vencimiento:${input.id}`, idempotency_key: input.key, ocurrido_en: ahoraIso };
+  const categoriaId: CategoriaCaja = d.categoriaId && es_categoria_caja(d.categoriaId) ? d.categoriaId : "vencimiento";
+  const mov = { id: randomUUID(), tipo: "egreso" as const, metodo: input.metodo, monto_centavos: d.montoCentavos, origen: `vencimiento:${input.id}`, categoria_id: categoriaId, idempotency_key: input.key, ocurrido_en: ahoraIso };
   movimientos.agregar(mov);
   vencimientos.guardar(input.id, { ...d, estado: "pagada", pagadoEl: ahoraIso, cashMovementId: mov.id });
   return { status: 200, id: input.id, egresoId: mov.id };
