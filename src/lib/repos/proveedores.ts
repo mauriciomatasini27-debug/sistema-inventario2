@@ -1,7 +1,8 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { purchaseOrderLines, purchaseOrders, suppliers } from "../../db/schema-proveedores.js";
 import { dbVivaTenant, intentarLeer, type TenantDb } from "../server-db.js";
+import { escribirCostosCompraEnTx, espejarCostosCompraEnMemoria, type CostoCompraEntrada } from "./precios.js";
 import {
   crearAlmacenOrderVistos,
   crearAlmacenPurchaseOrders,
@@ -246,6 +247,7 @@ export async function cerrarOrdenRepo(input: CerrarOrdenRepoInput): Promise<Cerr
     const r = cerrarOrden(enMemoria, input.quien, input.ahoraIso);
     if (!r.ok) return { ok: false, codigo: "NO_VALIDA", error: r.error };
     ordenes.guardar(input.orderId, r.orden);
+    espejarCostosCompraEnMemoria(costosDesdeOrden(r.orden), input.quien, input.ahoraIso);
     return { ok: true, orderId: r.orden.id, estado: r.orden.estado, fuente: "memoria" };
   }
 
@@ -254,9 +256,11 @@ export async function cerrarOrdenRepo(input: CerrarOrdenRepoInput): Promise<Cerr
     if (!base) return { ok: false, codigo: "INEXISTENTE", error: "orden inexistente" };
     const r = cerrarOrden(base, input.quien, input.ahoraIso);
     if (!r.ok) return { ok: false, codigo: "NO_VALIDA", error: r.error };
-    await persistirCierre(db, r.orden);
+    const cerradaAhora = await persistirCierre(db, r.orden, input.quien, input.ahoraIso);
+    if (!cerradaAhora) return { ok: false, codigo: "NO_VALIDA", error: "orden ya cerrada" };
     ordenVistos.guardar(r.orden.idempotencyKey, r.orden);
     ordenes.guardar(r.orden.id, r.orden);
+    espejarCostosCompraEnMemoria(costosDesdeOrden(r.orden), input.quien, input.ahoraIso);
     return { ok: true, orderId: r.orden.id, estado: r.orden.estado, fuente: "db" };
   } catch (e) {
     ordenes.anteFalloPersistencia(e);
@@ -264,6 +268,7 @@ export async function cerrarOrdenRepo(input: CerrarOrdenRepoInput): Promise<Cerr
     const r = cerrarOrden(enMemoria, input.quien, input.ahoraIso);
     if (!r.ok) return { ok: false, codigo: "NO_VALIDA", error: r.error };
     ordenes.guardar(input.orderId, r.orden);
+    espejarCostosCompraEnMemoria(costosDesdeOrden(r.orden), input.quien, input.ahoraIso);
     return { ok: true, orderId: r.orden.id, estado: r.orden.estado, fuente: "memoria" };
   }
 }
@@ -307,46 +312,76 @@ async function reconstruirOrden(db: TenantDb, orderId: string): Promise<Purchase
   const lineas = await db
     .select()
     .from(purchaseOrderLines)
-    .where(eq(purchaseOrderLines.orderId, head.id));
+    .where(dondeTenant(purchaseOrderLines.tenantId, eq(purchaseOrderLines.orderId, head.id)));
   return dominioDeFilas(head, lineas);
 }
 
-async function persistirCierre(db: TenantDb, orden: PurchaseOrder): Promise<void> {
-  const tocadas = await db
-    .update(purchaseOrders)
-    .set({ estado: orden.estado, cerradoEn: orden.cerradoEn ? new Date(orden.cerradoEn) : null })
-    .where(dondeTenant(purchaseOrders.tenantId, eq(purchaseOrders.idempotencyKey, orden.idempotencyKey)))
-    .returning({ id: purchaseOrders.id });
-  if (tocadas[0]) return;
-  const filas = await db
-    .insert(purchaseOrders)
-    .values(
-      filaConTenant({
-        idempotencyKey: orden.idempotencyKey,
-        supplierCuit: orden.supplierCuit,
-        estado: orden.estado,
-        totalCentavos: orden.totalCentavos,
-        creadoPor: orden.creadoPor,
-      }),
-    )
-    .onConflictDoNothing({ target: [purchaseOrders.tenantId, purchaseOrders.idempotencyKey] })
-    .returning({ id: purchaseOrders.id });
-  const fila = filas[0];
-  if (!fila) {
-    await db
+function costosDesdeOrden(orden: PurchaseOrder): CostoCompraEntrada[] {
+  return orden.lineas
+    .filter((l) => l.costoCentavos > 0n && l.qty > 0)
+    .map((l) => ({
+      sku: l.sku,
+      costoCentavos: l.costoCentavos,
+      qty: l.qty,
+      motivo: `oc ${orden.id}`,
+    }));
+}
+
+async function persistirCierre(
+  db: TenantDb,
+  orden: PurchaseOrder,
+  quien: string,
+  ahoraIso: string,
+): Promise<boolean> {
+  const ahora = new Date(ahoraIso);
+  return db.transaction(async (tx) => {
+    const tocadas = await tx
       .update(purchaseOrders)
-      .set({ estado: orden.estado, cerradoEn: orden.cerradoEn ? new Date(orden.cerradoEn) : null })
-      .where(dondeTenant(purchaseOrders.tenantId, eq(purchaseOrders.idempotencyKey, orden.idempotencyKey)));
-    return;
-  }
-  await db.insert(purchaseOrderLines).values(
-    orden.lineas.map((l) =>
-      filaConTenant({
-        orderId: fila.id,
-        sku: l.sku,
-        qty: l.qty,
-        costoCentavos: l.costoCentavos,
-      }),
-    ),
-  );
+      .set({ estado: orden.estado, cerradoEn: orden.cerradoEn ? new Date(orden.cerradoEn) : ahora })
+      .where(
+        dondeTenant(
+          purchaseOrders.tenantId,
+          and(eq(purchaseOrders.idempotencyKey, orden.idempotencyKey), eq(purchaseOrders.estado, "abierta")),
+        ),
+      )
+      .returning({ id: purchaseOrders.id });
+    if (tocadas[0]) {
+      await escribirCostosCompraEnTx(tx, costosDesdeOrden(orden), quien, ahora);
+      return true;
+    }
+    const existente = await tx
+      .select({ id: purchaseOrders.id })
+      .from(purchaseOrders)
+      .where(dondeTenant(purchaseOrders.tenantId, eq(purchaseOrders.idempotencyKey, orden.idempotencyKey)))
+      .limit(1);
+    if (existente[0]) return false;
+    const filas = await tx
+      .insert(purchaseOrders)
+      .values(
+        filaConTenant({
+          idempotencyKey: orden.idempotencyKey,
+          supplierCuit: orden.supplierCuit,
+          estado: orden.estado,
+          cerradoEn: orden.cerradoEn ? new Date(orden.cerradoEn) : ahora,
+          totalCentavos: orden.totalCentavos,
+          creadoPor: orden.creadoPor,
+        }),
+      )
+      .onConflictDoNothing({ target: [purchaseOrders.tenantId, purchaseOrders.idempotencyKey] })
+      .returning({ id: purchaseOrders.id });
+    const fila = filas[0];
+    if (!fila) return false;
+    await tx.insert(purchaseOrderLines).values(
+      orden.lineas.map((l) =>
+        filaConTenant({
+          orderId: fila.id,
+          sku: l.sku,
+          qty: l.qty,
+          costoCentavos: l.costoCentavos,
+        }),
+      ),
+    );
+    await escribirCostosCompraEnTx(tx, costosDesdeOrden(orden), quien, ahora);
+    return true;
+  });
 }

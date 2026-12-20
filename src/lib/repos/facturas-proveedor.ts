@@ -57,6 +57,7 @@ import {
 } from "../../db/schema-proveedores.js";
 import { registrarEgresoEnTx } from "./caja.js";
 import type { TxCaja } from "./movimientos-caja.js";
+import { escribirCostosCompraEnTx, espejarCostosCompraEnMemoria, type CostoCompraEntrada } from "./precios.js";
 
 // PERS2-S14 (ADR-0057): borradores, confirmacion, descarte, matching, cuenta
 // corriente y pagos a proveedores. DB primero via dbVivaTenant(); solo en
@@ -80,8 +81,26 @@ export interface IngestaBorradorInput {
   readonly nombreProveedor?: string | undefined;
   readonly fechaTexto?: string | undefined;
   readonly totalTexto?: string | undefined;
+  readonly items?: ReadonlyArray<ItemBorrador> | undefined;
   readonly fotoPendiente: boolean;
   readonly ahoraIso: string;
+}
+
+function costosDesdeFactura(factura: Factura): CostoCompraEntrada[] {
+  if (factura.tipo !== "factura") return [];
+  const out: CostoCompraEntrada[] = [];
+  for (const it of factura.items) {
+    if (it.sku === null || it.cantidad < 1 || it.subtotalCentavos <= 0n) continue;
+    const costo = it.subtotalCentavos / BigInt(it.cantidad);
+    if (costo <= 0n) continue;
+    out.push({
+      sku: it.sku,
+      costoCentavos: costo,
+      qty: it.cantidad,
+      motivo: `factura ${factura.id}`,
+    });
+  }
+  return out;
 }
 
 // Ingesta FP (foto bot -> OCR sugerencia). Borrador MUTABLE; clave repetida
@@ -98,6 +117,7 @@ export async function ingerirBorradorRepo(input: IngestaBorradorInput): Promise<
     ...(input.nombreProveedor !== undefined ? { nombreProveedor: input.nombreProveedor } : {}),
     ...(input.fechaTexto !== undefined ? { fechaTexto: input.fechaTexto } : {}),
     ...(input.totalTexto !== undefined ? { totalTexto: input.totalTexto } : {}),
+    ...(input.items !== undefined ? { items: input.items } : {}),
     fotoPendiente: input.fotoPendiente,
     ahoraIso: input.ahoraIso,
     vistos: borradorVistos.comoMapaSoloLectura(),
@@ -261,6 +281,7 @@ export async function confirmarBorradorRepo(input: {
         .update(supplierDrafts)
         .set({ estado: "confirmada", confirmadoPor: input.quien, facturaId: fila.id })
         .where(dondeTenant(supplierDrafts.tenantId, eq(supplierDrafts.idempotencyKey, r.borrador.idempotencyKey)));
+      await escribirCostosCompraEnTx(tx, costosDesdeFactura(r.factura), input.quien, new Date(input.ahoraIso));
       // Cierre durable dentro de la misma tx: solo si sigue abierta. Si la
       // cerro otro camino entre el matching y aca, la factura queda igual y
       // el motivo lo dice (el perdedor de una carrera revierte todo: ve el
@@ -307,6 +328,7 @@ export async function confirmarBorradorRepo(input: {
     borradores.guardar(r.borrador.id, r.borrador);
     borradorVistos.guardar(r.borrador.idempotencyKey, r.borrador);
     facturasProv.guardar(r.factura.id, r.factura);
+    espejarCostosCompraEnMemoria(costosDesdeFactura(r.factura), input.quien, input.ahoraIso);
     if (m) escribirLogMemoria(m.log, vinculadaId, matchLog);
     if (vinculadaId) {
       const cerrada = ocs.obtener(vinculadaId) ?? (await leerOrdenCompleta(db, vinculadaId));
@@ -413,6 +435,7 @@ function confirmarEnMemoria(
   mem.borradores.guardar(borrador.id, borrador);
   mem.borradorVistos.guardar(borrador.idempotencyKey, borrador);
   mem.facturasProv.guardar(factura.id, factura);
+  espejarCostosCompraEnMemoria(costosDesdeFactura(factura), quien, ahoraIso);
   let vinculo: { order_id: string } | null = null;
   let vinculoMotivo = "borrador sin cuit o total";
   let matchIntentos = 0;
@@ -1041,6 +1064,7 @@ export async function confirmarBorradorOcrRepo(input: {
     borradores.guardar(r.borrador.id, r.borrador);
     borradorVistos.guardar(r.borrador.idempotencyKey, r.borrador);
     facturasProv.guardar(r.factura.id, r.factura);
+    espejarCostosCompraEnMemoria(costosDesdeFactura(r.factura), input.quien, input.ahoraIso);
   };
   const db = dbVivaTenant();
   if (!db) {
@@ -1049,32 +1073,45 @@ export async function confirmarBorradorOcrRepo(input: {
   }
   try {
     const filaDraft = await asegurarFilaBorrador(db, base);
-    const ins = await db
-      .insert(supplierInvoices)
-      .values(filaConTenant({
-        idempotencyKey: r.factura.idempotencyKey,
-        draftId: filaDraft.id,
-        supplierCuit: r.factura.supplierCuit,
-        nombreProveedor: r.factura.nombreProveedor,
-        tipo: r.factura.tipo,
-        fechaIso: r.factura.fechaIso,
-        totalCentavos: r.factura.totalCentavos,
-        items: itemsADb(r.factura.items),
-        compensatoriaDe: null,
-        creadoPor: r.factura.creadoPor,
-        createdAt: new Date(r.factura.creadoEn),
-      }))
-      .onConflictDoNothing({ target: [supplierInvoices.tenantId, supplierInvoices.idempotencyKey] })
-      .returning({ id: supplierInvoices.id });
-    const fila = ins[0];
-    if (!fila) return { status: 409, error: "borrador ya resuelto (confirmado o descartado)" };
-    await db
-      .update(supplierDrafts)
-      .set({ estado: "confirmada", confirmadoPor: input.quien, facturaId: fila.id })
+    await db.transaction(async (tx) => {
+      const bloq = await tx
+        .select()
+        .from(supplierDrafts)
+        .where(dondeTenant(supplierDrafts.tenantId, eq(supplierDrafts.idempotencyKey, r.borrador.idempotencyKey)))
+        .for("update")
+        .limit(1);
+      if (!bloq[0] || bloq[0].estado !== "pendiente") throw RESUELTO;
+      const ins = await tx
+        .insert(supplierInvoices)
+        .values(filaConTenant({
+          idempotencyKey: r.factura.idempotencyKey,
+          draftId: filaDraft.id,
+          supplierCuit: r.factura.supplierCuit,
+          nombreProveedor: r.factura.nombreProveedor,
+          tipo: r.factura.tipo,
+          fechaIso: r.factura.fechaIso,
+          totalCentavos: r.factura.totalCentavos,
+          items: itemsADb(r.factura.items),
+          compensatoriaDe: null,
+          creadoPor: r.factura.creadoPor,
+          createdAt: new Date(r.factura.creadoEn),
+        }))
+        .onConflictDoNothing({ target: [supplierInvoices.tenantId, supplierInvoices.idempotencyKey] })
+        .returning({ id: supplierInvoices.id });
+      const fila = ins[0];
+      if (!fila) throw RESUELTO;
+      await tx
+        .update(supplierDrafts)
+        .set({ estado: "confirmada", confirmadoPor: input.quien, facturaId: fila.id })
         .where(dondeTenant(supplierDrafts.tenantId, eq(supplierDrafts.idempotencyKey, r.borrador.idempotencyKey)));
+      await escribirCostosCompraEnTx(tx, costosDesdeFactura(r.factura), input.quien, new Date(input.ahoraIso));
+    });
     espejo();
     return { status: 201, borrador: r.borrador, factura: r.factura, avisoRevisar: r.avisoRevisar };
   } catch (e) {
+    if (e === RESUELTO) {
+      return { status: 409, error: "borrador ya resuelto (confirmado o descartado)" };
+    }
     borradores.anteFalloPersistencia(e);
     espejo();
     return { status: 201, borrador: r.borrador, factura: r.factura, avisoRevisar: r.avisoRevisar };
