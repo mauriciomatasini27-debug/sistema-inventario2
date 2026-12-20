@@ -64,6 +64,14 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   <section class="card" id="alta-producto-card">
     <h2>Agregar producto</h2>
     <p class="estado">Nombre obligatorio. El código de producto se toma del campo de arriba; si no ponés uno, generamos un código interno.</p>
+    <div class="fila">
+      <label>Buscar en catálogo nacional (opcional)
+        <input id="maestro-buscar-q" type="search" maxlength="100" autocomplete="off" placeholder="Ej. Coca-Cola, Taragüi, Ayudín…" />
+      </label>
+      <button id="maestro-buscar-btn" type="button" class="btn-secundario">Buscar</button>
+    </div>
+    <div class="estado" id="maestro-buscar-estado" role="status"></div>
+    <ul class="lista" id="maestro-buscar-lista" hidden></ul>
     <form id="alta-producto-form">
       <div class="fila">
         <label>Nombre
@@ -1163,26 +1171,111 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     }
   });
 
-  const abrirAltaConCodigo = (codigo: string) => {
+  const abrirAltaConCodigo = (
+    codigo: string,
+    sugerencia?: { nombre: string; por_peso?: boolean },
+  ) => {
     elegirAccion("agregar");
     ponerCodigo(codigo);
+    if (sugerencia) {
+      const campoNombre = $("alta-nombre") as HTMLInputElement | null;
+      if (campoNombre) campoNombre.value = sugerencia.nombre;
+      if (porPesoCheck && typeof sugerencia.por_peso === "boolean") {
+        porPesoCheck.checked = sugerencia.por_peso;
+        pintarAvisoPorPeso();
+      }
+    }
     $("alta-producto-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    $("alta-nombre")?.focus();
+    if (sugerencia) {
+      $("alta-precio")?.focus();
+    } else {
+      $("alta-nombre")?.focus();
+    }
   };
 
-  const mostrarDesconocidoConAlta = (estado: HTMLElement, codigo: string) => {
+  const mostrarDesconocidoConAlta = (
+    estado: HTMLElement,
+    codigo: string,
+    sugerencia?: { nombre: string; por_peso?: boolean },
+  ) => {
     const efecto = efectoCodigoDesconocido();
     estado.replaceChildren();
-    estado.append(efecto.mensaje + " ");
+    estado.append(
+      sugerencia ? `Encontrado en catálogo nacional: «${sugerencia.nombre}». ` : efecto.mensaje + " ",
+    );
     // STOCK-S2 [rol]: el alta por código desconocido no pide crear_productos;
     // el alta al vuelo crea el producto sin chequear rol, igual que en /venta.
     if (!efecto.crearProducto) return;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "Crear producto con este código";
-    btn.addEventListener("click", () => abrirAltaConCodigo(codigo));
+    btn.textContent = sugerencia ? "Cargar con datos sugeridos" : "Crear producto con este código";
+    btn.addEventListener("click", () => abrirAltaConCodigo(codigo, sugerencia));
     estado.appendChild(btn);
   };
+
+  const buscarEnCatalogoNacional = async () => {
+    const input = $("maestro-buscar-q") as HTMLInputElement | null;
+    const estado = $("maestro-buscar-estado");
+    const lista = $("maestro-buscar-lista");
+    if (!input || !estado || !lista) return;
+    const q = input.value.trim();
+    if (q.length < 2) {
+      estado.textContent = "Escribí al menos 2 letras para buscar en el catálogo nacional.";
+      lista.hidden = true;
+      lista.replaceChildren();
+      return;
+    }
+    estado.textContent = "Buscando en catálogo nacional…";
+    try {
+      const r = await fetch("/api/products/maestro?q=" + encodeURIComponent(q));
+      if (!r.ok) {
+        estado.textContent = "No se pudo consultar el catálogo nacional.";
+        return;
+      }
+      const j = (await r.json()) as {
+        items?: Array<{ ean: string; nombre: string; marca: string | null; por_peso?: boolean; fuente?: string }>;
+      };
+      const items = Array.isArray(j.items) ? j.items : [];
+      lista.replaceChildren();
+      if (items.length === 0) {
+        lista.hidden = true;
+        estado.textContent = "Sin coincidencias en el catálogo nacional.";
+        return;
+      }
+      let incluyeOff = false;
+      for (const item of items) {
+        if (item.fuente === "openfoodfacts") incluyeOff = true;
+        const li = document.createElement("li");
+        const texto = document.createElement("span");
+        texto.textContent = `${item.nombre} (${item.ean}) `;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-secundario";
+        btn.textContent = "Usar";
+        btn.addEventListener("click", () => {
+          abrirAltaConCodigo(item.ean, item);
+          lista.hidden = true;
+          estado.textContent = `Datos cargados desde catálogo nacional (${item.ean}). Completá el precio.`;
+        });
+        li.append(texto, btn);
+        lista.appendChild(li);
+      }
+      lista.hidden = false;
+      estado.textContent = incluyeOff
+        ? `${items.length} resultados · Fuentes: Precios Claros SEPA (CC BY 4.0) y Open Food Facts (ODbL 1.0).`
+        : `${items.length} resultados · Fuente: Precios Claros SEPA (CC BY 4.0).`;
+    } catch (error) {
+      console.warn("[panel/stock] buscar catálogo nacional", error);
+      estado.textContent = "Sin conexión para consultar el catálogo nacional.";
+    }
+  };
+  $("maestro-buscar-btn")?.addEventListener("click", buscarEnCatalogoNacional);
+  $("maestro-buscar-q")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      void buscarEnCatalogoNacional();
+    }
+  });
 
   const ocultarDuplicadoAlta = () => {
     const acciones = $("alta-duplicado-acciones");
@@ -1507,7 +1600,9 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       ejecutarAccion();
       return;
     }
-    if (res.estado === "desconocido") mostrarDesconocidoConAlta($("estado-codigo"), campoCodigo.value);
+    if (res.estado === "desconocido") {
+      mostrarDesconocidoConAlta($("estado-codigo"), campoCodigo.value, res.sugerenciaMaestro);
+    }
   });
 
   let sesion: { cerrar: () => void } | null = null;
@@ -1530,7 +1625,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
         ejecutarAccion();
         return;
       }
-      mostrarDesconocidoConAlta($("estado-codigo"), codigo);
+      mostrarDesconocidoConAlta($("estado-codigo"), codigo, res.estado === "desconocido" ? res.sugerenciaMaestro : undefined);
     } catch (error) {
       console.warn("[panel/stock] cámara", error);
       if (sesion) sesion.cerrar();

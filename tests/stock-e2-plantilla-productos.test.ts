@@ -3,7 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { control, resetStore, store } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
-import { products } from "../src/db/schema.js";
+import { productCodes, products } from "../src/db/schema.js";
 import { tenantProductSeeds } from "../src/db/schema-planes.js";
 import { costHistory, productMarkups } from "../src/db/schema-precios.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
@@ -11,8 +11,10 @@ import {
   PLANTILLAS_PRODUCTOS_RUBRO,
   VERSION_PLANTILLAS_PRODUCTOS_RUBRO,
   plantilla_productos_rubro,
+  skuItemPlantilla,
   skuPlantilla,
 } from "../src/modules/onboarding/plantillas-productos-rubro.js";
+import { validarCodigoProducto } from "../src/lib/repos/codigo-producto.js";
 import {
   leerSiembraProductos,
   registrarSiembraProductos,
@@ -34,85 +36,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const KIOSCO = [
-  "Agua mineral 500 ml",
-  "Gaseosa cola 500 ml",
-  "Gaseosa lima-limón 500 ml",
-  "Jugo en caja 200 ml",
-  "Bebida energizante 473 ml",
-  "Alfajor simple",
-  "Alfajor triple",
-  "Chocolate en barra",
-  "Caramelos surtidos",
-  "Chicles",
-  "Galletitas dulces",
-  "Galletitas saladas",
-  "Papas fritas 80 g",
-  "Cigarrillos (atado de 20)",
-  "Encendedor",
-  "Pañuelitos descartables",
-  "Pilas AA",
-];
-
-const ALMACEN = [
-  "Yerba mate 1 kg",
-  "Azúcar 1 kg",
-  "Harina 000 1 kg",
-  "Arroz 1 kg",
-  "Fideos secos 500 g",
-  "Aceite de girasol 1,5 l",
-  "Leche 1 l",
-  "Huevos (docena)",
-  "Pan lactal",
-  "Puré de tomate 520 g",
-  "Sal fina 500 g",
-  "Café molido 250 g",
-  "Té en saquitos (caja de 25)",
-  "Galletitas de agua",
-  "Lavandina 1 l",
-  "Detergente 750 ml",
-  "Papel higiénico (4 rollos)",
-  "Jabón de tocador",
-];
-
-const DESPENSA = [
-  "Yerba mate 1 kg",
-  "Azúcar 1 kg",
-  "Harina 000 1 kg",
-  "Arroz 1 kg",
-  "Fideos secos 500 g",
-  "Polenta 500 g",
-  "Lentejas 400 g",
-  "Aceite de girasol 1,5 l",
-  "Atún en lata",
-  "Puré de tomate 520 g",
-  "Mermelada 454 g",
-  "Dulce de leche 400 g",
-  "Leche 1 l",
-  "Manteca 200 g",
-  "Queso cremoso (kg)",
-  "Fiambre (kg)",
-  "Galletitas de agua",
-];
-
-const LIBRERIA = [
-  "Cuaderno tapa dura 48 hojas",
-  "Cuaderno espiral A4",
-  "Repuesto de hojas rayadas",
-  "Lapicera azul",
-  "Lapicera negra",
-  "Lápiz negro HB",
-  "Goma de borrar",
-  "Sacapuntas",
-  "Regla 30 cm",
-  "Plasticola 90 g",
-  "Tijera escolar",
-  "Resaltador",
-  "Carpeta N° 3",
-  "Folios (paquete de 10)",
-  "Cinta adhesiva",
-  "Fotocopia simple",
-];
+const NOMBRE_AGUA = "Villavicencio Agua Mineral Natural 500 ml";
+const EAN_AGUA = "7790315000446";
+const NOMBRE_ALFAJOR = "Guaymallén Alfajor Dulce de Leche 38 g";
+const EAN_ALFAJOR = "77980229";
+const NOMBRE_PILAS = "Duracell Pila Alcalina AA Optimum x 4 un";
+const EAN_PILAS = "0041333041339";
 
 function modoSingleSinDb() {
   delete process.env.TENANT_MODE;
@@ -172,8 +101,8 @@ function enviarPlantilla(body: Record<string, unknown>, plano?: string) {
 }
 
 describe("STOCK-S6 plantilla de productos por rubro", () => {
-  it("espeja las listas exactas de cada rubro y deja otro vacío", () => {
-    expect(VERSION_PLANTILLAS_PRODUCTOS_RUBRO).toBe("v1");
+  it("espeja los rubros v2 con EAN-13/EAN-8 válidos y deja otro vacío", () => {
+    expect(VERSION_PLANTILLAS_PRODUCTOS_RUBRO).toBe("v2");
     expect(Object.keys(PLANTILLAS_PRODUCTOS_RUBRO).sort()).toEqual([
       "almacen",
       "despensa",
@@ -181,10 +110,16 @@ describe("STOCK-S6 plantilla de productos por rubro", () => {
       "libreria",
       "otro",
     ]);
-    expect(plantilla_productos_rubro("kiosco").productos).toEqual(KIOSCO);
-    expect(plantilla_productos_rubro("almacen").productos).toEqual(ALMACEN);
-    expect(plantilla_productos_rubro("despensa").productos).toEqual(DESPENSA);
-    expect(plantilla_productos_rubro("libreria").productos).toEqual(LIBRERIA);
+    for (const rubro of ["kiosco", "almacen", "despensa", "libreria"]) {
+      const p = plantilla_productos_rubro(rubro);
+      expect(p.items.length, rubro).toBeGreaterThanOrEqual(11);
+      expect(p.productos, rubro).toEqual(p.items.map((i) => i.nombre));
+      for (const item of p.items) {
+        expect(item.ean, item.nombre).toBeTruthy();
+        expect(validarCodigoProducto(item.ean).ok, `${rubro}:${item.ean}`).toBe(true);
+        expect(skuItemPlantilla(item)).toBe(item.ean);
+      }
+    }
     expect(plantilla_productos_rubro("otro").productos).toEqual([]);
     expect(plantilla_productos_rubro("sin-plantilla").productos).toEqual([]);
   });
@@ -217,32 +152,35 @@ describe("STOCK-S8/S9 repo en memoria", () => {
     resetStore();
   });
 
-  it("crea solo los elegidos sin precio y con origen plantilla_rubro", async () => {
-    const r = await sembrarProductosRubro("t-1", "kiosco", ["Agua mineral 500 ml", "Alfajor simple"]);
+  it("crea solo los elegidos sin precio, con EAN en códigos, sector y origen plantilla_rubro", async () => {
+    const r = await sembrarProductosRubro("t-1", "kiosco", [NOMBRE_AGUA, NOMBRE_ALFAJOR]);
 
     expect(r).toEqual({ ok: true, cantidad: 2 });
-    expect([...store.productos.keys()].sort()).toEqual(["PLT-AGUA-MINERAL-500-ML", "PLT-ALFAJOR-SIMPLE"]);
-    expect(store.productos.get("PLT-AGUA-MINERAL-500-ML")).toMatchObject({
-      nombre: "Agua mineral 500 ml",
+    expect([...store.productos.keys()].sort()).toEqual([EAN_AGUA, EAN_ALFAJOR].sort());
+    expect(store.productos.get(EAN_AGUA)).toMatchObject({
+      nombre: NOMBRE_AGUA,
       precioCentavos: 0,
       origen: "plantilla_rubro",
+      sector: "bebidas",
+      controlaVencimiento: true,
     });
-    expect(store.stock.get("PLT-AGUA-MINERAL-500-ML")).toBe(0);
-    expect(store.prices.get("PLT-AGUA-MINERAL-500-ML")).toBe(0);
+    expect(store.codigos.get(EAN_AGUA)).toBe(EAN_AGUA);
+    expect(store.stock.get(EAN_AGUA)).toBe(0);
+    expect(store.prices.get(EAN_AGUA)).toBe(0);
     expect(await leerSiembraProductos("t-1")).toBe(true);
   });
 
   it("no vuelve a sembrar y responde YA_SEMBRADO", async () => {
-    expect((await sembrarProductosRubro("t-1", "kiosco", ["Agua mineral 500 ml"])).ok).toBe(true);
-    expect(await sembrarProductosRubro("t-1", "kiosco", ["Alfajor simple"])).toEqual({
+    expect((await sembrarProductosRubro("t-1", "kiosco", [NOMBRE_AGUA])).ok).toBe(true);
+    expect(await sembrarProductosRubro("t-1", "kiosco", [NOMBRE_ALFAJOR])).toEqual({
       ok: false,
       codigo: "YA_SEMBRADO",
     });
-    expect(store.productos.has("PLT-ALFAJOR-SIMPLE")).toBe(false);
+    expect(store.productos.has(EAN_ALFAJOR)).toBe(false);
   });
 
   it("rechaza un nombre fuera de la plantilla sin crear ni registrar nada", async () => {
-    expect(await sembrarProductosRubro("t-1", "kiosco", ["Agua mineral 500 ml", "Producto inventado"])).toEqual({
+    expect(await sembrarProductosRubro("t-1", "kiosco", [NOMBRE_AGUA, "Producto inventado"])).toEqual({
       ok: false,
       codigo: "NOMBRE_FUERA_DE_PLANTILLA",
     });
@@ -259,7 +197,7 @@ describe("STOCK-S8/S9 repo en memoria", () => {
 
   it("registrarSiembraProductos es idempotente y leerSiembraProductos la recuerda", async () => {
     expect(await leerSiembraProductos("t-1")).toBe(false);
-    await registrarSiembraProductos("t-1", { rubro: "kiosco", version: "v1", cantidad: 3 });
+    await registrarSiembraProductos("t-1", { rubro: "kiosco", version: "v2", cantidad: 3 });
     expect(await leerSiembraProductos("t-1")).toBe(true);
     expect(await leerSiembraProductos("t-2")).toBe(false);
   });
@@ -282,12 +220,12 @@ describe("STOCK-S7/S8 GET y POST /api/stock/plantilla", () => {
 
     const get = await pedirPlantilla(plano);
     expect(get.status).toBe(200);
-    expect(await get.json()).toMatchObject({ rubro: "kiosco", version: "v1", sembrado: false });
+    expect(await get.json()).toMatchObject({ rubro: "kiosco", version: "v2", sembrado: false });
 
-    const post = await enviarPlantilla({ nombres: ["Agua mineral 500 ml"] }, plano);
+    const post = await enviarPlantilla({ nombres: [NOMBRE_AGUA] }, plano);
     expect(post.status).toBe(200);
     expect(await post.json()).toEqual({ ok: true, cantidad: 1 });
-    expect(store.productos.has("PLT-AGUA-MINERAL-500-ML")).toBe(true);
+    expect(store.productos.has(EAN_AGUA)).toBe(true);
   });
 
   it("el Dueño ve el rubro, la versión y las sugerencias sin sembrar", async () => {
@@ -299,8 +237,8 @@ describe("STOCK-S7/S8 GET y POST /api/stock/plantilla", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
       rubro: "kiosco",
-      version: "v1",
-      productos: KIOSCO,
+      version: "v2",
+      productos: plantilla_productos_rubro("kiosco").productos,
       sembrado: false,
     });
   });
@@ -309,14 +247,14 @@ describe("STOCK-S7/S8 GET y POST /api/stock/plantilla", () => {
     comercio();
     const plano = sesion("g-1", "t-1");
 
-    const post = await enviarPlantilla({ nombres: ["Agua mineral 500 ml", "Pilas AA"] }, plano);
+    const post = await enviarPlantilla({ nombres: [NOMBRE_AGUA, NOMBRE_PILAS] }, plano);
     expect(post.status).toBe(200);
     expect(await post.json()).toEqual({ ok: true, cantidad: 2 });
 
     const get = (await (await pedirPlantilla(plano)).json()) as { sembrado: boolean };
     expect(get.sembrado).toBe(true);
-    expect(store.productos.has("PLT-AGUA-MINERAL-500-ML")).toBe(true);
-    expect(store.productos.has("PLT-PILAS-AA")).toBe(true);
+    expect(store.productos.has(EAN_AGUA)).toBe(true);
+    expect(store.productos.has(EAN_PILAS)).toBe(true);
   });
 
   it("un nombre fuera de la plantilla responde 422 y una segunda siembra 409", async () => {
@@ -324,17 +262,17 @@ describe("STOCK-S7/S8 GET y POST /api/stock/plantilla", () => {
     const plano = sesion("g-1", "t-1");
 
     expect((await enviarPlantilla({ nombres: ["Producto inventado"] }, plano)).status).toBe(422);
-    expect((await enviarPlantilla({ nombres: ["Agua mineral 500 ml"] }, plano)).status).toBe(200);
-    expect((await enviarPlantilla({ nombres: ["Agua mineral 500 ml"] }, plano)).status).toBe(409);
+    expect((await enviarPlantilla({ nombres: [NOMBRE_AGUA] }, plano)).status).toBe(200);
+    expect((await enviarPlantilla({ nombres: [NOMBRE_AGUA] }, plano)).status).toBe(409);
   });
 
   it("un cuerpo inválido responde 422", async () => {
     comercio();
     const plano = sesion("g-1", "t-1");
 
-    expect((await enviarPlantilla({ nombres: "Agua mineral 500 ml" }, plano)).status).toBe(422);
+    expect((await enviarPlantilla({ nombres: NOMBRE_AGUA }, plano)).status).toBe(422);
     expect((await enviarPlantilla({ nombres: [""] }, plano)).status).toBe(422);
-    expect((await enviarPlantilla({ nombres: Array.from({ length: 101 }, () => "Agua mineral 500 ml") }, plano)).status).toBe(422);
+    expect((await enviarPlantilla({ nombres: Array.from({ length: 101 }, () => NOMBRE_AGUA) }, plano)).status).toBe(422);
   });
 
   it("con rubro otro no muestra sugerencias y permite descartarlas", async () => {
@@ -342,7 +280,7 @@ describe("STOCK-S7/S8 GET y POST /api/stock/plantilla", () => {
     const plano = sesion("g-1", "t-1");
 
     const get = await pedirPlantilla(plano);
-    expect(await get.json()).toEqual({ rubro: "otro", version: "v1", productos: [], sembrado: false });
+    expect(await get.json()).toEqual({ rubro: "otro", version: "v2", productos: [], sembrado: false });
 
     expect((await enviarPlantilla({ nombres: [] }, plano)).status).toBe(200);
     const despues = (await (await pedirPlantilla(plano)).json()) as { sembrado: boolean };
@@ -352,8 +290,8 @@ describe("STOCK-S7/S8 GET y POST /api/stock/plantilla", () => {
 
 const hayPG = Boolean(process.env.PG_TEST_URL_A && process.env.PG_TEST_URL_B);
 const sufijoPG = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`.replace(/[^a-z0-9]/g, "").slice(0, 10);
-const skuAgua = "PLT-AGUA-MINERAL-500-ML";
-const skuAlfajor = "PLT-ALFAJOR-SIMPLE";
+const skuAgua = EAN_AGUA;
+const skuAlfajor = EAN_ALFAJOR;
 const skusPrueba = [skuAgua, skuAlfajor];
 
 describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
@@ -368,6 +306,7 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
     fijarMulti();
     await conTenant("tenant-a", async () => {
       const db = getTenantDb();
+      await db.delete(productCodes).where(inArray(productCodes.sku, skusPrueba));
       await db.delete(products).where(inArray(products.sku, skusPrueba));
       await db.delete(tenantProductSeeds).where(eq(tenantProductSeeds.tenantId, "tenant-a"));
     });
@@ -390,17 +329,18 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
     fijarMulti();
 
     const r = await conTenant("tenant-a", () =>
-      sembrarProductosRubro("tenant-a", "kiosco", ["Agua mineral 500 ml", "Alfajor simple"]),
+      sembrarProductosRubro("tenant-a", "kiosco", [NOMBRE_AGUA, NOMBRE_ALFAJOR]),
     );
     expect(r).toEqual({ ok: true, cantidad: 2 });
 
     const estado = await conTenant("tenant-a", async () => {
       const db = getTenantDb();
       const prods = await db.select().from(products).where(inArray(products.sku, skusPrueba));
+      const cods = await db.select().from(productCodes).where(inArray(productCodes.sku, skusPrueba));
       const seeds = await db.select().from(tenantProductSeeds).where(eq(tenantProductSeeds.tenantId, "tenant-a"));
       const markups = await db.select().from(productMarkups).where(inArray(productMarkups.sku, skusPrueba));
       const costos = await db.select().from(costHistory).where(inArray(costHistory.sku, skusPrueba));
-      return { prods, seeds, markups, costos };
+      return { prods, cods, seeds, markups, costos };
     });
 
     expect(estado.prods).toHaveLength(2);
@@ -409,6 +349,8 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
       expect(p.stockActual).toBe(0);
       expect(p.origen).toBe("plantilla_rubro");
     }
+    expect(estado.cods).toHaveLength(2);
+    expect(estado.cods.map((c) => c.codigo).sort()).toEqual([EAN_AGUA, EAN_ALFAJOR].sort());
     // PRECIOS-01-T6: la plantilla no arrastra costo ni markup por defecto.
     expect(estado.markups).toHaveLength(2);
     for (const m of estado.markups) {
@@ -416,7 +358,7 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
     }
     expect(estado.costos).toHaveLength(0);
     expect(estado.seeds).toHaveLength(1);
-    expect(estado.seeds[0]).toMatchObject({ rubro: "kiosco", plantillaVersion: "v1", cantidad: 2 });
+    expect(estado.seeds[0]).toMatchObject({ rubro: "kiosco", plantillaVersion: "v2", cantidad: 2 });
   });
 
   it("sobrevive un reinicio y no vuelve a sembrar", async () => {
@@ -425,7 +367,7 @@ describe.skipIf(!hayPG)("STOCK-S8/S9 multi con PG: seeds y productos", () => {
 
     expect(await conTenant("tenant-a", () => leerSiembraProductos("tenant-a"))).toBe(true);
     expect(
-      await conTenant("tenant-a", () => sembrarProductosRubro("tenant-a", "kiosco", ["Agua mineral 500 ml"])),
+      await conTenant("tenant-a", () => sembrarProductosRubro("tenant-a", "kiosco", [NOMBRE_AGUA])),
     ).toEqual({ ok: false, codigo: "YA_SEMBRADO" });
   });
 

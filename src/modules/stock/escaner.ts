@@ -11,9 +11,21 @@ export type CodigoDeTenant = {
   readonly tenantId: string;
 };
 
+export type SugerenciaMaestro = {
+  readonly ean: string;
+  readonly nombre: string;
+  readonly marca: string | null;
+  readonly descripcion_completa: string | null;
+  readonly sector: string;
+  readonly contenido_neto: string | null;
+  readonly controla_vencimiento: boolean;
+  readonly por_peso: boolean;
+  readonly fuente: string;
+};
+
 export type ResolucionEscaneo =
   | { readonly estado: "encontrado"; readonly sku: string }
-  | { readonly estado: "desconocido" }
+  | { readonly estado: "desconocido"; readonly sugerenciaMaestro?: SugerenciaMaestro }
   | { readonly estado: "vacio" };
 
 export type EfectoTecla = { readonly buscar: boolean; readonly abrirCamara: false };
@@ -129,6 +141,27 @@ function productosDe(body: unknown): { sku: string }[] {
   return out;
 }
 
+function sugerenciaMaestroDe(body: unknown): SugerenciaMaestro | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const alta = (body as { alta_corta?: unknown }).alta_corta;
+  if (!alta || typeof alta !== "object") return undefined;
+  const s = (alta as { sugerencia_maestro?: unknown }).sugerencia_maestro;
+  if (!s || typeof s !== "object") return undefined;
+  const obj = s as Record<string, unknown>;
+  if (typeof obj.ean !== "string" || typeof obj.nombre !== "string") return undefined;
+  return {
+    ean: obj.ean,
+    nombre: obj.nombre,
+    marca: typeof obj.marca === "string" ? obj.marca : null,
+    descripcion_completa: typeof obj.descripcion_completa === "string" ? obj.descripcion_completa : null,
+    sector: typeof obj.sector === "string" ? obj.sector : "general",
+    contenido_neto: typeof obj.contenido_neto === "string" ? obj.contenido_neto : null,
+    controla_vencimiento: Boolean(obj.controla_vencimiento),
+    por_peso: Boolean(obj.por_peso),
+    fuente: typeof obj.fuente === "string" ? obj.fuente : "curado",
+  };
+}
+
 // STOCK-E4: primero el catálogo de este tenant, después el código guardado,
 // y al final el SKU exacto. Un parecido por nombre no alcanza.
 export async function resolverLectura(args: {
@@ -147,19 +180,26 @@ export async function resolverLectura(args: {
   );
   if (local.estado !== "desconocido") return local;
   try {
+    let sugerenciaMaestro: SugerenciaMaestro | undefined;
     const porCodigo = await args.fetch("/api/products?codigo=" + encodeURIComponent(args.raw.trim()));
     if (porCodigo.ok) {
+      const cuerpoCodigo = await porCodigo.json();
       const resuelto = resolverEscaneo(
-        codigosDesdeRespuesta(productosDe(await porCodigo.json()), args.tenantId, args.raw),
+        codigosDesdeRespuesta(productosDe(cuerpoCodigo), args.tenantId, args.raw),
         args.tenantId,
         args.raw,
       );
       if (resuelto.estado !== "desconocido") return resuelto;
+      sugerenciaMaestro = sugerenciaMaestroDe(cuerpoCodigo);
     }
     const porNombre = await args.fetch("/api/products?q=" + encodeURIComponent(args.raw.trim()));
-    if (!porNombre.ok) return { estado: "desconocido" };
+    if (!porNombre.ok) {
+      return sugerenciaMaestro ? { estado: "desconocido", sugerenciaMaestro } : { estado: "desconocido" };
+    }
     const exactos = productosConSkuExacto(productosDe(await porNombre.json()), args.raw);
-    return resolverEscaneo(codigosDesdeRespuesta(exactos, args.tenantId, args.raw), args.tenantId, args.raw);
+    const porSku = resolverEscaneo(codigosDesdeRespuesta(exactos, args.tenantId, args.raw), args.tenantId, args.raw);
+    if (porSku.estado !== "desconocido") return porSku;
+    return sugerenciaMaestro ? { estado: "desconocido", sugerenciaMaestro } : { estado: "desconocido" };
   } catch {
     return { estado: "desconocido" };
   }

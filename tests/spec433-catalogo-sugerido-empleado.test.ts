@@ -4,7 +4,7 @@ import { ctx } from "./helpers/ctx.js";
 import { resetStore } from "../src/lib/store.js";
 import { conTenant } from "../src/lib/tenant-mode.js";
 import { getTenantDb } from "../src/lib/db.js";
-import { products } from "../src/db/schema.js";
+import { productCodes, products } from "../src/db/schema.js";
 import { tenantProductSeeds } from "../src/db/schema-planes.js";
 import { empleadoConSesion, sesionDe, tenantConMiembro } from "./helpers/alta-catalogo.js";
 import { GET as getPlantilla, POST as postPlantilla } from "../src/pages/api/stock/plantilla.js";
@@ -12,8 +12,8 @@ import { GET as getPlantilla, POST as postPlantilla } from "../src/pages/api/sto
 const hayPG = Boolean(process.env.PG_TEST_URL_A && process.env.PG_TEST_URL_B);
 const TENANT = "emp433-a";
 const OTRO_TENANT = "emp433-b";
-const SKU = "PLT-PILAS-AA";
-const NOMBRE = "Pilas AA";
+const SKU = "0041333041339";
+const NOMBRE = "Duracell Pila Alcalina AA Optimum x 4 un";
 
 function fijarMulti(): void {
   process.env.TENANT_MODE = "multi";
@@ -42,6 +42,7 @@ async function limpiar(): Promise<void> {
   fijarMulti();
   await conTenant(TENANT, async () => {
     const db = getTenantDb();
+    await db.delete(productCodes).where(eq(productCodes.sku, SKU));
     await db.delete(products).where(eq(products.sku, SKU));
     await db.delete(tenantProductSeeds).where(eq(tenantProductSeeds.tenantId, TENANT));
   });
@@ -71,7 +72,7 @@ describe.skipIf(!hayPG)("spec 433 US 4: catálogo sugerido para Empleado, HTTP +
 
     const get = await pedir(plano, TENANT);
     expect(get.status).toBe(200);
-    expect(await get.json()).toMatchObject({ rubro: "kiosco", version: "v1", sembrado: false });
+    expect(await get.json()).toMatchObject({ rubro: "kiosco", version: "v2", sembrado: false });
 
     const post = await sembrar(plano, TENANT);
     expect(post.status).toBe(200);

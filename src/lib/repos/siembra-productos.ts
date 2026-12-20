@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { products } from "../../db/schema.js";
+import { productCodes, products } from "../../db/schema.js";
 import { tenantProductSeeds } from "../../db/schema-planes.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { tenantActual, tenantPorDefecto } from "../tenant-mode.js";
@@ -13,15 +13,17 @@ import {
 import {
   VERSION_PLANTILLAS_PRODUCTOS_RUBRO,
   plantilla_productos_rubro,
-  skuPlantilla,
+  skuItemPlantilla,
 } from "../../modules/onboarding/plantillas-productos-rubro.js";
 import {
+  crearAlmacenCodigos,
   crearAlmacenPrecios,
   crearAlmacenProductos,
   crearAlmacenStock,
+  guardarMetaCodigoMemoria,
   type FichaCatalogo,
 } from "./_almacen.js";
-import { espejarPreciosAltaEnMemoria, escribirPreciosAltaEnTx } from "./precios.js";
+import { espejarPreciosAltaEnMemoria, escribirPreciosAltaBatchEnTx } from "./precios.js";
 
 // PRD-STOCK-01 STOCK-S8/S9 (ADR-0107): siembra del catálogo de productos por
 // plantilla de rubro, espejo de siembra-ubicaciones.ts. Sin base resoluble
@@ -115,14 +117,24 @@ export async function sembrarProductosRubro(
   rubro: string,
   nombresElegidos: readonly string[],
 ): Promise<SembrarProductosResultado> {
-  const permitidos = new Set(plantilla_productos_rubro(rubro).productos);
+  const itemsPorNombre = new Map(plantilla_productos_rubro(rubro).items.map((item) => [item.nombre, item]));
   const nombres = [...new Set(nombresElegidos.map((n) => n.trim()).filter((n) => n.length > 0))];
-  if (nombres.some((n) => !permitidos.has(n))) {
+  if (nombres.some((n) => !itemsPorNombre.has(n))) {
     return { ok: false, codigo: "NOMBRE_FUERA_DE_PLANTILLA" };
   }
   if (await leerSiembraProductos(tenantId)) return { ok: false, codigo: "YA_SEMBRADO" };
 
-  const filas = nombres.map((nombre) => ({ sku: skuPlantilla(nombre), nombre }));
+  const filas = nombres.map((nombre) => {
+    const item = itemsPorNombre.get(nombre)!;
+    return {
+      sku: skuItemPlantilla(item),
+      nombre: item.nombre,
+      ean: item.ean?.trim().toUpperCase() ?? null,
+      sector: item.sector,
+      controlaVencimiento: item.controlaVencimiento,
+      porPeso: item.porPeso ?? false,
+    };
+  });
   const db = dbDe(tenantId);
   if (db) {
     // La fila de seeds se inserta primero: si otra pestaña ganó la carrera,
@@ -155,6 +167,9 @@ export async function sembrarProductosRubro(
                 nombre: f.nombre,
                 precioCentavos: 0n,
                 stockActual: 0,
+                sector: f.sector,
+                controlaVencimiento: f.controlaVencimiento,
+                porPeso: f.porPeso,
                 origen: "plantilla_rubro",
                 tenantId: tidFila,
               })),
@@ -162,21 +177,36 @@ export async function sembrarProductosRubro(
             .onConflictDoNothing({ target: [products.tenantId, products.sku] })
             .returning({ sku: products.sku });
           creados = insertados.length;
+          const skusInsertados = new Set(insertados.map((i) => i.sku));
+          const codigosAInsertar = filas
+            .filter((f) => f.ean !== null && skusInsertados.has(f.sku))
+            .map((f) => ({
+              tenantId: tidFila,
+              codigo: f.ean!,
+              sku: f.sku,
+              padre: null,
+              tipo: "unidad",
+              multiplicador: 1,
+            }));
+          if (codigosAInsertar.length > 0) {
+            await tx
+              .insert(productCodes)
+              .values(codigosAInsertar)
+              .onConflictDoNothing({ target: [productCodes.tenantId, productCodes.codigo] });
+          }
           // PRECIOS-01-T6 [rol]: la plantilla nace manual y sin costo; el default recién se pre-carga al completar el precio.
           const ahora = new Date();
-          for (const insertado of insertados) {
-            await escribirPreciosAltaEnTx(
-              tx,
-              {
-                sku: insertado.sku,
-                precioCentavos: 0,
-                modoPrecio: "manual",
-                creadoPor: "plantilla_rubro",
-                motivo: "plantilla_rubro",
-              },
-              ahora,
-            );
-          }
+          await escribirPreciosAltaBatchEnTx(
+            tx,
+            insertados.map((insertado) => ({
+              sku: insertado.sku,
+              precioCentavos: 0,
+              modoPrecio: "manual" as const,
+              creadoPor: "plantilla_rubro",
+              motivo: "plantilla_rubro",
+            })),
+            ahora,
+          );
         }
         await tx.update(tenantProductSeeds).set({ cantidad: creados }).where(eq(tenantProductSeeds.tenantId, tenantId));
         return creados;
@@ -197,6 +227,7 @@ export async function sembrarProductosRubro(
   const catalogo = crearAlmacenProductos();
   const existencias = crearAlmacenStock();
   const precios = crearAlmacenPrecios();
+  const codigos = crearAlmacenCodigos();
   let creados = 0;
   for (const fila of filas) {
     if (catalogo.contiene(fila.sku)) continue;
@@ -205,15 +236,20 @@ export async function sembrarProductosRubro(
       nombre: fila.nombre,
       precioCentavos: 0,
       origen: "plantilla_rubro",
-      sector: "general",
+      sector: fila.sector,
       locationId: null,
       archivado: false,
-      controlaVencimiento: false,
+      controlaVencimiento: fila.controlaVencimiento,
+      porPeso: fila.porPeso,
       estado: "activo",
       minStock: null,
       reorderQty: null,
     };
     catalogo.guardar(fila.sku, ficha);
+    if (fila.ean) {
+      codigos.guardar(fila.ean, fila.sku);
+      guardarMetaCodigoMemoria(fila.ean, { tipo: "unidad", multiplicador: 1 });
+    }
     if (!existencias.contiene(fila.sku)) existencias.guardar(fila.sku, 0);
     precios.guardar(fila.sku, 0);
     espejarPreciosAltaEnMemoria({

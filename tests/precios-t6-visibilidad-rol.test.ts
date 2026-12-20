@@ -235,10 +235,10 @@ describe("T6 #543 · plantilla por rubro sin default", () => {
   });
 
   it("los productos sembrados nacen con precio 0, modo manual y sin costo ni markup", async () => {
-    const r = await sembrarProductosRubro("t6-plantilla", "kiosco", ["Agua mineral 500 ml"]);
+    const r = await sembrarProductosRubro("t6-plantilla", "kiosco", ["Villavicencio Agua Mineral Natural 500 ml"]);
     expect(r).toEqual({ ok: true, cantidad: 1 });
 
-    const sku = "PLT-AGUA-MINERAL-500-ML";
+    const sku = "7790315000446";
     expect(store.productos.get(sku)?.precioCentavos).toBe(0);
     expect(store.prices.get(sku)).toBe(0);
     expect(store.productMarkups.get(sku)).toMatchObject({
