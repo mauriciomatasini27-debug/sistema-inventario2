@@ -336,11 +336,14 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   }
 
   function pintarBotones(v) {
-    const etiquetaAccion = v.plan_id
-      ? "Cambiar plan"
-      : v.prueba?.prueba_vencida
-        ? "Elegir plan y pagar"
-        : "Suscribirse";
+    const enPrueba = Boolean(v.prueba?.en_prueba || v.prueba?.prueba_vencida);
+    const etiquetaAccion = v.prueba?.prueba_vencida
+      ? "Elegir plan y pagar"
+      : v.prueba?.en_prueba
+        ? "Suscribirse"
+        : v.plan_id
+          ? "Cambiar plan"
+          : "Suscribirse";
     const abrirCambio = $("plan-abrir-cambio");
     if (abrirCambio) abrirCambio.textContent = etiquetaAccion;
     texto("hoja-plan-cambio-titulo", etiquetaAccion);
@@ -359,6 +362,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
         planActualId: v.plan_id ?? null,
         precioActualArs: typeof v.precio_mensual_ars === "number" ? v.precio_mensual_ars : null,
         destino: plan,
+        enPrueba,
       });
       const boton = document.createElement("button");
       boton.type = "button";
@@ -457,8 +461,15 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       bloquearBotones(false);
       return;
     }
-    toast.success(v.efecto === "sin_cambio" ? "Cambio de plan cancelado." : "Cambio de plan programado.");
+    toast.success(
+      v.efecto === "sin_cambio"
+        ? "Cambio de plan cancelado."
+        : v.efecto === "inmediato"
+          ? "Plan actualizado."
+          : "Cambio de plan programado.",
+    );
     fijarEstadoAccion("", false);
+    hojaCambio.cerrar();
     await cargar();
     bloquearBotones(false);
   }
@@ -492,6 +503,9 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       accion: "Cerrar la cuenta",
     });
     if (!confirmado) return;
+    const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+    if (submitBtn) submitBtn.disabled = true;
+    estado.classList.remove("es-error");
     estado.textContent = "Cerrando…";
     let r;
     try {
@@ -502,7 +516,9 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       });
     } catch (error) {
       console.warn("[panel/plan] cerrar cuenta", error);
+      estado.classList.add("es-error");
       estado.textContent = "Sin conexión con el servidor.";
+      if (submitBtn) submitBtn.disabled = false;
       return;
     }
     const v = await r.json().catch((error) => {
@@ -519,7 +535,20 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       const mensaje = textoError(v.error, r.status);
       if (r.status === 422) mostrarErrores(form, { nombre_comercio: v.error || mensaje });
       toast.error(mensaje);
+      estado.classList.add("es-error");
       estado.textContent = mensaje;
+      if (submitBtn) submitBtn.disabled = false;
+      return;
+    }
+    if (v.mp_pendiente) {
+      const aviso =
+        "Cuenta cerrada, pero no pudimos confirmar la baja en Mercado Pago. Escribinos a soporte para frenar el débito.";
+      toast.error(aviso);
+      estado.classList.add("es-error");
+      estado.textContent = aviso;
+      window.setTimeout(() => {
+        window.location.href = "/";
+      }, 2500);
       return;
     }
     estado.textContent = "Cuenta cerrada. Te mandamos un mail con el detalle.";

@@ -145,7 +145,7 @@ export async function cerrarCuenta(args: {
   try {
     const sub = await leerSuscripcionActiva(t.id);
     if (sub) {
-      if (sub.origen === "mercadopago" && sub.estadoCobro === "pendiente" && sub.proveedorRef && !vistas.has(sub.proveedorRef)) {
+      if (sub.origen === "mercadopago" && sub.estadoCobro !== "cancelada" && sub.proveedorRef && !vistas.has(sub.proveedorRef)) {
         await cancelarPreaprobacionBestEffort(sub.proveedorRef, deps, mpCanceladas, mpPendientes);
       }
       await crearProveedorCobro().cancelar(sub.id);
