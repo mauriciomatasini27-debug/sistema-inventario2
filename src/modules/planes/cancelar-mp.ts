@@ -19,18 +19,34 @@ export async function cancelarPreaprobacionMercadoPago(args: {
   const id = args.preapprovalId;
   // P10-91: las preaprobaciones de ejemplo (COBRO-EJEMPLO) son simuladas, MP no las conoce.
   if (id.startsWith("sim-")) return { ok: true, modo: "simulado", preapprovalId: id };
-  const token = args.accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN");
+  const token = (args.accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN")).trim();
   if (!token) return { ok: false, motivo: "sin_credenciales", preapprovalId: id };
   const fetchFn = args.fetchImpl ?? fetch;
+  const signal =
+    !args.fetchImpl && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(15_000)
+      : undefined;
   try {
     const res = await fetchFn(`${MP_PREAPPROVAL_URL}/${encodeURIComponent(id)}`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ status: "cancelled" }),
+      ...(signal ? { signal } : {}),
     });
-    if (!res.ok) return { ok: false, motivo: "http", preapprovalId: id };
+    if (!res.ok) {
+      let body = "";
+      try {
+        if (typeof res.text === "function") body = (await res.text()).slice(0, 500);
+      } catch {
+        body = "";
+      }
+      console.error("[mp] cancelar_preapproval http", { status: res.status, preapprovalId: id, body });
+      return { ok: false, motivo: "http", preapprovalId: id };
+    }
     return { ok: true, modo: "mercadopago", preapprovalId: id };
-  } catch {
+  } catch (error) {
+    const detalle = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    console.error("[mp] cancelar_preapproval red", { preapprovalId: id, error: detalle });
     return { ok: false, motivo: "red", preapprovalId: id };
   }
 }

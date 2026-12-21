@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { planDe } from "../../../modules/planes/catalogo.js";
 import { leerCatalogo, solicitarSuscripcionPlan } from "../../../lib/repos/planes.js";
@@ -40,7 +41,7 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = suscribirSchema.safeParse(body);
   if (!parsed.success) return jsonError(parsed.error.issues[0]?.message ?? "Datos inválidos.", 422);
 
-  const payerEmail = control.users.get(ctx.googleSub)?.email ?? "";
+  const payerEmail = (control.users.get(ctx.googleSub)?.email ?? "").trim();
   if (!payerEmail) return jsonError("Falta el email del Dueño para el cobro.", 422);
 
   try {
@@ -49,7 +50,8 @@ export const POST: APIRoute = async ({ request }) => {
     if (plan.id === "pro") {
       return jsonError("El Plan Pro es a medida y requiere evaluación previa.", 403);
     }
-    const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
+    const baseWeb = (leerVarEntorno("PUBLIC_APP_URL").trim() || new URL(request.url).origin).replace(/\/+$/, "");
+    const backUrl = `${baseWeb}/panel/ajustes?seccion=plan`;
     const r = await solicitarSuscripcionPlan({
       tenantId,
       planId: plan.id,

@@ -10,7 +10,29 @@ import { leerVarEntorno } from "../../lib/env.js";
 import { planDe, type Catalogo, type PlanId } from "./catalogo.js";
 
 function resolverAccessToken(accessToken?: string): string {
-  return accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN");
+  return (accessToken ?? leerVarEntorno("MP_ACCESS_TOKEN")).trim();
+}
+
+const MP_TIMEOUT_MS = 15_000;
+
+function signalTimeoutMp(fetchImpl?: typeof fetch): AbortSignal | undefined {
+  if (fetchImpl) return undefined;
+  if (typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "function") return undefined;
+  return AbortSignal.timeout(MP_TIMEOUT_MS);
+}
+
+async function leerCuerpoErrorMp(res: Response): Promise<string> {
+  try {
+    if (typeof res.text !== "function") return "";
+    return (await res.text()).slice(0, 500);
+  } catch {
+    return "";
+  }
+}
+
+function logErrorRedMp(op: string, error: unknown, extra: Record<string, unknown> = {}): void {
+  const detalle = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  console.error(`[mp] ${op} red`, { ...extra, error: detalle });
 }
 
 const MP_PREAPPROVAL_URL = "https://api.mercadopago.com/preapproval";
@@ -112,19 +134,36 @@ export async function crearPreaprobacionSuscripcionMp(
   const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
+  const signal = signalTimeoutMp(args.fetchImpl);
   try {
     const res = await fetchFn(MP_PREAPPROVAL_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(cuerpoPreaprobacionMp(args)),
+      ...(signal ? { signal } : {}),
     });
-    if (!res.ok) return { ok: false, motivo: "http" };
+    if (!res.ok) {
+      const body = await leerCuerpoErrorMp(res);
+      console.error("[mp] crear_preapproval http", {
+        status: res.status,
+        planId: args.planId,
+        backUrl: args.backUrl,
+        body,
+      });
+      return { ok: false, motivo: "http" };
+    }
     const data = (await res.json()) as { id?: unknown; init_point?: unknown };
     if (typeof data.id !== "string" || typeof data.init_point !== "string") {
+      console.error("[mp] crear_preapproval respuesta_incompleta", {
+        planId: args.planId,
+        tieneId: typeof data.id === "string",
+        tieneInitPoint: typeof data.init_point === "string",
+      });
       return { ok: false, motivo: "http" };
     }
     return { ok: true, preapprovalId: data.id, initPoint: data.init_point };
-  } catch {
+  } catch (error) {
+    logErrorRedMp("crear_preapproval", error, { planId: args.planId, backUrl: args.backUrl });
     return { ok: false, motivo: "red" };
   }
 }
@@ -145,6 +184,7 @@ export async function actualizarMontoPreaprobacionMp(args: {
   const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales", preapprovalId: id };
   const fetchFn = args.fetchImpl ?? fetch;
+  const signal = signalTimeoutMp(args.fetchImpl);
   try {
     const res = await fetchFn(`${MP_PREAPPROVAL_URL}/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -155,10 +195,21 @@ export async function actualizarMontoPreaprobacionMp(args: {
           transaction_amount: args.montoArs,
         },
       }),
+      ...(signal ? { signal } : {}),
     });
-    if (!res.ok) return { ok: false, motivo: "http", preapprovalId: id };
+    if (!res.ok) {
+      const body = await leerCuerpoErrorMp(res);
+      console.error("[mp] actualizar_preapproval http", {
+        status: res.status,
+        preapprovalId: id,
+        planId: args.planId,
+        body,
+      });
+      return { ok: false, motivo: "http", preapprovalId: id };
+    }
     return { ok: true, modo: "mercadopago", preapprovalId: id };
-  } catch {
+  } catch (error) {
+    logErrorRedMp("actualizar_preapproval", error, { preapprovalId: id, planId: args.planId });
     return { ok: false, motivo: "red", preapprovalId: id };
   }
 }
@@ -209,12 +260,21 @@ async function consultarMp<T>(
   const token = resolverAccessToken(args.accessToken);
   if (!token) return { ok: false, motivo: "sin_credenciales" };
   const fetchFn = args.fetchImpl ?? fetch;
+  const signal = signalTimeoutMp(args.fetchImpl);
   try {
-    const res = await fetchFn(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) return { ok: false, motivo: "http" };
+    const res = await fetchFn(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      ...(signal ? { signal } : {}),
+    });
+    if (!res.ok) {
+      const body = await leerCuerpoErrorMp(res);
+      console.error("[mp] consultar http", { status: res.status, url, body });
+      return { ok: false, motivo: "http" };
+    }
     return { ok: true, datos: (await res.json()) as T };
-  } catch {
+  } catch (error) {
     // P1-91: MP no disponible; el webhook responde 502 para que MP reintente.
+    logErrorRedMp("consultar", error, { url });
     return { ok: false, motivo: "red" };
   }
 }

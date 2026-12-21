@@ -356,6 +356,18 @@ export function mensajeErrorSuscripcionMp(error: unknown, status: number): strin
   return textoError(error, status);
 }
 
+const HOST_CHECKOUT_MP = /(^|\.)mercadopago\.com(\.[a-z]{2})?$/i;
+
+export function esUrlCheckoutMpValida(url: unknown): url is string {
+  if (typeof url !== "string" || url.length === 0) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && HOST_CHECKOUT_MP.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export interface EnlaceErrorPlan {
   readonly href: "/panel/ajustes?seccion=usuarios";
   readonly texto: string;
@@ -379,6 +391,9 @@ export function errorCambioPlan(cuerpo: Record<string, unknown>, status: number)
   }
   if (status === 409 && cuerpo.error === "requiere_cobro") {
     return { mensaje: "Subir de plan necesita el cobro, que todavía no está disponible." };
+  }
+  if (typeof cuerpo.error === "string" && cuerpo.error in MENSAJES_ERROR_SUSCRIPCION) {
+    return { mensaje: MENSAJES_ERROR_SUSCRIPCION[cuerpo.error]! };
   }
   return { mensaje: textoError(cuerpo.error, status) };
 }

@@ -126,13 +126,28 @@ async function procesarPreapproval(
   notificadores: NotificadoresMp,
   requestUrl: string,
 ): Promise<Response> {
+  let ultimoStatus = 0;
+  const fetchConStatus: typeof fetch = async (input, init) => {
+    const res = await fetch(input, init);
+    ultimoStatus = res.status;
+    return res;
+  };
   const r = await procesarPreapprovalMp({
     preapprovalId,
     eventoId,
     origenUrl: requestUrl,
     notificadores,
+    fetchImpl: fetchConStatus,
   });
-  if (!r.ok) return respuestaMpNoDisponible(r.motivo);
+  if (!r.ok) {
+    if (r.motivo === "http" && ultimoStatus === 404) {
+      return Response.json(
+        { tipo: "subscription_preapproval", id: preapprovalId, estado: "no_encontrado" },
+        { status: 200 },
+      );
+    }
+    return respuestaMpNoDisponible(r.motivo, preapprovalId);
+  }
   if (r.duplicado) return Response.json({ duplicado: true, key: r.clave }, { status: 200 });
   return Response.json({ tipo: "subscription_preapproval", id: r.preapprovalId, estado: r.estado });
 }
@@ -213,6 +228,13 @@ async function procesarPagoAutorizado(
   const estado = normalizarEstadoPagoMp(consulta.datos);
   const clave = claveEventoMp("subscription_authorized_payment", pagoId, eventoId, estado);
   const tenantId = preapprovalId ? await tenantIdDePreapproval(preapprovalId) : undefined;
+  const nuevo = await reclamarEventoMp(
+    clave,
+    preapprovalId || pagoId,
+    estado ?? "desconocido",
+    tenantId,
+  );
+  if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
   let resultadoCobro: ResultadoEstadoCobroMp | null = null;
   let preapprovalAnterior: string | null = null;
   let tenantResuelto = tenantId ?? "";
@@ -228,13 +250,6 @@ async function procesarPagoAutorizado(
     preapprovalAnterior = aprobado.preapprovalAnterior;
     tenantResuelto = aprobado.tenantResuelto;
   }
-  const nuevo = await reclamarEventoMp(
-    clave,
-    preapprovalId || pagoId,
-    estado ?? "desconocido",
-    tenantId,
-  );
-  if (!nuevo) return Response.json({ duplicado: true, key: clave }, { status: 200 });
   const montoNumero = consulta.datos.payment?.transaction_amount ?? consulta.datos.transaction_amount;
   if (preapprovalId && estado === "aprobado") {
     await registrarCobroAprobadoEnLedger({
@@ -354,22 +369,34 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
       return Response.json({ error: "json invalido" }, { status: 422 });
     }
 
-    const secreto = leerVarEntorno("MP_WEBHOOK_SECRET");
+    const secreto = leerVarEntorno("MP_WEBHOOK_SECRET").trim();
     const esTest = request.headers.get("x-test") === "true";
     const bypassSinFirma = !secreto && permiteBypassTestMpWebhook() && esTest;
-    const dataId =
-      url.searchParams.get("data.id") ?? idDesdeCuerpoMp(body) ?? dataIdDesdeCuerpoMp(body);
+    const dataIdQuery = url.searchParams.get("data.id")?.trim() || undefined;
+    const dataIdBody = idDesdeCuerpoMp(body) ?? dataIdDesdeCuerpoMp(body);
+    const dataId = dataIdQuery ?? dataIdBody;
 
     if (!secreto && !bypassSinFirma) {
+      console.error("[mp] webhook 401", { codigo: "sin_secreto", dataId: dataId ?? null });
       return Response.json({ error: "sin secreto configurado" }, { status: 401 });
     }
     if (secreto) {
-      const verificacion = verificarFirmaMpWebhook({
-        xSignature: request.headers.get("x-signature"),
-        xRequestId: request.headers.get("x-request-id"),
+      const xSignature = request.headers.get("x-signature");
+      const xRequestId = request.headers.get("x-request-id");
+      let verificacion = verificarFirmaMpWebhook({
+        xSignature,
+        xRequestId,
         dataId,
         secreto,
       });
+      if (!verificacion.ok && verificacion.codigo === "firma_invalida" && !dataIdQuery && dataIdBody) {
+        verificacion = verificarFirmaMpWebhook({
+          xSignature,
+          xRequestId,
+          dataId: undefined,
+          secreto,
+        });
+      }
       if (!verificacion.ok) {
         const error =
           verificacion.codigo === "ts_viejo"
@@ -379,6 +406,13 @@ export function crearPostMpWebhook(deps?: DepsPostMpWebhook): APIRoute {
               : verificacion.codigo === "sin_secreto"
                 ? "sin secreto configurado"
                 : "firma inválida";
+        console.error("[mp] webhook 401", {
+          codigo: verificacion.codigo,
+          tieneSignature: Boolean(xSignature),
+          tieneRequestId: Boolean(xRequestId),
+          tieneDataIdQuery: Boolean(dataIdQuery),
+          dataId: dataId ?? null,
+        });
         registrarErrorWebhookMp({
           clave: `mp:firma:${dataId ?? "sin_id"}`,
           preapprovalId: dataId ?? null,

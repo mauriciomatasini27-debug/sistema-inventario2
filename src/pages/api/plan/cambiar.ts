@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { contarEmpleadosActivos, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
+import { leerVarEntorno } from "../../../lib/env.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { cambioDePlan, planDe, type PlanId } from "../../../modules/planes/catalogo.js";
 import { fechaCambioDePlan, inicioDiaAR, posicionProrrateo } from "../../../modules/planes/ciclo.js";
@@ -142,9 +143,10 @@ export function crearPostPlanCambiar(deps?: DepsPostPlanCambiar): APIRoute {
         });
       }
 
-      const payerEmail = control.users.get(ctx.googleSub)?.email ?? "";
+      const payerEmail = (control.users.get(ctx.googleSub)?.email ?? "").trim();
       if (!payerEmail) return jsonError("Falta el email del Dueño para el cobro.", 422);
-      const backUrl = new URL("/panel/ajustes?seccion=plan", request.url).toString();
+      const baseWeb = (leerVarEntorno("PUBLIC_APP_URL").trim() || new URL(request.url).origin).replace(/\/+$/, "");
+      const backUrl = `${baseWeb}/panel/ajustes?seccion=plan`;
       const mp = await solicitarSuscripcion({
         tenantId,
         planId: destinoId,

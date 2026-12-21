@@ -534,6 +534,62 @@ export async function listarPreapprovalsParaReconciliar(): Promise<PreapprovalPa
       if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
     }
   }
+  const tenantsConCobroResuelto = new Set<string>();
+  const refsYaRegistradas = new Set<string>();
+  for (const s of crearAlmacenSuscripciones().comoMapaSoloLectura().values()) {
+    const sub = memoriaASuscripcion(s);
+    if (sub.origen === "mercadopago" && sub.proveedorRef) {
+      refsYaRegistradas.add(sub.proveedorRef);
+    }
+    if (sub.estado === "activa" && (sub.estadoCobro === "activa" || sub.estadoCobro === "prueba")) {
+      tenantsConCobroResuelto.add(sub.tenantId);
+    }
+  }
+  for (const [preapprovalId, info] of crearAlmacenPreapprovalTenants().comoMapaSoloLectura().entries()) {
+    if (
+      !porId.has(preapprovalId) &&
+      !refsYaRegistradas.has(preapprovalId) &&
+      !tenantsConCobroResuelto.has(info.tenantId)
+    ) {
+      porId.set(preapprovalId, { preapprovalId, tenantId: info.tenantId });
+    }
+  }
+  const dbVinculo = dbPreapprovalVinculo();
+  if (dbVinculo) {
+    try {
+      const activasDb = await dbVinculo
+        .select({ tenantId: subscriptions.tenantId, proveedorRef: subscriptions.proveedorRef })
+        .from(subscriptions)
+        .where(
+          and(
+            eq(subscriptions.estado, "activa"),
+            inArray(subscriptions.estadoCobro, ["activa", "prueba"]),
+          ),
+        );
+      for (const a of activasDb) {
+        tenantsConCobroResuelto.add(a.tenantId);
+        if (a.proveedorRef) refsYaRegistradas.add(a.proveedorRef);
+      }
+      const vinculos = await dbVinculo
+        .select({
+          preapprovalId: mpPreapprovalTenants.preapprovalId,
+          tenantId: mpPreapprovalTenants.tenantId,
+        })
+        .from(mpPreapprovalTenants);
+      for (const v of vinculos) {
+        if (
+          v.preapprovalId &&
+          !porId.has(v.preapprovalId) &&
+          !refsYaRegistradas.has(v.preapprovalId) &&
+          !tenantsConCobroResuelto.has(v.tenantId)
+        ) {
+          porId.set(v.preapprovalId, { preapprovalId: v.preapprovalId, tenantId: v.tenantId });
+        }
+      }
+    } catch {
+      void 0;
+    }
+  }
   return [...porId.values()];
 }
 
@@ -544,6 +600,21 @@ export async function obtenerPreapprovalMpDeTenant(tenantId: string): Promise<st
   }
   for (const [preapprovalId, info] of crearAlmacenPreapprovalTenants().comoMapaSoloLectura().entries()) {
     if (info.tenantId === tenantId) return preapprovalId;
+  }
+  if (RX_UUID.test(tenantId)) {
+    const dbVinculo = dbPreapprovalVinculo();
+    if (dbVinculo) {
+      try {
+        const filas = await dbVinculo
+          .select({ preapprovalId: mpPreapprovalTenants.preapprovalId })
+          .from(mpPreapprovalTenants)
+          .where(eq(mpPreapprovalTenants.tenantId, tenantId))
+          .limit(1);
+        if (filas[0]?.preapprovalId) return filas[0].preapprovalId;
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }
