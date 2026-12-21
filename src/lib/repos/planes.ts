@@ -1,11 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  COSTO_MENSAJE_WA_AR_CENTAVOS,
+  COSTO_OCR_TRIAL_USD_CENTAVOS,
   costoContabilidadBotConsultaUsdCentavos,
+  CUPO_TRIAL_ASISTENTE_IA,
+  CUPO_TRIAL_OCR,
+  CUPO_TRIAL_WHATSAPP,
   PLANES_ARS,
   planDe,
   resolverCatalogo,
   TARIFA_META_USD_FIJADA_EN_PRODUCTO,
+  TECHO_COSTO_TRIAL_USD_CENTAVOS,
   type Catalogo,
   type Feature,
   type PlanCatalogo,
@@ -47,8 +53,9 @@ import {
   crearAlmacenUsoPlanes,
   type SuscripcionPlanes,
 } from "./_almacen.js";
-import { contarConsultasBotDelMes } from "./bot-consultas.js";
-import { fechaAR, type FechaAR } from "../fecha-ar.js";
+import { contarConsultasBotDelMes, contarConsultasBotTotales } from "./bot-consultas.js";
+import { leerCostoIaAcumuladoMemoriaCentavos } from "./ia-uso.js";
+import { fechaAR, mesAR, type FechaAR } from "../fecha-ar.js";
 
 function primerDiaMesSiguienteAR(hoy: FechaAR): FechaAR {
   const anio = Number(hoy.slice(0, 4));
@@ -1113,6 +1120,21 @@ export async function planIncluye(tenantId: string, feature: Feature): Promise<I
   const catalogo = await leerCatalogo();
   const plan = catalogo.find((p) => p.id === activa.planId) ?? null;
   if (!plan) return { incluida: false, cupo: null, planId: activa.planId };
+  if (activa.estadoCobro === "prueba") {
+    if (feature !== "nucleo" && modulosPagosEnMora(activa, Date.now())) {
+      return { incluida: false, cupo: null, planId: plan.id };
+    }
+    if (feature === "facturacion_arca" || !FEATURES_INCLUIDAS_EN_TRIAL.has(feature)) {
+      return { incluida: false, cupo: null, planId: plan.id };
+    }
+    if (feature === "bot_consulta") {
+      return { incluida: true, cupo: CUPO_TRIAL_WHATSAPP, planId: plan.id };
+    }
+    if (feature === "asistente_ia") {
+      return { incluida: true, cupo: CUPO_TRIAL_ASISTENTE_IA, planId: plan.id };
+    }
+    return { incluida: true, cupo: null, planId: plan.id };
+  }
   const incluidaPlan = plan.features[feature] === true;
   if (!incluidaPlan) return { incluida: false, cupo: null, planId: plan.id };
   if (
@@ -1125,7 +1147,7 @@ export async function planIncluye(tenantId: string, feature: Feature): Promise<I
   // P10-110 [fiscal]: la Facturación ARCA no se regala durante la prueba de 14 días ni con cobro cancelado.
   if (
     feature === "facturacion_arca" &&
-    (activa.estadoCobro === "prueba" || activa.estadoCobro === "cancelada")
+    activa.estadoCobro === "cancelada"
   ) {
     return { incluida: false, cupo: null, planId: plan.id };
   }
@@ -1154,9 +1176,31 @@ export async function evaluarCupoConsultaBot(args: {
   }
   const inc = await planIncluye(args.tenantId, "bot_consulta");
   if (!inc.incluida || inc.cupo === null) return { tipo: "seguir" };
-  const usado = await contarConsultasBotDelMes(args.tenantId, args.ahoraMs);
+  const enPrueba = activa?.estadoCobro === "prueba";
+  const usado = enPrueba
+    ? await contarConsultasBotTotales(args.tenantId)
+    : await contarConsultasBotDelMes(args.tenantId, args.ahoraMs);
   const cupo = inc.cupo;
+  if (enPrueba) {
+    const costoTrial = await sumarCostoTecnicoTrialCentavos(args.tenantId);
+    if (costoTrial >= TECHO_COSTO_TRIAL_USD_CENTAVOS) {
+      return {
+        tipo: "agotado",
+        mensaje: "Llegaste al límite de uso incluido en tu prueba gratis. Suscribite desde Ajustes → Plan para seguir operando sin cortes.",
+        usado,
+        cupo,
+      };
+    }
+  }
   if (usado >= cupo) {
+    if (enPrueba) {
+      return {
+        tipo: "agotado",
+        mensaje: `Llegaste al cupo de ${cupo} consultas de WhatsApp de tu prueba gratis. Suscribite desde Ajustes → Plan para seguir operando.`,
+        usado,
+        cupo,
+      };
+    }
     const reinicia_el = primerDiaMesSiguienteAR(fechaAR(args.ahoraMs));
     const mensaje = `Llegaste al cupo de WhatsApp del mes. Se reinicia el ${diaMesTextoAR(reinicia_el)}.`;
     return { tipo: "agotado", mensaje, usado, cupo };
@@ -1606,6 +1650,118 @@ export async function leerUso(args: {
     const v = crearAlmacenUsoPlanes().obtener(claveUso(args.tenantId, args.mes, args.feature));
     return v ? { ...v } : null;
   }
+}
+
+const FEATURES_INCLUIDAS_EN_TRIAL: ReadonlySet<Feature> = new Set<Feature>([
+  "nucleo",
+  "alertas_email",
+  "bot_consulta",
+  "alertas_whatsapp",
+  "bot_rubro",
+  "asistente_ia",
+]);
+
+const FEATURE_OCR_TRIAL = "ocr_trial";
+
+function sumarUsoTotalMemoria(tenantId: string, feature?: string): UsoContado {
+  exigirTenant(tenantId);
+  let usado = 0;
+  let costoCentavos = 0n;
+  for (const [clave, valor] of crearAlmacenUsoPlanes().comoMapaSoloLectura().entries()) {
+    const [t, , feat] = clave.split("|");
+    if (t !== tenantId) continue;
+    if (feature && feat !== feature) continue;
+    usado += valor.usado;
+    costoCentavos += valor.costoCentavos;
+  }
+  return { usado, costoCentavos };
+}
+
+async function leerUsoAcumuladoTenant(tenantId: string, feature?: string): Promise<UsoContado> {
+  exigirTenant(tenantId);
+  const db = dbVivaTenant();
+  if (!db) return sumarUsoTotalMemoria(tenantId, feature);
+  try {
+    const condicion = feature
+      ? and(eq(usageCounters.tenantId, tenantId), eq(usageCounters.feature, feature))
+      : eq(usageCounters.tenantId, tenantId);
+    const filas = await db
+      .select({ usado: usageCounters.usado, costoCentavos: usageCounters.costoCentavos })
+      .from(usageCounters)
+      .where(condicion);
+    let usado = 0;
+    let costoCentavos = 0n;
+    for (const f of filas) {
+      usado += Number(f.usado ?? 0);
+      costoCentavos += BigInt(f.costoCentavos ?? 0n);
+    }
+    return { usado, costoCentavos };
+  } catch (e) {
+    crearAlmacenUsoPlanes().anteFalloPersistencia(e);
+    return sumarUsoTotalMemoria(tenantId, feature);
+  }
+}
+
+export async function sumarCostoTecnicoTrialCentavos(tenantId: string): Promise<bigint> {
+  exigirTenant(tenantId);
+  const [totalUso, consultasWa] = await Promise.all([
+    leerUsoAcumuladoTenant(tenantId),
+    contarConsultasBotTotales(tenantId),
+  ]);
+  const costoWaExtra = TARIFA_META_USD_FIJADA_EN_PRODUCTO
+    ? 0n
+    : BigInt(consultasWa) * COSTO_MENSAJE_WA_AR_CENTAVOS;
+  const costoIaMemoria = dbVivaTenant() ? 0n : await leerCostoIaAcumuladoMemoriaCentavos(tenantId);
+  return totalUso.costoCentavos + costoWaExtra + costoIaMemoria;
+}
+
+export interface ResultadoCupoOcrTrial {
+  readonly permitido: boolean;
+  readonly usado: number;
+  readonly cupo: number | null;
+  readonly mensaje?: string;
+}
+
+export async function evaluarCupoOcrTrial(tenantId: string): Promise<ResultadoCupoOcrTrial> {
+  exigirTenant(tenantId);
+  const activa = await leerSuscripcionActiva(tenantId);
+  if (!activa || activa.estadoCobro !== "prueba") {
+    return { permitido: true, usado: 0, cupo: null };
+  }
+  const [ocrUso, costoTrial] = await Promise.all([
+    leerUsoAcumuladoTenant(tenantId, FEATURE_OCR_TRIAL),
+    sumarCostoTecnicoTrialCentavos(tenantId),
+  ]);
+  if (costoTrial >= TECHO_COSTO_TRIAL_USD_CENTAVOS) {
+    return {
+      permitido: false,
+      usado: ocrUso.usado,
+      cupo: CUPO_TRIAL_OCR,
+      mensaje: "Llegaste al límite de uso incluido en tu prueba gratis. Suscribite desde Ajustes → Plan para seguir cargando comprobantes.",
+    };
+  }
+  if (ocrUso.usado >= CUPO_TRIAL_OCR) {
+    return {
+      permitido: false,
+      usado: ocrUso.usado,
+      cupo: CUPO_TRIAL_OCR,
+      mensaje: `Llegaste al cupo de ${CUPO_TRIAL_OCR} facturas por foto de tu prueba gratis. Suscribite desde Ajustes → Plan para seguir usando OCR.`,
+    };
+  }
+  return { permitido: true, usado: ocrUso.usado, cupo: CUPO_TRIAL_OCR };
+}
+
+export async function registrarUsoOcrTrial(tenantId: string, ahoraMs: number): Promise<void> {
+  exigirTenant(tenantId);
+  const activa = await leerSuscripcionActiva(tenantId);
+  if (!activa || activa.estadoCobro !== "prueba") return;
+  await registrarUso({
+    tenantId,
+    mes: mesAR(ahoraMs),
+    feature: FEATURE_OCR_TRIAL,
+    cantidad: 1,
+    costoCentavos: COSTO_OCR_TRIAL_USD_CENTAVOS,
+  });
 }
 
 export function olvidarPlanesEnMemoria(): void {

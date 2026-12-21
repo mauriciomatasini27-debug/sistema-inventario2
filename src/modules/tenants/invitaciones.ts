@@ -89,6 +89,7 @@ export function decidirAceptacion(input: {
   empleadosActivos?: number | undefined;
   cupoEmpleadosCustom?: number | null | undefined;
   plan?: string | undefined;
+  enPrueba?: boolean | undefined;
   yaEsMiembro?: boolean | undefined;
 }): DecisionAceptacion {
   const ahora = input.ahora ?? new Date();
@@ -105,7 +106,9 @@ export function decidirAceptacion(input: {
   }
   if (input.yaEsMiembro) return { acepta: false, motivo: "miembro_duplicado" };
   if (inv.rol === "empleado") {
-    const cupo = cupoEmpleadosEfectivo(input.plan ?? "basico", input.cupoEmpleadosCustom);
+    const cupo = cupoEmpleadosEfectivo(input.plan ?? "basico", input.cupoEmpleadosCustom, {
+      enPrueba: input.enPrueba,
+    });
     if (cupo !== null) {
       const actuales = input.empleadosActivos !== undefined ? input.empleadosActivos : Math.max(0, input.miembrosActivos - 1);
       if (actuales >= cupo) return { acepta: false, motivo: "cupo_plan" };

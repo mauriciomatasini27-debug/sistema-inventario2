@@ -17,6 +17,7 @@ import { leerVarEntorno } from "../../../lib/env.js";
 import { leerInvitacionPorHash, persistirSesion, persistirUsuario } from "../../../lib/control-db.js";
 import { rehidratarMembresias } from "../../../lib/rehidratar-membresia.js";
 import { notificarAlertaSeguridad } from "../../../lib/alertas-seguridad.js";
+import { leerEnPruebaAdmin } from "../../../lib/admin-db.js";
 
 export const prerender = false;
 
@@ -203,6 +204,12 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
     const yaEs = [...control.memberships.values()].some(
       (m) => m.tenantId === inv.tenantId && m.googleSub === identidad.sub && m.estado === "activo",
     );
+    let enPrueba = false;
+    try {
+      enPrueba = await leerEnPruebaAdmin(inv.tenantId);
+    } catch {
+      enPrueba = false;
+    }
     const d = decidirAceptacion({
       invitacion: {
         tokenHash: inv.tokenHash,
@@ -218,6 +225,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
       ahora,
       miembrosActivos: miembros,
       plan: tenant.plan,
+      enPrueba,
       yaEsMiembro: yaEs,
     });
     if (!d.acepta) {

@@ -1,6 +1,13 @@
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../modules/ia/asistente.js";
 import type { EstadoCobroSuscripcion, OrigenSuscripcion } from "../db/schema-planes.js";
-import type { Catalogo, Feature, PlanEjemplo, PlanId } from "../modules/planes/catalogo.js";
+import {
+  CUPO_TRIAL_ASISTENTE_IA,
+  CUPO_TRIAL_WHATSAPP,
+  type Catalogo,
+  type Feature,
+  type PlanEjemplo,
+  type PlanId,
+} from "../modules/planes/catalogo.js";
 import { evaluarPrueba, type EstadoPrueba } from "../modules/planes/prueba.js";
 import type { FechaAR } from "./fecha-ar.js";
 import { textoError } from "./panel-modulos.js";
@@ -239,7 +246,6 @@ export function vistaPlan(entrada: {
   const usado = Math.max(0, Math.floor(entrada.consultasAsistenteMes));
   const reinicia_el = primerDiaMesSiguiente(entrada.hoy);
   const renovacion = entrada.renovacion ?? null;
-  const whatsapp = medidorWhatsapp(plan, entrada.mensajesWhatsappMes ?? 0, reinicia_el);
   const prueba = estadoPrueba({
     esDemo: entrada.esDemo,
     trialHasta: entrada.trialHasta ?? null,
@@ -253,16 +259,36 @@ export function vistaPlan(entrada: {
       ? entrada.mpInitPointPendiente.trim()
       : null;
   const enPrueba = entrada.estadoCobro === "prueba";
+  const pruebaActivaConPlus = enPrueba && !prueba.vencida && plan !== null;
+  const planEfectivo: PlanEjemplo | null = pruebaActivaConPlus
+    ? {
+        ...plan,
+        features: {
+          ...plan.features,
+          bot_consulta: true,
+          alertas_whatsapp: true,
+          bot_rubro: true,
+          asistente_ia: true,
+          facturacion_arca: false,
+        },
+        cupos: {
+          ...plan.cupos,
+          bot_consulta: CUPO_TRIAL_WHATSAPP,
+          asistente_ia: CUPO_TRIAL_ASISTENTE_IA,
+        },
+      }
+    : plan;
+  const whatsapp = medidorWhatsapp(planEfectivo, entrada.mensajesWhatsappMes ?? 0, reinicia_el);
   const otros_planes: PlanOtro[] = entrada.catalogo
     .filter((p) => p.id !== "pro" && (enPrueba || p.id !== plan?.id))
     .map((p) => ({ id: p.id, nombre: p.nombre, precio_mensual_ars: p.precioMensualArs }));
   const features: FeatureVista[] = ORDEN_FEATURES.map((clave) => ({
     clave,
     etiqueta: ETIQUETAS_FEATURE[clave],
-    incluida: featureIncluida(plan, clave),
+    incluida: featureIncluida(planEfectivo, clave),
   }));
 
-  if (plan === null || !featureIncluida(plan, "asistente_ia")) {
+  if (planEfectivo === null || !featureIncluida(planEfectivo, "asistente_ia")) {
     return {
       plan_id: plan?.id ?? null,
       nombre: plan?.nombre ?? "Sin plan activo",
@@ -298,7 +324,7 @@ export function vistaPlan(entrada: {
     features,
     asistente: medidorAsistente({
       usado,
-      cupoDeclarado: plan.cupos.asistente_ia,
+      cupoDeclarado: planEfectivo.cupos.asistente_ia,
       hoy: entrada.hoy,
     }),
     whatsapp,

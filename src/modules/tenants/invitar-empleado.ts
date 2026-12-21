@@ -33,6 +33,7 @@ export interface MiembroFoto {
 export interface FotoInvitar {
   readonly plan: string;
   readonly cupoEmpleadosCustom?: number | null;
+  readonly enPrueba?: boolean;
   readonly miembrosActivos: number;
   readonly miembros: readonly MiembroFoto[];
   readonly pendientes: readonly RegistroInvitacion[];
@@ -94,7 +95,9 @@ function cupoDe(foto: FotoInvitar): {
   limite: number;
   ocupados: number;
 } {
-  const cupoEmpleados = cupoEmpleadosEfectivo(foto.plan, foto.cupoEmpleadosCustom);
+  const cupoEmpleados = cupoEmpleadosEfectivo(foto.plan, foto.cupoEmpleadosCustom, {
+    enPrueba: foto.enPrueba,
+  });
   const empleadosActivos = foto.miembros.filter((m) => m.rol === "empleado").length;
   const limite = cupoEmpleados === null ? Number.MAX_SAFE_INTEGER : 1 + cupoEmpleados;
   return { cupoEmpleados, empleadosActivos, limite, ocupados: foto.miembrosActivos };

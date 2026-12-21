@@ -196,3 +196,25 @@ export async function contarConsultasBotDelMes(tenantId: string, ahoraMs: number
     return consultasMesMemoria(tenantId, ahoraMs);
   }
 }
+
+function consultasTotalesMemoria(tenantId: string): number {
+  return [...crearAlmacenBotConsultas().comoMapaSoloLectura().values()].filter(
+    (r) => r.tenantId === tenantId,
+  ).length;
+}
+
+export async function contarConsultasBotTotales(tenantId: string): Promise<number> {
+  if (!tenantId) throw new Error("tenantId requerido");
+  const db = dbDeConsultas(tenantId);
+  if (!db) return consultasTotalesMemoria(tenantId);
+  try {
+    const [fila] = await db
+      .select({ total: sql<number>`count(*)`.mapWith(Number) })
+      .from(whatsappUsage)
+      .where(and(eq(whatsappUsage.tenantId, tenantId), eq(whatsappUsage.tipo, "consulta")));
+    return fila?.total ?? 0;
+  } catch (e) {
+    crearAlmacenBotConsultas().anteFalloPersistencia(e);
+    return consultasTotalesMemoria(tenantId);
+  }
+}

@@ -4,7 +4,13 @@ import { control } from "../../lib/store.js";
 import { leerVarEntorno } from "../../lib/env.js";
 import { jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../lib/control.js";
 import { BaseNoDisponible } from "../../lib/server-db.js";
-import { leerCatalogo, planIncluye } from "../../lib/repos/planes.js";
+import {
+  leerCatalogo,
+  leerSuscripcionActiva,
+  planIncluye,
+  sumarCostoTecnicoTrialCentavos,
+} from "../../lib/repos/planes.js";
+import { TECHO_COSTO_TRIAL_USD_CENTAVOS } from "../../modules/planes/catalogo.js";
 import { accesoSuperficie } from "../../lib/panel-upsell.js";
 import { crearRegistroUsoIA } from "../../lib/repos/ia-uso.js";
 import {
@@ -260,6 +266,27 @@ export const POST: APIRoute = async ({ request }) => {
     );
   }
 
+  let enPrueba = false;
+  try {
+    const activa = await leerSuscripcionActiva(tenantId);
+    enPrueba = activa?.estadoCobro === "prueba";
+    if (enPrueba) {
+      const costoTrial = await sumarCostoTecnicoTrialCentavos(tenantId);
+      if (costoTrial >= TECHO_COSTO_TRIAL_USD_CENTAVOS) {
+        return Response.json(
+          {
+            error: "Llegaste al límite de uso incluido en tu prueba gratis. Suscribite desde Ajustes → Plan para seguir usando el asistente.",
+            codigo: "sin_cupo",
+          },
+          { status: 403 },
+        );
+      }
+    }
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    throw e;
+  }
+
   const cupo =
     typeof inclusion.cupo === "number" ? inclusion.cupo : CUPO_ASISTENTE_POR_DEFECTO;
   // Sin ASSISTANT_LLM_KEY el proveedor es el fake, que devuelve el prompt
@@ -305,6 +332,7 @@ export const POST: APIRoute = async ({ request }) => {
     lecturas: crearLecturasIA({ betaIaPrecios: await estaActivoBetaIaPreciosAsync(tenantId) }),
     cupoConsultasPorMes: cupo,
     canal: "panel",
+    enPrueba,
   });
   const quiereStream = request.headers.get("accept")?.includes("text/event-stream") ?? false;
   if (quiereStream) {

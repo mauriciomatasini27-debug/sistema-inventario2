@@ -203,7 +203,7 @@ describe("aprovisionamiento", () => {
     f = avanzarJob(f, { tipo: "paso_fallo", paso: "aplicar_migraciones", error: "mig rota" });
     expect(f.estado).toBe("error_aprovisionamiento");
     expect(esperaReintentoMs(1)).toBeLessThan(esperaReintentoMs(2));
-    expect(new Date(trialHasta(AHORA)).getTime() - AHORA.getTime()).toBe(14 * 24 * 3600 * 1000);
+    expect(new Date(trialHasta(AHORA)).getTime() - AHORA.getTime()).toBe(10 * 24 * 3600 * 1000);
   });
 });
 

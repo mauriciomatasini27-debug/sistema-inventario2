@@ -604,7 +604,7 @@ describe.skipIf(!PG_URL_A)("14: persistencia durable de subscriptions.motivo_rec
     });
     vincularPreaprobacionTenant(preId, tenantId, "plus");
 
-    const tRechazo = new Date("2026-12-14T15:00:00Z");
+    const tRechazo = new Date(Date.now() - 2 * 24 * 3600 * 1000);
     await registrarCobroMpPorPreapproval({
       preapprovalId: preId,
       estado: "gracia",
@@ -616,7 +616,7 @@ describe.skipIf(!PG_URL_A)("14: persistencia durable de subscriptions.motivo_rec
     await registrarCobroMpPorPreapproval({
       preapprovalId: preId,
       estado: "gracia",
-      occurredAt: new Date("2026-12-15T15:00:00Z").toISOString(),
+      occurredAt: new Date(Date.now() - 1 * 24 * 3600 * 1000).toISOString(),
     });
 
     // Simula reinicio del proceso: se vacía todo el espejo en memoria.

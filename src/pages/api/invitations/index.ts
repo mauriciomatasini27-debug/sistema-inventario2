@@ -24,18 +24,21 @@ import type { RegistroInvitacion } from "../../../modules/tenants/invitaciones.j
 
 export const prerender = false;
 
-async function leerCupoCustom(tenantId: string): Promise<number | null> {
+async function leerDatosSubInvitacion(tenantId: string): Promise<{ cupoCustom: number | null; enPrueba: boolean }> {
   try {
     const sub = await leerSuscripcionActiva(tenantId);
-    return sub?.cupoEmpleadosCustom ?? null;
+    return {
+      cupoCustom: sub?.cupoEmpleadosCustom ?? null,
+      enPrueba: sub?.estadoCobro === "prueba",
+    };
   } catch {
-    return null;
+    return { cupoCustom: null, enPrueba: false };
   }
 }
 
 async function leerFoto(tenantId: string): Promise<FotoInvitar> {
   const tenant = control.tenants.get(tenantId);
-  const cupoEmpleadosCustom = await leerCupoCustom(tenantId);
+  const { cupoCustom: cupoEmpleadosCustom, enPrueba } = await leerDatosSubInvitacion(tenantId);
   const miembros: MiembroFoto[] = [];
   for (const m of control.memberships.values()) {
     if (m.tenantId !== tenantId || m.estado !== "activo") continue;
@@ -67,6 +70,7 @@ async function leerFoto(tenantId: string): Promise<FotoInvitar> {
   return {
     plan: tenant?.plan || "basico",
     cupoEmpleadosCustom,
+    enPrueba,
     miembrosActivos: contarMiembrosActivos(tenantId),
     miembros,
     pendientes,

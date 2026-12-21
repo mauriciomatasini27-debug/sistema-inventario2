@@ -802,6 +802,11 @@ export async function leerCupoEmpleadosCustomAdmin(tenantId: string): Promise<nu
   return activa?.cupoEmpleadosCustom ?? null;
 }
 
+export async function leerEnPruebaAdmin(tenantId: string): Promise<boolean> {
+  const activa = await buscarSuscripcionActivaAdmin(tenantId);
+  return activa?.estadoCobro === "prueba";
+}
+
 export function registrarPreapprovalAdmin(preapprovalId: string, tenantId: string, planId: PlanId): void {
   crearAlmacenPreapprovalTenants().guardar(preapprovalId, { tenantId, planId });
 }

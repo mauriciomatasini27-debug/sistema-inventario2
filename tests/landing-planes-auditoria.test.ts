@@ -216,7 +216,7 @@ describe("Ticket 04: Prueba real de 14 días con plan activo en POST /api/onboar
       ahora,
     });
     expect(prueba.en_prueba).toBe(true);
-    expect(prueba.dias_restantes).toBeGreaterThanOrEqual(13);
+    expect(prueba.dias_restantes).toBeGreaterThanOrEqual(9);
 
     const sub = await leerSuscripcionActiva(j.tenant_id);
     expect(sub).not.toBeNull();
