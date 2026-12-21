@@ -311,6 +311,7 @@ export function mensajeErrorCamara(error: unknown): string {
 
 export type SesionCamara = {
   leer(): Promise<string | null>;
+  leerContinuo(onCodigo: (codigo: string) => Promise<boolean> | boolean, enfriamientoMs?: number): Promise<void>;
   cerrar(): void;
 };
 
@@ -346,5 +347,29 @@ export function sesionCamara(video: HTMLVideoElement, deps: DepsSesionCamara = {
     cerrar();
     return null;
   };
-  return { leer, cerrar };
+  const leerContinuo = async (
+    onCodigo: (codigo: string) => Promise<boolean> | boolean,
+    enfriamientoMs = 1200,
+  ): Promise<void> => {
+    stream = await pedirStream({ video: { facingMode: "environment" } });
+    if (ac.signal.aborted) {
+      cerrar();
+      return;
+    }
+    video.srcObject = stream;
+    video.hidden = false;
+    await video.play();
+    while (!ac.signal.aborted) {
+      const codigo = await leerUnCuadro(video);
+      if (codigo) {
+        const seguir = await onCodigo(codigo);
+        if (!seguir || ac.signal.aborted) break;
+        await esperar(enfriamientoMs, ac.signal);
+        continue;
+      }
+      await esperar(200, ac.signal);
+    }
+    cerrar();
+  };
+  return { leer, leerContinuo, cerrar };
 }
