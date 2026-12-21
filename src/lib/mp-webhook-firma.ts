@@ -53,9 +53,10 @@ function hmacManifest(manifest: string, secreto: string): string {
 }
 
 function compararHexConstante(esperado: string, recibido: string): boolean {
-  if (esperado.length !== recibido.length) return false;
+  const normalizado = recibido.toLowerCase();
+  if (esperado.length !== normalizado.length) return false;
   try {
-    return timingSafeEqual(Buffer.from(esperado, "utf8"), Buffer.from(recibido, "utf8"));
+    return timingSafeEqual(Buffer.from(esperado, "utf8"), Buffer.from(normalizado, "utf8"));
   } catch {
     return false;
   }

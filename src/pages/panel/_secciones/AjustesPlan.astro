@@ -71,12 +71,12 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     <div class="plan-botones" id="plan-botones"></div>
     <div class="plan-pro-consulta" id="plan-pro-consulta">
       <p class="nota">
-        ¿Necesitás <strong>Plan Pro</strong> a medida (más de 2 empleados, facturación ARCA o flujos avanzados)?
+        ¿Necesitás <strong>Plan Pro</strong> a medida (más de 2 empleados, facturación ARCA o flujos avanzados)?{" "}
         <a
           href="https://wa.me/5493547532008?text=Hola%2C%20quiero%20consultar%20por%20el%20Plan%20Pro%20a%20medida"
           target="_blank"
           rel="noopener noreferrer"
-        >Consultanos por WhatsApp</a>
+        >Consultanos por WhatsApp</a>{" "}
         o desde la <a href="/#contacto">sección de contacto</a>.
       </p>
     </div>
@@ -157,6 +157,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     accionPlanDestino,
     errorCambioPlan,
     estadoRetornoMp,
+    esUrlCheckoutMpValida,
     formatearPrecioArs,
     mensajeErrorSuscripcionMp,
   } from "../../../lib/plan-panel.js";
@@ -301,7 +302,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     const cont = $("plan-mp-pendiente");
     const link = $("plan-mp-pendiente-link") as HTMLAnchorElement | null;
     if (!cont || !link) return;
-    if (typeof v.mp_init_point_pendiente === "string" && v.mp_init_point_pendiente.length > 0) {
+    if (esUrlCheckoutMpValida(v.mp_init_point_pendiente)) {
       link.href = v.mp_init_point_pendiente;
       cont.hidden = false;
       return;
@@ -311,9 +312,16 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   }
 
   function fijarEstadoAccion(mensaje: string, esError: boolean, enlace?: { href: string; texto: string }) {
+    const hojaAbierta = Boolean(($("hoja-plan-cambio") as HTMLDialogElement | null)?.open);
+    const destinoId = hojaAbierta ? "plan-hoja-estado" : "plan-accion-estado";
     for (const id of ["plan-accion-estado", "plan-hoja-estado"]) {
       const el = $(id);
       if (!el) continue;
+      if (id !== destinoId) {
+        el.classList.remove("es-error");
+        el.textContent = "";
+        continue;
+      }
       el.classList.toggle("es-error", Boolean(esError));
       el.textContent = "";
       if (mensaje) el.append(document.createTextNode(mensaje));
@@ -328,14 +336,14 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   }
 
   function pintarBotones(v) {
+    const etiquetaAccion = v.plan_id
+      ? "Cambiar plan"
+      : v.prueba?.prueba_vencida
+        ? "Elegir plan y pagar"
+        : "Suscribirse";
     const abrirCambio = $("plan-abrir-cambio");
-    if (abrirCambio) {
-      abrirCambio.textContent = v.plan_id
-        ? "Cambiar plan"
-        : v.prueba?.prueba_vencida
-          ? "Elegir plan y pagar"
-          : "Suscribirse";
-    }
+    if (abrirCambio) abrirCambio.textContent = etiquetaAccion;
+    texto("hoja-plan-cambio-titulo", etiquetaAccion);
     const cont = $("plan-botones");
     if (!cont) return;
     cont.textContent = "";
@@ -399,8 +407,8 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       bloquearBotones(false);
       return;
     }
-    if (typeof v.init_point !== "string" || v.init_point.length === 0) {
-      const mensaje = "Mercado Pago no devolvió el enlace de pago. Probá de nuevo.";
+    if (!esUrlCheckoutMpValida(v.init_point)) {
+      const mensaje = "Mercado Pago no devolvió un enlace de pago válido. Probá de nuevo.";
       toast.error(mensaje);
       fijarEstadoAccion(mensaje, true);
       bloquearBotones(false);
@@ -438,13 +446,21 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       bloquearBotones(false);
       return;
     }
-    if (typeof v.init_point === "string" && v.init_point.length > 0) {
+    if (esUrlCheckoutMpValida(v.init_point)) {
       window.location.assign(v.init_point);
+      return;
+    }
+    if (typeof v.init_point === "string" && v.init_point.length > 0) {
+      const mensaje = "Mercado Pago no devolvió un enlace de pago válido. Probá de nuevo.";
+      toast.error(mensaje);
+      fijarEstadoAccion(mensaje, true);
+      bloquearBotones(false);
       return;
     }
     toast.success(v.efecto === "sin_cambio" ? "Cambio de plan cancelado." : "Cambio de plan programado.");
     fijarEstadoAccion("", false);
     await cargar();
+    bloquearBotones(false);
   }
 
   function mostrarError(mensaje) {
@@ -568,7 +584,11 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   const hojaCambio = conectarHojaModal($("hoja-plan-cambio") as HTMLDialogElement);
   const hojaIncluye = conectarHojaModal($("hoja-plan-incluye") as HTMLDialogElement);
   const hojaCierre = conectarHojaModal($("hoja-cerrar-comercio") as HTMLDialogElement);
-  $("plan-abrir-cambio")?.addEventListener("click", () => hojaCambio.abrir());
+  $("plan-abrir-cambio")?.addEventListener("click", () => {
+    fijarEstadoAccion("", false);
+    hojaCambio.abrir();
+  });
+  window.addEventListener("pageshow", () => bloquearBotones(false));
   $("plan-ver-incluye")?.addEventListener("click", () => hojaIncluye.abrir());
   $("abrir-cerrar-comercio")?.addEventListener("click", () => hojaCierre.abrir());
 
