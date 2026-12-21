@@ -1,5 +1,6 @@
 ---
 import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
+const centralWa = (import.meta.env.PUBLIC_WA_CENTRAL ?? "").replace(/\D/g, "");
 ---
   <section class="card">
     <h2>Teléfonos vinculados</h2>
@@ -19,9 +20,13 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
       <small id="vinc-error" class="vinc-error" aria-live="polite"></small>
     </form>
 
-    <div id="vinc-codigo" hidden>
+    <div id="vinc-codigo" data-central={centralWa} hidden>
       <p>Mandá <b>VINCULAR <span id="vinc-codigo-valor" class="vinc-codigo tnum"></span></b> al número del bot.</p>
       <p id="vinc-cuenta-texto">El código vence en <span id="vinc-cuenta" class="tnum" aria-live="polite">10:00</span></p>
+      <div class="vinc-acciones-codigo">
+        <a id="vinc-abrir-wa" class="vinc-btn-wa" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir en WhatsApp</a>
+        <button id="vinc-copiar-cmd" type="button">Copiar comando</button>
+      </div>
     </div>
     <p class="vinc-optin">El opt-in lo da cada persona escribiendo ALTA al bot; el Dueño no lo cambia por otro.</p>
   </section>
@@ -44,6 +49,8 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
   .vinc-vacio p { margin: 0; }
   .vinc-error { display: block; min-height: 14px; color: var(--estado-peligro); font-size: 12px; }
   .vinc-optin { margin: 12px 0 0; color: var(--tema-texto-suave); font-size: 12px; }
+  .vinc-acciones-codigo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .vinc-btn-wa { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--estado-ok); background: var(--estado-ok-tint); color: var(--estado-ok); font-weight: 600; text-decoration: none; }
   .vinc-historial { margin: 12px 0; font-size: 14px; }
 </style>
 
@@ -192,6 +199,13 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
     $("vinc-codigo-valor").classList.remove("vinc-vencido");
     $("vinc-cuenta-texto").textContent = "El código vence en ";
     $("vinc-cuenta-texto").appendChild(cuentaEl);
+    const central = $("vinc-codigo").dataset.central ?? "";
+    const linkWa = $("vinc-abrir-wa") as HTMLAnchorElement;
+    if (central) {
+      linkWa.href = `https://wa.me/${central}?text=${encodeURIComponent(`VINCULAR ${cuerpo.codigo}`)}`;
+      linkWa.hidden = false;
+    }
+    $("vinc-codigo").dataset.comando = `VINCULAR ${cuerpo.codigo}`;
     $("vinc-codigo").hidden = false;
     expiraEnMs = Date.now() + (cuerpo.expira_en_min ?? 10) * 60_000;
     boton.textContent = "Generar código";
@@ -200,6 +214,17 @@ import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
     toast.success("Código generado");
     void cargar();
   }
+
+  $("vinc-copiar-cmd").addEventListener("click", async () => {
+    const cmd = $("vinc-codigo").dataset.comando ?? "";
+    if (!cmd || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      toast.success("Comando copiado");
+    } catch {
+      toast.error("No se pudo copiar el comando");
+    }
+  });
 
   $("vinc-vincular").addEventListener("click", () => {
     formAbierto = true;
