@@ -53,6 +53,7 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
         Referencia informativa según costos, tasas y gastos fijos de los últimos 90 días. El cambio de precio de venta sigue siendo manual y confirmado por el dueño.
       </p>
       <div class="estado tnum" id="rec-resumen-carga" role="status">Cargando recomendaciones…</div>
+      <div class="estado tnum" id="rec-estado-accion" role="status" hidden></div>
       <ul class="rec-advertencias" id="rec-advertencias" hidden></ul>
       <div class="rec-tabla-wrap">
         <table class="rec-tabla" aria-label="Precios recomendados con y sin retiro">
@@ -64,6 +65,7 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
               <th>Sugerido con retiro</th>
               <th>Carga sobre precio</th>
               <th>Confianza</th>
+              <th>Acciones</th>
             </tr>
           </thead>
           <tbody id="rec-tbody"></tbody>
@@ -99,6 +101,8 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
   .rec-tabla-wrap { overflow-x: auto; margin-top: 10px; }
   .rec-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
   .rec-tabla th, .rec-tabla td { padding: 8px; text-align: left; border-bottom: 1px solid var(--borde, #e2e8f0); }
+  .rec-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rec-aplicar { min-height: 44px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
 </style>
 
 <script>
@@ -365,6 +369,79 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
             td.textContent = valor;
             tr.appendChild(td);
           });
+          const tdAcc = document.createElement("td");
+          const wrapAcc = document.createElement("div");
+          wrapAcc.className = "rec-acciones";
+          const sinSug = p.sin_retiro?.precio_sugerido_centavos ?? null;
+          const conSug = p.con_retiro?.precio_sugerido_centavos ?? null;
+          const crearBotonAplicar = (etiqueta, precioCentavos, detalle) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "rec-aplicar";
+            btn.dataset.aplicarSku = p.sku;
+            btn.textContent = etiqueta;
+            btn.addEventListener("click", async () => {
+              const estadoAcc = $("rec-estado-accion");
+              const ok = await confirmar({
+                titulo: "Aplicar precio sugerido",
+                mensaje:
+                  "Vas a actualizar " +
+                  p.sku +
+                  " (" +
+                  p.nombre +
+                  ") a " +
+                  formatearPesos(precioCentavos) +
+                  " (" +
+                  detalle +
+                  ").",
+                accion: "Aplicar",
+              });
+              if (!ok) return;
+              btn.disabled = true;
+              if (estadoAcc) {
+                estadoAcc.hidden = false;
+                estadoAcc.textContent = "Aplicando precio en " + p.sku + "…";
+              }
+              try {
+                const res = await fetch("/api/products?sku=" + encodeURIComponent(p.sku), {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ precio_centavos: Math.round(Number(precioCentavos)) }),
+                });
+                const body = await res.json().catch((error) => {
+                  console.warn("[panel/precios] aplicar sugerido sin JSON", res.status, error);
+                  return {};
+                });
+                if (!res.ok) {
+                  if (estadoAcc) estadoAcc.textContent = "No se pudo aplicar: " + textoError(body.error, res.status) + ".";
+                  return;
+                }
+                if (estadoAcc) {
+                  estadoAcc.textContent = "Precio de " + p.sku + " actualizado a " + formatearPesos(precioCentavos) + ".";
+                }
+                cargarPrecios();
+                void cargarRecomendaciones();
+              } catch (error) {
+                console.warn("[panel/precios] aplicar sugerido", error);
+                if (estadoAcc) estadoAcc.textContent = mensaje("error", "");
+              } finally {
+                btn.disabled = false;
+              }
+            });
+            return btn;
+          };
+          if (sinSug != null && conSug != null && Number(sinSug) === Number(conSug)) {
+            wrapAcc.appendChild(crearBotonAplicar("Aplicar sugerido", sinSug, "sugerido"));
+          } else {
+            if (sinSug != null) wrapAcc.appendChild(crearBotonAplicar("Aplicar sin retiro", sinSug, "sin retiro"));
+            if (conSug != null) wrapAcc.appendChild(crearBotonAplicar("Aplicar con retiro", conSug, "con retiro"));
+          }
+          if (wrapAcc.childElementCount === 0) {
+            tdAcc.textContent = "—";
+          } else {
+            tdAcc.appendChild(wrapAcc);
+          }
+          tr.appendChild(tdAcc);
           tbody.appendChild(tr);
         });
       }

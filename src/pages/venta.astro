@@ -29,6 +29,7 @@ const tenantId = tenant.ok ? tenant.tenantId : null;
 const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
 const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
+const esDuenoVenta = navRol.rol === "dueno";
 ---
 <!doctype html>
 <html lang="es" dir={harness.dir}>
@@ -164,6 +165,16 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       #cobrar.sg-flame-cta, #confirmar-cobro.sg-flame-cta { background-color: var(--color-star-glow); color: var(--color-star-white); border: 0; box-shadow: var(--sombra-cta); }
       #paso-ticket[hidden], #paso-cobro[hidden] { display: none; }
       #efectivo-vuelto { margin: 4px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .visor-continuo { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+      .visor-continuo input { width: 20px; min-height: 20px; margin: 0; }
+      #visor-camara-estado { margin: 0; font-size: 13px; color: var(--tema-texto-suave); }
+      #alta-maestro-aviso { margin: 4px 0; font-size: 13px; color: var(--estado-ok, var(--tema-texto)); }
+      .alta-sugeridos { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
+      .alta-sugeridos[hidden] { display: none; }
+      .chip-sugerido { width: auto; flex: 1 1 130px; min-height: 44px; margin-block: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .medios-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
+      .medio-chip { width: auto; flex: 1 1 auto; min-height: 44px; margin-block: 0; padding: 8px 12px; font-size: 14px; }
+      .medio-chip.activo { background-color: var(--color-star-glow); color: var(--color-star-white); border-color: var(--color-star-glow); }
     </style>
     <style is:global>
       #lista-carrito button,
@@ -193,7 +204,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       }
     </style>
   </head>
-  <body data-ver-saldo={verSaldo ? "si" : "no"} data-crear-productos={puedeCrear ? "si" : "no"}>
+  <body data-ver-saldo={verSaldo ? "si" : "no"} data-crear-productos={puedeCrear ? "si" : "no"} data-es-dueno={esDuenoVenta ? "si" : "no"}>
     <div class="tablero">
       <NavTablero activo="ventas" incluirBuscar={false} incluirPerfil={false} />
       <div class="tablero-contenido">
@@ -227,18 +238,29 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           <div class="visor-camara-marco">
             <video id="camara-video" hidden playsinline muted aria-label="Vista de la cámara"></video>
           </div>
-          <button id="visor-camara-cancelar" type="button">Cancelar</button>
+          <label class="visor-continuo"><input id="visor-camara-continuo" type="checkbox" checked /> Seguir escaneando</label>
+          <p id="visor-camara-estado" role="status" hidden></p>
+          <button id="visor-camara-cancelar" type="button">Listo</button>
         </dialog>
         <div class="datos-linea">
           <label><span id="cantidad-etiqueta">Cantidad</span> <input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="1" value={harness.data === "worst" ? VENTA_WORST.qty : 1} /></label>
-          <label><span id="precio-etiqueta">Precio (pesos)</span> <input id="precio" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.234,50" value={pesosParaInput(harness.data === "worst" ? VENTA_WORST.precioCentavos : 15000)} /></label>
+          <label><span id="precio-etiqueta">Precio (pesos)</span> <input id="precio" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.234,50" value={harness.data === "worst" ? pesosParaInput(VENTA_WORST.precioCentavos) : ""} /></label>
         </div>
         <p id="peso-error" class="estado" role="alert" hidden></p>
+        <p id="alta-maestro-aviso" class="estado" role="status" hidden></p>
         <label id="alta-nombre-label" hidden>Nombre del producto nuevo <input id="alta-nombre" maxlength="120" /></label>
-        <div id="alta-calculadora" class="datos-linea" hidden>
-          <label>Costo (opcional) <input id="alta-costo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.000,00" /></label>
-          <label>Recargo (%) <input id="alta-markup" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="30" /></label>
-        </div>
+        {esDuenoVenta && (
+          <div id="alta-calculadora" class="datos-linea" hidden>
+            <label>Costo (opcional) <input id="alta-costo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.000,00" /></label>
+            <label>Recargo (%) <input id="alta-markup" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="30" /></label>
+          </div>
+        )}
+        {esDuenoVenta && (
+          <div id="alta-sugeridos" class="alta-sugeridos" hidden aria-label="Precios sugeridos">
+            <button id="chip-sugerido-sin-retiro" type="button" class="chip-sugerido" hidden></button>
+            <button id="chip-sugerido-con-retiro" type="button" class="chip-sugerido" hidden></button>
+          </div>
+        )}
         <p id="alta-precio-ayuda" class="estado" hidden>Si no tiene precio cargado, poné el de esta venta en el campo Precio de arriba.</p>
         <ul id="resultados" hidden aria-label="Resultados"></ul>
         <p id="catalogo-estado">Sin catálogo descargado</p>
@@ -277,6 +299,11 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         <h2 id="cobro-titulo" tabindex="-1">Cobrar</h2>
         <ul id="cobro-lineas"></ul>
         <p id="cobro-total">Total: $0.00</p>
+        <div id="medios-chips" class="medios-chips" role="group" aria-label="Medio de pago rápido">
+          {medios.map((m) => (
+            <button type="button" class="medio-chip" data-medio-chip={m} aria-pressed={harness.data === "worst" ? String(m === VENTA_WORST.medio) : String(m === medios[0])}>{m}</button>
+          ))}
+        </div>
         <label>Medio
           <select id="medio">
             {medios.map((m) => <option value={m} selected={harness.data === "worst" && m === VENTA_WORST.medio}>{m}</option>)}
@@ -356,7 +383,8 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       import { agregarProvisorio, calcularPrecioDesdeCostoLocal, configCalculadoraLocal, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal } from "../offline/catalogo-local.js";
       import { avisoStockLocalAgotado, stockLocal } from "../offline/stock-local.js";
       import { fechaAR, horaMinutoAR } from "../lib/fecha-ar.js";
-      import { formatearCentavos } from "../lib/panel-modulos.js";
+      import { formatearCentavos, textoError } from "../lib/panel-modulos.js";
+      import { recomendarPrecio } from "../modules/pricing/recomendacion.js";
       import { marcarCargaLista } from "../lib/panel-dashboard.js";
       import { mensajePesos, parsearPesos, pesosParaInput } from "../lib/pesos.js";
       import { fusionarLinea, armarCobroDesdeCarrito } from "../modules/sales/carrito_armar_cobro.js";
@@ -446,24 +474,113 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       // STOCK-S2 (ADR-0106): si el SKU no está en el catálogo local, se pide
       // el nombre para darlo de alta al cobrar. El precio es el de la línea.
       // TB-160: el alta solo sigue a un código desconocido. Una búsqueda a medias no es un alta.
+      const puedeCrearProductosEnVenta = document.body.dataset.crearProductos !== "no";
+      const esDuenoEnVenta = document.body.dataset.esDueno === "si";
       let pedirNombre = false;
       let markupEditado = false;
       let precioCalculadoAlta = false;
+      let modoPrecioAlta = undefined;
+      let sugerenciaAltaActual = null;
+      let ultimaLecturaAgregada = false;
+      const limpiarSugerenciaAlta = () => {
+        sugerenciaAltaActual = null;
+        const aviso = $("alta-maestro-aviso");
+        if (aviso) {
+          aviso.textContent = "";
+          aviso.hidden = true;
+        }
+      };
       const leerMarkupBpAlta = () => {
         const raw = ($("alta-markup")?.value ?? "").trim().replace(",", ".");
         const pct = Number(raw);
         if (!Number.isFinite(pct) || pct <= 0) return configCalculadora.markup_defecto_bp;
         return Math.round(pct * 100);
       };
+      const calcularSugeridosAlta = (costoCentavos) => {
+        if (!esDuenoEnVenta) return null;
+        const rec = catalogo?.recomendacion;
+        const fallbackBp = rec ? rec.markup_defecto_bp : leerMarkupBpAlta();
+        const fallback = calcularPrecioDesdeCostoLocal(costoCentavos, configCalculadora, fallbackBp);
+        if (!rec) return { sinRetiro: fallback, conRetiro: fallback };
+        const evaluar = (incluirRetiro) => {
+          try {
+            const res = recomendarPrecio({
+              costoCentavos: BigInt(costoCentavos),
+              ventasNetasCentavos: BigInt(rec.ventas_netas_centavos),
+              gastosFijosCentavos: BigInt(rec.gastos_fijos_centavos),
+              retiroDuenoCentavos: BigInt(rec.retiro_dueno_centavos),
+              incluirRetiro,
+              impuestosBp: rec.impuestos_bp,
+              comisionesBp: rec.comisiones_bp,
+              margenNetoObjetivoBp: rec.margen_neto_objetivo_bp,
+              pasoCentavos: BigInt(rec.paso_centavos),
+              diasHistoriaLimpia: rec.dias_historia_limpia,
+              incluyePreDespliegue: rec.incluye_pre_despliegue,
+            });
+            if (res.estado === "ok" && res.precioSugeridoCentavos !== null) {
+              return Number(res.precioSugeridoCentavos);
+            }
+          } catch (error) {
+            console.warn("[venta] sugerido local", error);
+          }
+          return fallback;
+        };
+        return { sinRetiro: evaluar(false), conRetiro: evaluar(true) };
+      };
+      const pintarChipsSugeridosAlta = () => {
+        const cont = $("alta-sugeridos");
+        const chipSin = $("chip-sugerido-sin-retiro");
+        const chipCon = $("chip-sugerido-con-retiro");
+        if (!cont || !chipSin || !chipCon) return;
+        const calcOculta = $("alta-calculadora")?.hidden ?? true;
+        const rawCosto = ($("alta-costo")?.value ?? "").trim();
+        const costo = rawCosto ? parsearPesos(rawCosto) : null;
+        if (!esDuenoEnVenta || calcOculta || !costo || !costo.ok || costo.centavos <= 0) {
+          cont.hidden = true;
+          chipSin.hidden = true;
+          chipCon.hidden = true;
+          return;
+        }
+        const sug = calcularSugeridosAlta(costo.centavos);
+        if (!sug) {
+          cont.hidden = true;
+          return;
+        }
+        chipSin.textContent = "Sin retiro: " + formatearCentavos(sug.sinRetiro);
+        chipSin.dataset.centavos = String(sug.sinRetiro);
+        chipSin.hidden = false;
+        chipCon.textContent = "Con retiro: " + formatearCentavos(sug.conRetiro);
+        chipCon.dataset.centavos = String(sug.conRetiro);
+        chipCon.hidden = false;
+        cont.hidden = false;
+      };
+      const aplicarChipSugerido = (btn) => {
+        const centavos = Number(btn?.dataset?.centavos ?? "");
+        if (!Number.isFinite(centavos) || centavos <= 0) return;
+        $("precio").value = pesosParaInput(centavos);
+        precioEditado = true;
+        precioCalculadoAlta = false;
+        modoPrecioAlta = "manual";
+      };
+      $("chip-sugerido-sin-retiro")?.addEventListener("click", (ev) => aplicarChipSugerido(ev.currentTarget));
+      $("chip-sugerido-con-retiro")?.addEventListener("click", (ev) => aplicarChipSugerido(ev.currentTarget));
       const recalcularPrecioAlta = () => {
         const rawCosto = ($("alta-costo")?.value ?? "").trim();
-        if (!rawCosto) return;
+        if (!rawCosto) {
+          pintarChipsSugeridosAlta();
+          return;
+        }
         const costo = parsearPesos(rawCosto);
-        if (!costo.ok) return;
+        if (!costo.ok) {
+          pintarChipsSugeridosAlta();
+          return;
+        }
         const calculado = calcularPrecioDesdeCostoLocal(costo.centavos, configCalculadora, leerMarkupBpAlta());
         $("precio").value = pesosParaInput(calculado);
         precioEditado = false;
         precioCalculadoAlta = true;
+        modoPrecioAlta = "markup_fijo";
+        pintarChipsSugeridosAlta();
       };
       $("alta-costo")?.addEventListener("input", recalcularPrecioAlta);
       $("alta-markup")?.addEventListener("input", () => {
@@ -472,15 +589,18 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       });
       const mostrarAlta = () => {
         const sku = $("sku").value.trim();
-        const altaVisible = pedirNombre && sku !== "" && precioLocal(catalogo, sku) === null;
+        const altaVisible = puedeCrearProductosEnVenta && pedirNombre && sku !== "" && precioLocal(catalogo, sku) === null;
         $("alta-nombre-label").hidden = !altaVisible;
         const calc = $("alta-calculadora");
-        if (calc) calc.hidden = !altaVisible;
-        if (altaVisible && !markupEditado && $("alta-markup")) {
+        if (calc) calc.hidden = !(altaVisible && esDuenoEnVenta);
+        if (altaVisible && esDuenoEnVenta && !markupEditado && $("alta-markup")) {
           $("alta-markup").value = String(configCalculadora.markup_defecto_bp / 100);
         }
         const ayuda = $("alta-precio-ayuda");
         if (ayuda) ayuda.hidden = !altaVisible;
+        const avisoMaestro = $("alta-maestro-aviso");
+        if (avisoMaestro) avisoMaestro.hidden = !(altaVisible && sugerenciaAltaActual);
+        pintarChipsSugeridosAlta();
       };
       const mostrarCatalogo = () => {
         configCalculadora = configCalculadoraLocal(catalogo);
@@ -508,7 +628,9 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           skuElegido = $("sku").value;
           precioEditado = false;
           precioCalculadoAlta = false;
+          modoPrecioAlta = undefined;
           pedirNombre = false;
+          limpiarSugerenciaAlta();
           limpiarErrorPeso();
         }
         pintarUnidad();
@@ -519,13 +641,16 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       $("precio").addEventListener("input", () => {
         precioEditado = true;
         precioCalculadoAlta = false;
+        modoPrecioAlta = "manual";
       });
       const aplicarSkuEncontrado = (sku) => {
         $("sku").value = sku;
         skuElegido = sku;
         precioEditado = false;
         precioCalculadoAlta = false;
+        modoPrecioAlta = undefined;
         pedirNombre = false;
+        limpiarSugerenciaAlta();
         limpiarErrorPeso();
         pintarUnidad();
         completarPrecio();
@@ -791,10 +916,20 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         const alta = nombre
           ? {
               nombre,
+              ...(sugerenciaAltaActual?.ean ? { codigo: sugerenciaAltaActual.ean } : {}),
+              ...(sugerenciaAltaActual?.sector ? { sector: sugerenciaAltaActual.sector } : {}),
+              ...(typeof sugerenciaAltaActual?.controla_vencimiento === "boolean"
+                ? { controla_vencimiento: sugerenciaAltaActual.controla_vencimiento }
+                : {}),
+              ...(typeof sugerenciaAltaActual?.por_peso === "boolean" ? { por_peso: sugerenciaAltaActual.por_peso } : {}),
               ...(costoAlta && costoAlta.ok
                 ? {
                     costo_centavos: costoAlta.centavos,
-                    ...(precioCalculadoAlta ? { markup_bp: leerMarkupBpAlta() } : {}),
+                    ...(precioCalculadoAlta
+                      ? { markup_bp: leerMarkupBpAlta(), modo_precio: "markup_fijo" }
+                      : modoPrecioAlta
+                        ? { modo_precio: modoPrecioAlta }
+                        : {}),
                   }
                 : {}),
             }
@@ -818,6 +953,9 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         if ($("alta-costo")) $("alta-costo").value = "";
         markupEditado = false;
         precioCalculadoAlta = false;
+        modoPrecioAlta = undefined;
+        limpiarSugerenciaAlta();
+        pintarChipsSugeridosAlta();
         $("sku").focus();
         $("sku").select();
         estado("Lista.");
@@ -826,18 +964,39 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
       // P1-56: Cobrar ya no lee el formulario. Enter y la cámara suman al carrito,
       // también si el código no está en el catálogo. El alta viaja solo si hay nombre.
       const incorporarLectura = async (raw) => {
+        ultimaLecturaAgregada = false;
         const texto = String(raw ?? "").trim();
         if (!texto) return;
         const res = await resolverEnPantalla(texto);
         let desconocido = false;
         if (res.estado === "encontrado") aplicarSkuEncontrado(res.sku);
         else if (res.estado === "desconocido") {
+          if (!puedeCrearProductosEnVenta) {
+            pedirNombre = false;
+            limpiarSugerenciaAlta();
+            mostrarAlta();
+            estado("Producto no encontrado. No tenés permiso para dar de alta productos nuevos.");
+            return;
+          }
           desconocido = true;
           pedirNombre = true;
           $("sku").value = texto;
           skuElegido = texto;
           precioEditado = false;
           if (precioLocal(catalogo, texto) === null) $("precio").value = "";
+          if (res.sugerenciaMaestro) {
+            sugerenciaAltaActual = res.sugerenciaMaestro;
+            if (!$("alta-nombre").value.trim()) {
+              $("alta-nombre").value = res.sugerenciaMaestro.nombre;
+            }
+            const avisoMaestro = $("alta-maestro-aviso");
+            if (avisoMaestro) {
+              const marca = res.sugerenciaMaestro.marca ? " · " + res.sugerenciaMaestro.marca : "";
+              avisoMaestro.textContent = "Sugerido del catálogo maestro: " + res.sugerenciaMaestro.nombre + marca + ". Cargá el precio para agregarlo.";
+            }
+          } else {
+            limpiarSugerenciaAlta();
+          }
           mostrarAlta();
           // TB-160: fusionarLinea acepta la línea sin alta. Sin nombre, el código no entra al ticket.
           if ($("alta-nombre-label").hidden || $("alta-nombre").value.trim() === "") {
@@ -845,11 +1004,18 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
             if (!$("alta-nombre-label").hidden) $("alta-nombre").focus();
             return;
           }
+          if (res.sugerenciaMaestro && $("precio").value.trim() === "") {
+            estado("Completá el precio de " + res.sugerenciaMaestro.nombre + " y tocá Enter para agregarlo.");
+            const destino = $("alta-costo") && !$("alta-calculadora")?.hidden ? $("alta-costo") : $("precio");
+            destino.focus();
+            return;
+          }
         } else {
           return;
         }
         const ok = agregarLineaDesdeFormulario();
         if (!ok) return;
+        ultimaLecturaAgregada = true;
         if (desconocido) {
           estado(efectoCodigoDesconocido().mensaje);
           return;
@@ -987,13 +1153,33 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
           return;
         }
         sesion = sesionCamara(video);
+        const estadoVisor = $("visor-camara-estado");
+        if (estadoVisor) {
+          estadoVisor.textContent = "";
+          estadoVisor.hidden = true;
+        }
         abrirVisorCamara();
         try {
-          const codigo = await sesion.leer();
-          sesion = null;
-          cerrarVisorCamara();
-          if (!codigo) return;
-          await incorporarLectura(codigo);
+          const continuo = Boolean($("visor-camara-continuo")?.checked);
+          if (continuo) {
+            await sesion.leerContinuo(async (codigo) => {
+              await incorporarLectura(codigo);
+              if (!ultimaLecturaAgregada) return false;
+              if (estadoVisor) {
+                estadoVisor.textContent = "Agregado: " + codigo + " (" + carrito.length + " en ticket)";
+                estadoVisor.hidden = false;
+              }
+              return Boolean($("visor-camara-continuo")?.checked);
+            });
+            sesion = null;
+            cerrarVisorCamara();
+          } else {
+            const codigo = await sesion.leer();
+            sesion = null;
+            cerrarVisorCamara();
+            if (!codigo) return;
+            await incorporarLectura(codigo);
+          }
         } catch (error) {
           console.warn("[venta] cámara", error);
           cerrarVisorCamara();
@@ -1120,10 +1306,27 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
         aviso.hidden = true;
         aviso.textContent = "";
       };
+      const syncChipsMedio = () => {
+        const actual = $("medio").value;
+        document.querySelectorAll("[data-medio-chip]").forEach((btn) => {
+          const activo = btn.dataset.medioChip === actual;
+          btn.classList.toggle("activo", activo);
+          btn.setAttribute("aria-pressed", String(activo));
+        });
+      };
       const syncMedioCobro = () => {
+        syncChipsMedio();
         syncClienteFiado();
         syncEfectivoRecibido();
       };
+      document.querySelectorAll("[data-medio-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const valor = btn.dataset.medioChip;
+          if (!valor) return;
+          $("medio").value = valor;
+          syncMedioCobro();
+        });
+      });
       $("medio").addEventListener("change", syncMedioCobro);
       $("efectivo-recibido").addEventListener("input", syncEfectivoRecibido);
       syncMedioCobro();
@@ -1442,6 +1645,13 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
                 ({ respuesta: r, cuerpo: j } = await pedirFiado());
               }
               if (r.ok || r.status === 409) {
+                if (tenant) {
+                  for (const linea of vuelo.payload.lineas) {
+                    if (!linea.alta) continue;
+                    catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos);
+                  }
+                  mostrarCatalogo();
+                }
                 const ticket = j.ticket_definitivo || j.original?.ticket_definitivo || vuelo.ticketBase.provisorio;
                 publicarTicket({
                   definitivo: j.ticket_definitivo ?? j.original?.ticket_definitivo ?? null,
@@ -1480,10 +1690,10 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
               }
               if (r.status >= 400 && r.status < 500) {
                 cobroEnVuelo = null;
-                estado(r.status + " " + (j.error || "venta a cuenta falló"));
+                estado("No se pudo registrar la venta a cuenta: " + textoError(j.error, r.status) + ".");
                 return;
               }
-              estado(r.status + " " + (j.error || "venta a cuenta falló"));
+              estado("No se pudo registrar la venta a cuenta: " + textoError(j.error, r.status) + ".");
             } catch (error) {
               console.warn("[venta] fiado", error);
               estado("La venta a cuenta necesita conexión.");
@@ -1513,6 +1723,15 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
                   avisoBajo.hidden = true;
                 }
               }
+              if (tenant) {
+                for (const linea of vuelo.payload.lineas) {
+                  if (!linea.alta) continue;
+                  catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos);
+                }
+                mostrarCatalogo();
+              }
+              const ticketOk = j.ticket_definitivo || j.ticket_provisorio || vuelo.ticketBase.provisorio;
+              const totalOk = Number(j.total_centavos ?? vuelo.ticketBase.total);
               publicarTicket({
                 definitivo: j.ticket_definitivo ?? null,
                 provisorio: j.ticket_provisorio || vuelo.ticketBase.provisorio,
@@ -1522,11 +1741,12 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
                 sale_id: j.sale_id ?? null,
                 op_id: vuelo.op_id,
               });
-              estado(r.status + " " + txt);
+              estado("Venta registrada · Ticket " + ticketOk + " · Total " + formatearCentavos(totalOk));
               return;
             }
             if (r.status === 409) {
               const orig = j.original && typeof j.original === "object" ? j.original : {};
+              const ticketDup = orig.ticket_definitivo || orig.ticket_provisorio || vuelo.ticketBase.provisorio;
               publicarTicket({
                 definitivo: orig.ticket_definitivo ?? null,
                 provisorio: orig.ticket_provisorio || vuelo.ticketBase.provisorio,
@@ -1536,15 +1756,15 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
                 sale_id: null,
                 op_id: vuelo.op_id,
               });
-              estado(r.status + " " + txt);
+              estado("Venta ya registrada · Ticket " + ticketDup);
               return;
             }
             if (r.status >= 400 && r.status < 500) {
               cobroEnVuelo = null;
-              estado(r.status + " " + txt);
+              estado("No se pudo cobrar: " + textoError(j.error, r.status) + ".");
               return;
             }
-            estado(r.status + " " + txt);
+            estado("No se pudo cobrar: " + textoError(j.error, r.status) + ".");
           } catch {
             // Por qué localStorage y no memoria: el corte de red en cobro (Slice-0 E2E)
             // exige provisorio DeviceCode-SeqLocal y reintento sin duplicar por op_id.
@@ -1719,7 +1939,7 @@ const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
             }),
           });
           const th = await t.json().catch((error) => { console.warn("[venta] respuesta sin JSON", t.status, error); return {}; });
-          if (!t.ok || !th.cols32) { estado("thermal: " + JSON.stringify(th)); return; }
+          if (!t.ok || !th.cols32) { estado("No se pudo generar el ticket térmico: " + textoError(th.error, t.status) + "."); return; }
           const nav = navigator;
           if (!nav.bluetooth) { estado("BT no soportado acá; usá Imprimir"); window.print(); return; }
           estado("BT: elegí la impresora…");
