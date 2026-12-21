@@ -60,10 +60,30 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           <label>Vence
             <input id="venc-vence" data-campo="vence_el" type="datetime-local" />
           </label>
-          <label>Monto en centavos
-            <input id="venc-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" />
+          <label>Monto (pesos)
+            <input id="venc-monto" data-campo="monto_centavos" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 15.000,00" />
           </label>
         </div>
+        <label>Categoría
+          <select id="venc-categoria" data-campo="categoria_id">
+            <option value="gasto_operativo" selected>Gasto operativo</option>
+            <option value="alquiler">Alquiler</option>
+            <option value="luz">Luz</option>
+            <option value="gas">Gas</option>
+            <option value="agua">Agua</option>
+            <option value="internet">Internet</option>
+            <option value="telefono">Teléfono</option>
+            <option value="tasas_municipales">Tasas municipales</option>
+            <option value="arca">ARCA / Monotributo</option>
+            <option value="iibb">Ingresos Brutos (IIBB)</option>
+            <option value="servicios">Otros servicios</option>
+            <option value="sueldos">Sueldos</option>
+            <option value="pago_proveedor">Pago a proveedor</option>
+            <option value="sin_factura">Compra sin factura</option>
+            <option value="retiro_dueno">Retiro del dueño</option>
+            <option value="vencimiento">Otro vencimiento</option>
+          </select>
+        </label>
         <button id="venc-enviar" type="submit">Agregar vencimiento</button>
         <div class="estado" id="estado-venc-form" role="status">Indicá el concepto, cuándo vence y el monto.</div>
       </form>
@@ -89,8 +109,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
               <option value="cobro_fiado">Cobro fiado</option>
             </select>
           </label>
-          <label>Monto en centavos
-            <input id="mov-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" value="1000" />
+          <label>Monto (pesos)
+            <input id="mov-monto" data-campo="monto_centavos" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.500,00" />
           </label>
         </div>
         <label>Categoría
@@ -142,8 +162,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         <label>Número de operación
           <input id="qr-numero" data-campo="numero_operacion" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
         </label>
-        <label>Monto en centavos
-          <input id="qr-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" />
+        <label>Monto (pesos)
+          <input id="qr-monto" data-campo="monto_centavos" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 2.500,00" />
         </label>
       </div>
       <button id="qr-enviar" type="submit">Cargar comprobante</button>
@@ -171,8 +191,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           <label>Fecha de la jornada
             <input id="drop-fecha" data-campo="fecha_jornada" type="date" required />
           </label>
-          <label>Monto en centavos
-            <input id="drop-monto" data-campo="monto_centavos" type="number" min="1" step="1" inputmode="numeric" />
+          <label>Monto (pesos)
+            <input id="drop-monto" data-campo="monto_centavos" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 50.000,00" />
           </label>
         </div>
         <div class="fila">
@@ -231,8 +251,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
             <input id="turno-entregado" data-campo="entregado_por" type="text" maxlength="128" autocomplete="name" />
           </label>
         </div>
-        <label>Esperado en centavos
-          <input id="turno-esperado" data-campo="esperado_centavos" type="number" min="0" step="1" inputmode="numeric" value="0" />
+        <label>Esperado (pesos)
+          <input id="turno-esperado" data-campo="esperado_centavos" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 20.000,00" value="0" />
         </label>
         <button id="turno-enviar" type="submit">Abrir turno</button>
         <div class="estado" id="estado-turno" role="status">Indicá el turno, quién entrega y el efectivo esperado.</div>
@@ -246,13 +266,13 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         <label>Turno
           <input id="conciliar-turno" data-campo="turno_id" type="text" maxlength="36" autocomplete="off" spellcheck="false" />
         </label>
-        <label>Contado en centavos
-          <input id="conciliar-contado" data-campo="contado_centavos" type="number" min="0" step="1" inputmode="numeric" value="0" />
+        <label>Contado (pesos)
+          <input id="conciliar-contado" data-campo="contado_centavos" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 20.000,00" value="0" />
         </label>
         <div class="fila">
           {medios.map((m) => (
             <label>{m}
-              <input data-medio={m} data-campo="conteos_por_medio" type="number" min="0" step="1" inputmode="numeric" value="0" />
+              <input id={`conciliar-medio-${m.toLowerCase().replace(/\s+/g, "-")}`} data-medio={m} data-campo="conteos_por_medio" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0" value="0" />
             </label>
           ))}
         </div>
@@ -322,6 +342,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 <script>
   import { derivarEstado, formatearCentavos, textoError, mensajeEstado as mensaje } from "../../lib/panel-modulos.js";
   import { FECHA, MONTO, REQUERIDO, enteroMin, erroresDesdeZod, mensajeCampo } from "../../lib/errores-campo.js";
+  import { mensajePesos, parsearPesos } from "../../lib/pesos.js";
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
   import { fechaAR } from "../../lib/fecha-ar.js";
@@ -330,6 +351,41 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 
   const $ = (id) => document.getElementById(id);
   const esDueno = $("hoja-caja-acciones") !== null;
+  const ETIQUETAS_CATEGORIA: Record<string, string> = {
+    alquiler: "Alquiler",
+    luz: "Luz",
+    gas: "Gas",
+    agua: "Agua",
+    internet: "Internet",
+    telefono: "Teléfono",
+    tasas_municipales: "Tasas municipales",
+    arca: "ARCA / Monotributo",
+    iibb: "IIBB",
+    servicios: "Otros servicios",
+    sueldos: "Sueldos",
+    gasto_operativo: "Gasto operativo",
+    pago_proveedor: "Pago a proveedor",
+    sin_factura: "Compra sin factura",
+    retiro_dueno: "Retiro del dueño",
+    retiro_caja: "Retiro de caja",
+    cobro_fiado: "Cobro de fiado",
+    devolucion_venta: "Devolución de venta",
+    vencimiento: "Vencimiento",
+  };
+  const etiquetaCategoria = (id: string | null | undefined) => (id ? ETIQUETAS_CATEGORIA[id] ?? id : "");
+  const parsearMontoPositivo = (raw: string): { ok: true; centavos: number } | { ok: false; error: string } => {
+    const res = parsearPesos(raw);
+    if (!res.ok) return { ok: false, error: mensajePesos(res.motivo) };
+    if (res.centavos <= 0) return { ok: false, error: mensajeCampo("monto_centavos", MONTO) };
+    return { ok: true, centavos: res.centavos };
+  };
+  const parsearMontoNoNegativo = (raw: string): { ok: true; centavos: number } | { ok: false; error: string } => {
+    const limpio = raw.trim();
+    if (limpio === "") return { ok: true, centavos: 0 };
+    const res = parsearPesos(limpio);
+    if (!res.ok) return { ok: false, error: mensajePesos(res.motivo) };
+    return { ok: true, centavos: res.centavos };
+  };
   const limpiar = (id) => { $(id)?.replaceChildren(); };
   const celdas = (textos) => {
     const tr = document.createElement("tr");
@@ -417,7 +473,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           const li = document.createElement("li");
           const texto = document.createElement("span");
           texto.className = "tnum";
-          texto.textContent = v.concepto + " · " + formatearCentavos(v.montoCentavos) + " · " + v.estado + (v.avisa ? " · avisa" : "");
+          const catTxt = v.categoriaId ? " · " + etiquetaCategoria(v.categoriaId) : "";
+          texto.textContent = v.concepto + catTxt + " · " + formatearCentavos(v.montoCentavos) + " · " + v.estado + (v.avisa ? " · avisa" : "");
           li.appendChild(texto);
           if (v.id && v.estado !== "pagada") {
             const boton = document.createElement("button");
@@ -465,7 +522,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         cargarBalance();
         return;
       }
-      if (r.status === 409 && j.error === "ya pagada") {
+      if (r.status === 409 && (j.error === "ya_pagado" || j.error === "ya pagada")) {
         estado.textContent = "Ese vencimiento ya está pagado.";
         cargarVencimientos();
         return;
@@ -487,11 +544,13 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     const boton = $("venc-enviar");
     const concepto = $("venc-concepto").value.trim();
     const vence = isoDesdeLocal($("venc-vence").value);
-    const monto = Number($("venc-monto").value);
+    const parseoMonto = parsearMontoPositivo($("venc-monto").value);
+    const monto = parseoMonto.ok ? parseoMonto.centavos : 0;
+    const categoriaId = $("venc-categoria")?.value ?? "gasto_operativo";
     const errores: Record<string, string> = {};
     if (concepto.length < 1 || concepto.length > 200) errores.concepto = "Poné el concepto.";
     if (!vence) errores.vence_el = "Elegí fecha y hora.";
-    if (!Number.isInteger(monto) || monto <= 0) errores.monto_centavos = mensajeCampo("monto_centavos", MONTO);
+    if (!parseoMonto.ok) errores.monto_centavos = parseoMonto.error;
     if (mostrarErrores(form, errores)) {
       estado.textContent = "Revisá los campos marcados.";
       return;
@@ -506,6 +565,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           concepto,
           vence_el: vence,
           monto_centavos: monto,
+          categoria_id: categoriaId,
         }),
       });
       const j = await leerJson(r);
@@ -535,13 +595,15 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     limpiarErrores(evento.currentTarget as HTMLElement);
     const estado = $("estado-form");
     const form = $("mov-form");
-    const monto = Number($("mov-monto").value);
+    const boton = $("mov-enviar");
+    const parseoMonto = parsearMontoPositivo($("mov-monto").value);
     const nota = $("mov-nota").value.trim();
-    if (!Number.isInteger(monto) || monto <= 0) {
-      mostrarErrores(form, { monto_centavos: mensajeCampo("monto_centavos", MONTO) });
+    if (!parseoMonto.ok) {
+      mostrarErrores(form, { monto_centavos: parseoMonto.error });
       estado.textContent = "Revisá los campos marcados.";
       return;
     }
+    const monto = parseoMonto.centavos;
     if ($("mov-tipo").value === "egreso") {
       const confirmado = await confirmar({
         titulo: "Registrar egreso",
@@ -550,6 +612,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       });
       if (!confirmado) return;
     }
+    boton.disabled = true;
     estado.textContent = "Registrando…";
     try {
       const r = await fetch("/api/cash/movements", {
@@ -560,7 +623,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           metodo: $("mov-metodo").value,
           categoria_id: $("mov-categoria").value,
           origen: $("mov-origen").value,
-          monto_centavos: Number($("mov-monto").value),
+          monto_centavos: monto,
           ...(nota ? { nota } : {}),
           device_code: "panel-web",
           seq_local: Date.now(),
@@ -580,13 +643,47 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         return;
       }
       estado.textContent = "Movimiento registrado.";
+      $("mov-monto").value = "";
+      $("mov-nota").value = "";
       cargarMovimientos();
       cargarBalance();
     } catch (error) {
       console.warn("[panel/caja] registrar", error);
       estado.textContent = mensaje("error", "");
+    } finally {
+      boton.disabled = false;
     }
   });
+
+  const syncOrigenPorCategoria = () => {
+    const tipo = $("mov-tipo")?.value;
+    const origen = $("mov-origen");
+    const cat = $("mov-categoria");
+    if (!origen || !cat) return;
+    if (tipo === "ingreso") {
+      origen.value = "cobro_fiado";
+      return;
+    }
+    if (cat.value === "sueldos") origen.value = "sueldo";
+    else if (cat.value === "devolucion_venta") origen.value = "devolucion";
+    else if (origen.value === "cobro_fiado") origen.value = "retiro";
+  };
+
+  const syncTipoMovimiento = () => {
+    const tipo = $("mov-tipo")?.value;
+    const cat = $("mov-categoria");
+    if (!cat) return;
+    if (tipo === "ingreso") {
+      if (cat.value !== "cobro_fiado") cat.value = "cobro_fiado";
+    } else if (cat.value === "cobro_fiado") {
+      cat.value = "gasto_operativo";
+    }
+    syncOrigenPorCategoria();
+  };
+
+  $("mov-tipo").addEventListener("change", syncTipoMovimiento);
+  $("mov-categoria").addEventListener("change", syncOrigenPorCategoria);
+  syncTipoMovimiento();
 
   // P1-42: el corte de caja es el día civil de Buenos Aires, no el día UTC.
   const fechaJornada = fechaAR(Date.now());
@@ -721,13 +818,14 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     const estado = $("estado-drop");
     const boton = $("drop-enviar");
     const fecha = $("drop-fecha").value.trim();
-    const monto = Number($("drop-monto").value);
+    const parseoMonto = parsearMontoPositivo($("drop-monto").value);
+    const monto = parseoMonto.ok ? parseoMonto.centavos : 0;
     const motivo = $("drop-motivo").value.trim();
     const creado = $("drop-creado").value.trim();
     const sorpresa = ($("drop-sorpresa") as HTMLInputElement).checked;
     const errores: Record<string, string> = {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) errores.fecha_jornada = mensajeCampo("fecha_jornada", FECHA);
-    if (!Number.isInteger(monto) || monto <= 0) errores.monto_centavos = mensajeCampo("monto_centavos", MONTO);
+    if (!parseoMonto.ok) errores.monto_centavos = parseoMonto.error;
     if (creado.length < 1 || creado.length > 128) errores.creado_por = mensajeCampo("creado_por", REQUERIDO);
     if (mostrarErrores(form, errores)) {
       estado.textContent = "Revisá los campos marcados.";
@@ -756,6 +854,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       const j = await leerJson(r);
       if (r.status === 201) {
         estado.textContent = j.drop_id ? "Retiro registrado. " + j.drop_id : "Retiro registrado.";
+        $("drop-monto").value = "";
+        $("drop-motivo").value = "";
         cargarBalance();
         cargarMovimientos();
         return;
@@ -782,11 +882,12 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     const boton = $("turno-enviar");
     const turno = $("turno-nombre").value.trim();
     const entregado = $("turno-entregado").value.trim();
-    const esperado = Number($("turno-esperado").value);
+    const parseoEsperado = parsearMontoNoNegativo($("turno-esperado").value);
+    const esperado = parseoEsperado.ok ? parseoEsperado.centavos : -1;
     const errores: Record<string, string> = {};
     if (turno.length < 1 || turno.length > 32) errores.turno = mensajeCampo("turno", REQUERIDO);
     if (entregado.length < 1 || entregado.length > 128) errores.entregado_por = mensajeCampo("entregado_por", REQUERIDO);
-    if (!Number.isInteger(esperado) || esperado < 0) errores.esperado_centavos = mensajeCampo("esperado_centavos", enteroMin(0));
+    if (!parseoEsperado.ok) errores.esperado_centavos = parseoEsperado.error;
     if (mostrarErrores(form, errores)) {
       estado.textContent = "Revisá los campos marcados.";
       return;
@@ -836,18 +937,22 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     const estado = $("estado-conciliar");
     const boton = $("conciliar-enviar");
     const turnoId = $("conciliar-turno").value.trim();
-    const contado = Number($("conciliar-contado").value);
+    const parseoContado = parsearMontoNoNegativo($("conciliar-contado").value);
+    const contado = parseoContado.ok ? parseoContado.centavos : -1;
+    let conteoInvalido = false;
     const conteos = Array.from(form.querySelectorAll("[data-medio]")).map((nodo) => {
       const input = nodo as HTMLInputElement;
-      return { medio: input.dataset.medio ?? "", monto_centavos: Number(input.value) };
+      const p = parsearMontoNoNegativo(input.value);
+      if (!p.ok) conteoInvalido = true;
+      return { medio: input.dataset.medio ?? "", monto_centavos: p.ok ? p.centavos : -1 };
     });
     const errores: Record<string, string> = {};
     if (!esUuid(turnoId)) errores.turno_id = "Pegá el identificador del turno.";
-    if (!Number.isInteger(contado) || contado < 0) errores.contado_centavos = mensajeCampo("contado_centavos", enteroMin(0));
-    if (conteos.some((c) => !c.medio || !Number.isInteger(c.monto_centavos) || c.monto_centavos < 0)) {
+    if (!parseoContado.ok) errores.contado_centavos = parseoContado.error;
+    if (conteoInvalido || conteos.some((c) => !c.medio || !Number.isInteger(c.monto_centavos) || c.monto_centavos < 0)) {
       errores.conteos_por_medio = "Revisá el desglose por medio.";
     }
-    const suma = conteos.reduce((total, c) => total + (Number.isInteger(c.monto_centavos) ? c.monto_centavos : 0), 0);
+    const suma = conteos.reduce((total, c) => total + (Number.isInteger(c.monto_centavos) && c.monto_centavos >= 0 ? c.monto_centavos : 0), 0);
     if (!errores.contado_centavos && !errores.conteos_por_medio && suma !== contado) {
       errores.contado_centavos = "La suma de los medios tiene que dar el contado.";
     }
@@ -876,6 +981,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       const j = await leerJson(r);
       if (r.status === 201) {
         recordarTurno(j.turno_id || turnoId);
+        $("conciliar-contado").value = "0";
+        form.querySelectorAll("[data-medio]").forEach((nodo) => { (nodo as HTMLInputElement).value = "0"; });
         const diferencia = formatearCentavos(j.diferencia_centavos ?? 0);
         if (j.estado === "en_disputa") {
           estado.textContent = "Quedó en disputa. Diferencia " + diferencia + ". Dejá una nota para cerrarla.";
@@ -1077,10 +1184,11 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     const estado = $("estado-qr");
     const boton = $("qr-enviar");
     const numero = $("qr-numero").value.trim();
-    const monto = Number($("qr-monto").value);
+    const parseoMonto = parsearMontoPositivo($("qr-monto").value);
+    const monto = parseoMonto.ok ? parseoMonto.centavos : 0;
     const errores: Record<string, string> = {};
     if (numero.length < 1 || numero.length > 64) errores.numero_operacion = "Poné el número de operación.";
-    if (!Number.isInteger(monto) || monto <= 0) errores.monto_centavos = mensajeCampo("monto_centavos", MONTO);
+    if (!parseoMonto.ok) errores.monto_centavos = parseoMonto.error;
     if (mostrarErrores(form, errores)) {
       estado.textContent = "Revisá los campos marcados.";
       return;
