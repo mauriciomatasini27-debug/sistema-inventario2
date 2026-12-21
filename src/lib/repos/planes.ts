@@ -913,7 +913,14 @@ function aplicarProgramado(sub: Suscripcion, ahora: Date): { readonly sub: Suscr
   if (vigente.planId === sub.planId) return { sub, aplico: false };
   // El ciclo nuevo arranca el día del cambio.
   return {
-    sub: { ...sub, planId: vigente.planId, planProgramado: null, desde: sub.hasta ?? null, hasta: null },
+    sub: {
+      ...sub,
+      planId: vigente.planId,
+      planProgramado: null,
+      desde: sub.hasta ?? null,
+      hasta: null,
+      ...(vigente.planId !== "pro" ? { precioMensualArsCustom: null, cupoEmpleadosCustom: null } : {}),
+    },
     aplico: true,
   };
 }
@@ -930,16 +937,52 @@ function activaRoladaEnMemoria(
   return { sub: ev.sub, aplico: r.aplico };
 }
 
+async function actualizarPlanVinculoPreapprovalBestEffort(
+  preapprovalId: string,
+  tenantId: string,
+  planId: PlanId,
+): Promise<void> {
+  const actual = crearAlmacenPreapprovalTenants().obtener(preapprovalId);
+  if (actual && actual.tenantId === tenantId) {
+    crearAlmacenPreapprovalTenants().guardar(preapprovalId, { ...actual, planId });
+  }
+  const db = dbPreapprovalVinculo();
+  if (!db || !RX_UUID.test(tenantId)) return;
+  try {
+    await db
+      .update(mpPreapprovalTenants)
+      .set({ planId })
+      .where(and(eq(mpPreapprovalTenants.preapprovalId, preapprovalId), eq(mpPreapprovalTenants.tenantId, tenantId)));
+  } catch {
+    void 0;
+  }
+}
+
 async function notificarBajaProgramadaMpBestEffort(sub: Suscripcion): Promise<void> {
   if (sub.origen !== "mercadopago" || !sub.proveedorRef) return;
   const montoArs = planDe(PLANES_ARS, sub.planId).precioMensualArs;
   try {
-    await actualizadorMpActual({
+    const res = await actualizadorMpActual({
       preapprovalId: sub.proveedorRef,
       planId: sub.planId,
       montoArs,
     });
-  } catch {
+    if (res.ok) {
+      await actualizarPlanVinculoPreapprovalBestEffort(sub.proveedorRef, sub.tenantId, sub.planId);
+      return;
+    }
+    console.error("[mp] actualizar_monto_baja fallo", {
+      preapprovalId: sub.proveedorRef,
+      planId: sub.planId,
+      montoArs,
+      motivo: res.motivo,
+    });
+  } catch (error) {
+    console.error("[mp] actualizar_monto_baja error", {
+      preapprovalId: sub.proveedorRef,
+      planId: sub.planId,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
@@ -1022,16 +1065,26 @@ export async function leerSuscripcionActiva(tenantId: string): Promise<Suscripci
     const r = aplicarProgramado(base, ahora);
     const ev = evaluarEstadoCobro(r.sub, ahora.getTime());
     if (r.aplico || ev.pasoAMora) {
+      const baseSet = {
+        ...(r.aplico ? { planId: ev.sub.planId, planProgramado: null, desde: ev.sub.desde ?? new Date(), hasta: null } : {}),
+        ...(ev.pasoAMora ? { estadoCobro: "mora" as const } : {}),
+      };
+      const conCustom =
+        r.aplico && ev.sub.planId !== "pro"
+          ? { ...baseSet, precioMensualArsCustom: null, cupoEmpleadosCustom: null }
+          : baseSet;
       try {
-        await db
-          .update(subscriptions)
-          .set({
-            ...(r.aplico ? { planId: ev.sub.planId, planProgramado: null, desde: ev.sub.desde ?? new Date(), hasta: null } : {}),
-            ...(ev.pasoAMora ? { estadoCobro: "mora" } : {}),
-          })
-          .where(eq(subscriptions.id, ev.sub.id));
+        await db.update(subscriptions).set(conCustom).where(eq(subscriptions.id, ev.sub.id));
       } catch (e) {
-        if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e);
+        if (esColumnaFaltantePg(e, ["precio_mensual_ars_custom", "cupo_empleados_custom"])) {
+          try {
+            await db.update(subscriptions).set(baseSet).where(eq(subscriptions.id, ev.sub.id));
+          } catch (e2) {
+            if (!esColumnaFaltantePg(e2, COLUMNAS_ESTADO_COBRO)) crearAlmacenSuscripciones().anteFalloPersistencia(e2);
+          }
+        } else if (!esColumnaFaltantePg(e, COLUMNAS_ESTADO_COBRO)) {
+          crearAlmacenSuscripciones().anteFalloPersistencia(e);
+        }
       }
     }
     crearAlmacenSuscripciones().guardar(ev.sub.id, suscripcionAMemoria(ev.sub));

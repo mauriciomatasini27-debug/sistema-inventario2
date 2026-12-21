@@ -4,7 +4,7 @@ import { control } from "../../../lib/store.js";
 import { contarEmpleadosActivos, jsonError, membershipActiva, resolverSesion, type ContextoAuth } from "../../../lib/control.js";
 import { leerVarEntorno } from "../../../lib/env.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
-import { cambioDePlan, planDe, type PlanId } from "../../../modules/planes/catalogo.js";
+import { cambioDePlan, cupoEmpleadosEfectivo, planDe, type PlanId } from "../../../modules/planes/catalogo.js";
 import { fechaCambioDePlan, inicioDiaAR, posicionProrrateo } from "../../../modules/planes/ciclo.js";
 import { billingProviderActual, tieneBillingProviderPersonalizado } from "../../../modules/planes/proveedor.js";
 import {
@@ -84,14 +84,19 @@ export function crearPostPlanCambiar(deps?: DepsPostPlanCambiar): APIRoute {
       return Response.json({ efecto: "sin_cambio", plan_actual: activa.planId, plan_programado: null, fecha_cambio: null });
     }
 
-    if (destinoId === "basico") {
+    const cupoDestino = cupoEmpleadosEfectivo(destinoId);
+    if (cupoDestino !== null) {
       // P10-109 [tenant]: Plan Básico tiene Cupo de empleados 0; exigir quitar empleados antes de bajar.
       const empleadosActivos = contarEmpleadosActivos(tenantId);
-      if (empleadosActivos > 0) {
+      if (empleadosActivos > cupoDestino) {
+        const message =
+          cupoDestino === 0
+            ? "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico."
+            : `Quitá empleados desde Panel empleados hasta quedar en ${cupoDestino} o menos antes de pasar al Plan Plus.`;
         return Response.json(
           {
             error: "empleados_activos",
-            message: "Quitá a tus empleados activos desde Panel empleados antes de pasar al Plan Básico.",
+            message,
             empleados_activos: empleadosActivos,
           },
           { status: 409 },

@@ -332,9 +332,15 @@ export function accionPlanDestino(entrada: {
   readonly planActualId: PlanId | null;
   readonly precioActualArs: number | null;
   readonly destino: PlanOtro;
+  readonly enPrueba?: boolean | undefined;
 }): AccionPlanDestino {
   const precio = `${formatearPrecioArs(entrada.destino.precio_mensual_ars)}/mes`;
-  if (entrada.planActualId === null || entrada.precioActualArs === null || entrada.destino.id === entrada.planActualId) {
+  if (
+    entrada.enPrueba ||
+    entrada.planActualId === null ||
+    entrada.precioActualArs === null ||
+    entrada.destino.id === entrada.planActualId
+  ) {
     return { tipo: "suscribir", etiqueta: `Suscribirse a ${entrada.destino.nombre} (${precio})` };
   }
   if (entrada.destino.precio_mensual_ars > entrada.precioActualArs) {
