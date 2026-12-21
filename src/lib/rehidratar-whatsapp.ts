@@ -78,6 +78,8 @@ export type LectorWhatsappComercio = (tenantId: string) => Promise<SnapshotWhats
 export function normalizarNumeroE164Whatsapp(raw: string): string {
   const limpio = raw.trim();
   if (!limpio) return "";
+  const digitos = limpio.replace(/\D/g, "");
+  if (/^54\d{10}$/.test(digitos)) return `+549${digitos.slice(2)}`;
   return limpio.startsWith("+") ? limpio : `+${limpio}`;
 }
 

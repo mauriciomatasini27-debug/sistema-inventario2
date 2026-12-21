@@ -128,7 +128,9 @@ describe("GGL-S12 modo prueba", () => {
     lista("dueno@ejemplo.com");
     const r = await post();
     expect(r.status).toBe(303);
-    const location = new URL(r.headers.get("location") ?? "");
+    const hop = new URL(r.headers.get("location") ?? "", "http://x");
+    expect(hop.pathname).toBe("/api/auth/hacia-google");
+    const location = new URL(hop.searchParams.get("d") ?? "");
     expect(location.origin).toBe("https://accounts.google.com");
     expect(location.searchParams.get("login_hint")).toBe("dueno@ejemplo.com");
     expect(location.searchParams.get("scope")).not.toContain("gmail.modify");
@@ -139,7 +141,9 @@ describe("GGL-S12 modo prueba", () => {
     process.env.GOOGLE_INTEGRATIONS_USUARIOS_PRUEBA = "otra@ejemplo.com";
     const r = await post();
     expect(r.status).toBe(303);
-    expect(new URL(r.headers.get("location") ?? "").origin).toBe("https://accounts.google.com");
+    const hop = new URL(r.headers.get("location") ?? "", "http://x");
+    expect(hop.pathname).toBe("/api/auth/hacia-google");
+    expect(new URL(hop.searchParams.get("d") ?? "").origin).toBe("https://accounts.google.com");
   });
 
   it("en testing la vista pide reconectar a los 7 días y no promete ingesta continua", () => {

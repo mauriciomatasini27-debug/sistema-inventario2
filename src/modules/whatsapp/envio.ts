@@ -4,7 +4,7 @@
 
 // Plantilla de utilidad paga (~USD 0,026 AR). Dinero siempre bigint.
 export const COSTO_PLANTILLA_CENTAVOS = 2600n as const;
-export const API_VERSION_DEFECTO = "v21.0" as const;
+export const API_VERSION_DEFECTO = "v25.0" as const;
 
 export interface PayloadTexto {
   readonly type: "text";

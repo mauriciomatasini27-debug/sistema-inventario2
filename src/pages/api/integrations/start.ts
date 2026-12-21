@@ -138,6 +138,7 @@ export const POST: APIRoute = async ({ request }) => {
     nonce,
     codeChallenge: pkce.challenge,
     loginHint: normalizarEmailPrueba(email) ?? undefined,
+    prompt: "select_account consent" as const,
   };
   const location =
     tipo === "photos"
@@ -146,7 +147,7 @@ export const POST: APIRoute = async ({ request }) => {
   return new Response(null, {
     status: 303,
     headers: {
-      Location: location,
+      Location: `/api/auth/hacia-google?d=${encodeURIComponent(location)}`,
       "Set-Cookie": cookieEstado(firmado),
       "Cache-Control": "no-store",
     },
