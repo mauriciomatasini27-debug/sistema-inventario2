@@ -493,6 +493,7 @@ export interface ControlTenant {
   rubro?: string | undefined;
   requestKey?: string | undefined;
   trialHasta?: string | undefined;
+  trialExtendidoEn?: string | undefined;
   creadoEn?: string | undefined;
   // Abuso vs mora: decide el texto que ve el comercio. Solo memoria (sin
   // columna); sin dato, el texto es el neutro.

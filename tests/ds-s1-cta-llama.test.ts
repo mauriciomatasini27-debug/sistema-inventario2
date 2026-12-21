@@ -112,7 +112,7 @@ describe("DS-S1: los CTA primarios usan sg-flame-cta", () => {
     expect(primary).not.toContain("bg-star-glow");
   });
 
-  it("SiteHeader: Probar 14 días", () => {
+  it("SiteHeader: Probar 10 días", () => {
     const header = leer("src/components/ui/SiteHeader.astro");
     const ancla = header.match(/<a\s+href=\{ctaPrueba\.href\}[\s\S]*?>/)?.[0] ?? "";
     expect(ancla).toContain("sg-flame-cta");

@@ -34,7 +34,7 @@ const DESPLAZAMIENTO_POR_HITO: Readonly<Record<HitoAvisoPrueba, number>> = {
   d_mas_23: 24,
 };
 
-// PRD-PLAN-01 [tenant]: trialHasta es el día 14; 30 días post-vencimiento corresponden a trialHasta + 31 (día 45).
+// PRD-PLAN-01 [tenant]: 30 días post-vencimiento corresponden a trialHasta + 31.
 const DESPLAZAMIENTO_BAJA_PRUEBA = 31;
 
 const HITOS_ORDENADOS: readonly HitoAvisoPrueba[] = ["d_menos_3", "vencimiento", "d_mas_23"];
@@ -121,7 +121,10 @@ export function construirAvisoPrueba(args: {
   const cuerpoHtml = def.cuerpoHtml(escaparHtml(args.nombreComercio), args.trialHasta);
   const cuerpoTexto = def.cuerpoTexto(args.nombreComercio, args.trialHasta);
   return {
-    key: `prueba-ciclo:${args.tenantId}:${args.hito}:${args.trialHasta}`,
+    key:
+      args.hito === "d_menos_3"
+        ? `prueba-ciclo:${args.tenantId}:${args.hito}`
+        : `prueba-ciclo:${args.tenantId}:${args.hito}:${args.trialHasta}`,
     plantilla: def.plantilla,
     asunto,
     html: documento_papel(asunto, `${cuerpoHtml}${pie_links()}`),

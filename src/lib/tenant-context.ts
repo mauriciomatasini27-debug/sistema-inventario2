@@ -304,7 +304,7 @@ export function gateTenantDatos(
 }
 
 export const MENSAJE_PRUEBA_VENCIDA_DUENO =
-  "Tu prueba gratis de 14 días venció. Suscribite para seguir usando el comercio.";
+  "Tu prueba gratis venció. Suscribite para seguir usando el comercio.";
 
 export const MENSAJE_PRUEBA_VENCIDA_EMPLEADO =
   "El acceso a este comercio está pausado. Consultá con el Dueño.";

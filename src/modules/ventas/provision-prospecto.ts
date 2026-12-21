@@ -192,7 +192,7 @@ export async function enviarBienvenidaActivacionWa(args: {
 
   const payload = dentroVentana
     ? construir_texto(
-        `¡Bienvenido a ModoOps, ${args.nombreComercio}! Tu prueba gratis de 14 días en el Plan ${planNombre} ya está activa.\n\n` +
+        `¡Bienvenido a ModoOps, ${args.nombreComercio}! Tu prueba gratis de ${DIAS_PRUEBA_GRATIS} días en el Plan ${planNombre} ya está activa.\n\n` +
           `Activá tu cuenta con Google desde este enlace de un solo uso:\n${args.linkActivacion}`,
       )
     : (() => {

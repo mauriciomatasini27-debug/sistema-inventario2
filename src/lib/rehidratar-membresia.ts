@@ -23,6 +23,7 @@ export interface FilaMembresiaDurable extends DatosOnboardingPersistidos {
   rubro: string | null;
   requestKey: string | null;
   trialHasta: Date | null;
+  trialExtendidoEn?: Date | null;
 }
 
 function rubroDesdeDurable(raw: string | null): string | undefined {
@@ -57,12 +58,23 @@ function volcar(filas: readonly FilaMembresiaDurable[]): void {
         ...(rubro ? { rubro } : {}),
         ...(f.requestKey ? { requestKey: f.requestKey } : {}),
         ...(f.trialHasta ? { trialHasta: f.trialHasta.toISOString() } : {}),
+        ...(f.trialExtendidoEn ? { trialExtendidoEn: f.trialExtendidoEn.toISOString() } : {}),
       });
     } else {
       const existente = control.tenants.get(f.tenantId);
-      if (existente && !existente.rubro) {
-        const rubro = rubroDesdeDurable(f.rubro);
-        if (rubro) existente.rubro = rubro;
+      if (existente) {
+        if (!existente.rubro) {
+          const rubro = rubroDesdeDurable(f.rubro);
+          if (rubro) existente.rubro = rubro;
+        }
+        if (f.trialHasta) {
+          existente.trialHasta = f.trialHasta.toISOString();
+        }
+        if (f.trialExtendidoEn) {
+          existente.trialExtendidoEn = f.trialExtendidoEn.toISOString();
+        } else {
+          delete existente.trialExtendidoEn;
+        }
       }
     }
     if (!control.memberships.has(f.id)) {
@@ -116,6 +128,7 @@ async function leerMembresiasActivas(googleSub: string): Promise<FilaMembresiaDu
         rubro: tenants.rubro,
         requestKey: tenants.requestKey,
         trialHasta: tenants.trialHasta,
+        trialExtendidoEn: tenants.trialExtendidoEn,
         wizardCompletado: tenants.wizardCompletado,
         wizardPaso: tenants.wizardPaso,
         // TB-165 [tenant]: la columna de la 0050 viaja con la fila para que la
@@ -146,6 +159,7 @@ async function leerMembresiasActivas(googleSub: string): Promise<FilaMembresiaDu
         rubro: f.rubro,
         requestKey: f.requestKey,
         trialHasta: f.trialHasta,
+        trialExtendidoEn: f.trialExtendidoEn,
         wizardCompletado: f.wizardCompletado,
         wizardPaso: f.wizardPaso,
         wizardRespuestas: f.wizardRespuestas,

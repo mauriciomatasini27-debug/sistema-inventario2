@@ -99,9 +99,9 @@ export const contact = {
   whatsappLabel: business.contacto.telefono,
 } as const;
 
-export const ctaPrueba = { label: "Probar 14 días", href: "#planes" } as const;
+export const ctaPrueba = { label: "Probar 10 días", href: "#planes" } as const;
 export const ctaDemo = { label: "Pedir demo", href: "#contacto" } as const;
-export const ctaAltaLabel = "Probar 14 días" as const;
+export const ctaAltaLabel = "Probar 10 días" as const;
 
 export type NavLabel = "Cómo funciona" | "Planes" | "Preguntas" | "Contacto";
 
@@ -216,7 +216,7 @@ export const landingBeats: readonly LandingBeat[] = [
     nav: "Planes",
     title: "Planes claros, sin letra chica",
     lead: "Arrancás gratis sin tarjeta y después elegís el plan según tu equipo.",
-    nota: `Básico ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico)}, Plus ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus)}, Pro a medida según tu comercio. Suscripción mensual en Pesos argentinos por Mercado Pago. Al vencer la prueba de 14 días sin suscripción, el acceso se pausa al día 15 con 30 días para regularizar antes de la baja automática al día 45 (con 90 días de retención de datos).`,
+    nota: `Básico ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.basico)}, Plus ${formatearPrecioMensualArs(PRECIOS_MENSUALES_ARS.plus)}, Pro a medida según tu comercio. Suscripción mensual en Pesos argentinos por Mercado Pago. Empezás con 10 días gratis (+4 días extra al activar tu comercio); al vencer la prueba sin suscripción, el acceso se pausa con 30 días para regularizar antes de la baja automática (con 90 días de retención de datos).`,
     garantia: GARANTIA_BAJA,
     empezar: {
       title: "Cómo empezar",
@@ -258,7 +258,7 @@ export const landingBeats: readonly LandingBeat[] = [
       },
       {
         q: "¿Cómo funciona el alta, la prueba y mis datos?",
-        a: "El alta es autoservicio desde /alta con tu cuenta de Google, sin tarjeta. Al terminar los 14 días elegís Básico, Plus o Pro con suscripción mensual en Pesos argentinos por Mercado Pago. Si no seguís, el acceso se pausa al día 15 (baja al día 45) y conservamos tus datos hasta 90 días.",
+        a: "El alta es autoservicio desde /alta con tu cuenta de Google, sin tarjeta. Arrancás con 10 días gratis con funciones Plus incluidas (+4 días extra al activar tu comercio). Al terminar elegís Básico, Plus o Pro con suscripción mensual en Pesos argentinos por Mercado Pago. Si no seguís, el acceso se pausa con 30 días para regularizar antes de la baja automática y conservamos tus datos hasta 90 días.",
       },
       {
         q: "¿Mis empleados pueden ver mis costos o márgenes en el Asistente IA?",

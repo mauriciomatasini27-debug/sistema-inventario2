@@ -49,9 +49,12 @@ const PAGINAS = [
     titulo: "Términos de servicio",
     textos: [
       "desde el 15 de diciembre de 2026",
+      "10 días",
       "14 días",
+      "Día 11",
       "Día 15",
       "30 días",
+      "Día 41",
       "Día 45",
       "90 días",
       "Pesos argentinos",

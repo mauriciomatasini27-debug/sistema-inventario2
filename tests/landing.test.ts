@@ -342,7 +342,7 @@ describe("landing Gaps E4+E5+E7 (ADR-0022)", () => {
     const planes = src("components/sections/Planes.astro");
     expect(planes).toContain("/alta?plan");
     expect(planes).toContain("ctaAltaLabel");
-    expect(ctaAltaLabel).toBe("Probar 14 días");
+    expect(ctaAltaLabel).toBe("Probar 10 días");
     expect(planes).toContain("plan.precioUnico");
     expect(planes).not.toContain("#contacto");
   });
@@ -457,7 +457,7 @@ describe("landing LP3 (ADR-0030)", () => {
     const header = src("components/ui/SiteHeader.astro");
     expect(header).toContain("ctaPrueba.label");
     expect(header).toContain("ctaPrueba.href");
-    expect(ctaPrueba).toEqual({ label: "Probar 14 días", href: "#planes" });
+    expect(ctaPrueba).toEqual({ label: "Probar 10 días", href: "#planes" });
     const llama = header.match(/<a\s+href=\{ctaPrueba\.href\}[\s\S]*?>/)?.[0] ?? "";
     expect(llama).toContain("sg-flame-cta");
     expect(header).toContain("accesos.comercio");
