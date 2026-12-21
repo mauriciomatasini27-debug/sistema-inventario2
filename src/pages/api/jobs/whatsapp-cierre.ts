@@ -10,7 +10,8 @@ import {
   decidir_envio_cierre,
   PLANTILLA_CIERRE_CAJA,
 } from "../../../modules/whatsapp/resumen-cierre.js";
-import { cred_wa, enviar_texto_wa } from "../../../jobs/whatsapp-adaptador.js";
+import { puede_enviar_whatsapp } from "../../../modules/whatsapp/optin.js";
+import { cred_wa, enviar_texto_wa, prefs_wa_de } from "../../../jobs/whatsapp-adaptador.js";
 
 export const prerender = false;
 
@@ -47,6 +48,10 @@ export const POST: APIRoute = async ({ request }) => {
         ? [...control.botLinks.entries()].find(([, l]) => l.tenantId === tenantId && l.googleSub === dueno.googleSub && l.estado === "verificado")
         : undefined;
       if (!dueno || !link) return Response.json({ error: "dueno sin numero verificado" }, { status: 422 });
+      const prefs = await prefs_wa_de(tenantId, dueno.googleSub);
+      if (!puede_enviar_whatsapp(prefs, Date.now())) {
+        return Response.json({ error: "sin_opt_in" }, { status: 409 });
+      }
 
       if (!cred_wa()) return Response.json({ error: "sin_credenciales" }, { status: 502 });
 

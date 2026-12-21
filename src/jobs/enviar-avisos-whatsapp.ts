@@ -5,6 +5,7 @@ import { leerVarEntorno } from "../lib/env.js";
 import { getControlDb } from "../lib/db.js";
 import { dbVivaTenant, type TenantDb } from "../lib/server-db.js";
 import { control } from "../lib/store.js";
+import { prefsDe } from "../lib/repos/alerta-prefs.js";
 import { dondeTenant } from "../lib/tenant-scope.js";
 import { clasificar_error, proximo_reintento } from "../modules/email/outbox.js";
 import { aviso_wa, PLANTILLAS_EMAIL_AVISO_WA } from "../modules/whatsapp/avisos-cuenta.js";
@@ -159,7 +160,12 @@ export async function duenoAviso(tenantId: string): Promise<DuenoAviso> {
   }
   // WA-AVISOS-1: BAJA explícita: tuvo opt-in y lo sacó. Sin preferencias guardadas vale el
   // número verificado (el dueño lo vinculó escribiéndole al bot).
-  const p = owner ? control.waPrefs.get(`${tenantId}:${owner}`) : undefined;
+  const p =
+    owner && dbVivaTenant(tenantId)
+      ? await prefsDe(tenantId, owner)
+      : owner
+        ? control.waPrefs.get(`${tenantId}:${owner}`)
+        : undefined;
   const baja = p !== undefined && !p.optIn && p.optInAtMs != null;
   return { comercio: comercio || "tu comercio", numero, baja };
 }

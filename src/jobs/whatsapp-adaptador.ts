@@ -3,7 +3,7 @@ import { leerVarEntorno } from "../lib/env.js";
 import { prefsDe } from "../lib/repos/alerta-prefs.js";
 import { linksBotVivos } from "../lib/repos/whatsapp.js";
 import { encolarEnvio, existeEnvio } from "../lib/repos/email.js";
-import { construir_texto, puede_disparar_envio, type PayloadEnvio } from "../modules/whatsapp/envio.js";
+import { construir_plantilla, construir_texto, puede_disparar_envio, type PayloadEnvio } from "../modules/whatsapp/envio.js";
 import { enviar_whatsapp } from "../modules/whatsapp/cliente-cloud.js";
 import type { Preferencias } from "../modules/whatsapp/optin.js";
 import type { EmailProvider, EnvioResultado } from "../modules/email/proveedor.js";
@@ -66,6 +66,8 @@ export function id_plantilla_aprobada(nombre: string): string | null {
 export interface OpcionesEnvioJobWa {
   readonly dentroVentana24h?: boolean | undefined;
   readonly nombrePlantilla?: string | undefined;
+  readonly parametrosPlantilla?: ReadonlyArray<string> | undefined;
+  readonly idiomaPlantilla?: string | undefined;
 }
 
 function resolver_guarda_ventana(opts: OpcionesEnvioJobWa | undefined): boolean {
@@ -82,6 +84,13 @@ export async function enviar_texto_wa(
   texto: string,
   opts?: OpcionesEnvioJobWa,
 ): Promise<boolean> {
+  if (!opts?.dentroVentana24h && opts?.nombrePlantilla && opts?.parametrosPlantilla) {
+    return enviar_payload_wa(
+      toE164,
+      construir_plantilla(opts.nombrePlantilla, opts.idiomaPlantilla?.trim() || "es_AR", opts.parametrosPlantilla),
+      opts,
+    );
+  }
   return enviar_payload_wa(toE164, construir_texto(texto), opts);
 }
 

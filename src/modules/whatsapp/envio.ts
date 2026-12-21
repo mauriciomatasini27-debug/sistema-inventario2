@@ -89,7 +89,7 @@ export function construir_lista(
 
 // WA-AVISOS-1: Meta rechaza parámetros con saltos de línea, tabs o más de 4 espacios seguidos.
 export function construir_plantilla(nombre: string, idioma: string, parametros: ReadonlyArray<string>): PayloadPlantilla {
-  const parameters = parametros.map((p) => ({ type: "text" as const, text: p.replace(/\s+/g, " ").trim() }));
+  const parameters = parametros.map((p) => ({ type: "text" as const, text: p.replace(/\s+/g, " ").trim() || "-" }));
   return {
     type: "template",
     template: { name: nombre, language: { code: idioma }, components: parameters.length ? [{ type: "body", parameters }] : [] },

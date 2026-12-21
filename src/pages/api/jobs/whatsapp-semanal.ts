@@ -11,7 +11,7 @@ import { ejecutar_job_viernes, type Enviador } from "../../../jobs/whatsapp-resu
 import { filas_rotacion } from "../../../jobs/resumen-rotacion.js";
 import { sugerencias_promos_rotacion } from "../../../jobs/promos-semanales.js";
 import { PLANTILLA_RESUMEN_SEMANAL } from "../../../modules/whatsapp/resumen-semanal.js";
-import { encolar_email_simple, enviar_texto_wa } from "../../../jobs/whatsapp-adaptador.js";
+import { comercios_con_bot, encolar_email_simple, enviar_texto_wa } from "../../../jobs/whatsapp-adaptador.js";
 
 export const prerender = false;
 
@@ -43,8 +43,17 @@ export const POST: APIRoute = async ({ request }) => {
         tenantId,
       });
     };
-    const uno = obtenerComercioBot(tenantId);
-    const comercios = esModoAisladoPorTenant() ? (uno ? [uno] : []) : listarComerciosBot();
+    const todos = leerVarEntorno("CONTROL_DATABASE_URL") ? await comercios_con_bot() : null;
+    const comercios = todos
+      ? esModoAisladoPorTenant()
+        ? todos.filter((c) => c.tenantId === tenantId)
+        : todos
+      : esModoAisladoPorTenant()
+        ? (() => {
+            const uno = obtenerComercioBot(tenantId);
+            return uno ? [uno] : [];
+          })()
+        : listarComerciosBot();
     // P10-32 [tenant]: las sugerencias salen de la rotación del comercio del
     // contexto y respetan el piso de costo RT9; sin candidatos viables el resumen
     // sigue igual, sin bloque de promos ni plantilla adicional.

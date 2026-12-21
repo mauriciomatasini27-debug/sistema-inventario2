@@ -47,6 +47,10 @@ export function limpiar_corridas_wa(): void {
   corridasWa.clear();
 }
 
+export function desmarcar_corrida_wa(clave: string): void {
+  corridasWa.delete(clave);
+}
+
 export function demora_para(indice: number, total: number, ventanaMs = 600000): number {
   if (total <= 0) return 0;
   const i = Math.max(0, Math.min(indice, total - 1));

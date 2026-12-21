@@ -1197,45 +1197,73 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const cmd = parsear_comando_aviso(msg.texto);
   if (cmd.kind === "baja") {
-    void guardarOptIn({ tenantId: r.tenantId, googleSub: r.googleSub, alta: false, ahoraMs }).catch((e: unknown) =>
-      console.error("[whatsapp] opt-out", e),
-    );
-    const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto: RESPUESTA_BAJA, cred });
-    return Response.json({ ok: true, accion: "opt_out", respuesta: RESPUESTA_BAJA, enviado });
+    let guardado = true;
+    try {
+      await guardarOptIn({ tenantId: r.tenantId, googleSub: r.googleSub, alta: false, ahoraMs });
+    } catch (e: unknown) {
+      guardado = false;
+      console.error("[whatsapp] opt-out", e);
+    }
+    const texto = guardado ? RESPUESTA_BAJA : "No pude registrar tu baja ahora. Volvé a escribir BAJA en unos minutos.";
+    const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto, cred });
+    return Response.json({ ok: guardado, accion: "opt_out", respuesta: texto, enviado });
   }
   if (cmd.kind === "alta") {
-    void guardarOptIn({
-      tenantId: r.tenantId,
-      googleSub: r.googleSub,
-      alta: true,
-      ahoraMs,
-      optInTexto: msg.texto,
-    }).catch((e: unknown) => console.error("[whatsapp] opt-in", e));
-    const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto: RESPUESTA_ALTA, cred });
-    return Response.json({ ok: true, accion: "opt_in", respuesta: RESPUESTA_ALTA, enviado });
+    let guardado = true;
+    try {
+      await guardarOptIn({
+        tenantId: r.tenantId,
+        googleSub: r.googleSub,
+        alta: true,
+        ahoraMs,
+        optInTexto: msg.texto,
+      });
+    } catch (e: unknown) {
+      guardado = false;
+      console.error("[whatsapp] opt-in", e);
+    }
+    const texto = guardado ? RESPUESTA_ALTA : "No pude activar los avisos ahora. Volvé a escribir ALTA en unos minutos.";
+    const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto, cred });
+    return Response.json({ ok: guardado, accion: "opt_in", respuesta: texto, enviado });
   }
   if (cmd.kind === "pausa") {
     const prefs = await prefsDe(r.tenantId, r.googleSub);
     const pausadoHastaMs = msg.timestampMs + cmd.dias * 86_400_000;
-    void guardarEleccion({
-      tenantId: r.tenantId,
-      googleSub: r.googleSub,
-      pedido: { canal: prefs.canal, avisoHora: prefs.avisoHora, pausadoHastaMs },
-    }).catch((e: unknown) => console.error("[whatsapp] pausa avisos", e));
-    const texto = `Listo, pausé los avisos por ${cmd.dias} días.`;
+    let guardado = true;
+    try {
+      await guardarEleccion({
+        tenantId: r.tenantId,
+        googleSub: r.googleSub,
+        pedido: { canal: prefs.canal, avisoHora: prefs.avisoHora, pausadoHastaMs },
+      });
+    } catch (e: unknown) {
+      guardado = false;
+      console.error("[whatsapp] pausa avisos", e);
+    }
+    const texto = guardado
+      ? `Listo, pausé los avisos por ${cmd.dias} días.`
+      : "No pude guardar la pausa ahora. Volvé a intentarlo en unos minutos.";
     const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto, cred });
-    return Response.json({ ok: true, accion: "pausa", respuesta: texto, enviado });
+    return Response.json({ ok: guardado, accion: "pausa", respuesta: texto, enviado });
   }
   if (cmd.kind === "cambio_hora") {
     const prefs = await prefsDe(r.tenantId, r.googleSub);
-    void guardarEleccion({
-      tenantId: r.tenantId,
-      googleSub: r.googleSub,
-      pedido: { canal: prefs.canal, avisoHora: cmd.hora, pausadoHastaMs: prefs.pausadoHastaMs },
-    }).catch((e: unknown) => console.error("[whatsapp] hora aviso", e));
-    const texto = `Quedó el aviso matutino a las ${cmd.hora}.`;
+    let guardado = true;
+    try {
+      await guardarEleccion({
+        tenantId: r.tenantId,
+        googleSub: r.googleSub,
+        pedido: { canal: prefs.canal, avisoHora: cmd.hora, pausadoHastaMs: prefs.pausadoHastaMs },
+      });
+    } catch (e: unknown) {
+      guardado = false;
+      console.error("[whatsapp] hora aviso", e);
+    }
+    const texto = guardado
+      ? `Quedó el aviso matutino a las ${cmd.hora}.`
+      : "No pude cambiar la hora ahora. Volvé a intentarlo en unos minutos.";
     const enviado = await responder({ toE164: msg.remitente, wamidEntrante: msg.wamid, texto, cred });
-    return Response.json({ ok: true, accion: "cambio_hora", respuesta: texto, enviado });
+    return Response.json({ ok: guardado, accion: "cambio_hora", respuesta: texto, enviado });
   }
   // OCR1-S5: el toque de un botón del borrador no es consulta. Descartar cierra
   // inline; Confirmar se deriva a la web y Editar abre la edición por texto del
