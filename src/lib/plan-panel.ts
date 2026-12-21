@@ -11,6 +11,19 @@ import {
 import { evaluarPrueba, type EstadoPrueba } from "../modules/planes/prueba.js";
 import type { FechaAR } from "./fecha-ar.js";
 import { textoError } from "./panel-modulos.js";
+import {
+  mensajePruebaActiva,
+  resumenExtensionTrialPanel,
+  type EstadoExtensionTrialApi,
+  type ResumenExtensionTrialPanel,
+} from "./trial-extension-panel.js";
+
+export {
+  mensajePruebaActiva,
+  resumenExtensionTrialPanel,
+  type EstadoExtensionTrialApi,
+  type ResumenExtensionTrialPanel,
+};
 
 // DASH-S8 (PRD-DASH-01, ADR-0045): núcleo puro de la pantalla /panel/plan. Sin
 // IO, sin red, sin reloj implícito. Traduce { plan activo, catálogo, uso del
@@ -259,7 +272,7 @@ export function vistaPlan(entrada: {
       ? entrada.mpInitPointPendiente.trim()
       : null;
   const enPrueba = entrada.estadoCobro === "prueba";
-  const pruebaActivaConPlus = enPrueba && !prueba.vencida && plan !== null;
+  const pruebaActivaConPlus = enPrueba && !prueba.prueba_vencida && plan !== null;
   const planEfectivo: PlanEjemplo | null = pruebaActivaConPlus
     ? {
         ...plan,
@@ -317,10 +330,10 @@ export function vistaPlan(entrada: {
   }
 
   return {
-    plan_id: plan.id,
-    nombre: plan.nombre,
-    precio_mensual_ars: plan.precioMensualArs,
-    es_catalogo_ejemplo: plan.ejemplo === true,
+    plan_id: planEfectivo.id,
+    nombre: planEfectivo.nombre,
+    precio_mensual_ars: planEfectivo.precioMensualArs,
+    es_catalogo_ejemplo: planEfectivo.ejemplo === true,
     features,
     asistente: medidorAsistente({
       usado,
@@ -500,12 +513,7 @@ export function estadoPrueba(entrada: {
 
 export function avisoPruebaPanel(prueba: EstadoPrueba): AvisoPruebaPanel | null {
   if (prueba.en_prueba) {
-    const mensaje =
-      prueba.dias_restantes === 0
-        ? "Hoy vence tu prueba gratis."
-        : prueba.dias_restantes === 1
-          ? "Te queda 1 día de prueba gratis."
-          : `Te quedan ${prueba.dias_restantes} días de prueba gratis.`;
+    const mensaje = mensajePruebaActiva(prueba.dias_restantes ?? 0);
     return {
       tipo: "activa",
       mensaje,

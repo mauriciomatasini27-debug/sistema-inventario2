@@ -15,7 +15,7 @@ const RAIZ = process.cwd();
 const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
 
 const API_PERMITIDA =
-  /^\/api\/(cash\/|products|lots|locations(?:\/|$)|stock\/|prices\/|suppliers|purchase-orders|supplier-invoices\/|credit\/|service-accounts|utility-bills\/|payment-orders(?:\/|$)|payees|email-drafts(?:\/|$)|email\/|analytics\/|alertas\/(destinatarios|historial|armar-pedido)|bot-modulos|plan\/|sync\/|whatsapp\/(vinculos|vincular-code|desvincular|historial)|tickets|returns|counts(?:\/|$|\?)|sales\/resumen|fiscal\/(wizard|delegacion-confirmada)|invitations|integrations\/)/;
+  /^\/api\/(cash\/|products|lots|locations(?:\/|$)|stock\/|prices\/|suppliers|purchase-orders|supplier-invoices\/|credit\/|service-accounts|utility-bills\/|payment-orders(?:\/|$)|payees|email-drafts(?:\/|$)|email\/|analytics\/|alertas\/(destinatarios|historial|armar-pedido)|bot-modulos|plan\/|sync\/|whatsapp\/(vinculos|vincular-code|desvincular|historial)|tickets|returns|counts(?:\/|$|\?)|sales\/resumen|fiscal\/(wizard|delegacion-confirmada)|invitations|integrations\/|onboarding\/estado)/;
 
 function urlsFetch(src: string): string[] {
   return [...src.matchAll(/fetch\(\s*"([^"]+)"/g)]

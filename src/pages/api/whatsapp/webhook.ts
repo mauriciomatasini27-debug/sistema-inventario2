@@ -4,6 +4,7 @@ import { leerVarEntorno } from "../../../lib/env.js";
 import { control } from "../../../lib/store.js";
 import { membershipActiva } from "../../../lib/control.js";
 import { persistirAuthEvent, persistirBotLink } from "../../../lib/control-db.js";
+import { intentarExtenderTrialComercioSeguro } from "../../../lib/trial-extension-comercio.js";
 import {
   actualizarEstadoCodigoVincular,
   normalizarNumeroE164Whatsapp,
@@ -1022,6 +1023,9 @@ export const POST: APIRoute = async ({ request }) => {
     });
     control.botLinks.set(msg.remitente, { tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, estado: "verificado" });
     await persistirBotLink({ tenantId: pendiente.tenantId, googleSub: pendiente.googleSub, numero: msg.remitente, estado: "verificado" });
+    if (memb.rol === "dueno") {
+      await intentarExtenderTrialComercioSeguro(pendiente.tenantId, { ahoraMs });
+    }
     control.events.push({
       tenantId: pendiente.tenantId,
       tipo: "vinculo_ok",

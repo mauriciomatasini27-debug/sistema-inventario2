@@ -27,6 +27,7 @@ import { crearAsistente } from "../src/modules/ia/asistente.js";
 import { ProveedorLLMFake } from "../src/modules/ia/proveedor.js";
 import { RegistroUsoIAMemoria } from "../src/modules/ia/registro.js";
 import { decidirAceptacion } from "../src/modules/tenants/invitaciones.js";
+import type { FechaAR } from "../src/lib/fecha-ar.js";
 import { vistaPlan } from "../src/lib/plan-panel.js";
 
 describe("PR 1: Trial 10 días Plus acotado y guardrails de costo", () => {
@@ -213,7 +214,7 @@ describe("PR 1: Trial 10 días Plus acotado y guardrails de costo", () => {
       catalogo: PLANES_ARS,
       consultasAsistenteMes: 3,
       mensajesWhatsappMes: 4,
-      hoy: "2026-12-21",
+      hoy: "2026-12-21" as FechaAR,
       trialHasta: "2026-12-31T00:00:00.000Z",
       estadoCobro: "prueba",
     });

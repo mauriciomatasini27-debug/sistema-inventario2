@@ -5,6 +5,7 @@ import { BaseNoDisponible } from "../../lib/server-db.js";
 import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
 import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
+import { intentarExtenderTrialComercioSeguro } from "../../lib/trial-extension-comercio.js";
 import { leerCostosReferenciaPorSkus, leerPriceSettings } from "../../lib/repos/precios.js";
 import { fichaProducto, MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
 import {
@@ -247,12 +248,19 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: r.codigo === "SKU_DUPLICADO" ? "sku duplicado" : "codigo duplicado" }, { status: 409 });
   }
   const tenantRes = tenantDeRequest(request);
-  const tenantId = ses?.tenantId ?? (tenantRes.ok ? tenantRes.tenantId : null);
+  const headerTenant = request.headers.get("X-Tenant-Id")?.trim() || null;
+  const tenantId =
+    headerTenant && tenantRes.ok
+      ? tenantRes.tenantId
+      : (ses?.tenantId ?? (tenantRes.ok ? tenantRes.tenantId : null));
   if (tenantId) {
     void actualizarTelemetriaRetencion(tenantId, {
       incrementarProductos: 1,
       ultimaActividadAt: new Date().toISOString(),
     });
+    if (rolEfectivo.estado === "sesion" && rolEfectivo.rol === "dueno") {
+      await intentarExtenderTrialComercioSeguro(tenantId);
+    }
   }
   return Response.json({ ...conCamposHttp(r.ficha), codigo: r.codigo }, { status: 201 });
 };

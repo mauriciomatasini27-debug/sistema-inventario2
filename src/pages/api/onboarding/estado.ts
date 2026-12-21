@@ -11,9 +11,9 @@ import { calcularChecklist, leerOnboarding } from "../../../modules/onboarding/o
 import { tenantDelCuestionario } from "../../../modules/onboarding/acceso-tenant.js";
 import { pasos_para_rol } from "../../../modules/onboarding/tour.js";
 import { cupoEmpleadosEfectivo } from "../../../modules/planes/catalogo.js";
-import { DIAS_EXTENSION_TRIAL, evaluarExtensionTrial } from "../../../modules/planes/trial-extension.js";
-import { extenderTrialTenantControl } from "../../../lib/control-db.js";
-import type { OrigenSuscripcion } from "../../../db/schema-planes.js";
+import { HITO_PRODUCTOS_EXTENSION } from "../../../modules/planes/trial-extension.js";
+import { intentarExtenderTrialComercio } from "../../../lib/trial-extension-comercio.js";
+import type { Suscripcion } from "../../../modules/planes/proveedor.js";
 import { leerSuscripcionActiva } from "../../../lib/repos/planes.js";
 
 export const prerender = false;
@@ -24,7 +24,7 @@ function esDemoInyectado(sku: string, nombre: string, mapa: ReadonlyMap<string, 
   return sku === "demo-sku-1" && nombre === "Demo" && !mapa.has("demo-sku-1") && !mapa.has("DEMO-SKU-1");
 }
 
-async function filasProducto(): Promise<Array<{ minStock: number | null }>> {
+async function filasProducto(): Promise<Array<{ minStock: number | null; archivado?: boolean }>> {
   const mapa = crearAlmacenProductos().comoMapaSoloLectura();
   try {
     const { fichas } = await listarProductos("");
@@ -60,6 +60,7 @@ async function conteosDelComercio(tenantId: string) {
     const filas = await filasProducto();
     return {
       productos: filas.length,
+      productosActivos: filas.filter((f) => f.archivado !== true).length,
       productosConUmbral: filas.filter((f) => f.minStock !== null).length,
       proveedores: await contarProveedores(),
       invitaciones: contarInvitaciones(tenantId),
@@ -88,25 +89,17 @@ export const GET: APIRoute = async ({ request }) => {
   const whatsappVerificado = [...control.botLinks.values()].some(
     (l) => l.tenantId === tenantId && l.googleSub === ctx.googleSub && l.estado === "verificado",
   );
-  const whatsappVerificadoComercio = [...control.botLinks.values()].some(
-    (l) =>
-      l.tenantId === tenantId &&
-      l.estado === "verificado" &&
-      (!tenant?.ownerGoogleSub || l.googleSub === tenant.ownerGoogleSub),
-  );
   const conteos = await conteosDelComercio(tenantId);
   let cupoEmpleadosCustom: number | null = null;
   let enPrueba = false;
-  let origenSuscripcion: OrigenSuscripcion | null = null;
-  let tienePreapprovalMp = false;
+  let subActiva: Suscripcion | null = null;
   try {
-    const sub = await leerSuscripcionActiva(tenantId);
-    cupoEmpleadosCustom = sub?.cupoEmpleadosCustom ?? null;
-    enPrueba = sub?.estadoCobro === "prueba";
-    origenSuscripcion = sub?.origen ?? null;
-    tienePreapprovalMp = Boolean(sub?.proveedorRef);
+    subActiva = await leerSuscripcionActiva(tenantId);
+    cupoEmpleadosCustom = subActiva?.cupoEmpleadosCustom ?? null;
+    enPrueba = subActiva?.estadoCobro === "prueba";
   } catch {
     cupoEmpleadosCustom = null;
+    subActiva = null;
   }
   const cupoEmpleados = cupoEmpleadosEfectivo(tenant?.plan, cupoEmpleadosCustom, { enPrueba });
   const permiteEmpleados = cupoEmpleados === null || cupoEmpleados > 0;
@@ -115,37 +108,17 @@ export const GET: APIRoute = async ({ request }) => {
     whatsappVerificado,
     permiteEmpleados,
   });
-  const ahoraMs = Date.now();
-  const evalExt = evaluarExtensionTrial({
-    esDemo: tenant?.esDemo ?? true,
-    estadoCobro: enPrueba ? "prueba" : null,
-    origenSuscripcion,
-    tienePreapprovalMp,
-    trialHasta: tenant?.trialHasta,
-    trialExtendidoEn: tenant?.trialExtendidoEn,
-    whatsappVerificado: whatsappVerificadoComercio,
-    productos: conteos.productos,
-    proveedores: conteos.proveedores,
-    ahoraMs,
-  });
-  if (m.rol === "dueno" && tenant && evalExt.elegible) {
-    const extendidoDate = new Date(ahoraMs);
-    const resExt = await extenderTrialTenantControl(
-      tenantId,
-      new Date(evalExt.nuevoTrialHastaIso),
-      extendidoDate,
-    );
-    if (resExt.estado === "extendido") {
-      tenant.trialHasta = resExt.trialHasta.toISOString();
-      tenant.trialExtendidoEn = resExt.trialExtendidoEn.toISOString();
-    } else if (resExt.estado === "ya_extendido") {
-      if (resExt.trialHasta) tenant.trialHasta = resExt.trialHasta.toISOString();
-      if (resExt.trialExtendidoEn) tenant.trialExtendidoEn = resExt.trialExtendidoEn.toISOString();
-    } else if (resExt.estado === "sin_db") {
-      tenant.trialHasta = evalExt.nuevoTrialHastaIso;
-      tenant.trialExtendidoEn = extendidoDate.toISOString();
-    }
-  }
+  const extRes =
+    m.rol === "dueno"
+      ? await intentarExtenderTrialComercio({
+          tenantId,
+          conteos: { productos: conteos.productosActivos, proveedores: conteos.proveedores },
+          suscripcion: subActiva,
+          ahoraMs: Date.now(),
+          permitirPersistencia: true,
+          skipRehidratarWhatsapp: true,
+        })
+      : null;
   const ejemplo = [...control.ejemplos.values()].find((e) => e.tenantRealId === tenantId) ?? null;
   // TB-165 [tenant]: el cuestionario no re-pregunta estos datos; los expone completos.
   const numeroWhatsapp = numeroWhatsappVinculado(tenantId, ctx.googleSub);
@@ -161,13 +134,23 @@ export const GET: APIRoute = async ({ request }) => {
           whatsapp: numeroWhatsapp,
         }
       : null,
-    trial_extension: {
-      extendido: Boolean(tenant?.trialExtendidoEn),
-      dias_extra: DIAS_EXTENSION_TRIAL,
-      hitos_cumplidos: evalExt.hitosCumplidos,
-      hitos_requeridos: evalExt.hitosRequeridos,
-      whatsapp_requerido: true,
-    },
+    ...(extRes
+      ? {
+          trial_extension: {
+            aplica: extRes.aplica,
+            extendido: extRes.extendido,
+            recien_extendido: extRes.recienExtendido,
+            dias_extra: extRes.diasExtra,
+            dias_restantes: extRes.diasRestantes,
+            hitos_cumplidos: extRes.hitosCumplidos,
+            hitos_requeridos: extRes.hitosRequeridos,
+            whatsapp_requerido: true,
+            whatsapp_verificado: extRes.whatsappVerificado,
+            productos_cumplido: conteos.productosActivos >= HITO_PRODUCTOS_EXTENSION,
+            proveedores_cumplido: conteos.proveedores >= 1,
+          },
+        }
+      : {}),
     dueno: { nombre: control.users.get(ctx.googleSub)?.nombre ?? null },
     whatsapp: { verificado: whatsappVerificado },
     tour: { version: estado.tourVersion, ultimo_paso: estado.tourUltimoPaso, estado: estado.tourEstado, pasos },
