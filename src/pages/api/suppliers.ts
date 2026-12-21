@@ -3,6 +3,9 @@ import { supplierInputSchema } from "../../modules/purchases/proveedores.js";
 import { BaseNoDisponible } from "../../lib/server-db.js";
 import { altaProveedor, listarProveedores } from "../../lib/repos/proveedores.js";
 import { filtrarTexto, listaQuerySchema, paginar } from "../../lib/lista-paginada.js";
+import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
+import { tenantDeRequest } from "../../lib/tenant-context.js";
+import { intentarExtenderTrialComercioSeguro } from "../../lib/trial-extension-comercio.js";
 
 export const prerender = false;
 
@@ -39,6 +42,10 @@ export const POST: APIRoute = async ({ request }) => {
   }
   const parsed = supplierInputSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
+  const rolEfectivo = resolverRolEfectivo(request);
+  if (rolEfectivo.estado === "sin_permiso") {
+    return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });
+  }
   const b = parsed.data;
   let r: Awaited<ReturnType<typeof altaProveedor>>;
   try {
@@ -56,6 +63,16 @@ export const POST: APIRoute = async ({ request }) => {
   if (!r.ok) {
     if (r.codigo === "CUIT_EXISTE") return Response.json({ error: r.error }, { status: 409 });
     return Response.json({ error: r.error }, { status: 422 });
+  }
+  const ses = resolverSesion(request);
+  const tenantRes = tenantDeRequest(request);
+  const headerTenant = request.headers.get("X-Tenant-Id")?.trim() || null;
+  const tenantId =
+    headerTenant && tenantRes.ok
+      ? tenantRes.tenantId
+      : (ses?.tenantId ?? (tenantRes.ok ? tenantRes.tenantId : null));
+  if (tenantId && rolEfectivo.estado === "sesion" && rolEfectivo.rol === "dueno") {
+    await intentarExtenderTrialComercioSeguro(tenantId);
   }
   if (r.fuente === "db") return Response.json({ supplier_id: r.supplierId, cuit: r.cuit, fuente: "db" }, { status: 201 });
   return Response.json({ supplier_id: r.supplierId, cuit: r.cuit }, { status: 201 });

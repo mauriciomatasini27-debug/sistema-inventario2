@@ -105,6 +105,7 @@ const tarjetas = construirTarjetasInicio({
 });
 
 let avisoPrueba: AvisoPruebaPanel | null = null;
+let trialExtensionAplica = false;
 let tarjetaEmpleadosPill: string | null = null;
 let mostrarTarjetaEmpleados = false;
 if (esDuenoDelComercio && tenantId) {
@@ -118,6 +119,13 @@ if (esDuenoDelComercio && tenantId) {
         estadoCobro: activa?.estadoCobro ?? null,
         hoy: fechaAR(),
       }),
+    );
+    trialExtensionAplica = Boolean(
+      avisoPrueba?.tipo === "activa" &&
+        tenant &&
+        tenant.esDemo !== true &&
+        activa?.origen !== "mercadopago" &&
+        !activa?.proveedorRef,
     );
     const cupoEmp = cupoEmpleadosEfectivo(tenant?.plan, activa?.cupoEmpleadosCustom ?? null, {
       enPrueba: activa?.estadoCobro === "prueba",
@@ -175,10 +183,19 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
       id="inicio-prueba-banner"
       class="inicio-prueba-banner"
       data-estado={avisoPrueba.tipo}
+      data-tenant-id={tenantId ?? ""}
+      data-trial-extension-aplica={trialExtensionAplica ? "si" : "no"}
       role="status"
+      aria-live="polite"
     >
-      <span>{avisoPrueba.mensaje}</span>
-      <a href={avisoPrueba.href} class="inicio-prueba-cta">{avisoPrueba.ctaTexto}</a>
+      <div class="inicio-prueba-fila">
+        <span data-prueba-mensaje>{avisoPrueba.mensaje}</span>
+        <a href={avisoPrueba.href} class="inicio-prueba-cta">{avisoPrueba.ctaTexto}</a>
+      </div>
+      <div class="inicio-prueba-ext" data-prueba-ext hidden>
+        <span data-prueba-ext-texto></span>
+        <a class="inicio-prueba-ext-link" data-prueba-ext-link hidden></a>
+      </div>
     </div>
   )}
 
@@ -281,10 +298,52 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
 
 <script>
   import { iniciarCargaInicio } from "../lib/panel-inicio-carga.js";
+  import { resumenExtensionTrialPanel } from "../lib/trial-extension-panel.js";
 
   const grilla = document.getElementById("inicio-grilla");
   const banner = document.getElementById("inicio-error-banner");
   const btnReintentar = document.getElementById("inicio-reintentar");
+  const bannerPrueba = document.getElementById("inicio-prueba-banner");
+
+  if (
+    bannerPrueba instanceof HTMLElement &&
+    bannerPrueba.dataset.estado === "activa" &&
+    bannerPrueba.dataset.trialExtensionAplica === "si" &&
+    bannerPrueba.dataset.tenantId &&
+    grilla?.dataset.worst !== "si"
+  ) {
+    const extBox = bannerPrueba.querySelector<HTMLElement>("[data-prueba-ext]");
+    const extTexto = bannerPrueba.querySelector<HTMLElement>("[data-prueba-ext-texto]");
+    const extLink = bannerPrueba.querySelector<HTMLAnchorElement>("[data-prueba-ext-link]");
+    const msgEl = bannerPrueba.querySelector<HTMLElement>("[data-prueba-mensaje]");
+    void fetch(
+      "/api/onboarding/estado?tenant_id=" + encodeURIComponent(bannerPrueba.dataset.tenantId),
+      { credentials: "same-origin" },
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((datos) => {
+        const resumen = resumenExtensionTrialPanel(datos?.trial_extension);
+        if (!resumen || !extBox || !extTexto) return;
+        extBox.dataset.extEstado = resumen.estado;
+        extTexto.textContent = resumen.mensaje;
+        extBox.hidden = false;
+        if (extLink) {
+          if (resumen.accionHref && resumen.accionTexto) {
+            extLink.href = resumen.accionHref;
+            extLink.textContent = resumen.accionTexto;
+            extLink.hidden = false;
+          } else {
+            extLink.hidden = true;
+          }
+        }
+        if (msgEl && resumen.mensajeBannerActualizado) {
+          msgEl.textContent = resumen.mensajeBannerActualizado;
+        }
+      })
+      .catch((err) => {
+        console.warn("[panel] error consultando onboarding/estado:", err);
+      });
+  }
 
   if (grilla && grilla.dataset.worst !== "si") {
     const verSaldo = grilla.dataset.verSaldo === "si";
@@ -414,6 +473,55 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
     background: var(--tema-superficie);
     font-size: 14px;
     color: var(--tema-texto-suave);
+  }
+
+  .inicio-prueba-banner[data-estado="activa"] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inicio-prueba-fila {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    width: 100%;
+  }
+
+  .inicio-prueba-ext {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--tema-linea);
+    font-size: 13px;
+    color: var(--tema-texto-suave);
+  }
+
+  .inicio-prueba-ext[hidden] {
+    display: none;
+  }
+
+  .inicio-prueba-ext[data-ext-estado="extendido"] {
+    color: var(--tema-texto);
+    font-weight: 500;
+  }
+
+  .inicio-prueba-ext-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--tema-acento);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .inicio-prueba-ext-link[hidden] {
+    display: none;
   }
 
   .inicio-prueba-banner[data-estado="vencida"] {
