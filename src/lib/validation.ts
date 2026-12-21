@@ -1,4 +1,9 @@
-import { es_categoria_caja } from "../modules/cash/caja.js";
+import {
+  es_categoria_caja,
+  es_categoria_compatible_con_tipo,
+  es_origen_compatible_con_tipo,
+} from "../modules/cash/caja.js";
+import { TOPE_CENTAVOS } from "./pesos.js";
 import { z } from "zod";
 import { CATEGORIAS_ORDEN } from "../modules/payments/ordenes.js";
 import { MAX_GRAMOS, MAX_UNIDADES } from "./cantidades.js";
@@ -64,18 +69,41 @@ export const postSalesSchema = z.object({
 });
 
 // C3/C15/C16 ADR-0004: movimientos inmutables, retiros/sueldos restringidos por rol en núcleo.
-export const cashMovementSchema = z.object({
-  tipo: z.enum(["ingreso", "egreso"]),
-  metodo: medioSchema,
-  categoria_id: z.string().min(1).max(64).refine(es_categoria_caja, "categoria_id fuera del catálogo de caja"),
-  origen: z.enum(["venta", "retiro", "sueldo", "devolucion", "cobro_fiado"]),
-  sale_id: z.string().uuid().optional(),
-  monto_centavos: z.number().int().positive(),
-  nota: z.string().max(280).optional(),
-  device_code: z.string().min(4).max(32),
-  seq_local: z.number().int().positive(),
-  client_occurred_at: z.string().datetime({ offset: true }),
-});
+export const cashMovementSchema = z
+  .object({
+    tipo: z.enum(["ingreso", "egreso"]),
+    metodo: medioSchema,
+    categoria_id: z.string().min(1).max(64).refine(es_categoria_caja, "categoria_id fuera del catálogo de caja"),
+    origen: z.enum(["venta", "retiro", "sueldo", "devolucion", "cobro_fiado"]),
+    sale_id: z.string().uuid().optional(),
+    monto_centavos: z.number().int().positive().max(TOPE_CENTAVOS),
+    nota: z.string().max(280).optional(),
+    device_code: z.string().min(4).max(32),
+    seq_local: z.number().int().positive(),
+    client_occurred_at: z.string().datetime({ offset: true }),
+  })
+  .superRefine((m, ctx) => {
+    if (m.categoria_id === "reversion") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["categoria_id"],
+        message: "categoria_id reversion solo se genera por reversión",
+      });
+    } else if (es_categoria_caja(m.categoria_id) && !es_categoria_compatible_con_tipo(m.tipo, m.categoria_id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["categoria_id"],
+        message: "categoria_id incompatible con el tipo de movimiento",
+      });
+    }
+    if (!es_origen_compatible_con_tipo(m.tipo, m.origen)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["origen"],
+        message: "origen incompatible con el tipo de movimiento",
+      });
+    }
+  });
 
 // ADR-0001/0003: push idempotente por op_id == Idempotency-Key, device_seq + hlc ordenan.
 export const syncPushOpSchema = z.object({

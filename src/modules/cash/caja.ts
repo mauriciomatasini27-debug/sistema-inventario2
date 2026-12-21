@@ -55,8 +55,35 @@ export const CATALOGO_CATEGORIAS_CAJA: ReadonlySet<string> = new Set<string>([
   ...CATEGORIAS_OPERATIVAS_CAJA,
 ]);
 
+const CATEGORIAS_SOLO_EGRESO: ReadonlySet<string> = new Set<string>([
+  ...Object.keys(GRUPOS_CONTABLES),
+  "retiro_caja",
+  "vencimiento",
+]);
+
+const CATEGORIAS_SOLO_INGRESO: ReadonlySet<string> = new Set<string>([
+  "cobro_fiado",
+]);
+
 export function es_categoria_caja(categoria: string): categoria is CategoriaCaja {
   return CATALOGO_CATEGORIAS_CAJA.has(categoria);
+}
+
+export function es_categoria_vencimiento(categoria: string): categoria is CategoriaCaja {
+  return CATEGORIAS_SOLO_EGRESO.has(categoria);
+}
+
+export function es_categoria_compatible_con_tipo(tipo: TipoMov, categoria: string): boolean {
+  if (!es_categoria_caja(categoria)) return false;
+  if (tipo === "ingreso" && CATEGORIAS_SOLO_EGRESO.has(categoria)) return false;
+  if (tipo === "egreso" && CATEGORIAS_SOLO_INGRESO.has(categoria)) return false;
+  return true;
+}
+
+export function es_origen_compatible_con_tipo(tipo: TipoMov, origen: OrigenMov): boolean {
+  if (tipo === "ingreso" && (origen === "sueldo" || origen === "retiro")) return false;
+  if (tipo === "egreso" && origen === "cobro_fiado") return false;
+  return true;
 }
 
 export function grupo_contable_de(categoria: string): GrupoContable {
@@ -94,15 +121,13 @@ export interface Movimiento {
 export function registrar_movimiento(input: MovimientoInput): Movimiento {
   if (input.monto_centavos <= 0n) throw new Error("monto debe ser positivo");
   if (!input.categoria_id) throw new Error("categoria requerida");
-  if (input.origen === "retiro") {
-    const tipoEfectivo: TipoRetiro =
-      input.tipo_retiro ?? (input.categoria_id === "retiro_dueno" ? "retiro_dueno" : "retiro_caja");
-    if (tipoEfectivo === "retiro_dueno" && input.rol === "empleado") {
+  if (input.rol === "empleado") {
+    if (input.origen === "sueldo" || input.categoria_id === "sueldos") {
+      throw new Error("sueldos solo dueno");
+    }
+    if (input.categoria_id === "retiro_dueno" || input.tipo_retiro === "retiro_dueno") {
       throw new Error("empleado no puede retiro_dueno");
     }
-  }
-  if (input.origen === "sueldo" && input.rol === "empleado") {
-    throw new Error("sueldos solo dueno");
   }
   return {
     tipo: input.tipo,
@@ -115,11 +140,9 @@ export function registrar_movimiento(input: MovimientoInput): Movimiento {
 }
 
 export function puede_registrar(input: Pick<MovimientoInput, "origen" | "categoria_id" | "rol" | "tipo_retiro">): boolean {
-  if (input.origen === "sueldo" && input.rol === "empleado") return false;
-  if (input.origen === "retiro") {
-    const tipoEfectivo: TipoRetiro =
-      input.tipo_retiro ?? (input.categoria_id === "retiro_dueno" ? "retiro_dueno" : "retiro_caja");
-    if (tipoEfectivo === "retiro_dueno" && input.rol === "empleado") return false;
+  if (input.rol === "empleado") {
+    if (input.origen === "sueldo" || input.categoria_id === "sueldos") return false;
+    if (input.categoria_id === "retiro_dueno" || input.tipo_retiro === "retiro_dueno") return false;
   }
   return true;
 }

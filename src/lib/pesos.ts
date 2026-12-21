@@ -1,10 +1,10 @@
-export type MotivoPesos = "vacio" | "invalido" | "negativo" | "decimales";
+export type MotivoPesos = "vacio" | "invalido" | "negativo" | "decimales" | "tope";
 
 export type ResultadoPesos =
   | { readonly ok: true; readonly centavos: number }
   | { readonly ok: false; readonly motivo: MotivoPesos };
 
-const TOPE_CENTAVOS = 999_999_999;
+export const TOPE_CENTAVOS = 999_999_999;
 
 function agruparEntero(texto: string): string | null {
   if (!texto.includes(".")) return /^\d+$/.test(texto) ? texto : null;
@@ -20,7 +20,7 @@ function agruparEntero(texto: string): string | null {
 function conTope(digitosCentavos: string): ResultadoPesos {
   const centavos = Number(digitosCentavos);
   if (!Number.isSafeInteger(centavos) || centavos > TOPE_CENTAVOS) {
-    return { ok: false, motivo: "invalido" };
+    return { ok: false, motivo: "tope" };
   }
   return { ok: true, centavos };
 }
@@ -96,5 +96,7 @@ export function mensajePesos(motivo: MotivoPesos): string {
       return "Usá hasta 2 decimales, con coma (ej. 1.234,50)";
     case "invalido":
       return "Monto inválido, ej. 1.234,50";
+    case "tope":
+      return "El monto supera el máximo permitido ($ 9.999.999,99)";
   }
 }

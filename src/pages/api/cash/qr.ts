@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
+import { TOPE_CENTAVOS } from "../../../lib/pesos.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { deshacerQr, listarQr, registrarQr } from "../../../lib/repos/caja.js";
 
@@ -7,7 +8,7 @@ export const prerender = false;
 
 const qrSchema = z.object({
   numero_operacion: z.string().min(1).max(64),
-  monto_centavos: z.number().int().min(1),
+  monto_centavos: z.number().int().min(1).max(TOPE_CENTAVOS),
   // CAJA-S1: contrato de ingesta de campos ya extraídos (bot/Gmail entregan
   // foto o PDF y un extractor previo completa estos campos; sin OAuth/Meta
   fecha_operacion: z.string().datetime({ offset: true }).optional(),

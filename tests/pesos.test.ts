@@ -50,9 +50,9 @@ describe("parsearPesos: formato es-AR", () => {
   });
 
   it("el tope es 9.999.999,99 pesos", () => {
-    expect(parsearPesos("10.000.000")).toEqual({ ok: false, motivo: "invalido" });
-    expect(parsearPesos("10.000.000,00")).toEqual({ ok: false, motivo: "invalido" });
-    expect(parsearPesos("10000000")).toEqual({ ok: false, motivo: "invalido" });
+    expect(parsearPesos("10.000.000")).toEqual({ ok: false, motivo: "tope" });
+    expect(parsearPesos("10.000.000,00")).toEqual({ ok: false, motivo: "tope" });
+    expect(parsearPesos("10000000")).toEqual({ ok: false, motivo: "tope" });
   });
 });
 
@@ -97,5 +97,6 @@ describe("mensajePesos", () => {
     expect(mensajePesos("negativo")).toBe("El monto no puede ser negativo");
     expect(mensajePesos("decimales")).toBe("Usá hasta 2 decimales, con coma (ej. 1.234,50)");
     expect(mensajePesos("invalido")).toBe("Monto inválido, ej. 1.234,50");
+    expect(mensajePesos("tope")).toBe("El monto supera el máximo permitido ($ 9.999.999,99)");
   });
 });
