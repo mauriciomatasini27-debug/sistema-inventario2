@@ -461,6 +461,7 @@ type FilaTenantControl = {
   esDemo: boolean;
   rubro: string | null;
   trialHasta: Date | null;
+  trialExtendidoEn?: Date | null;
   createdAt?: Date | null;
 };
 
@@ -470,6 +471,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
   for (const f of filas) {
     const previo = control.tenants.get(f.id);
     const trial = f.trialHasta ? f.trialHasta.toISOString() : undefined;
+    const trialExtendidoEn = f.trialExtendidoEn ? f.trialExtendidoEn.toISOString() : undefined;
     const creadoEn = f.createdAt ? f.createdAt.toISOString() : undefined;
     const rubroOk = f.rubro ? rubroSchema.safeParse(f.rubro) : null;
     const desdeDb = {
@@ -481,6 +483,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
       ownerGoogleSub: f.ownerGoogleSub ?? "",
       ...(rubroOk?.success ? { rubro: rubroOk.data } : {}),
       ...(trial ? { trialHasta: trial } : {}),
+      ...(trialExtendidoEn ? { trialExtendidoEn } : {}),
       ...(creadoEn ? { creadoEn } : {}),
     };
     if (!previo) {
@@ -490,6 +493,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
     const siguiente: ControlTenant = { ...previo, ...desdeDb };
     if (!rubroOk?.success) delete siguiente.rubro;
     if (!trial) delete siguiente.trialHasta;
+    if (!trialExtendidoEn) delete siguiente.trialExtendidoEn;
     control.tenants.set(f.id, siguiente);
   }
   return filas.length;
@@ -511,6 +515,7 @@ export async function listarYSincronizarTenantsControl(): Promise<number> {
         esDemo: tenants.esDemo,
         rubro: tenants.rubro,
         trialHasta: tenants.trialHasta,
+        trialExtendidoEn: tenants.trialExtendidoEn,
         createdAt: tenants.createdAt,
       })
       .from(tenants),
@@ -539,6 +544,53 @@ export function persistirTrialHastaTenant(tenantId: string, trialHasta: Date): P
   return intentarControl((db) =>
     db.update(tenants).set({ trialHasta }).where(eq(tenants.id, tenantId)),
   );
+}
+
+export type ResultadoExtensionTrialControl =
+  | { readonly estado: "extendido"; readonly trialHasta: Date; readonly trialExtendidoEn: Date }
+  | { readonly estado: "ya_extendido"; readonly trialHasta: Date | null; readonly trialExtendidoEn: Date | null }
+  | { readonly estado: "sin_db" }
+  | { readonly estado: "error" };
+
+export async function extenderTrialTenantControl(
+  tenantId: string,
+  nuevoTrialHasta: Date,
+  extendidoEn: Date,
+): Promise<ResultadoExtensionTrialControl> {
+  if (!leerVarEntorno("CONTROL_DATABASE_URL")) return { estado: "sin_db" };
+  try {
+    const db = getControlDb();
+    const [actualizada] = await db
+      .update(tenants)
+      .set({ trialHasta: nuevoTrialHasta, trialExtendidoEn: extendidoEn })
+      .where(and(eq(tenants.id, tenantId), isNull(tenants.trialExtendidoEn)))
+      .returning({
+        trialHasta: tenants.trialHasta,
+        trialExtendidoEn: tenants.trialExtendidoEn,
+      });
+    if (actualizada?.trialHasta && actualizada.trialExtendidoEn) {
+      return {
+        estado: "extendido",
+        trialHasta: actualizada.trialHasta,
+        trialExtendidoEn: actualizada.trialExtendidoEn,
+      };
+    }
+    const [actual] = await db
+      .select({
+        trialHasta: tenants.trialHasta,
+        trialExtendidoEn: tenants.trialExtendidoEn,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1);
+    return {
+      estado: "ya_extendido",
+      trialHasta: actual?.trialHasta ?? null,
+      trialExtendidoEn: actual?.trialExtendidoEn ?? null,
+    };
+  } catch {
+    return { estado: "error" };
+  }
 }
 
 // Alta desde el panel: el dueño todavía no tiene Google sub, así que

@@ -262,7 +262,7 @@ const MANEJADORES_PASO: Record<PasoBotVentas, (input: EntradaBotVentas) => Resul
       const plan = planDe(resolverCatalogo(), planElegido);
       return {
         payload: construir_texto(
-          `¡Excelente elección! Elegiste el Plan ${plan.nombre} (${formatearArs(plan.precioMensualArs)}/mes con 14 días gratis).\n\n` +
+          `¡Excelente elección! Elegiste el Plan ${plan.nombre} (${formatearArs(plan.precioMensualArs)}/mes con ${DIAS_PRUEBA_GRATIS_MP} días gratis).\n\n` +
             `Para preparar tu suscripción, escribí el email del titular del comercio:`,
         ),
         patch: { planElegido, pasoBot: "esperando_email" },
@@ -351,7 +351,7 @@ const MANEJADORES_PASO: Record<PasoBotVentas, (input: EntradaBotVentas) => Resul
     }
     return {
       payload: construir_texto(
-        `Ya te enviamos el enlace de Mercado Pago para activar tu Plan ${plan.nombre} con 14 días sin cargo.`,
+        `Ya te enviamos el enlace de Mercado Pago para activar tu Plan ${plan.nombre} con ${DIAS_PRUEBA_GRATIS_MP} días sin cargo.`,
       ),
       patch: {},
       etapa: "link_mp_enviado",

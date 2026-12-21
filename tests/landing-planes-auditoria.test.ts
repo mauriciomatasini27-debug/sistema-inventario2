@@ -86,8 +86,8 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
     const oferta = beatPorId("planes");
     expect(oferta.nota).toContain("Mercado Pago");
     expect(oferta.nota).toContain("Pesos argentinos");
-    expect(oferta.nota).toContain("día 15");
-    expect(oferta.nota).toContain("día 45");
+    expect(oferta.nota).toContain("10 días");
+    expect(oferta.nota).toContain("30 días");
     expect(oferta.nota).toContain("90 días");
 
     const faq = beatPorId("faq");
@@ -95,8 +95,8 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
     expect(altaItem?.a).toContain("/alta");
     const pruebaItem = faq.items.find((i) => i.q.includes("prueba"));
     expect(pruebaItem?.a).toContain("Mercado Pago");
-    expect(pruebaItem?.a).toContain("día 15");
-    expect(pruebaItem?.a).toContain("día 45");
+    expect(pruebaItem?.a).toContain("10 días");
+    expect(pruebaItem?.a).toContain("30 días");
   });
 });
 

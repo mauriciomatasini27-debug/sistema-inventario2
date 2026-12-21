@@ -171,13 +171,13 @@ describe("PRD-PLAN-01: bloqueo del bot de WhatsApp en Prueba vencida", () => {
     delete process.env.WHATSAPP_APP_SECRET;
   });
 
-  it("Dueño en Prueba vencida recibe aviso de 14 días vencidos con enlace a /panel/ajustes?seccion=plan sin ejecutar el comando", async () => {
+  it("Dueño en Prueba vencida recibe aviso de prueba vencida con enlace a /panel/ajustes?seccion=plan sin ejecutar el comando", async () => {
     const res = await enviarMensaje(FROM_DUENO, "stock gaseosa");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; accion: string; respuesta: string };
     expect(body.ok).toBe(true);
     expect(body.accion).toBe("prueba_vencida");
-    expect(body.respuesta).toContain("14 días");
+    expect(body.respuesta).toContain("prueba gratis venció");
     expect(body.respuesta).toContain(RUTA_PUERTA_PAGO);
     expect(control.botConsultas.size).toBe(0);
   });

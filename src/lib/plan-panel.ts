@@ -517,7 +517,7 @@ export function avisoPruebaPanel(prueba: EstadoPrueba): AvisoPruebaPanel | null 
     return {
       tipo: "vencida",
       mensaje:
-        "Tu prueba gratis de 14 días venció. Tus datos siguen intactos: elegí un plan y pagá con Mercado Pago para continuar.",
+        "Tu prueba gratis venció. Tus datos siguen intactos: elegí un plan y pagá con Mercado Pago para continuar.",
       ctaTexto: "Elegir plan y pagar",
       href: "/panel/ajustes?seccion=plan",
     };

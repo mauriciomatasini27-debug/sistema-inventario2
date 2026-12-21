@@ -219,6 +219,7 @@ export const tenants = pgTable("tenants", {
   wizardRespuestas: jsonb("wizard_respuestas").$type<Record<string, string>>().notNull().default({}),
   requestKey: text("request_key"),
   trialHasta: timestamp("trial_hasta"),
+  trialExtendidoEn: timestamp("trial_extendido_en"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
