@@ -35,6 +35,7 @@ function estadoDe(resultados: Array<{ tenant_id: string; estado: string }>, tena
 function credencialesFake(): void {
   process.env.WHATSAPP_PHONE_NUMBER_ID = "phone-test";
   process.env.WHATSAPP_TOKEN = "token-test";
+  process.env.WHATSAPP_PLANTILLAS_APROBADAS = JSON.stringify({ alerta_stock_bajo: "tpl-alr-test" });
   vi.stubGlobal("fetch", async () => ({
     ok: true,
     status: 200,
@@ -73,6 +74,7 @@ describe("ALR-S2 memoria durable", () => {
     delete process.env.TENANT_DATABASE_URL;
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
     delete process.env.WHATSAPP_TOKEN;
+    delete process.env.WHATSAPP_PLANTILLAS_APROBADAS;
     process.env.JOBS_SECRET = SECRET;
     vi.unstubAllGlobals();
   });
