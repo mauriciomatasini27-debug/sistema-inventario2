@@ -98,6 +98,17 @@ const mostrarConectar = salud
   </section>
 ) : salud ? (
   <>
+<section class="card" id="aviso-oauth-retorno" role="status" hidden></section>
+<section class="card" id="aviso-webview-google" role="alert" hidden>
+  <h2>Abrí esta página en Chrome o Safari</h2>
+  <p>
+    Google bloquea la conexión desde el navegador interno de WhatsApp, Instagram o Facebook.
+    Abrí el enlace en tu navegador principal para vincular tu cuenta sin errores.
+  </p>
+  <a id="abrir-en-chrome" class="btn-secundario" href="#" hidden>Abrir en Chrome</a>
+  <button id="copiar-url-oauth" type="button">Copiar enlace</button>
+  <p id="copiar-url-estado" class="aviso" role="status"></p>
+</section>
 <section class="card" id="salud-gmail" data-estado={salud.estado}>
   <h2>Estado de la conexión</h2>
   {salud.estado === "sin_conexion" ? (
@@ -293,6 +304,62 @@ const mostrarConectar = salud
 
 <script>
   import { limpiarErrores, mostrarErrores } from "../../lib/errores-campo-dom.js";
+
+  const avisoRetorno = document.getElementById("aviso-oauth-retorno");
+  const paramsOauth = new URLSearchParams(window.location.search);
+  const googleParam = paramsOauth.get("google");
+  const photosParam = paramsOauth.get("photos");
+  const motivoParam = paramsOauth.get("motivo") ?? "";
+  const MENSAJES_ERROR_OAUTH: Record<string, string> = {
+    access_denied: "Cancelaste el permiso en Google. Podés volver a intentarlo cuando quieras.",
+    permisos_incompletos: "Faltaron permisos obligatorios en la pantalla de Google. Tildá todas las casillas para conectar.",
+    sin_state: "La sesión de conexión venció o el navegador bloqueó la cookie temporal. Abrí la página en Chrome o Safari e intentá de nuevo.",
+    state_no_coincide: "La verificación de seguridad de Google no coincidió. Volvé a iniciar la conexión desde acá.",
+    state_ajeno: "La conexión se inició desde otra cuenta o comercio. Volvé a intentarlo.",
+    sin_refresh_token: "Google no entregó permiso de renovación. Quitá el acceso previo en myaccount.google.com/permissions y reconectá.",
+    invalid_grant: "El permiso de Google venció o fue revocado. Volvé a conectar.",
+  };
+  if (avisoRetorno instanceof HTMLElement) {
+    if (googleParam === "conectado") {
+      avisoRetorno.textContent = "Gmail conectado correctamente.";
+      avisoRetorno.hidden = false;
+    } else if (photosParam === "conectado") {
+      avisoRetorno.textContent = "Copia en Google Photos conectada correctamente.";
+      avisoRetorno.hidden = false;
+    } else if (googleParam === "error") {
+      avisoRetorno.textContent =
+        MENSAJES_ERROR_OAUTH[motivoParam] ??
+        "No se pudo completar la conexión con Google. Volvé a intentarlo.";
+      avisoRetorno.classList.add("aviso-alerta");
+      avisoRetorno.hidden = false;
+    }
+  }
+
+  const ua = navigator.userAgent || "";
+  const esWebViewAndroid = new RegExp("; wv\\)|\\bFBAN\\b|\\bFBAV\\b|\\bInstagram\\b|\\bWhatsApp\\b|\\bLine/", "i").test(ua);
+  const esWebViewIos = /(iPhone|iPod|iPad).*AppleWebKit(?!.*Safari)/i.test(ua);
+  const avisoWebView = document.getElementById("aviso-webview-google");
+  if ((esWebViewAndroid || esWebViewIos) && avisoWebView instanceof HTMLElement) {
+    avisoWebView.hidden = false;
+    const btnChrome = document.getElementById("abrir-en-chrome");
+    if (esWebViewAndroid && btnChrome instanceof HTMLAnchorElement) {
+      const sinEsquema = window.location.href.replace(new RegExp("^https?://", "i"), "");
+      btnChrome.href = `intent://${sinEsquema}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(window.location.href)};end`;
+      btnChrome.hidden = false;
+    }
+    const btnCopiarUrl = document.getElementById("copiar-url-oauth");
+    const estadoCopiar = document.getElementById("copiar-url-estado");
+    if (btnCopiarUrl instanceof HTMLButtonElement && estadoCopiar) {
+      btnCopiarUrl.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          estadoCopiar.textContent = "Enlace copiado. Pegalo en Chrome o Safari.";
+        } catch {
+          estadoCopiar.textContent = "Copiá la dirección desde la barra superior y abrila en Chrome o Safari.";
+        }
+      });
+    }
+  }
 
   const form = document.getElementById("form-gmail");
   const aceptar = document.getElementById("acepto-gmail");

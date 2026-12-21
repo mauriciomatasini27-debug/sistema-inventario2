@@ -94,7 +94,8 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
         if (r.status === 201) {
           codigo = j.codigo;
           $("codigo-form").hidden = true;
-          $("aviso").textContent = "Te enviamos el código por WhatsApp. Escribilo cuando lo recibas.";
+          $("vincular").href = waLink();
+          $("aviso").textContent = "Código listo: mandá VINCULAR " + codigo + " por WhatsApp al bot (o tocá Vincular por WhatsApp).";
         } else {
           $("error").textContent = j.error ?? ("Error " + r.status);
         }
