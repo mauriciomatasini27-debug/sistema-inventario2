@@ -121,6 +121,7 @@ describe("cliente Gmail", () => {
         expect(JSON.parse(String(init?.body))).toEqual({
           topicName: "projects/p/topics/gmail",
           labelIds: ["INBOX"],
+          labelFilterBehavior: "INCLUDE",
         });
         return respuesta({ historyId: "100", expiration: "1792000000000" });
       }

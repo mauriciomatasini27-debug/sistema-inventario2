@@ -170,7 +170,7 @@ interface ParamsUrlAutorizacionGoogle {
   readonly nonce: string;
   readonly codeChallenge: string;
   readonly loginHint?: string | undefined;
-  readonly prompt?: "consent" | "select_account" | undefined;
+  readonly prompt?: "consent" | "select_account" | "select_account consent" | undefined;
 }
 
 function construirUrlAutorizacionGoogle(
@@ -201,6 +201,14 @@ export function construirUrlAutorizacionGmail(input: ParamsUrlAutorizacionGoogle
 
 export function construirUrlAutorizacionPhotos(input: ParamsUrlAutorizacionGoogle): string {
   return construirUrlAutorizacionGoogle(input, SCOPES_PHOTOS);
+}
+
+export function tieneScopesRequeridos(
+  otorgados: ReadonlyArray<string>,
+  requeridos: ReadonlyArray<string>,
+): boolean {
+  const conjunto = new Set(otorgados);
+  return requeridos.every((s) => conjunto.has(s));
 }
 
 export class ErrorOAuthGoogle extends Error {

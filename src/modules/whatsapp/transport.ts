@@ -81,6 +81,8 @@ function mensajeCrudo(payload: unknown): MensajeCrudo | null {
 }
 
 function remitenteDe(from: string): string {
+  const digitos = from.replace(/\D/g, "");
+  if (/^54\d{10}$/.test(digitos)) return `+549${digitos.slice(2)}`;
   return from.startsWith("+") ? from : `+${from}`;
 }
 

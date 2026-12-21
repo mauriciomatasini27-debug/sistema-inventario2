@@ -19,8 +19,9 @@ export function normalizar_ar(input: string): string | null {
   else if (d.startsWith("0")) d = d.slice(1);
   if (d.startsWith("54")) {
     // E.164 AR móvil: 54 + 9 + área + número. El 15 troncal nunca aparece acá.
-    if (!/^549\d{10}$/.test(d)) return null;
-    return `+${d}`;
+    if (/^549\d{10}$/.test(d)) return `+${d}`;
+    if (/^54\d{10}$/.test(d)) return `+549${d.slice(2)}`;
+    return null;
   }
   // Local: quita el 15 troncal tras el área (11 15-5555-1234 -> 11 55551234).
   const m = d.match(/^(\d{2,4})15(\d{6,8})$/);

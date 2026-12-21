@@ -298,7 +298,7 @@ export function crearClienteGmail(input: {
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
           topicName,
-          ...(labelIds && labelIds.length > 0 ? { labelIds } : {}),
+          ...(labelIds && labelIds.length > 0 ? { labelIds, labelFilterBehavior: "INCLUDE" } : {}),
         }),
       });
       const historyId = texto(data["historyId"]);

@@ -136,7 +136,9 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       }),
     );
     expect(r.status).toBe(303);
-    const location = new URL(r.headers.get("location") ?? "");
+    const hop = new URL(r.headers.get("location") ?? "", "http://x");
+    expect(hop.pathname).toBe("/api/auth/hacia-google");
+    const location = new URL(hop.searchParams.get("d") ?? "");
     expect(location.origin).toBe("https://accounts.google.com");
     expect(location.searchParams.get("code_challenge_method")).toBe("S256");
     expect(location.searchParams.get("access_type")).toBe("offline");
@@ -193,7 +195,9 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
       }),
     );
     expect(r.status).toBe(303);
-    expect(new URL(r.headers.get("location") ?? "").origin).toBe("https://accounts.google.com");
+    const hopForm = new URL(r.headers.get("location") ?? "", "http://x");
+    expect(hopForm.pathname).toBe("/api/auth/hacia-google");
+    expect(new URL(hopForm.searchParams.get("d") ?? "").origin).toBe("https://accounts.google.com");
     expect(r.headers.get("set-cookie") ?? "").toContain("__Host-integrations-state=");
   });
 
@@ -414,7 +418,9 @@ describe.skipIf(!hayPG)("rutas de integración Google", () => {
         }),
       );
       expect(r.status).toBe(303);
-      const location = new URL(r.headers.get("location") ?? "");
+      const hop = new URL(r.headers.get("location") ?? "", "http://x");
+      expect(hop.pathname).toBe("/api/auth/hacia-google");
+      const location = new URL(hop.searchParams.get("d") ?? "");
       expect(location.origin).toBe("https://accounts.google.com");
       expect(location.searchParams.get("client_id")).toBe(clientId);
       expect(location.searchParams.get("include_granted_scopes")).toBe("false");

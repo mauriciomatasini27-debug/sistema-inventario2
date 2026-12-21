@@ -44,7 +44,8 @@ export function decodificarPushPubSub(body: unknown): PushPubSub | null {
   if (!envelope.success) return null;
   let bytes: Buffer;
   try {
-    bytes = Buffer.from(envelope.data.message.data, "base64");
+    const normalizado = envelope.data.message.data.replace(/-/g, "+").replace(/_/g, "/");
+    bytes = Buffer.from(normalizado, "base64");
   } catch {
     return null;
   }
@@ -75,7 +76,7 @@ export async function verificarPushPubSub(input: {
   let payload;
   try {
     const verificacion = await jwtVerify(token, input.clave ?? createRemoteJWKSet(JWKS_GOOGLE), {
-      issuer: "https://accounts.google.com",
+      issuer: ["https://accounts.google.com", "accounts.google.com"],
       audience: input.audience,
     });
     payload = verificacion.payload;

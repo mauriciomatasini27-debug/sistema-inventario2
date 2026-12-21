@@ -9,13 +9,13 @@ import {
   CONSENTIMIENTO_GOOGLE_VERSION,
   CONSENTIMIENTO_PHOTOS_VERSION,
   ErrorOAuthGoogle,
-  SCOPES_GMAIL,
   SCOPES_PHOTOS,
   cookieEstadoVacia,
   extraerCookie,
   intercambiarCodigoGmail,
   leerConfigIntegracionGmail,
   leerEstadoFirmado,
+  tieneScopesRequeridos,
   verificarIdToken,
 } from "../../../modules/integraciones/google-oauth.js";
 
@@ -59,7 +59,12 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   const dueno = exigirDuenoDeRequest(request);
-  if (!dueno.ok) return dueno.respuesta;
+  if (!dueno.ok) {
+    if (dueno.respuesta.status === 401 && (request.headers.get("accept") ?? "").includes("text/html")) {
+      return redirigir(`/api/auth/login?next=${encodeURIComponent("/panel/servicios?seccion=conexiones")}`);
+    }
+    return dueno.respuesta;
+  }
   if (
     dueno.ctx.googleSub !== estado.googleSub ||
     dueno.tenantId !== estado.tenantId
@@ -87,6 +92,9 @@ export const GET: APIRoute = async ({ request }) => {
     });
     if (!tokens.refreshToken) return redirigirError("sin_refresh_token");
     if (estado.tipo === "photos") {
+      if (!tieneScopesRequeridos(tokens.scopes, SCOPES_PHOTOS)) {
+        return redirigirError("permisos_incompletos");
+      }
       let cuentaEmail = control.users.get(dueno.ctx.googleSub)?.email ?? dueno.ctx.googleSub;
       if (tokens.idToken) {
         const identidad = await verificarIdToken({
@@ -99,7 +107,7 @@ export const GET: APIRoute = async ({ request }) => {
       await guardarConexionPhotos({
         tenantId: estado.tenantId,
         cuentaEmail,
-        scopes: tokens.scopes.length > 0 ? tokens.scopes : SCOPES_PHOTOS,
+        scopes: tokens.scopes,
         refreshToken: tokens.refreshToken,
         consentimientoVersion: CONSENTIMIENTO_PHOTOS_VERSION,
         consentidoPor: dueno.ctx.googleSub,
@@ -107,6 +115,9 @@ export const GET: APIRoute = async ({ request }) => {
       return redirigir("/panel/servicios?seccion=conexiones&photos=conectado");
     }
 
+    if (!tieneScopesRequeridos(tokens.scopes, ["https://www.googleapis.com/auth/gmail.readonly"])) {
+      return redirigirError("permisos_incompletos");
+    }
     if (!tokens.idToken) return redirigirError("sin_id_token");
     const identidad = await verificarIdToken({
       idToken: tokens.idToken,
@@ -116,7 +127,7 @@ export const GET: APIRoute = async ({ request }) => {
     await guardarConexionGmail({
       tenantId: estado.tenantId,
       cuentaEmail: identidad.email,
-      scopes: tokens.scopes.length > 0 ? tokens.scopes : SCOPES_GMAIL,
+      scopes: tokens.scopes,
       refreshToken: tokens.refreshToken,
       consentimientoVersion: CONSENTIMIENTO_GOOGLE_VERSION,
       consentidoPor: dueno.ctx.googleSub,
