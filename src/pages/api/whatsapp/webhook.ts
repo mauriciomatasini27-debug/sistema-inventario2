@@ -78,7 +78,7 @@ import { enrutar } from "../../../modules/whatsapp/router.js";
 import { preguntar_asistente_bot, reconoce_pregunta_ia } from "../../../modules/whatsapp/asistente.js";
 import { CUPO_ASISTENTE_POR_DEFECTO } from "../../../modules/ia/asistente.js";
 import { ProveedorLLMFake, crear_proveedor_llm_desde_env } from "../../../modules/ia/proveedor.js";
-import { evaluarCupoConsultaBot, leerSuscripcionActiva, planIncluye } from "../../../lib/repos/planes.js";
+import { evaluarCupoConsultaBot, evaluarCupoOcrTrial, leerSuscripcionActiva, planIncluye, registrarUsoOcrTrial } from "../../../lib/repos/planes.js";
 import { esPruebaVencida } from "../../../modules/planes/prueba.js";
 import {
   MENSAJE_PRUEBA_VENCIDA_DUENO,
@@ -662,6 +662,26 @@ async function ofrecerBorradorOcr(opts: {
     const enviado = await responder({ toE164: opts.remitente, wamidEntrante: opts.wamid, texto: RESPUESTA_NO_COMPROBANTE, cred: opts.cred });
     return Response.json({ ok: true, accion: "ocr_no_comprobante", respuesta: RESPUESTA_NO_COMPROBANTE, enviado });
   }
+  try {
+    const cupoOcr = await conTenant(opts.tenantId, () => evaluarCupoOcrTrial(opts.tenantId));
+    if (!cupoOcr.permitido) {
+      const texto =
+        cupoOcr.mensaje ??
+        "Llegaste al límite de comprobantes por foto de tu prueba gratis. Suscribite desde Ajustes → Plan para seguir usando OCR.";
+      const enviado = await responder({
+        toE164: opts.remitente,
+        wamidEntrante: opts.wamid,
+        texto,
+        cred: opts.cred,
+      });
+      return Response.json({ ok: true, accion: "ocr_cupo_agotado", respuesta: texto, enviado });
+    }
+  } catch (e) {
+    if (!(e instanceof BaseNoDisponible)) throw e;
+    const texto = "No pudimos verificar el cupo de tu prueba en este momento. Probá reenviar la foto en unos minutos.";
+    const enviado = await responder({ toE164: opts.remitente, wamidEntrante: opts.wamid, texto, cred: opts.cred });
+    return Response.json({ ok: true, accion: "ocr_base_no_disponible", respuesta: texto, enviado });
+  }
   const t = opts.cred ? crearTransporteCloud({ phoneNumberId: opts.cred.phoneNumberId, token: opts.cred.token }) : null;
   const imagen = t ? await t.descargarMedia(opts.adjunto.idMedia) : null;
   if (!imagen) {
@@ -685,6 +705,9 @@ async function ofrecerBorradorOcr(opts: {
     return Response.json({ ok: true, accion: "ocr_duplicado", job_id: r.jobId, borrador_id: r.borradorId });
   }
   if (r.status === 201) {
+    await conTenant(opts.tenantId, () => registrarUsoOcrTrial(opts.tenantId, Date.now())).catch((e: unknown) =>
+      console.warn("[whatsapp] no se pudo registrar uso OCR trial", e),
+    );
     // S6/S7: antes de ofrecer el borrador, el llamador ata la identidad del
     // proveedor al CUIT leído. Sin callback no cambia nada.
     await opts.alCrearBorrador?.(r.borrador);

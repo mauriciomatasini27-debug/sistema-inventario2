@@ -111,6 +111,27 @@ export class RegistroUsoIADb implements RegistroUsoIA {
       return memoriaCompartida().usoDelMes(tenantId, mes);
     }
   }
+
+  async usoTotal(tenantId: string): Promise<ResumenUsoIA> {
+    if (!tenantId) throw new Error("tenantId requerido");
+    const db = dbVivaTenant();
+    if (!db) return memoriaCompartida().usoTotal(tenantId);
+    try {
+      const filas = await db
+        .select({ tokensIn: aiUsage.tokensIn, tokensOut: aiUsage.tokensOut, costoCentavos: aiUsage.costoCentavos })
+        .from(aiUsage)
+        .where(eq(aiUsage.tenantId, tenantId));
+      return resumir(filas);
+    } catch (e) {
+      crearAlmacenUsoPlanes().anteFalloPersistencia(e);
+      return memoriaCompartida().usoTotal(tenantId);
+    }
+  }
+}
+
+export async function leerCostoIaAcumuladoMemoriaCentavos(tenantId: string): Promise<bigint> {
+  const resumen = await memoriaCompartida().usoTotal(tenantId);
+  return BigInt(Math.max(0, Math.round(resumen.costoCentavos)));
 }
 
 // Puerto ARQ-S4: la elección memoria-vs-DB se decide acá una sola vez; quien

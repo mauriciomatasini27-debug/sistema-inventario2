@@ -183,7 +183,7 @@ describe("04: Generación de preapproval MP con free_trial de 14 días", () => {
       transaction_amount: 30000,
       currency_id: "ARS",
       free_trial: {
-        frequency: 14,
+        frequency: 10,
         frequency_type: "days",
       },
     });
@@ -191,7 +191,7 @@ describe("04: Generación de preapproval MP con free_trial de 14 días", () => {
     expect(enviadosWa).toHaveLength(1);
     const textoWa = (enviadosWa[0]?.["text"] as { body: string }).body;
     expect(textoWa).toContain("https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id=pre-bot-001");
-    expect(textoWa).toMatch(/14 días sin cargo|14 días gratis/i);
+    expect(textoWa).toMatch(/10 días sin cargo|10 días gratis/i);
     expect(textoWa).toMatch(/dinero en cuenta/i);
     expect(textoWa).toMatch(/débito/i);
 

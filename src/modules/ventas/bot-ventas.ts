@@ -36,7 +36,7 @@ function textoCatalogoPlanes(): string {
   const plus = planDe(catalogo, "plus");
   const pro = planDe(catalogo, "pro");
   return (
-    `Elegí tu plan para empezar con 14 días gratis:\n` +
+    `Elegí tu plan para empezar con ${DIAS_PRUEBA_GRATIS_MP} días gratis:\n` +
     `• ${basico.nombre}: ${formatearArs(basico.precioMensualArs)}/mes\n` +
     `• ${plus.nombre}: ${formatearArs(plus.precioMensualArs)}/mes\n` +
     `• ${pro.nombre}: desde ${formatearArs(pro.precioMensualArs)}/mes (a medida)`
@@ -158,7 +158,7 @@ export interface EntradaBotVentas {
   readonly ahoraIso: string;
 }
 
-export const DIAS_PRUEBA_GRATIS_MP = 14 as const;
+export const DIAS_PRUEBA_GRATIS_MP = 10 as const;
 
 function planAutoservicioDe(planElegido: PlanId | null): "basico" | "plus" {
   return planElegido === "plus" ? "plus" : "basico";

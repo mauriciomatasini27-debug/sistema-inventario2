@@ -245,12 +245,17 @@ export async function aceptarInvitacionAtomicaDb(params: {
           .where(eq(tenants.id, params.tenantId))
           .limit(1);
         const [subRow] = await tx
-          .select({ cupoEmpleadosCustom: subscriptions.cupoEmpleadosCustom })
+          .select({
+            cupoEmpleadosCustom: subscriptions.cupoEmpleadosCustom,
+            estadoCobro: subscriptions.estadoCobro,
+          })
           .from(subscriptions)
           .where(and(eq(subscriptions.tenantId, params.tenantId), eq(subscriptions.estado, "activa")))
           .limit(1);
         const plan = tenantRow?.plan ?? params.planFallback ?? "basico";
-        const cupo = cupoEmpleadosEfectivo(plan, subRow?.cupoEmpleadosCustom ?? null);
+        const cupo = cupoEmpleadosEfectivo(plan, subRow?.cupoEmpleadosCustom ?? null, {
+          enPrueba: subRow?.estadoCobro === "prueba",
+        });
         if (cupo !== null) {
           const empleados = await tx
             .select({ id: memberships.id })

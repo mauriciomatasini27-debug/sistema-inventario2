@@ -19,6 +19,8 @@ import type { RegistroUsoIA } from "./registro.js";
 // Fuente única: el medidor de /panel/plan (plan-panel.ts) lo importa para que
 // el bloqueo y la vista nunca discrepen.
 export const CUPO_ASISTENTE_POR_DEFECTO = 100;
+export const MAX_TOKENS_WHATSAPP = 200;
+export const MAX_TOKENS_TRIAL_PANEL = 400;
 export const MAX_RONDAS_HERRAMIENTAS = 3;
 export const MAX_TURNOS_HISTORIAL = 8;
 
@@ -318,6 +320,7 @@ export function crearAsistente(opts: {
   proveedorNombre?: string;
   modeloNombre?: string;
   canal?: "panel" | "whatsapp";
+  enPrueba?: boolean;
 }): {
   catalogo: HerramientaIA[];
   preguntar(sesion: SesionIA, pregunta: string, opciones?: OpcionesPreguntar): Promise<RespuestaAsistente>;
@@ -334,6 +337,9 @@ export function crearAsistente(opts: {
   const proveedorNombre = opts.proveedorNombre ?? opts.proveedor.proveedor;
   const modeloNombre = opts.modeloNombre ?? opts.proveedor.modelo;
   const canal = opts.canal ?? "panel";
+  const enPrueba = opts.enPrueba === true;
+  const maxTokensCanal =
+    canal === "whatsapp" ? MAX_TOKENS_WHATSAPP : enPrueba ? MAX_TOKENS_TRIAL_PANEL : MAX_TOKENS_POR_DEFECTO;
 
   async function* ejecutar(
     sesion: SesionIA,
@@ -342,7 +348,11 @@ export function crearAsistente(opts: {
     modoStream: boolean,
   ): AsyncGenerator<EventoAsistenteStream, RespuestaAsistente> {
     const mes = mesActual();
-    if ((await opts.registro.usoDelMes(sesion.tenantId, mes)).consultas >= cupo) {
+    const usoActual =
+      enPrueba && opts.registro.usoTotal
+        ? await opts.registro.usoTotal(sesion.tenantId)
+        : await opts.registro.usoDelMes(sesion.tenantId, mes);
+    if (usoActual.consultas >= cupo) {
       const resp: RespuestaAsistente = { rechazada: true, texto: RESPUESTA_SIN_CUPO, motivo: "sin_cupo" };
       yield { tipo: "fin", respuesta: resp };
       return resp;
@@ -373,7 +383,7 @@ export function crearAsistente(opts: {
           opts.proveedor.completar(mensajes, {
             ...(definicionesLLM.length > 0 ? { herramientas: definicionesLLM } : {}),
             ...(eleccionHerramienta ? { eleccionHerramienta } : {}),
-            maxTokens: MAX_TOKENS_POR_DEFECTO,
+            maxTokens: maxTokensCanal,
             signal,
             timeoutMs: TIMEOUT_LLM_MS,
           }),
@@ -389,7 +399,7 @@ export function crearAsistente(opts: {
       const opcionesRonda = {
         ...(definicionesLLM.length > 0 ? { herramientas: definicionesLLM } : {}),
         ...(eleccionHerramienta ? { eleccionHerramienta } : {}),
-        maxTokens: MAX_TOKENS_POR_DEFECTO,
+        maxTokens: maxTokensCanal,
         timeoutMs: TIMEOUT_LLM_MS,
       };
       const streamFn = opts.proveedor.completarStream?.bind(opts.proveedor);

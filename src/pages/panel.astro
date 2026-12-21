@@ -119,7 +119,9 @@ if (esDuenoDelComercio && tenantId) {
         hoy: fechaAR(),
       }),
     );
-    const cupoEmp = cupoEmpleadosEfectivo(tenant?.plan, activa?.cupoEmpleadosCustom ?? null);
+    const cupoEmp = cupoEmpleadosEfectivo(tenant?.plan, activa?.cupoEmpleadosCustom ?? null, {
+      enPrueba: activa?.estadoCobro === "prueba",
+    });
     const empActivos = contarEmpleadosActivos(tenantId);
     mostrarTarjetaEmpleados = cupoEmp === null || cupoEmp > 0 || empActivos > 0;
     if (mostrarTarjetaEmpleados) {

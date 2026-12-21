@@ -6,7 +6,7 @@ import { leerInvitacionPorHash } from "../../../lib/control-db.js";
 import { decidirAceptacion, hashToken } from "../../../modules/tenants/invitaciones.js";
 import { aplicarAceptacionInvitacion } from "../../../modules/tenants/aplicar-invitacion.js";
 import { crearSesion } from "../../../modules/auth/sesiones.js";
-import { leerCupoEmpleadosCustomAdmin } from "../../../lib/admin-db.js";
+import { leerCupoEmpleadosCustomAdmin, leerEnPruebaAdmin } from "../../../lib/admin-db.js";
 
 export const prerender = false;
 
@@ -44,10 +44,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const miembros = contarMiembrosActivos(inv.tenantId);
   const empleadosActivos = contarEmpleadosActivos(inv.tenantId);
   let cupoEmpleadosCustom: number | null = null;
+  let enPrueba = false;
   try {
     cupoEmpleadosCustom = await leerCupoEmpleadosCustomAdmin(inv.tenantId);
   } catch {
     cupoEmpleadosCustom = null;
+  }
+  try {
+    enPrueba = await leerEnPruebaAdmin(inv.tenantId);
+  } catch {
+    enPrueba = false;
   }
   const d = decidirAceptacion({
     invitacion: {
@@ -66,6 +72,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     empleadosActivos,
     cupoEmpleadosCustom,
     plan: tenant.plan,
+    enPrueba,
     yaEsMiembro: yaEs,
   });
   if (!d.acepta) {

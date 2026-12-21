@@ -18,7 +18,7 @@ export type EstadoAprovisionamiento =
   | "error_aprovisionamiento";
 
 export const MAX_REINTENTOS = 3;
-export const DIAS_PRUEBA_GRATIS = 14;
+export const DIAS_PRUEBA_GRATIS = 10;
 
 export interface SolicitudAlta {
   ownerGoogleSub: string;

@@ -9,7 +9,7 @@ import { formatearPesos } from "../../lib/pesos.js";
 import { descripcionLineaPeso } from "./linea_peso.js";
 
 export const LIMITE_TEXTO_WA = 4096 as const;
-export const COSTO_PLANTILLA_CENTAVOS = 2600n as const;
+export const COSTO_PLANTILLA_CENTAVOS = 3n as const;
 export const LEYENDA_NO_FISCAL = "DOCUMENTO NO VÁLIDO COMO FACTURA" as const;
 
 export interface ResumenLineaTicket {

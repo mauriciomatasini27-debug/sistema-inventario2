@@ -51,6 +51,13 @@ export const CUPOS_WHATSAPP_MENSUALES: Readonly<Record<PlanId, number>> = Object
   pro: 150,
 });
 
+export const CUPO_TRIAL_WHATSAPP = 20 as const;
+export const CUPO_TRIAL_ASISTENTE_IA = 15 as const;
+export const CUPO_TRIAL_OCR = 5 as const;
+export const TECHO_COSTO_TRIAL_USD_CENTAVOS = 65n as const;
+export const COSTO_MENSAJE_WA_AR_CENTAVOS = 3n as const;
+export const COSTO_OCR_TRIAL_USD_CENTAVOS = 5n as const;
+
 // P10-109 [tenant]: Cupo de empleados excluye al Dueño; null = a medida/ilimitado en Pro.
 export const CUPO_EMPLEADOS_DEFAULT: Readonly<Record<PlanId, number | null>> = Object.freeze({
   basico: 0,
@@ -64,8 +71,15 @@ export function normalizarPlanId(valor: string | null | undefined): PlanId {
   return "basico";
 }
 
-export function cupoEmpleadosEfectivo(plan: string | null | undefined, cupoCustom?: number | null): number | null {
+export function cupoEmpleadosEfectivo(
+  plan: string | null | undefined,
+  cupoCustom?: number | null,
+  opciones?: { readonly enPrueba?: boolean | undefined },
+): number | null {
   const id = normalizarPlanId(plan);
+  if (opciones?.enPrueba && id === "basico") {
+    return CUPO_EMPLEADOS_DEFAULT.plus;
+  }
   if (id === "pro" && cupoCustom !== undefined && cupoCustom !== null && cupoCustom >= 0) {
     return cupoCustom;
   }

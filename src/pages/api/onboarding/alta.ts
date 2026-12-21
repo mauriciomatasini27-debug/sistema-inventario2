@@ -30,6 +30,7 @@ import {
 } from "../../../modules/onboarding/ubicaciones-rubro.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
 import { crearProveedorCobro } from "../../../lib/repos/planes.js";
+import { guardarOptIn } from "../../../lib/repos/alerta-prefs.js";
 import { actualizarProspectoBot, registrarOActualizarProspecto } from "../../../lib/repos/prospectos.js";
 import { leerAtribucionDeCookieHeader } from "../../../modules/ventas/atribucion-web.js";
 import { conTenant } from "../../../lib/tenant-mode.js";
@@ -274,6 +275,24 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
       googleSub: ctx.googleSub,
     });
     vincular = { codigo, expira_en_min: VINCULAR_TTL_MIN };
+    if (b.opt_in) {
+      try {
+        await conTenant(id, () =>
+          guardarOptIn({
+            tenantId: id,
+            googleSub: ctx.googleSub,
+            alta: true,
+            ahoraMs,
+            optInTexto: "alta_web_checkbox",
+          }),
+        );
+      } catch (error) {
+        console.warn("[onboarding-alta] no se pudo persistir opt_in inicial", {
+          tenantId: id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   const baseWeb = (leerVarEntorno("PUBLIC_APP_URL") || new URL(request.url).origin).replace(/\/+$/, "");

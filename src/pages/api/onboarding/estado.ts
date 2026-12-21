@@ -87,13 +87,15 @@ export const GET: APIRoute = async ({ request }) => {
   );
   const conteos = await conteosDelComercio(tenantId);
   let cupoEmpleadosCustom: number | null = null;
+  let enPrueba = false;
   try {
     const sub = await leerSuscripcionActiva(tenantId);
     cupoEmpleadosCustom = sub?.cupoEmpleadosCustom ?? null;
+    enPrueba = sub?.estadoCobro === "prueba";
   } catch {
     cupoEmpleadosCustom = null;
   }
-  const cupoEmpleados = cupoEmpleadosEfectivo(tenant?.plan, cupoEmpleadosCustom);
+  const cupoEmpleados = cupoEmpleadosEfectivo(tenant?.plan, cupoEmpleadosCustom, { enPrueba });
   const permiteEmpleados = cupoEmpleados === null || cupoEmpleados > 0;
   const checklist = calcularChecklist(estado, {
     ...conteos,
