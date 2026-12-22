@@ -418,6 +418,7 @@ export function buscarAltasPorDueno(ownerGoogleSub: string): Promise<AltaExisten
         ownerGoogleSub: tenants.ownerGoogleSub,
         nombreComercio: tenants.nombreComercio,
         requestKey: tenants.requestKey,
+        estado: tenants.estado,
       })
       .from(tenants)
       .where(eq(tenants.ownerGoogleSub, ownerGoogleSub));
@@ -426,6 +427,7 @@ export function buscarAltasPorDueno(ownerGoogleSub: string): Promise<AltaExisten
       ownerGoogleSub: f.ownerGoogleSub ?? ownerGoogleSub,
       nombreComercio: f.nombreComercio,
       requestKey: f.requestKey ?? undefined,
+      estado: f.estado,
     }));
   }).then((r) => r ?? []);
 }

@@ -36,6 +36,9 @@ export const POST: APIRoute = async ({ request }) => {
   if (!parsed.success) return jsonError("Datos inválidos.", 422);
   const m = membershipActiva(parsed.data.tenant_id, ctx.googleSub);
   if (!m) return jsonError("No tenés permiso en este comercio.", 403);
+  if (control.tenants.get(parsed.data.tenant_id)?.estado === "baja") {
+    return jsonError("Este comercio está cerrado.", 403);
+  }
   if (!puedeUsarBot({ rol: m.rol, puedeUsarBot: m.puedeUsarBot })) {
     return jsonError("El dueño debe habilitarte el uso del bot desde Usuarios.", 403);
   }

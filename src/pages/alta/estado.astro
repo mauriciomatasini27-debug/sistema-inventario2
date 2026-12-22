@@ -43,17 +43,52 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
     const tenantId = params.get("tenant_id") ?? "";
     const $ = (id) => document.getElementById(id);
     let codigo = null;
+    let intervaloId = null;
     try {
       const saved = JSON.parse(sessionStorage.getItem("alta-vincular") ?? "{}");
       if (saved.tenant_id === tenantId && saved.vincular) codigo = saved.vincular.codigo;
     } catch (e) { console.warn("[alta/estado] sin código guardado", e); }
+    const tieneCodigo = () => typeof codigo === "string" && /^\d{6}$/.test(codigo);
     const waLink = () => "https://wa.me/" + central + "?text=" + encodeURIComponent("VINCULAR " + (codigo ?? ""));
+    function syncBotonWa() {
+      const btn = $("vincular");
+      if (!btn) return;
+      if (tieneCodigo()) {
+        btn.href = waLink();
+        btn.removeAttribute("aria-disabled");
+      } else {
+        btn.removeAttribute("href");
+        btn.setAttribute("aria-disabled", "true");
+      }
+    }
+    function detenerConError(tituloTexto, mensajeError) {
+      if (intervaloId !== null) { clearInterval(intervaloId); intervaloId = null; }
+      $("titulo").textContent = tituloTexto;
+      $("pasos").hidden = true;
+      $("wa-estado").hidden = true;
+      $("wa-card").hidden = true;
+      $("listo-card").hidden = true;
+      $("error").textContent = mensajeError;
+    }
     async function refrescar() {
       if (!tenantId) { $("error").textContent = "Falta el comercio."; return; }
       try {
         const r = await fetch("/api/onboarding/estado?tenant_id=" + encodeURIComponent(tenantId));
-        const j = await r.json();
+        const j = await r.json().catch((error) => { console.warn("[alta/estado] respuesta sin JSON", r.status, error); return {}; });
+        if (!r.ok) {
+          if (r.status === 403 || r.status === 404) {
+            detenerConError("No pudimos abrir este comercio", typeof j.error === "string" && j.error ? j.error : "No tenés acceso a este comercio.");
+          } else {
+            $("error").textContent = typeof j.error === "string" && j.error ? j.error : "Error " + r.status;
+          }
+          return;
+        }
+        $("error").textContent = "";
         if (j.comercio) {
+          if (j.comercio.estado === "baja") {
+            detenerConError((j.comercio.nombre ?? "Tu comercio") + " está cerrado", "Este comercio está cerrado. Si querés reabrirlo dentro de los 90 días, escribinos a soporte.");
+            return;
+          }
           $("titulo").textContent = "Estamos preparando " + (j.comercio.nombre ?? "tu comercio");
           if (j.comercio.estado === "activo") {
             $("pasos").innerHTML = "<li>Base lista ✓</li><li>Ubicaciones listas ✓</li>";
@@ -64,11 +99,20 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
           $("wa-estado").innerHTML = "<span class='ok'>WhatsApp verificado ✓</span>";
           $("wa-card").hidden = true;
         } else {
-          $("vincular").href = waLink();
+          syncBotonWa();
         }
       } catch (e) { console.warn("[alta/estado] se reintenta en el próximo ciclo", e); }
     }
-    $("vincular").onclick = () => { location.href = waLink(); return false; };
+    $("vincular").onclick = () => {
+      if (!tieneCodigo()) {
+        $("codigo-form").hidden = false;
+        $("codigo-numero").focus();
+        $("aviso").textContent = "Ingresá tu número para generar un código antes de abrir WhatsApp.";
+        return false;
+      }
+      location.href = waLink();
+      return false;
+    };
     $("codigo").onclick = () => {
       const form = $("codigo-form");
       form.hidden = !form.hidden;
@@ -94,7 +138,7 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
         if (r.status === 201) {
           codigo = j.codigo;
           $("codigo-form").hidden = true;
-          $("vincular").href = waLink();
+          syncBotonWa();
           $("aviso").textContent = "Código listo: mandá VINCULAR " + codigo + " por WhatsApp al bot (o tocá Vincular por WhatsApp).";
         } else {
           $("error").textContent = j.error ?? ("Error " + r.status);
@@ -108,7 +152,8 @@ const central = (import.meta.env.PUBLIC_WA_CENTRAL ?? "541100000000").replace(/\
     // ON1.5: "Verificar después" entra al comercio; WA queda pendiente en checklist.
     $("despues").onclick = () => { location.href = "/panel"; };
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refrescar(); });
-    setInterval(refrescar, 2000);
+    syncBotonWa();
+    intervaloId = setInterval(refrescar, 2000);
     refrescar();
   </script>
 </AltaShell>

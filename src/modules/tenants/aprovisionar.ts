@@ -32,6 +32,7 @@ export interface AltaExistente {
   ownerGoogleSub: string;
   nombreComercio: string;
   requestKey?: string | undefined;
+  estado?: string | undefined;
 }
 
 export function normalizarNombre(nombre: string): string {
@@ -51,7 +52,7 @@ export function slugDeNombre(nombre: string): string {
 
 export type DecisionAlta =
   | { accion: "crear" }
-  | { accion: "reusar"; tenantId: string; status: 409 };
+  | { accion: "reusar"; tenantId: string; status: 409; estadoExistente?: string | undefined };
 
 // Idempotencia por (owner_google_sub, nombre_comercio, request_key): el doble
 // envío devuelve el tenant existente con 409 sin duplicar (E1 ADR-0001).
@@ -60,19 +61,39 @@ export type DecisionAlta =
 export function decidirAlta(input: {
   solicitud: SolicitudAlta;
   existentes: AltaExistente[];
+  permitirMultiplesPorDueno?: boolean | undefined;
 }): DecisionAlta {
   const nombre = normalizarNombre(input.solicitud.nombreComercio);
   for (const e of input.existentes) {
     if (e.ownerGoogleSub !== input.solicitud.ownerGoogleSub) continue;
-    if (normalizarNombre(e.nombreComercio) === nombre) {
-      return { accion: "reusar", tenantId: e.tenantId, status: 409 };
-    }
     if (e.requestKey && e.requestKey === input.solicitud.requestKey) {
-      return { accion: "reusar", tenantId: e.tenantId, status: 409 };
+      return {
+        accion: "reusar",
+        tenantId: e.tenantId,
+        status: 409,
+        ...(e.estado ? { estadoExistente: e.estado } : {}),
+      };
+    }
+    if (!input.permitirMultiplesPorDueno && normalizarNombre(e.nombreComercio) === nombre) {
+      return {
+        accion: "reusar",
+        tenantId: e.tenantId,
+        status: 409,
+        ...(e.estado ? { estadoExistente: e.estado } : {}),
+      };
     }
   }
-  const delDueno = input.existentes.find((e) => e.ownerGoogleSub === input.solicitud.ownerGoogleSub);
-  if (delDueno) return { accion: "reusar", tenantId: delDueno.tenantId, status: 409 };
+  if (!input.permitirMultiplesPorDueno) {
+    const delDueno = input.existentes.find((e) => e.ownerGoogleSub === input.solicitud.ownerGoogleSub);
+    if (delDueno) {
+      return {
+        accion: "reusar",
+        tenantId: delDueno.tenantId,
+        status: 409,
+        ...(delDueno.estado ? { estadoExistente: delDueno.estado } : {}),
+      };
+    }
+  }
   return { accion: "crear" };
 }
 

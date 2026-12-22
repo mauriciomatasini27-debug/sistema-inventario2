@@ -46,6 +46,7 @@ if (!sesion) {
     </p>
     <button id="crear" type="submit">Crear mi comercio</button>
     <div id="error" role="alert"></div>
+    <div id="conflicto-acciones" hidden></div>
   </form>
   <div class="card">
     <p class="hint">Si abandonás y volvés a entrar, retomás donde quedaste.</p>
@@ -99,6 +100,8 @@ if (!sesion) {
         return;
       }
       $("error").textContent = "";
+      const accionesConflicto = $("conflicto-acciones");
+      if (accionesConflicto) { accionesConflicto.hidden = true; accionesConflicto.innerHTML = ""; }
       $("crear").disabled = true;
       $("crear").textContent = "Creando…";
       const payload = {
@@ -116,12 +119,30 @@ if (!sesion) {
           body: JSON.stringify(payload),
         });
         const j = await r.json().catch((error) => { console.warn("[alta] respuesta sin JSON", r.status, error); return {}; });
-        if ((r.status === 201 || r.status === 409) && j.tenant_id) {
+        if (r.status === 201 && j.tenant_id) {
           try {
             sessionStorage.setItem("alta-vincular", JSON.stringify({ tenant_id: j.tenant_id, numero: j.numero ?? "", vincular: j.vincular ?? null }));
           } catch (e) { console.warn("[alta] sin session storage", e); }
           localStorage.removeItem(KEY);
           location.href = "/alta/estado?tenant_id=" + encodeURIComponent(j.tenant_id);
+          return;
+        }
+        if (r.status === 409) {
+          const esBaja = j.estado_comercio === "baja";
+          $("error").textContent =
+            typeof j.error === "string" && j.error
+              ? j.error
+              : esBaja
+                ? "Tu comercio anterior está cerrado. Si querés reabrirlo dentro de los 90 días, escribinos a soporte."
+                : "Ya tenés un comercio en este usuario.";
+          if (accionesConflicto) {
+            accionesConflicto.innerHTML = esBaja
+              ? '<a class="btn btn--ghost" href="/">Volver al inicio</a>'
+              : '<a class="btn btn--primario" href="/panel">Ir a mi comercio</a>';
+            accionesConflicto.hidden = false;
+          }
+          $("crear").disabled = false;
+          $("crear").textContent = "Crear mi comercio";
           return;
         }
         if (mostrarErrores(form, erroresDesdeZod(j))) {
