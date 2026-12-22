@@ -9,7 +9,7 @@ interface Props {
 const { title, lead, invert = false, size = "seccion" } = Astro.props;
 ---
 
-<header class="mb-10 max-w-3xl">
+<header class="mb-6 max-w-3xl md:mb-10">
   {
     title && (
       <h2
@@ -28,7 +28,7 @@ const { title, lead, invert = false, size = "seccion" } = Astro.props;
         class:list={[
           "landing-lead",
           invert ? "text-canvas-white/80" : "text-ash-gray",
-          title && "mt-4",
+          title && "mt-3 md:mt-4",
         ]}
       >
         {lead}

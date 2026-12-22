@@ -17,7 +17,7 @@ const VISTAS = [
     tab: 'Venta mostrador',
     titulo: 'Escaneá con la cámara y cobrá en segundos',
     descripcion: 'Buscá por nombre o escaneá el código de barras directo con la cámara de tu celular, elegí el medio de pago y emití el ticket al instante.',
-    destacado: 'No necesitás lector de barras ni PC: funciona incluso sin internet.',
+    destacado: 'Sin lector de barras ni compu: seguís cobrando aunque se corte internet.',
     videoMovil: '/videos/landing/venta-movil.mp4',
     posterMovil: '/images/landing/venta-movil.png',
     videoPc: '/videos/landing/venta-escritorio.mp4',
@@ -28,9 +28,9 @@ const VISTAS = [
   {
     id: 'stock',
     tab: 'Catálogo y stock',
-    titulo: 'Precios, costos y alertas de mínimo en tu bolsillo',
-    descripcion: 'Recorré tu catálogo, revisá qué productos quedaron bajo el mínimo y actualizá precios al toque mientras recibís mercadería.',
-    destacado: 'Alertas automáticas de reposición por email o WhatsApp.',
+    titulo: 'Precios, vencimientos y alertas en tu bolsillo',
+    descripcion: 'Recorré tu catálogo, controlá vencimientos para vender primero lo más próximo y actualizá precios al toque mientras recibís mercadería.',
+    destacado: 'Alertas automáticas de stock mínimo por email o WhatsApp.',
     videoMovil: '/videos/landing/panel-stock-movil.mp4',
     posterMovil: '/images/landing/panel-stock-movil.png',
     videoPc: '/videos/landing/panel-stock.mp4',
@@ -42,7 +42,7 @@ const VISTAS = [
     id: 'caja',
     tab: 'Caja y cierre',
     titulo: 'Cada peso separado por medio de pago',
-    descripcion: 'Efectivo, Débito, Mercado Pago, QR y Transferencia conciliados en el momento, con historial de movimientos y vencimientos.',
+    descripcion: 'Efectivo, Débito, Mercado Pago, QR, transferencia y fiado separados en el momento, con historial de movimientos y arqueo de turno.',
     destacado: 'Cerrás el turno en minutos sin cuentas en papel.',
     videoMovil: '/videos/landing/panel-caja-movil.mp4',
     posterMovil: '/images/landing/panel-caja-movil.png',
@@ -55,8 +55,8 @@ const VISTAS = [
     id: 'asistente',
     tab: 'Asistente IA',
     titulo: 'Preguntale a tu negocio desde el panel o por WhatsApp',
-    descripcion: 'Consultá ventas, caja del día, fiado, stock bajo o mercadería quieta en español criollo y con cifras verificadas directo desde tu base.',
-    destacado: 'Solo lectura: nunca toca stock ni caja. Costos y márgenes visibles únicamente para el dueño.',
+    descripcion: 'Consultá ventas, caja del día, fiado, stock bajo o mercadería quieta en español criollo y con tus números reales.',
+    destacado: 'Solo lectura: nunca toca stock ni caja. Costos y márgenes visibles únicamente para el Dueño.',
     videoMovil: '/videos/landing/panel-asistente-movil.mp4',
     posterMovil: '/images/landing/panel-asistente-movil.png',
     videoPc: '/videos/landing/panel-asistente.mp4',
@@ -83,7 +83,7 @@ const VISTAS = [
               aria-controls={`tour-panel-${vista.id}`}
               data-tour-tab={vista.id}
               class:list={[
-                'tour-tab cursor-pointer rounded-[var(--radius-button)] border px-4 py-2 text-sm font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97]',
+                'tour-tab cursor-pointer rounded-[var(--radius-button)] border px-3.5 py-2 text-sm font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97]',
                 idx === 0
                   ? 'border-void bg-void text-star-white'
                   : 'border-linen bg-star-white text-void hover:border-trust',
@@ -114,12 +114,12 @@ const VISTAS = [
           aria-pressed="false"
           class="device-btn cursor-pointer rounded-[var(--radius-button)] bg-transparent px-3.5 py-1.5 text-xs font-semibold text-ash-gray transition-[background-color,color] duration-150 hover:text-void"
         >
-          En PC
+          En compu
         </button>
       </div>
     </div>
 
-    <div class="mt-6">
+    <div class="mt-5">
       {
         VISTAS.map((vista, idx) => (
           <div
@@ -128,9 +128,9 @@ const VISTAS = [
             aria-labelledby={`tour-tab-${vista.id}`}
             data-tour-panel={vista.id}
             hidden={idx !== 0}
-            class="tour-panel grid gap-6 lg:grid-cols-[1.35fr_0.95fr] lg:items-center"
+            class="tour-panel grid gap-5 lg:grid-cols-[1.35fr_0.95fr] lg:items-center"
           >
-            <div class="tour-stage flex items-center justify-center rounded-[var(--radius-card)] border border-linen bg-canvas/80 p-5 sm:p-7">
+            <div class="tour-stage flex items-center justify-center rounded-[var(--radius-card)] border border-linen bg-canvas/80 p-4 sm:p-6">
               <figure
                 data-device-view="movil"
                 class="tour-phone overflow-hidden rounded-[2rem] border-[6px] border-void bg-star-white shadow-2xl"
@@ -191,16 +191,16 @@ const VISTAS = [
               </figure>
             </div>
 
-            <div class="galaxy-card rounded-[var(--radius-card)] p-6">
+            <div class="galaxy-card rounded-[var(--radius-card)] p-5 sm:p-6">
               <p class="landing-overline text-trust">{vista.tab}</p>
               <h3 class="landing-card-title mt-2 text-void">{vista.titulo}</h3>
-              <p class="mt-3 text-[length:var(--text-body)] text-ash-gray">{vista.descripcion}</p>
-              <p class="mt-4 rounded-[var(--radius-button)] border border-linen bg-canvas px-3.5 py-2.5 text-xs font-medium text-void">
+              <p class="mt-2.5 text-[length:var(--text-body)] text-ash-gray">{vista.descripcion}</p>
+              <p class="mt-4 rounded-[var(--radius-button)] border border-linen bg-canvas px-3.5 py-2 text-xs font-medium text-void">
                 {vista.destacado}
               </p>
               <a
                 href="#planes"
-                class="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-trust underline-offset-4 hover:underline"
+                class="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-trust underline-offset-4 hover:underline"
               >
                 <span>Ver planes disponibles</span>
                 <span aria-hidden="true">→</span>
@@ -212,14 +212,17 @@ const VISTAS = [
     </div>
   </div>
 
-  <ol class="mt-10 grid gap-4 md:grid-cols-5">
+  <ol class="mt-8 grid gap-3 border-t border-muted-dark/70 pt-6 sm:grid-cols-2 lg:grid-cols-5">
     {
       beat.steps.map((step, i) => (
-        <li class="galaxy-card circuito-step reveal rounded-[var(--radius-card)] p-5" style={`transition-delay: ${i * 60}ms;`}>
-          <p class="text-sm font-medium text-ash-gray">
-            Paso {i + 1} · {SHORT[i] ?? `Paso ${i + 1}`}
-          </p>
-          <p class="mt-2">{step}</p>
+        <li class="reveal flex items-start gap-2.5 text-sm" style={`transition-delay: ${i * 50}ms;`}>
+          <span class="tnum mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-trust text-xs font-semibold text-star-white">
+            {i + 1}
+          </span>
+          <div>
+            <p class="font-semibold text-void">{SHORT[i] ?? `Paso ${i + 1}`}</p>
+            <p class="mt-0.5 text-ash-gray">{step}</p>
+          </div>
         </li>
       ))
     }
@@ -322,26 +325,15 @@ const VISTAS = [
 
 <style>
   .tour-phone {
-    width: clamp(14rem, 56vw, 17rem);
-    animation: tour-fade-in 260ms var(--ease-out) both;
+    width: clamp(13rem, 54vw, 16.5rem);
+    animation: tour-fade-in 240ms var(--ease-out) both;
   }
 
   .tour-desktop {
-    animation: tour-fade-in 260ms var(--ease-out) both;
+    animation: tour-fade-in 240ms var(--ease-out) both;
   }
 
   .tour-panel--enter {
-    animation: tour-fade-in 260ms var(--ease-out) both;
-  }
-
-  .circuito-step {
-    transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 420ms var(--ease-out);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .circuito-step:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 10px 24px rgb(26 26 26 / 0.08);
-    }
+    animation: tour-fade-in 240ms var(--ease-out) both;
   }
 </style>

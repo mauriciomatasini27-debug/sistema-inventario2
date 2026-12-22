@@ -134,7 +134,7 @@
 @layer utilities {
   /* LAND-TYPE: un rol = tamaño + peso + interlineado, para que la landing no aplane títulos. */
   .landing-display {
-    font-size: var(--text-display);
+    font-size: clamp(1.875rem, 6.2vw, var(--text-display));
     line-height: 1.1;
     letter-spacing: -0.02em;
     font-weight: 600;
@@ -240,9 +240,11 @@
       transform 150ms var(--ease-out);
   }
 
-  .sg-flame-cta:hover {
-    background-color: color-mix(in srgb, var(--color-star-glow) 85%, #000);
-    box-shadow: var(--sombra-cta-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .sg-flame-cta:hover {
+      background-color: color-mix(in srgb, var(--color-star-glow) 85%, #000);
+      box-shadow: var(--sombra-cta-hover);
+    }
   }
 
   .sg-flame-cta:active {

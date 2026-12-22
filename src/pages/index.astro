@@ -2,8 +2,6 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/sections/Hero.astro';
 import Circuito from '../components/sections/Circuito.astro';
-import Contraste from '../components/sections/Contraste.astro';
-import Funciones from '../components/sections/Funciones.astro';
 import Planes from '../components/sections/Planes.astro';
 import Faq from '../components/sections/Faq.astro';
 import Contacto from '../components/sections/Contacto.astro';
@@ -29,7 +27,7 @@ const description = seo.description;
       avisoIngreso && (
         <p
           role="alert"
-          class="mx-auto max-w-[var(--width-content)] px-6 pt-6 text-[length:var(--text-body)] text-void md:px-10"
+          class="mx-auto max-w-[var(--width-content)] px-4 pt-5 text-[length:var(--text-body)] text-void sm:px-6 md:px-10"
           data-ingreso-aviso
         >
           {avisoIngreso}
@@ -42,10 +40,6 @@ const description = seo.description;
           <Hero beat={beat} />
         ) : beat.tipo === "circuito" ? (
           <Circuito beat={beat} />
-        ) : beat.tipo === "contraste" ? (
-          <Contraste beat={beat} />
-        ) : beat.tipo === "funciones" ? (
-          <Funciones beat={beat} />
         ) : beat.tipo === "oferta" ? (
           <Planes beat={beat} />
         ) : beat.tipo === "faq" ? (

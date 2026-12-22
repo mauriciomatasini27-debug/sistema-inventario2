@@ -14,27 +14,33 @@ const waProHref = whatsappWithUtm("plan-pro");
 
 <Section variant={beat.variant} id={beat.id}>
   <SectionHeading title={beat.title} lead={beat.lead} />
-  <div class="mb-12 max-w-5xl">
-    <h3 class="landing-card-title">{beat.empezar.title}</h3>
-    <p class="landing-lead mt-4 max-w-3xl text-ash-gray">{beat.empezar.lead}</p>
-    <ol class="mt-6 grid gap-6 md:grid-cols-3">
+  <div class="mb-8 border-y border-muted-dark/50 py-5">
+    <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+      <h3 class="text-sm font-semibold text-void">{beat.empezar.title}</h3>
+      <p class="text-sm text-ash-gray">{beat.empezar.lead}</p>
+    </div>
+    <ol class="mt-4 grid gap-4 md:grid-cols-3">
       {
-        beat.empezar.steps.map((step) => (
-          <li class="galaxy-card rounded-[var(--radius-card)] p-6">
-            <p class="landing-overline text-ash-gray">{step.step}</p>
-            <p class="mt-2 text-[length:var(--text-body-lg)] font-semibold leading-snug">{step.title}</p>
-            <p class="mt-2 text-[length:var(--text-body)] text-ash-gray">{step.detail}</p>
+        beat.empezar.steps.map((step, i) => (
+          <li class="flex items-start gap-2.5 text-sm">
+            <span class="tnum mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-trust text-xs font-semibold text-star-white">
+              {i + 1}
+            </span>
+            <div>
+              <p class="font-semibold text-void">{step.title}</p>
+              <p class="mt-0.5 text-ash-gray">{step.detail}</p>
+            </div>
           </li>
         ))
       }
     </ol>
   </div>
-  <ul class="grid gap-6 md:grid-cols-3">
+  <ul class="grid gap-5 md:grid-cols-3">
     {
       business.planes.map((plan) => (
         <li
           class:list={[
-            "galaxy-card flex flex-col rounded-[var(--radius-card)] p-6",
+            "galaxy-card flex flex-col rounded-[var(--radius-card)] p-5 sm:p-6",
             plan.destacado && "border-2 border-trust-slate shadow-sm ring-1 ring-trust-slate/15",
           ]}
         >
@@ -56,7 +62,7 @@ const waProHref = whatsappWithUtm("plan-pro");
                 <button
                   type="button"
                   data-abrir-consulta-pro
-                  class="inline-flex cursor-pointer items-center justify-center rounded-[var(--radius-button)] bg-trust-slate px-5 py-3 text-sm font-semibold text-star-white transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
+                  class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--radius-button)] bg-trust-slate px-5 py-3 text-sm font-semibold text-star-white transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
                 >
                   Consultar Plan Pro
                 </button>
@@ -65,7 +71,7 @@ const waProHref = whatsappWithUtm("plan-pro");
                   target="_blank"
                   rel="noopener noreferrer"
                   data-cta="plan-pro-whatsapp"
-                  class="inline-flex items-center justify-center rounded-[var(--radius-button)] border border-trust-slate/30 px-4 py-3 text-sm font-medium text-trust-slate transition-[background-color,border-color,transform] duration-150 ease-out hover:border-trust-slate/60 hover:bg-trust-slate/5 active:scale-[0.96]"
+                  class="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-button)] border border-trust-slate/30 px-4 py-3 text-sm font-medium text-trust-slate transition-[background-color,border-color,transform] duration-150 ease-out hover:border-trust-slate/60 hover:bg-trust-slate/5 active:scale-[0.96]"
                 >
                   Hablar por WhatsApp
                 </a>
@@ -80,7 +86,7 @@ const waProHref = whatsappWithUtm("plan-pro");
       ))
     }
   </ul>
-  <p class="mt-8 text-sm text-ash-gray">{beat.nota}</p>
+  <p class="mt-6 text-sm text-ash-gray">{beat.nota}</p>
   <p class="mt-2 text-sm text-ash-gray">{beat.garantia}</p>
 
   <dialog

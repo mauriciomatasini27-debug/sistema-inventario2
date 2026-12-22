@@ -6,8 +6,6 @@ import { accesos, beatPorId, business, contactConfigured, ctaAltaLabel, ctaPrueb
 const BEAT_IDS = [
   "inicio",
   "circuito",
-  "contraste",
-  "funciones",
   "planes",
   "faq",
   "contacto",
@@ -53,8 +51,6 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
       "pages/index.astro",
       "components/sections/Hero.astro",
       "components/sections/Problema.astro",
-      "components/sections/Contraste.astro",
-      "components/sections/Funciones.astro",
       "components/sections/Planes.astro",
       "components/sections/Publico.astro",
       "components/sections/Nota.astro",
@@ -69,7 +65,7 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     }
   });
 
-  it("LP-S1: index.astro ensambla los 7 beats en orden", () => {
+  it("LP-S1: index.astro ensambla los 5 beats en orden", () => {
     expect(landingBeats.map((b) => b.id)).toEqual([...BEAT_IDS]);
     const index = src("pages/index.astro");
     expect(index).toContain("landingBeats.map");
@@ -267,7 +263,7 @@ describe("landing Gaps B1 (ADR-0022)", () => {
 
   it("E10: nav solo anclas, brand a / y CTA en header", () => {
     // ADR-0030: accesos Mi comercio/Admin como CTAs a login?next= fuera del nav.
-    expect(nav.map((n) => n.href)).toEqual(["#circuito", "#funciones", "#planes", "#faq", "#contacto"]);
+    expect(nav.map((n) => n.href)).toEqual(["#circuito", "#planes", "#faq", "#contacto"]);
     const header = src("components/ui/SiteHeader.astro");
     expect(header).toContain('href="/"');
     expect(header).not.toContain('href="#"');
@@ -283,24 +279,13 @@ describe("landing Gaps B1 (ADR-0022)", () => {
 
 // PRD Gaps E1-E3 + ADR-0022 (arco espejo kiosco).
 describe("landing Gaps E1-E3 (ADR-0022)", () => {
-  it("E2: contraste con 4 pares hoy/con y los highlights", () => {
-    const contraste = beatPorId("contraste");
-    expect(contraste.rows.length).toBeGreaterThanOrEqual(4);
-    for (const row of contraste.rows) {
-      expect(row.hoy.length).toBeGreaterThan(0);
-      expect(row.con.length).toBeGreaterThan(0);
-    }
-    expect(contraste.highlights).toHaveLength(4);
-    expect(src("components/sections/Contraste.astro")).toContain("beat.highlights");
-  });
-
   it("E3: circuito con 5 pasos", () => {
     expect(beatPorId("circuito").steps.length).toBe(5);
   });
 
-  it("E1-E3: el orden queda circuito, contraste, planes", () => {
+  it("E1-E3: el orden queda inicio, circuito, planes", () => {
     const ids = landingBeats.map((b) => b.id);
-    const orden = ["circuito", "contraste", "planes"] as const;
+    const orden = ["inicio", "circuito", "planes"] as const;
     let pos = -1;
     for (const id of orden) {
       const i = ids.indexOf(id);
@@ -508,17 +493,30 @@ describe("landing LP3 (ADR-0030)", () => {
     expect(textoArca).toContain("Plus");
   });
 
-  it("LAND-FUNCIONES-TEMA: sección Funciones expone los 8 pilares reales y la landing arranca en oscuro con toggle", () => {
-    const funciones = beatPorId("funciones");
-    expect(funciones.pilares).toHaveLength(8);
-    for (const pilar of funciones.pilares) {
-      expect(pilar.titulo.length).toBeGreaterThan(0);
-      expect(pilar.resumen.length).toBeGreaterThan(0);
-      expect(pilar.puntos.length).toBeGreaterThanOrEqual(3);
+  it("LP4-PR3-LANDING: 5 beats, presupuesto de 7 tarjetas visibles, sin jerga técnica y tema oscuro con toggle", () => {
+    expect(landingBeats).toHaveLength(5);
+    const activas = [
+      "data/business.ts",
+      "components/sections/Hero.astro",
+      "components/sections/Circuito.astro",
+      "components/sections/Planes.astro",
+      "components/sections/Faq.astro",
+      "components/sections/Contacto.astro",
+    ] as const;
+    for (const archivo of activas) {
+      expect(src(archivo), archivo).not.toMatch(
+        /\b(?:FEFO|PWA|OCR|SaaS|hardware|idempotencia|opt-in|ambiente de prueba|conciliados|multi-tenant|outbox|dashboard|onboarding|workflow|trial|KPI)\b/i,
+      );
     }
-    const comp = src("components/sections/Funciones.astro");
-    expect(comp).toContain("data-funciones-filtro");
-    expect(comp).toContain("data-funcion-card");
+
+    const cardsCircuito = (src("components/sections/Circuito.astro").match(/galaxy-card/g) ?? []).length;
+    const cardsPlanes = (src("components/sections/Planes.astro").match(/galaxy-card/g) ?? []).length;
+    const cardsFaq = (src("components/sections/Faq.astro").match(/galaxy-card/g) ?? []).length;
+    const cardsContacto = (src("components/sections/Contacto.astro").match(/galaxy-card/g) ?? []).length;
+    expect(cardsCircuito).toBe(1);
+    expect(cardsPlanes).toBe(1);
+    expect(cardsFaq).toBe(1);
+    expect(cardsContacto).toBe(2);
 
     const layout = src("layouts/BaseLayout.astro");
     expect(layout).toContain("landing-tema.css");

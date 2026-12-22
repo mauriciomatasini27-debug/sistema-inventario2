@@ -60,8 +60,6 @@ function clases(src: string): string[] {
 
 const ARCHIVO: Partial<Record<LandingBeat["id"], string>> = {
   circuito: "Circuito.astro",
-  contraste: "Contraste.astro",
-  funciones: "Funciones.astro",
   planes: "Planes.astro",
   faq: "Faq.astro",
   contacto: "Contacto.astro",
