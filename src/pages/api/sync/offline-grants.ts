@@ -2,8 +2,9 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
-import { guardarGrant, leerGrant, revocarGrant } from "../../../lib/repos/sync.js";
-import { jsonError, membershipActiva, resolverSesion } from "../../../lib/control.js";
+import { leerBloqueoDispositivo } from "../../../lib/control-db.js";
+import { deviceTieneGrantRevocado, guardarGrant, leerGrant, revocarGrant } from "../../../lib/repos/sync.js";
+import { esDueno, exigirReauthReciente, jsonError, membershipActiva, resolverSesion } from "../../../lib/control.js";
 import { sha256Hex } from "../../../modules/auth/sesiones.js";
 import { emitirGrantJWT } from "../../../offline/grants.js";
 import type { AlcanceGrant } from "../../../offline/types.js";
@@ -38,6 +39,27 @@ export const POST: APIRoute = async ({ request }) => {
 
   const m = membershipActiva(parsed.data.tenant_id, ctx.googleSub);
   if (!m) return jsonError("No tenés permiso en este comercio.", 403);
+
+  const bloqueado =
+    (control.deviceLocks.get(parsed.data.device_code)?.bloqueado ?? false) ||
+    (await leerBloqueoDispositivo(parsed.data.device_code, parsed.data.tenant_id));
+  if (bloqueado) {
+    return jsonError("El dispositivo está bloqueado. Desbloquealo antes de emitir un grant.", 409);
+  }
+  let revocadoPrevio = false;
+  try {
+    revocadoPrevio = await deviceTieneGrantRevocado(parsed.data.device_code, parsed.data.tenant_id);
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    throw e;
+  }
+  if (revocadoPrevio) {
+    if (!esDueno(parsed.data.tenant_id, ctx.googleSub)) {
+      return jsonError("Solo el dueño puede re-enrolar un dispositivo revocado.", 403);
+    }
+    const reauth = exigirReauthReciente(ctx);
+    if (reauth) return reauth;
+  }
 
   const grantId = crypto.randomUUID();
   const expiraEn = new Date(Date.now() + parsed.data.vence_en_horas * 3600_000).toISOString();

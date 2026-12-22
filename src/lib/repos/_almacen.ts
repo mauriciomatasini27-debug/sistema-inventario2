@@ -632,6 +632,7 @@ export interface GrantOffline {
   alcance: string;
   expiraEn: string;
   revocadoEn?: string | undefined;
+  creadoEn?: string | undefined;
 }
 
 export function crearAlmacenGrants(): AlmacenVivo<GrantOffline> {

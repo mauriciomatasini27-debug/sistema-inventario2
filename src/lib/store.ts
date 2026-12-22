@@ -562,7 +562,7 @@ export const control = {
   // SYNC-S5/S6 (OF9): grants offline + registro de devices (copia en memoria;
   // la tabla durable vive en C2 con PERS-S1). Token plano solo se muestra al
   // crear; acá queda el hash. Revocado => cuarentena post-revocación.
-  offlineGrants: new Map<string, { grantId: string; tokenHash: string; tenantId: string; googleSub: string; deviceCode: string; alcance: string; expiraEn: string; revocadoEn?: string | undefined }>(),
+  offlineGrants: new Map<string, { grantId: string; tokenHash: string; tenantId: string; googleSub: string; deviceCode: string; alcance: string; expiraEn: string; revocadoEn?: string | undefined; creadoEn?: string | undefined }>(),
   devices: new Map<string, { deviceCode: string; tenantId: string; registradoPor: string; registradoEn: string }>(),
   // P10-34 [tenant]: espejo de devices.nombre. Queda para el modo single sin
   // P10-34 [tenant]: base y para hidratar la UI, pero la fuente con base viva es la tabla.
