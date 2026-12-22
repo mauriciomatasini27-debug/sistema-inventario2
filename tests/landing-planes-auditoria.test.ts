@@ -25,6 +25,7 @@ import {
   crearPostNewsletter,
   resetRateLimitNewsletter,
 } from "../src/pages/api/newsletter.js";
+import { escaparHtml } from "../src/pages/api/_contacto-handler.js";
 import {
   limpiarContactoLandingMemoria,
   listarContactosLanding,
@@ -574,6 +575,21 @@ describe("Ticket 07: Backend propio de Contacto y Newsletter con Postgres y Rese
     expect(subs[0]?.email).toBe("lector@kiosco.test");
     expect(enviados).toHaveLength(1);
     expect(enviados[0]?.para).toBe("admin@inventario.test");
+    expect(enviados[0]?.asunto).toBe("Nueva suscripción a la newsletter");
+    expect(enviados[0]?.html).toContain("Se suscribió a la newsletter:");
+
+    const conComilla = await handler(
+      ctx("http://x/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: { email: "o'connor@kiosco.test" },
+      }),
+    );
+    expect(conComilla.status).toBe(201);
+    expect(enviados).toHaveLength(2);
+    expect(enviados[1]?.html).toContain("<strong>o&#39;connor@kiosco.test</strong>");
+    expect(enviados[1]?.html).not.toContain("o'connor@kiosco.test");
+    expect(escaparHtml(`<a href="x">&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
   });
 
   it("POST /api/contacto y /api/newsletter manejan honeypot, rate limit 429 y fallo de Resend", async () => {

@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { crearContactoLanding, notificarAdminLanding } from "../../lib/contacto-landing.js";
 import type { EmailProvider } from "../../modules/email/proveedor.js";
-import { crearHandlerPublicoJson } from "./_contacto-handler.js";
+import { crearHandlerPublicoJson, escaparHtml } from "./_contacto-handler.js";
 
 export const prerender = false;
 
@@ -12,10 +12,6 @@ const contactoSchema = z.object({
   mensaje: z.string().trim().min(5, "Contanos brevemente qué necesitás.").max(2000),
   _gotcha: z.string().optional().default(""),
 });
-
-function escaparHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 export interface DepsPostContacto {
   readonly emailProvider?: EmailProvider | null | undefined;

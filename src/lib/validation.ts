@@ -478,7 +478,7 @@ export const embudoQuerySchema = z.object({
 // ON1 alta autoservicio: tres datos más opt-in. Sin CUIT ni tarjeta.
 export const rubroSchema = z.enum(["kiosco", "almacen", "despensa", "libreria", "otro"]);
 export const altaAutoservicioSchema = z.object({
-  nombre_comercio: z.string().min(2, "el nombre debe tener al menos 2 letras").max(60),
+  nombre_comercio: z.string().trim().min(2, "el nombre debe tener al menos 2 letras").max(60),
   rubro: rubroSchema,
   rubro_detalle: z.string().max(80).optional().default(""),
   numero: z.string().max(32).optional().default(""),

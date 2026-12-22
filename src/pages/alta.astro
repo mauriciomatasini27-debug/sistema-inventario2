@@ -33,7 +33,7 @@ if (!sesion) {
     <label id="detalle-wrap" for="detalle" hidden>¿Qué vendés?
       <input id="detalle" data-campo="rubro_detalle" placeholder="Dietética" maxlength="80" />
     </label>
-    <label for="numero">Número de WhatsApp
+    <label for="numero">Número de WhatsApp (opcional)
       <input id="numero" data-campo="numero" type="tel" inputmode="tel" placeholder="11 5555-1234" autocomplete="tel" />
     </label>
     <p class="hint">Lo normalizamos a +54 9 con el mismo criterio del sistema.</p>
@@ -91,9 +91,8 @@ if (!sesion) {
       const nombre = $("nombre").value.trim();
       const numero = $("numero").value.trim();
       const errores = {};
-      if (nombre.length < 3) errores.nombre_comercio = mensajeCampo("nombre_comercio", REQUERIDO);
-      if (!numero) errores.numero = mensajeCampo("numero", REQUERIDO);
-      else if (numero.replace(/\D/g, "").length < 10) errores.numero = mensajeCampo("numero", TELEFONO);
+      if (nombre.length < 2) errores.nombre_comercio = mensajeCampo("nombre_comercio", REQUERIDO);
+      if (numero && numero.replace(/\D/g, "").length < 10) errores.numero = mensajeCampo("numero", TELEFONO);
       if (Object.keys(errores).length > 0) {
         mostrarErrores(form, errores);
         $("error").textContent = "Revisá los campos marcados.";
@@ -148,7 +147,12 @@ if (!sesion) {
         if (mostrarErrores(form, erroresDesdeZod(j))) {
           $("error").textContent = "";
         } else {
-          $("error").textContent = typeof j.error === "string" && j.error ? j.error : "Error " + r.status;
+          const msgForm =
+            j.error && typeof j.error === "object" && Array.isArray(j.error.formErrors) && typeof j.error.formErrors[0] === "string"
+              ? j.error.formErrors[0]
+              : "";
+          $("error").textContent =
+            typeof j.error === "string" && j.error ? j.error : msgForm || "Error " + r.status;
         }
       } catch {
         $("error").textContent = "Sin conexión. Revisá tu red e intentá de nuevo — tus datos se conservan.";
