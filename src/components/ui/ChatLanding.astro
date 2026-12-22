@@ -1,8 +1,8 @@
 ---
-import { beatPorId, contact, whatsappWithUtm } from '../../data/business';
-import { AVISO_LEY_25326 } from '../../modules/landing/chat';
+import { contact, whatsappWithUtm } from '../../data/business';
+import { AVISO_LEY_25326, PREGUNTAS_SUGERIDAS_LANDING } from '../../modules/landing/chat';
 
-const sugerencias = beatPorId("faq").items.slice(0, 3);
+const sugerencias = PREGUNTAS_SUGERIDAS_LANDING;
 const waDirecto = whatsappWithUtm('chat');
 ---
 
@@ -49,11 +49,12 @@ const waDirecto = whatsappWithUtm('chat');
     class="chat-panel"
     data-chat-panel
     hidden
+    tabindex="-1"
     role="dialog"
-    aria-label="Chat de ayuda"
+    aria-labelledby="chat-titulo"
   >
     <header class="chat-cabecera">
-      <span class="chat-saludo">Hola, soy Modo, el asistente de ModoOps. ¿En qué te ayudo?</span>
+      <span id="chat-titulo" class="chat-saludo">Hola, soy Modo, el asistente de ModoOps. ¿En qué te ayudo?</span>
       <button type="button" data-chat-cerrar aria-label="Cerrar chat" class="chat-cerrar">×</button>
     </header>
 
@@ -68,11 +69,11 @@ const waDirecto = whatsappWithUtm('chat');
       <span class="chat-wa-numero">{contact.whatsappLabel}</span>
     </div>
 
-    <div class="chat-mensajes" data-chat-mensajes aria-live="polite"></div>
+    <div class="chat-mensajes" data-chat-mensajes role="log" aria-live="polite" aria-relevant="additions text"></div>
 
     <div class="chat-sugerencias" data-chat-sugerencias>
-      {sugerencias.map((s) => (
-        <button type="button" data-chat-sugerencia={s.q} class="chat-sugerencia">{s.q}</button>
+      {sugerencias.map((texto) => (
+        <button type="button" data-chat-sugerencia={texto} class="chat-sugerencia">{texto}</button>
       ))}
     </div>
 
@@ -80,13 +81,13 @@ const waDirecto = whatsappWithUtm('chat');
       <a href={waDirecto} target="_blank" rel="noopener noreferrer" data-chat-derivacion-wa class="chat-wa chat-wa--cta">
         Seguir por WhatsApp
       </a>
-      <a href="#contacto" class="chat-form">O dejános tu consulta en el formulario</a>
+      <a href="#contacto" data-chat-form-link class="chat-form">O dejanos tu consulta en el formulario</a>
     </div>
 
     <form class="chat-formulario" data-chat-form>
       <label class="chat-label" for="chat-entrada">Tu mensaje</label>
       <input id="chat-entrada" class="chat-entrada" data-chat-entrada type="text" autocomplete="off" maxlength="500" />
-      <button type="submit" class="chat-enviar">Enviar</button>
+      <button type="submit" class="chat-enviar" data-chat-enviar>Enviar</button>
     </form>
 
     <p class="chat-aviso">{AVISO_LEY_25326}</p>
@@ -107,9 +108,12 @@ const waDirecto = whatsappWithUtm('chat');
     var cerrar = raiz.querySelector('[data-chat-cerrar]');
     var form = raiz.querySelector('[data-chat-form]');
     var entrada = raiz.querySelector('[data-chat-entrada]');
+    var enviarBtn = raiz.querySelector('[data-chat-enviar]');
     var mensajes = raiz.querySelector('[data-chat-mensajes]');
+    var sugerenciasContenedor = raiz.querySelector('[data-chat-sugerencias]');
     var derivacion = raiz.querySelector('[data-chat-derivacion]');
     var derivacionWa = raiz.querySelector('[data-chat-derivacion-wa]');
+    var formLink = raiz.querySelector('[data-chat-form-link]');
     var invitacion = raiz.querySelector('[data-chat-invitacion]');
     var invitacionTexto = raiz.querySelector('[data-chat-invitacion-texto]');
     var invitacionAcciones = raiz.querySelector('[data-chat-invitacion-acciones]');
@@ -122,8 +126,30 @@ const waDirecto = whatsappWithUtm('chat');
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var inviteTimer = 0;
     var rotateTimer = 0;
+    var swapTimer = 0;
     var invitePaso = 0;
     var inviteDescartada = false;
+    var enviando = false;
+    var controllerActivo = null;
+
+    function obtenerSesionId() {
+      var clave = 'modoops_chat_sesion';
+      try {
+        var existente = window.sessionStorage.getItem(clave);
+        if (existente && /^[a-zA-Z0-9_-]{1,64}$/.test(existente)) return existente;
+        var nueva =
+          typeof window.crypto !== 'undefined' && typeof window.crypto.randomUUID === 'function'
+            ? window.crypto.randomUUID()
+            : 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+        window.sessionStorage.setItem(clave, nueva);
+        return nueva;
+      } catch (error) {
+        console.warn('[chat] sessionStorage no disponible', error);
+        return 's_' + Date.now().toString(36);
+      }
+    }
+
+    var sesionId = obtenerSesionId();
 
     var pasos = [
       {
@@ -149,8 +175,10 @@ const waDirecto = whatsappWithUtm('chat');
     function limpiarTimers() {
       if (inviteTimer) window.clearTimeout(inviteTimer);
       if (rotateTimer) window.clearTimeout(rotateTimer);
+      if (swapTimer) window.clearTimeout(swapTimer);
       inviteTimer = 0;
       rotateTimer = 0;
+      swapTimer = 0;
     }
 
     function ocultarInvitacion() {
@@ -214,7 +242,7 @@ const waDirecto = whatsappWithUtm('chat');
           return;
         }
         invitacion.classList.remove('chat-invitacion--visible');
-        window.setTimeout(function () {
+        swapTimer = window.setTimeout(function () {
           mostrarInvitacion();
         }, reduced ? 0 : 180);
       }, reduced ? 5000 : 6500);
@@ -235,19 +263,28 @@ const waDirecto = whatsappWithUtm('chat');
 
     var ultimoFoco = null;
     function enfocables() {
-      var nodos = panel.querySelectorAll('a[href], button:not([disabled]), input');
+      var nodos = panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])');
       return Array.prototype.filter.call(nodos, function (el) { return el.offsetParent !== null; });
     }
     function abrirChat() {
       ocultarInvitacion();
       ultimoFoco = document.activeElement;
       panel.hidden = false;
+      raiz.setAttribute('data-chat-abierto', '');
       abrir.setAttribute('aria-expanded', 'true');
-      var f = enfocables();
-      if (f[0] instanceof HTMLElement) f[0].focus();
+      if (!pantallaChica() && entrada instanceof HTMLInputElement) {
+        entrada.focus();
+      } else {
+        panel.focus();
+      }
     }
     function cerrarChat() {
+      if (controllerActivo) {
+        controllerActivo.abort();
+        controllerActivo = null;
+      }
       panel.hidden = true;
+      raiz.removeAttribute('data-chat-abierto');
       abrir.setAttribute('aria-expanded', 'false');
       if (ultimoFoco instanceof HTMLElement) ultimoFoco.focus();
       if (!inviteDescartada && invitePaso < pasos.length) programarInvitacion();
@@ -257,6 +294,17 @@ const waDirecto = whatsappWithUtm('chat');
       else cerrarChat();
     });
     if (cerrar instanceof HTMLButtonElement) cerrar.addEventListener('click', cerrarChat);
+    if (formLink instanceof HTMLAnchorElement) {
+      formLink.addEventListener('click', function () {
+        cerrarChat();
+      });
+    }
+    document.addEventListener('click', function (evento) {
+      if (panel.hidden) return;
+      if (typeof evento.composedPath === 'function' && evento.composedPath().includes(raiz)) return;
+      if (!(evento.target instanceof Node) || !evento.target.isConnected || raiz.contains(evento.target)) return;
+      cerrarChat();
+    });
     document.addEventListener('keydown', function (evento) {
       if (evento.key === "Escape" && !panel.hidden) {
         cerrarChat();
@@ -277,12 +325,13 @@ const waDirecto = whatsappWithUtm('chat');
     });
 
     function agregarMensaje(autor, texto) {
-      if (!(mensajes instanceof HTMLElement)) return;
+      if (!(mensajes instanceof HTMLElement)) return null;
       var p = document.createElement('p');
       p.className = autor === 'vos' ? 'chat-yo' : 'chat-ellos';
       p.textContent = texto;
       mensajes.appendChild(p);
       mensajes.scrollTop = mensajes.scrollHeight;
+      return p;
     }
     function mostrarDerivacion(datos) {
       if (derivacion instanceof HTMLElement) {
@@ -294,39 +343,84 @@ const waDirecto = whatsappWithUtm('chat');
         derivacionWa.href = datos.whatsapp;
       }
     }
+    var sugerenciasEls = raiz.querySelectorAll('[data-chat-sugerencia]');
+    function fijarEstadoEnvio(activo) {
+      enviando = activo;
+      if (enviarBtn instanceof HTMLButtonElement) enviarBtn.disabled = activo;
+      Array.prototype.forEach.call(sugerenciasEls, function (b) {
+        if (b instanceof HTMLButtonElement) b.disabled = activo;
+      });
+    }
     function enviarTexto(texto) {
+      if (enviando) return;
+      if (sugerenciasContenedor instanceof HTMLElement) {
+        sugerenciasContenedor.hidden = true;
+      }
       agregarMensaje('vos', texto);
+      fijarEstadoEnvio(true);
+      var escribiendoEl = agregarMensaje('chat', 'Escribiendo…');
+      if (escribiendoEl instanceof HTMLElement) {
+        escribiendoEl.classList.add('chat-escribiendo');
+        escribiendoEl.setAttribute('aria-hidden', 'true');
+      }
+      var controller = new AbortController();
+      controllerActivo = controller;
+      var timeoutId = window.setTimeout(function () {
+        controller.abort();
+      }, 12000);
       fetch('/api/landing-chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mensaje: texto }),
+        body: JSON.stringify({ mensaje: texto, sesionId: sesionId }),
+        signal: controller.signal,
       })
-        .then(function (r) { return r.json(); })
-        .then(function (datos) {
+        .then(function (r) {
+          return r
+            .json()
+            .catch(function (err) {
+              console.warn('[chat] respuesta no JSON', err);
+              return null;
+            })
+            .then(function (datos) {
+              return { ok: r.ok, status: r.status, datos: datos };
+            });
+        })
+        .then(function (res) {
+          if (escribiendoEl instanceof HTMLElement) escribiendoEl.remove();
+          if ((!res.ok && res.status !== 429) || !res.datos || typeof res.datos !== 'object') {
+            throw new Error('HTTP ' + res.status);
+          }
+          var datos = res.datos;
           agregarMensaje('chat', typeof datos.texto === 'string' ? datos.texto : 'Te leo por acá.');
-          if (datos && datos.deriva === true) mostrarDerivacion(datos);
+          if (datos.deriva === true) mostrarDerivacion(datos);
         })
         .catch(function (error) {
+          if (escribiendoEl instanceof HTMLElement) escribiendoEl.remove();
+          if (panel.hidden && error && error.name === 'AbortError') return;
           console.warn('[chat] no se pudo enviar el mensaje', error);
           agregarMensaje('chat', 'No pude enviar tu mensaje. Probá por WhatsApp.');
           mostrarDerivacion({ whatsapp: waUrl });
+        })
+        .finally(function () {
+          window.clearTimeout(timeoutId);
+          if (controllerActivo === controller) controllerActivo = null;
+          fijarEstadoEnvio(false);
         });
     }
     if (form instanceof HTMLFormElement && entrada instanceof HTMLInputElement) {
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var texto = entrada.value.trim();
-        if (!texto) return;
+        if (!texto || enviando) return;
         entrada.value = '';
         enviarTexto(texto);
       });
     }
-    var sugerenciasEls = raiz.querySelectorAll('[data-chat-sugerencia]');
     Array.prototype.forEach.call(sugerenciasEls, function (b) {
       if (!(b instanceof HTMLButtonElement)) return;
       b.addEventListener('click', function () {
         var texto = b.getAttribute('data-chat-sugerencia') || '';
-        if (texto) enviarTexto(texto);
+        if (texto && !enviando) enviarTexto(texto);
       });
     });
 
@@ -350,7 +444,7 @@ const waDirecto = whatsappWithUtm('chat');
     position: relative;
     order: 0;
     max-width: min(16.5rem, calc(100vw - 5.5rem));
-    padding: 0.75rem 2rem 0.75rem 0.85rem;
+    padding: 0.75rem 2.75rem 0.75rem 0.85rem;
     border-radius: 1rem;
     background: var(--color-star-white);
     color: var(--color-void);
@@ -406,12 +500,18 @@ const waDirecto = whatsappWithUtm('chat');
   }
   .chat-invitacion-cerrar {
     position: absolute;
-    top: 0.2rem;
-    right: 0.35rem;
+    top: 0;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     border: 0;
+    border-radius: 999px;
     background: transparent;
     color: var(--color-ash);
-    font-size: 1.1rem;
+    font-size: 1.25rem;
     line-height: 1;
     cursor: pointer;
   }
@@ -490,20 +590,25 @@ const waDirecto = whatsappWithUtm('chat');
   }
   .chat-panel {
     order: 1;
+    display: flex;
+    flex-direction: column;
     width: min(22rem, calc(100vw - 2rem));
     max-height: min(28rem, calc(100dvh - 7rem));
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden;
     background: var(--color-galaxy-deep);
     border-radius: 1rem;
     box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.35);
     padding: 1rem;
     transform-origin: bottom right;
   }
+  .chat-panel[hidden] {
+    display: none;
+  }
   .chat-panel:not([hidden]) {
     animation: chat-panel-baja 240ms var(--chat-ease-out) 1;
   }
   .chat-cabecera {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -511,6 +616,22 @@ const waDirecto = whatsappWithUtm('chat');
   .chat-saludo {
     font-weight: 600;
     flex: 1;
+  }
+  .chat-cerrar {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin: -0.35rem -0.35rem -0.35rem 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-ash);
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
   }
   .chat-wa {
     font-weight: 600;
@@ -525,6 +646,7 @@ const waDirecto = whatsappWithUtm('chat');
     padding: 0.55rem 0.9rem;
   }
   .chat-wa-bloque {
+    flex-shrink: 0;
     margin-top: 0.75rem;
   }
   .chat-wa--panel {
@@ -536,20 +658,30 @@ const waDirecto = whatsappWithUtm('chat');
     display: block;
     margin-top: 0.35rem;
     font-size: 0.8rem;
-    opacity: 0.8;
+    color: var(--color-ash);
   }
   .chat-mensajes {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     margin: 0.75rem 0;
+    padding-right: 0.15rem;
   }
   .chat-sugerencias {
+    flex-shrink: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+  .chat-sugerencias[hidden] {
+    display: none;
+  }
   .chat-derivacion {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
@@ -559,6 +691,9 @@ const waDirecto = whatsappWithUtm('chat');
     transition:
       opacity 220ms var(--chat-ease-out),
       transform 220ms var(--chat-ease-out);
+  }
+  .chat-derivacion[hidden] {
+    display: none;
   }
   .chat-derivacion--visible {
     opacity: 1;
@@ -576,11 +711,16 @@ const waDirecto = whatsappWithUtm('chat');
     font: inherit;
     font-size: 0.8rem;
     line-height: 1.35;
-    padding: 0.4rem 0.75rem;
+    padding: 0.45rem 0.75rem;
     text-align: left;
     white-space: normal;
     overflow-wrap: break-word;
     cursor: pointer;
+  }
+  .chat-sugerencia:disabled,
+  .chat-enviar:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
   .chat-yo,
   .chat-ellos {
@@ -589,6 +729,7 @@ const waDirecto = whatsappWithUtm('chat');
     padding: 0.45rem 0.7rem;
     border-radius: 0.8rem;
     font-size: var(--text-body-sm);
+    white-space: pre-line;
   }
   .chat-yo {
     align-self: flex-end;
@@ -600,12 +741,17 @@ const waDirecto = whatsappWithUtm('chat');
     background: var(--color-linen);
     color: var(--color-void);
   }
+  .chat-escribiendo {
+    font-style: italic;
+    color: var(--color-ash);
+  }
   .chat-formulario {
+    flex-shrink: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
   }
   .chat-label {
     width: 100%;
@@ -633,8 +779,42 @@ const waDirecto = whatsappWithUtm('chat');
     cursor: pointer;
   }
   .chat-aviso {
-    font-size: 0.8rem;
-    opacity: 0.8;
+    flex-shrink: 0;
+    margin: 0.5rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--color-ash);
+  }
+  @media (max-width: 639px) {
+    .chat-landing {
+      bottom: max(0.85rem, env(safe-area-inset-bottom));
+      right: max(0.85rem, env(safe-area-inset-right));
+    }
+    .chat-burbuja--modo {
+      width: 3.25rem;
+      height: 3.25rem;
+    }
+    .chat-burbuja--modo .chat-icono {
+      width: 2.2rem;
+      height: 2.2rem;
+    }
+    .chat-landing[data-chat-abierto] .chat-burbuja {
+      display: none;
+    }
+    .chat-panel {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      max-width: 100%;
+      max-height: 82vh;
+      max-height: 82dvh;
+      border-radius: 1.25rem 1.25rem 0 0;
+      padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+      transform-origin: bottom center;
+      z-index: 40;
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .chat-burbuja--modo .chat-icono {

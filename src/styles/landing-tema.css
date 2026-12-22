@@ -312,6 +312,10 @@ header .tema-toggle:active {
   color: #f5f3ef;
 }
 
+:root[data-tema="oscuro"] .chat-escribiendo {
+  color: #c6c0b4;
+}
+
 :root[data-tema="oscuro"] .chat-yo,
 :root[data-tema="oscuro"] .chat-enviar {
   background-color: #255c7a;

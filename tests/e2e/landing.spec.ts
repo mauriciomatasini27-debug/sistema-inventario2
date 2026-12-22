@@ -55,3 +55,19 @@ test("landing arranca en tema oscuro por defecto y permite cambiar a claro", asy
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-tema", "claro");
 });
+
+test("chat landing abre desde FAB, muestra 4 chips, responde y cierra con Escape", async ({ page }) => {
+  await page.goto("/");
+  const fab = page.locator("[data-chat-abrir]");
+  await expect(fab).toBeVisible();
+  await fab.click();
+  const panel = page.locator("[data-chat-panel]");
+  await expect(panel).toBeVisible();
+  const chips = page.locator("[data-chat-sugerencia]");
+  await expect(chips).toHaveCount(4);
+  await chips.first().click();
+  await expect(page.locator("[data-chat-sugerencias]")).toBeHidden();
+  await expect(page.locator("[data-chat-mensajes] .chat-ellos:not(.chat-escribiendo)")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+});
