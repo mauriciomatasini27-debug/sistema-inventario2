@@ -1,21 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-test("landing renderiza los 7 beats en orden", async ({ page }) => {
+test("landing renderiza los 5 beats en orden y 7 tarjetas visibles", async ({ page }) => {
   await page.goto("/");
   for (const id of [
     "#inicio",
     "#circuito",
-    "#contraste",
-    "#funciones",
     "#planes",
     "#faq",
     "#contacto",
   ]) {
     await expect(page.locator(id)).toBeVisible();
   }
+  await expect(page.locator("#contraste")).toHaveCount(0);
+  await expect(page.locator("#funciones")).toHaveCount(0);
   await expect(page.locator("#solucion")).toHaveCount(0);
   await expect(page.locator("#camino")).toHaveCount(0);
   await expect(page.locator("#como-trabajamos")).toHaveCount(0);
+  await expect(page.locator(".galaxy-card:visible")).toHaveCount(7);
   await expect(page.locator("#inicio h1")).toContainText("celular");
 });
 

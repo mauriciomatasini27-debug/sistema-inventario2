@@ -9,25 +9,25 @@ interface Props {
 const { beat } = Astro.props;
 
 const pruebas = [
-  "Sin comprar PC ni lector",
-  "Funciona sin internet",
+  "Sin comprar computadora ni lector",
+  "Seguís vendiendo sin internet",
   "Asistente IA en panel y WhatsApp",
 ] as const;
 ---
 
-<section id={beat.id} class="relative flex min-h-[min(74vh,42rem)] items-center overflow-hidden text-void">
+<section id={beat.id} class="relative flex items-center overflow-hidden text-void md:min-h-[min(68vh,40rem)]">
   <div
-    class="relative z-10 mx-auto grid w-full max-w-[var(--width-content)] gap-10 px-6 py-[var(--spacing-section)] md:px-10 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-12"
+    class="relative z-10 mx-auto grid w-full max-w-[var(--width-content)] gap-6 px-4 py-8 sm:px-6 sm:py-10 md:px-10 md:py-[var(--spacing-section)] lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-10"
   >
     <div class="hero-copy">
       <p class="landing-overline text-trust">{beat.firma}</p>
-      <h1 class="landing-display mt-4 max-w-xl text-void">
+      <h1 class="landing-display mt-3 max-w-xl text-void">
         {beat.titulo}
       </h1>
-      <p class="landing-lead mt-5 max-w-xl text-ash-gray">
+      <p class="landing-lead mt-4 max-w-xl text-ash-gray">
         {beat.subtitulo}
       </p>
-      <div class="mt-8 flex flex-wrap gap-4">
+      <div class="mt-6 flex flex-wrap gap-3">
         {
           beat.ctas.map((cta, i) => (
             <Button href={cta.href} variant={i === 0 ? "primary" : "ghost-light"}>
@@ -36,7 +36,7 @@ const pruebas = [
           ))
         }
       </div>
-      <ul class="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ash-gray">
+      <ul class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ash-gray">
         {
           pruebas.map((item) => (
             <li class="inline-flex items-center gap-2">
@@ -51,20 +51,20 @@ const pruebas = [
     <div class="hero-stage relative mx-auto flex w-full max-w-lg flex-col items-center justify-center lg:max-w-none" aria-label="Vista previa real de ModoOps en celular y computadora">
       <div class="hero-badge inline-flex items-center gap-2 rounded-[var(--radius-button)] border border-linen bg-star-white px-3.5 py-1.5 text-xs font-semibold text-void shadow-md">
         <span class="hero-dot h-2 w-2 rounded-full bg-ok" aria-hidden="true"></span>
-        <span>Solo necesitás tu celular · Opcional en PC</span>
+        <span>Solo necesitás tu celular · Opcional en compu</span>
       </div>
 
-      <div class="hero-composition relative mt-5 flex w-full items-center justify-center">
+      <div class="hero-composition relative mt-4 flex w-full items-center justify-center">
         <figure class="hero-desktop-back hidden overflow-hidden rounded-[var(--radius-card)] border border-linen bg-star-white shadow-lg sm:block">
           <div class="flex items-center gap-1.5 border-b border-linen bg-canvas px-3 py-2" aria-hidden="true">
             <span class="h-2 w-2 rounded-full bg-muted-dark"></span>
             <span class="h-2 w-2 rounded-full bg-muted-dark"></span>
             <span class="h-2 w-2 rounded-full bg-muted-dark"></span>
-            <span class="ml-1.5 text-[11px] font-medium text-ash-gray">También en PC</span>
+            <span class="ml-1.5 text-[11px] font-medium text-ash-gray">También en compu</span>
           </div>
           <img
             src="/images/landing/panel-inicio.png"
-            alt="Panel de inicio de ModoOps sincronizado en computadora"
+            alt="Panel de inicio de ModoOps abierto en computadora"
             width="1280"
             height="760"
             loading="eager"
@@ -113,17 +113,17 @@ const pruebas = [
 
 <style>
   .hero-copy {
-    animation: hero-rise 420ms var(--ease-out) both;
+    animation: hero-rise 280ms var(--ease-out) both;
   }
 
   .hero-composition {
-    min-height: 25rem;
+    min-height: 0;
   }
 
   .hero-phone-star {
-    width: clamp(14.5rem, 62vw, 17.5rem);
+    width: clamp(13rem, 56vw, 15.5rem);
     animation:
-      hero-rise 520ms var(--ease-out) 80ms both,
+      hero-rise 280ms var(--ease-out) 60ms both,
       hero-float 6s ease-in-out 700ms infinite;
     transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
   }
@@ -134,8 +134,8 @@ const pruebas = [
     bottom: 1.5rem;
     width: min(21rem, 66%);
     opacity: 0.92;
-    animation: hero-rise 620ms var(--ease-out) 180ms both;
-    transition: transform 260ms var(--ease-out), opacity 260ms var(--ease-out);
+    animation: hero-rise 280ms var(--ease-out) 120ms both;
+    transition: transform 240ms var(--ease-out), opacity 240ms var(--ease-out);
   }
 
   .hero-dot {
@@ -144,6 +144,7 @@ const pruebas = [
 
   @media (min-width: 640px) {
     .hero-composition {
+      min-height: 23rem;
       justify-content: flex-start;
       padding-left: 0.75rem;
     }

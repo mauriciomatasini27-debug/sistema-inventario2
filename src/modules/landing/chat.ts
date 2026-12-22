@@ -98,11 +98,7 @@ function textoFacturacionArca(): string {
 }
 
 function textoRubro(): string {
-  const contraste = buscarBeat("contraste");
-  const highlights = contraste?.highlights?.length
-    ? contraste.highlights.map((h) => `${h.title}: ${h.detail}`).join(" ")
-    : "Funciona 100% desde el celular, seguís vendiendo sin internet, llevás caja y fiado ordenados y tenés Asistente IA seguro.";
-  return `Sí: está pensado para kioscos, almacenes, despensas y comercios de mostrador, usable 100% desde el celular. ${highlights}`;
+  return "Sí: está pensado para kioscos, almacenes, despensas y comercios de mostrador. Funciona 100% desde el celular, seguís vendiendo sin internet, llevás caja y fiado ordenados y tenés Asistente IA seguro.";
 }
 
 function textoInicio(): string {

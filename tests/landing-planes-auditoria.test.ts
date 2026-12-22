@@ -63,9 +63,6 @@ describe("Ticket 02: Copy honesto de planes, cupos de WhatsApp y operación en l
     expect(business.heroSubtitulo.toLowerCase()).toContain("celular");
     expect(business.heroSubtitulo).not.toContain("2 cajas");
 
-    const contraste = beatPorId("contraste");
-    expect(contraste.highlights.map((h) => h.detail).join(" ")).not.toContain("2 cajas");
-
     const oferta = beatPorId("planes");
     expect(oferta.garantia).toContain("90 días");
     const paso2 = oferta.empezar.steps[1];
