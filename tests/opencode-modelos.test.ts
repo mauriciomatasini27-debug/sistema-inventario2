@@ -36,8 +36,9 @@ describe("modelos por skill (ADR-0109)", () => {
   });
 
   it("las skills de diseño usan el perfil diseno, no el de código", () => {
-    const skills = ["prototype", "variant", "better-ui", "better-layout", "better-typography", "better-colors", "emil-design-eng", "build-design"];
+    const skills = ["prototype", "better-accessibility", "better-layout", "better-typography", "better-colors", "break-ui", "emil-design-eng", "voz-ar-ux-movil"];
     for (const s of skills) expect(perfilDe(config, s), s).toBe("diseno");
+    expect(perfilDe(config, "better-interface")).toBe("juez");
   });
 
   it("el perfil diseno prioriza visión y gusto visual, y no manda copy del producto a modelos que entrenan", () => {

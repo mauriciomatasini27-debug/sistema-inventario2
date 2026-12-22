@@ -20,11 +20,24 @@ Marco rector: `PRD-DS-04` (Tema Papel, fuentes del sistema, sin librería UI nue
 
 1. **1 issue = 1 pantalla o flujo = 1 sesión fresca.** No mezclar pantallas en un mismo PR.
 2. **Scripts primero (0 tokens LLM):** correr los checks deterministas antes de abrir skills o leer capturas.
-3. **Checklist corto por defecto:** usar esta página como base; abrir una skill completa (`better-*`, `emil-design-eng`, `animate`, `break-ui`) **solo** si hay un hallazgo real de esa dimensión.
+3. **Checklist corto por defecto:** usar esta página como base; abrir una de las **8 skills de diseño curadas** (`emil-design-eng`, `interface-review`, `better-interface`, `better-layout`, `better-typography`, `better-colors`, `better-accessibility`, `break-ui`) o la skill local **`voz-ar-ux-movil`** **solo** si hay un hallazgo real de esa dimensión.
 4. **Máximo 2 pasadas visuales por issue:**
    - **Pasada 1:** leer JSON de fallos + 1 imagen compuesta `2×2` (viewport, no `fullPage`), listar `P0–P3` con `file:line`, y aplicar **todos** los `P0`/`P1` juntos en lote.
    - **Pasada 2:** re-capturar `2×2` para confirmar o hacer un ajuste fino.
 5. **Validación final única:** correr `npm run verify` **una sola vez** al cerrar el issue.
+
+## Catálogo curado de skills de diseño (8 remotas + 1 local)
+
+| Dimensión | Skill | Cuándo abrirla |
+|---|---|---|
+| Craft integral y motion acotado | `emil-design-eng` | Jerarquía, superficies, restraint y transiciones sobrias (`transform`/`opacity`, `< 300ms`). |
+| Revisión de diff y gate de PR | `interface-review` + `better-interface` | Resolver alcance del diff y emitir `## interface-review` (`Verdict: Approve`) al tocar `.astro`/`.css`/`.tsx`. |
+| Layout y espaciado | `better-layout` | Alineación, ritmo vertical y adaptación `360px` / `1280px`. |
+| Tipografía y números | `better-typography` | Escala, wrapping, puntuación y `.tnum`. |
+| Color y contraste | `better-colors` | Tokens semánticos, modo oscuro y contraste AA. |
+| Accesibilidad | `better-accessibility` | Foco, teclado, formularios, ARIA, `prefers-reduced-motion` y áreas táctiles `>= 44×44px`. |
+| Stress y bordes | `break-ui` | Textos largos, 0 ítems, montos extremos y saturación de listas. |
+| Voz argentina y UX móvil | `voz-ar-ux-movil` (local) | Voseo rioplatense sin jerga técnica, formato `es-AR`, landing compacta, `<dialog>` y uso con una mano en `360px`. |
 
 ## Pipeline de 4 pasos por issue
 
@@ -46,5 +59,5 @@ Marco rector: `PRD-DS-04` (Tema Papel, fuentes del sistema, sin librería UI nue
 - **Layout `360px` y `1280px`:** cero scroll horizontal (`scrollWidth <= innerWidth`), áreas táctiles `>= 44×44px`, sin botones pegados ni texto cortado sin `title` o wrap razonable.
 - **Tipografía y números:** `.tnum` (`tabular-nums`) en precios, cantidades, totales y fechas; jerarquía clara entre título, dato principal y acción secundaria.
 - **Accesibilidad:** foco visible (`:focus-visible`), un solo `h1`, labels asociados en inputs, errores junto al campo con cómo resolverlos, `aria-live` en estado/toasts.
-- **Copy (voseo rioplatense):** directo, sin jerga técnica ni rutas `/api/*` expuestas; estados vacíos y errores dicen qué hacer después.
+- **Copy (voseo rioplatense):** directo, sin jerga técnica ni rutas `/api/*` expuestas; estados vacíos y errores dicen qué hacer después (ver `voz-ar-ux-movil`).
 - **Motion (solo si aplica):** `<300ms`, únicamente `transform`/`opacity`, sin bloquear el mostrador, y respetando `prefers-reduced-motion`.
