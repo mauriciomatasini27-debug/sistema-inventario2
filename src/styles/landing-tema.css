@@ -114,7 +114,8 @@ header .tema-toggle:active {
 }
 
 :root[data-tema="oscuro"] .bg-canvas-white,
-:root[data-tema="oscuro"] .bg-canvas {
+:root[data-tema="oscuro"] .bg-canvas,
+:root[data-tema="oscuro"] .bg-galaxy-deep {
   background-color: #141414;
 }
 
