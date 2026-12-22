@@ -11,35 +11,46 @@ export const WSFE_URL: Record<"homo" | "prod", string> = {
 };
 
 const TIMEOUT_MS = 30_000;
+const WSFE_NS = "http://ar.gov.afip.dif.FEV1/";
+const WSAA_NS = "http://wsaa.view.sua.dvadac.desein.afip.gov";
+
+function desescapar_xml(s: string): string {
+  return s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+}
 
 async function post_xml(url: string, body: string, soapAction: string): Promise<string> {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: soapAction },
+    headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `"${soapAction}"` },
     body,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`http ${res.status}`);
-  return res.text();
+  const text = await res.text();
+  if (!res.ok) {
+    const fault = /<faultstring>([^<]+)<\/faultstring>/i.exec(text)?.[1]?.trim();
+    throw new Error(fault ? `http ${res.status}: ${fault}` : `http ${res.status}`);
+  }
+  return text;
 }
 
 export function login_cms_envelope(cmsBase64: string): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">` +
-    `<soapenv:Body><loginCms><in0>${cmsBase64}</in0></loginCms></soapenv:Body></soapenv:Envelope>`
+    `<soapenv:Body><loginCms xmlns="${WSAA_NS}"><in0>${cmsBase64}</in0></loginCms></soapenv:Body></soapenv:Envelope>`
   );
 }
 
 export function parse_login_cms_response(xml: string): { token: string; sign: string } | null {
-  const token = /<token>([^<]+)<\/token>/.exec(xml)?.[1];
-  const sign = /<sign>([^<]+)<\/sign>/.exec(xml)?.[1];
+  const fuente = xml.includes("&lt;token&gt;") ? desescapar_xml(xml) : xml;
+  const token = /<token>([^<]+)<\/token>/.exec(fuente)?.[1];
+  const sign = /<sign>([^<]+)<\/sign>/.exec(fuente)?.[1];
   if (!token || !sign) return null;
   return { token, sign };
 }
 
 export async function login_cms(ambiente: "homo" | "prod", cmsBase64: string): Promise<{ token: string; sign: string }> {
-  const xml = await post_xml(WSAA_URL[ambiente], login_cms_envelope(cmsBase64), "loginCms");
+  const xml = await post_xml(WSAA_URL[ambiente], login_cms_envelope(cmsBase64), "");
   const parsed = parse_login_cms_response(xml);
   if (!parsed) throw new Error("loginCms sin token/sign");
   return parsed;
@@ -70,9 +81,9 @@ export interface DummyStatus {
 }
 
 export function parse_dummy_response(xml: string): DummyStatus | null {
-  const app = /<appserver>([^<]+)<\/appserver>/.exec(xml)?.[1];
-  const db = /<dbserver>([^<]+)<\/dbserver>/.exec(xml)?.[1];
-  const auth = /<authserver>([^<]+)<\/authserver>/.exec(xml)?.[1];
+  const app = /<appserver>([^<]+)<\/appserver>/i.exec(xml)?.[1];
+  const db = /<dbserver>([^<]+)<\/dbserver>/i.exec(xml)?.[1];
+  const auth = /<authserver>([^<]+)<\/authserver>/i.exec(xml)?.[1];
   if (!app || !db || !auth) return null;
   return { appserver: app, dbserver: db, authserver: auth };
 }
@@ -82,7 +93,7 @@ export function dummy_ok(s: DummyStatus): boolean {
 }
 
 export async function fe_dummy(ambiente: "homo" | "prod"): Promise<DummyStatus> {
-  const xml = await post_xml(WSFE_URL[ambiente], dummy_envelope(), "FEDummy");
+  const xml = await post_xml(WSFE_URL[ambiente], dummy_envelope(), `${WSFE_NS}FEDummy`);
   const parsed = parse_dummy_response(xml);
   if (!parsed) throw new Error("FEDummy sin appserver/dbserver/authserver");
   return parsed;
@@ -104,7 +115,7 @@ export function parse_ptos_venta_response(xml: string): number[] | null {
 }
 
 export async function fe_param_get_ptos_venta(ambiente: "homo" | "prod", a: WsfeAuth): Promise<number[]> {
-  const xml = await post_xml(WSFE_URL[ambiente], ptos_venta_envelope(a), "FEParamGetPtosVenta");
+  const xml = await post_xml(WSFE_URL[ambiente], ptos_venta_envelope(a), `${WSFE_NS}FEParamGetPtosVenta`);
   const parsed = parse_ptos_venta_response(xml);
   if (!parsed) throw new Error("FEParamGetPtosVenta sin Nro");
   return parsed;
@@ -144,7 +155,7 @@ export async function fe_param_get_condicion_iva_receptor(
   const xml = await post_xml(
     WSFE_URL[ambiente],
     condicion_iva_receptor_envelope(a, claseCmp),
-    "FEParamGetCondicionIvaReceptor",
+    `${WSFE_NS}FEParamGetCondicionIvaReceptor`,
   );
   const parsed = parse_condicion_iva_receptor_response(xml);
   if (!parsed) throw new Error("FEParamGetCondicionIvaReceptor sin CondicionIvaReceptor");
@@ -198,7 +209,7 @@ export function parse_ultimo_response(xml: string): number | null {
 }
 
 export async function fe_ultimo(ambiente: "homo" | "prod", a: WsfeAuth, ptoVta: number, cbteTipo: number): Promise<number> {
-  const xml = await post_xml(WSFE_URL[ambiente], ultimo_envelope(a, ptoVta, cbteTipo), "FECompUltimoAutorizado");
+  const xml = await post_xml(WSFE_URL[ambiente], ultimo_envelope(a, ptoVta, cbteTipo), `${WSFE_NS}FECompUltimoAutorizado`);
   const n = parse_ultimo_response(xml);
   if (n === null) throw new Error("FECompUltimoAutorizado sin CbteNro");
   return n;
@@ -218,6 +229,7 @@ export interface SolicitarDet {
   readonly cbteHasta: number;
   readonly cbteFch: string;
   readonly impTotal: string;
+  readonly impTotConc?: string | undefined;
   readonly impNeto: string;
   readonly impIVA?: string | undefined;
   readonly impOpEx?: string | undefined;
@@ -236,23 +248,19 @@ function alic_iva_xml(alic: ReadonlyArray<AlicIvaDet>): string {
   return `<Iva>${items}</Iva>`;
 }
 
-export function solicitar_envelope(a: WsfeAuth, cuit: string, ptoVta: number, cbteTipo: number, det: SolicitarDet): string {
-  const tieneIva = det.alicIva !== undefined && det.alicIva.length > 0;
-  const impIvaTags = tieneIva
-    ? `<ImpOpEx>${det.impOpEx ?? "0.00"}</ImpOpEx><ImpTrib>${det.impTrib ?? "0.00"}</ImpTrib><ImpIVA>${det.impIVA ?? "0.00"}</ImpIVA>`
-    : "";
-  const ivaBlock = tieneIva && det.alicIva ? alic_iva_xml(det.alicIva) : "";
+export function solicitar_envelope(a: WsfeAuth, _cuit: string, ptoVta: number, cbteTipo: number, det: SolicitarDet): string {
+  const ivaBlock = det.alicIva !== undefined && det.alicIva.length > 0 ? alic_iva_xml(det.alicIva) : "";
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">` +
     `<soapenv:Body><FECAESolicitar xmlns="http://ar.gov.afip.dif.FEV1/">` +
     `${auth_xml(a)}<FeCAEReq><FeCabReq>` +
-    `<Cuit>${cuit}</Cuit><PtoVta>${ptoVta}</PtoVta><CbteTipo>${cbteTipo}</CbteTipo>` +
+    `<CantReg>1</CantReg><PtoVta>${ptoVta}</PtoVta><CbteTipo>${cbteTipo}</CbteTipo>` +
     `</FeCabReq><FeDetReq><FECAEDetRequest>` +
     `<Concepto>${det.concepto}</Concepto><DocTipo>${det.docTipo}</DocTipo><DocNro>${det.docNro}</DocNro>` +
     `<CbteDesde>${det.cbteDesde}</CbteDesde><CbteHasta>${det.cbteHasta}</CbteHasta><CbteFch>${det.cbteFch}</CbteFch>` +
-    `<ImpTotal>${det.impTotal}</ImpTotal><ImpNeto>${det.impNeto}</ImpNeto>` +
-    `${impIvaTags}` +
+    `<ImpTotal>${det.impTotal}</ImpTotal><ImpTotConc>${det.impTotConc ?? "0.00"}</ImpTotConc><ImpNeto>${det.impNeto}</ImpNeto>` +
+    `<ImpOpEx>${det.impOpEx ?? "0.00"}</ImpOpEx><ImpTrib>${det.impTrib ?? "0.00"}</ImpTrib><ImpIVA>${det.impIVA ?? "0.00"}</ImpIVA>` +
     `<MonId>${det.monId}</MonId><MonCotiz>${det.monCotiz}</MonCotiz>` +
     `<CondicionIVAReceptorId>${det.condIvaReceptorId}</CondicionIVAReceptorId>` +
     `${ivaBlock}` +
@@ -276,11 +284,16 @@ export async function fe_solicitar(
   ptoVta: number,
   cbteTipo: number,
   det: SolicitarDet,
-): Promise<{ cae: string; caeVto: string; resultado: string }> {
-  const xml = await post_xml(WSFE_URL[ambiente], solicitar_envelope(a, cuit, ptoVta, cbteTipo, det), "FECAESolicitar");
+): Promise<{ cae: string; caeVto: string; resultado: string; codigoRechazo?: string }> {
+  const xml = await post_xml(WSFE_URL[ambiente], solicitar_envelope(a, cuit, ptoVta, cbteTipo, det), `${WSFE_NS}FECAESolicitar`);
   const parsed = parse_solicitar_response(xml);
-  if (!parsed) throw new Error("FECAESolicitar sin CAE");
-  return parsed;
+  if (parsed) return parsed;
+  const resultado = /<Resultado>([^<]+)<\/Resultado>/.exec(xml)?.[1];
+  if (resultado && resultado !== "A") {
+    const codigoRechazo = /<Code>(\d+)<\/Code>/.exec(xml)?.[1];
+    return { cae: "", caeVto: "", resultado, ...(codigoRechazo ? { codigoRechazo } : {}) };
+  }
+  throw new Error("FECAESolicitar sin CAE");
 }
 
 export function consultar_envelope(a: WsfeAuth, cbteTipo: number, ptoVta: number, nro: number): string {
@@ -289,7 +302,7 @@ export function consultar_envelope(a: WsfeAuth, cbteTipo: number, ptoVta: number
     `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">` +
     `<soapenv:Body><FECompConsultar xmlns="http://ar.gov.afip.dif.FEV1/">` +
     `${auth_xml(a)}<FeCompConsReq>` +
-    `<CbteTipo>${cbteTipo}</CbteTipo><PtoVta>${ptoVta}</PtoVta><CbteNro>${nro}</CbteNro>` +
+    `<CbteTipo>${cbteTipo}</CbteTipo><CbteNro>${nro}</CbteNro><PtoVta>${ptoVta}</PtoVta>` +
     `</FeCompConsReq></FECompConsultar></soapenv:Body></soapenv:Envelope>`
   );
 }
@@ -320,6 +333,6 @@ export async function fe_consultar(
   ptoVta: number,
   nro: number,
 ): Promise<ConsultaDoc | null> {
-  const xml = await post_xml(WSFE_URL[ambiente], consultar_envelope(a, cbteTipo, ptoVta, nro), "FECompConsultar");
+  const xml = await post_xml(WSFE_URL[ambiente], consultar_envelope(a, cbteTipo, ptoVta, nro), `${WSFE_NS}FECompConsultar`);
   return parse_consultar_response(xml);
 }
