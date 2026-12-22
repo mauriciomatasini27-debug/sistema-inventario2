@@ -17,7 +17,7 @@ if (!sesion) {
   <h1>Crear mi comercio</h1>
   <p class="hint">Con tu cuenta de Google, sin tarjeta. Empezamos con lo mínimo para abrir tu comercio.</p>
   <p class="hint" id="plan-elegido-banner" hidden></p>
-  <form class="card" id="alta-form">
+  <form class="card" id="alta-form" novalidate>
     <label for="nombre">Nombre del kiosco / comercio
       <input id="nombre" data-campo="nombre_comercio" placeholder="Kiosco La Esquina" autocomplete="organization" maxlength="60" />
     </label>
@@ -34,7 +34,7 @@ if (!sesion) {
       <input id="detalle" data-campo="rubro_detalle" placeholder="Dietética" maxlength="80" />
     </label>
     <label for="numero">Número de WhatsApp
-      <input id="numero" data-campo="numero" type="tel" inputmode="numeric" placeholder="11 5555-1234" autocomplete="tel" />
+      <input id="numero" data-campo="numero" type="tel" inputmode="tel" placeholder="11 5555-1234" autocomplete="tel" />
     </label>
     <p class="hint">Lo normalizamos a +54 9 con el mismo criterio del sistema.</p>
     <label class="check">

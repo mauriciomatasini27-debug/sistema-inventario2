@@ -20,7 +20,7 @@ const sent = Astro.url.searchParams.get('enviado') === '1';
 const newsletterSent = Astro.url.searchParams.get('newsletter') === '1';
 
 const inputClass =
-  'w-full rounded-[var(--radius-card)] border border-nebula-cyan/35 bg-space-mist px-4 py-3 text-void placeholder:text-ash-gray transition-[border-color] duration-150 focus-visible:border-trust';
+  'min-h-11 w-full rounded-[var(--radius-card)] border border-ash-gray/80 bg-space-mist px-4 py-3 text-base text-void placeholder:text-ash-gray transition-[border-color] duration-150 focus-visible:border-trust sm:text-sm';
 ---
 
 <Section variant={beat.variant} id={beat.id}>
@@ -52,20 +52,20 @@ const inputClass =
       <div class="galaxy-card rounded-[var(--radius-card)] bg-star-white p-6 text-void md:p-8">
         <h3 class="landing-card-title">Escribinos</h3>
         <p class="mt-2 text-sm text-ash-gray">Contanos tu rubro y qué necesitás para tu mostrador.</p>
-        <form action="/api/contacto" method="POST" class="mt-6 grid gap-3" data-contact-form>
+        <form action="/api/contacto" method="POST" novalidate class="mt-6 grid gap-3" data-contact-form>
           <input type="hidden" name="_next" value={redirectUrl} />
           <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
           <label class="grid gap-1 text-sm font-medium">
             Nombre
-            <input type="text" name="nombre" required minlength="2" placeholder="Ej. Martín López" autocomplete="name" class={inputClass} />
+            <input type="text" name="nombre" required minlength="2" maxlength="120" placeholder="Ej. Martín López" autocomplete="name" class={inputClass} />
           </label>
           <label class="grid gap-1 text-sm font-medium">
             Email
-            <input type="email" name="email" required placeholder="tu@correo.com" autocomplete="email" class={inputClass} />
+            <input type="email" name="email" required maxlength="320" placeholder="tu@correo.com" autocomplete="email" class={inputClass} />
           </label>
           <label class="grid gap-1 text-sm font-medium">
             Mensaje
-            <textarea name="mensaje" id="contacto-mensaje" rows="4" required minlength="5" placeholder="Contanos tu rubro y qué necesitás..." class={inputClass}></textarea>
+            <textarea name="mensaje" id="contacto-mensaje" rows="4" required minlength="5" maxlength="2000" placeholder="Contanos tu rubro y qué necesitás..." class={inputClass}></textarea>
           </label>
           <p class="text-xs text-ash-gray">
             Al enviar tu consulta aceptás los <a href="/terminos" class="underline hover:text-trust">Términos de servicio</a> y la <a href="/privacidad" class="underline hover:text-trust">Política de privacidad</a>.
@@ -73,7 +73,7 @@ const inputClass =
           <button
             type="submit"
             data-submit
-            class="sg-flame-cta cursor-pointer rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
+            class="sg-flame-cta inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
           >
             Enviar consulta
           </button>
@@ -93,13 +93,13 @@ const inputClass =
                     target="_blank"
                     rel="noopener noreferrer"
                     data-cta="contacto-whatsapp"
-                    class="inline-flex items-center justify-center gap-2 rounded-[var(--radius-button)] bg-whatsapp px-5 py-3 text-sm font-medium text-void transition-colors hover:opacity-90"
+                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-button)] bg-whatsapp px-5 py-3 text-sm font-medium text-void transition-colors hover:opacity-90"
                   >
                     WhatsApp {contact.whatsappLabel}
                   </a>
                 </div>
-                <p class="mt-4 text-sm text-ash-gray">
-                  <a href={`mailto:${contact.email}`} class="underline hover:text-nebula-cyan">{contact.email}</a>
+                <p class="mt-2 text-sm text-ash-gray">
+                  <a href={`mailto:${contact.email}`} class="inline-flex min-h-11 items-center underline hover:text-nebula-cyan">{contact.email}</a>
                 </p>
               </>
             ) : (
@@ -114,7 +114,7 @@ const inputClass =
       <div class="galaxy-card rounded-[var(--radius-card)] bg-star-white p-6 text-void md:p-8">
         <h3 class="landing-card-title">Newsletter</h3>
         <p class="mt-2 text-sm text-ash-gray">{footer.newsletterLead}</p>
-        <form action="/api/newsletter" method="POST" class="mt-6 grid gap-3" data-contact-form>
+        <form action="/api/newsletter" method="POST" novalidate class="mt-6 grid gap-3" data-contact-form>
           <input type="hidden" name="_next" value={newsletterRedirectUrl} />
           <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
           <label class="grid gap-1 text-sm font-medium" for="newsletter-email">
@@ -124,6 +124,7 @@ const inputClass =
               type="email"
               name="email"
               required
+              maxlength="320"
               placeholder="tu@correo.com"
               autocomplete="email"
               class={inputClass}
@@ -135,7 +136,7 @@ const inputClass =
           <button
             type="submit"
             data-submit
-            class="sg-flame-cta cursor-pointer rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
+            class="sg-flame-cta inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--radius-button)] px-5 py-3 text-sm disabled:opacity-60"
           >
             Suscribirme
           </button>
@@ -152,9 +153,9 @@ const inputClass =
     </div>
 
     <nav aria-label="Información legal" class="mt-12 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-canvas-white">
-      <a href="/privacidad" class="inline-flex min-h-10 items-center underline transition-colors hover:text-star-white">Privacidad</a>
-      <a href="/terminos" class="inline-flex min-h-10 items-center underline transition-colors hover:text-star-white">Términos</a>
-      <a href="/eliminar-datos" class="inline-flex min-h-10 items-center underline transition-colors hover:text-star-white">Eliminar datos</a>
+      <a href="/privacidad" class="inline-flex min-h-11 items-center underline transition-colors hover:text-star-white">Privacidad</a>
+      <a href="/terminos" class="inline-flex min-h-11 items-center underline transition-colors hover:text-star-white">Términos</a>
+      <a href="/eliminar-datos" class="inline-flex min-h-11 items-center underline transition-colors hover:text-star-white">Eliminar datos</a>
     </nav>
     <p class="mt-8 border-t border-nebula-cyan/15 pt-8 text-center text-xs text-canvas-white">
       {footer.copyright}
@@ -171,12 +172,39 @@ const inputClass =
 <script>
   for (const form of document.querySelectorAll('[data-contact-form]')) {
     if (!(form instanceof HTMLFormElement)) continue;
+    const btn = form.querySelector('[data-submit]');
+    const err = form.querySelector('[data-form-error]');
+    const origLabel = btn?.textContent?.trim() || '';
+    const defaultErrMsg = err?.textContent?.trim() || '';
+    const campos = Array.from(form.querySelectorAll('input:not([type="hidden"]):not([name="_gotcha"]), textarea'));
+    for (const campo of campos) {
+      campo.addEventListener('input', () => campo.removeAttribute('aria-invalid'));
+    }
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const btn = form.querySelector('[data-submit]');
-      const err = form.querySelector('[data-form-error]');
-      const origLabel = btn?.textContent;
-      if (err) err.setAttribute('hidden', '');
+      if (err) {
+        err.textContent = defaultErrMsg;
+        err.setAttribute('hidden', '');
+      }
+      let primero: HTMLInputElement | HTMLTextAreaElement | null = null;
+      for (const campo of campos) {
+        if (!(campo instanceof HTMLInputElement || campo instanceof HTMLTextAreaElement)) continue;
+        if (!campo.checkValidity()) {
+          campo.setAttribute('aria-invalid', 'true');
+          if (!primero) primero = campo;
+        } else {
+          campo.removeAttribute('aria-invalid');
+        }
+      }
+      if (primero) {
+        primero.focus();
+        if (btn && origLabel) btn.textContent = origLabel;
+        if (err) {
+          err.textContent = 'Revisá los campos marcados antes de enviar.';
+          err.removeAttribute('hidden');
+        }
+        return;
+      }
       if (btn) {
         btn.setAttribute('disabled', '');
         btn.textContent = 'Enviando…';
