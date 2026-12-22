@@ -2,8 +2,9 @@ import type { APIRoute } from "astro";
 import { syncHeartbeatSchema } from "../../../lib/validation.js";
 import { control } from "../../../lib/store.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
-import { persistirDeviceSync } from "../../../lib/control-db.js";
-import { guardarLatido, leerLatidoPrevioDuro } from "../../../lib/repos/sync.js";
+import { leerBloqueoDispositivo, persistirDeviceSync } from "../../../lib/control-db.js";
+import { deviceTieneGrantRevocado, guardarLatido, leerLatidoPrevioDuro } from "../../../lib/repos/sync.js";
+import { tenantActual } from "../../../lib/tenant.js";
 import { enCuarentena, horasSinSync, nivelAviso } from "../../../offline/avisos.js";
 
 export const prerender = false;
@@ -50,10 +51,17 @@ export const POST: APIRoute = async ({ request }) => {
       ? null
       : { nivel: nivelPrevio, horas: Math.round(horasPrevio * 10) / 10, cuarentena };
   // PWA-S5 wipe: device bloqueado o con grant revocado => el cliente debe borrar local.
-  const wipe = [...control.offlineGrants.values()].some(
-    (g) => g.deviceCode === parsed.data.device_code && g.revocadoEn,
-  );
-  const revocado = control.deviceLocks.get(parsed.data.device_code)?.bloqueado ?? false;
+  const tid = tenantActual();
+  let wipe = false;
+  try {
+    wipe = await deviceTieneGrantRevocado(parsed.data.device_code, tid);
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    throw e;
+  }
+  const revocado =
+    (control.deviceLocks.get(parsed.data.device_code)?.bloqueado ?? false) ||
+    (await leerBloqueoDispositivo(parsed.data.device_code, tid));
   return Response.json(
     {
       device_code: parsed.data.device_code,

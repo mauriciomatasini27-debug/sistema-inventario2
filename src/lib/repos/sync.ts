@@ -1,4 +1,4 @@
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, like, sql } from "drizzle-orm";
 import { idMappings, outbox, productCodes, products, sales, ticketCounters, tickets, type OutboxPayload } from "../../db/schema.js";
 import { priceSettings } from "../../db/schema-precios.js";
 import { deviceSyncState, offlineGrants } from "../../db/schema-sync.js";
@@ -1186,5 +1186,63 @@ export async function registrarDeviceConGrant(e: RegistroDeviceEntrada, tenantId
     });
     grants.guardar(e.grant.grantId, { ...e.grant });
     return { creado: true, fuente: "memoria" };
+  }
+}
+
+export async function revocarGrantsDeDevice(
+  deviceCode: string,
+  tenantId: string,
+): Promise<{ revocados: number; fuente: "db" | "memoria" }> {
+  const grants = crearAlmacenGrants();
+  const ahora = new Date().toISOString();
+  let revocadosMem = 0;
+  for (const [id, g] of grants.comoMapaSoloLectura().entries()) {
+    if (g.deviceCode === deviceCode && g.tenantId === tenantId && !g.revocadoEn) {
+      grants.guardar(id, { ...g, revocadoEn: ahora });
+      revocadosMem += 1;
+    }
+  }
+  const db = dbVivaTenant(tenantId);
+  if (!db) return { revocados: revocadosMem, fuente: "memoria" };
+  try {
+    const filas = await db
+      .update(offlineGrants)
+      .set({ revocadoEn: new Date(ahora) })
+      .where(
+        and(
+          eq(offlineGrants.deviceCode, deviceCode),
+          eq(offlineGrants.tenantId, tenantId),
+          isNull(offlineGrants.revocadoEn),
+        ),
+      )
+      .returning({ grantId: offlineGrants.grantId });
+    return { revocados: Math.max(revocadosMem, filas.length), fuente: "db" };
+  } catch (e) {
+    grants.anteFalloPersistencia(e);
+    return { revocados: revocadosMem, fuente: "memoria" };
+  }
+}
+
+export async function deviceTieneGrantRevocado(deviceCode: string, tenantId?: string): Promise<boolean> {
+  const grants = crearAlmacenGrants();
+  const enMemoria = [...grants.comoMapaSoloLectura().values()].some(
+    (g) => g.deviceCode === deviceCode && (tenantId === undefined || g.tenantId === tenantId) && Boolean(g.revocadoEn),
+  );
+  const db = dbVivaTenant(tenantId);
+  if (!db) return enMemoria;
+  try {
+    const cond =
+      tenantId !== undefined
+        ? and(eq(offlineGrants.deviceCode, deviceCode), eq(offlineGrants.tenantId, tenantId), isNotNull(offlineGrants.revocadoEn))
+        : and(eq(offlineGrants.deviceCode, deviceCode), isNotNull(offlineGrants.revocadoEn));
+    const filas = await db
+      .select({ grantId: offlineGrants.grantId })
+      .from(offlineGrants)
+      .where(cond)
+      .limit(1);
+    return filas.length > 0 || enMemoria;
+  } catch (e) {
+    grants.anteFalloPersistencia(e);
+    return enMemoria;
   }
 }

@@ -10,6 +10,7 @@ import { resetFlagCompartido } from "../src/offline/dispositivo.js";
 import { latido, type LatidoPost } from "../src/offline/latido.js";
 import { POST as POSTRevocar } from "../src/pages/api/devices/revocar-remoto.js";
 import { POST as POSTHeartbeat } from "../src/pages/api/sync/heartbeat.js";
+import { deviceTieneGrantRevocado } from "../src/lib/repos/sync.js";
 
 function sesionDuena(sub: string, tenantId: string) {
   const ahora = new Date();
@@ -113,5 +114,52 @@ describe("P1-8 circuito borrado remoto: revocar-remoto → heartbeat wipe → la
     expect(r.wipe).toBe(true);
     expect(r.borrado).toBe(true);
     expect(await pendientes(1_000_000)).toHaveLength(0);
+  });
+
+  it("revocar-remoto aísla grants por tenant y heartbeat detecta wipe aunque se limpie deviceLocks", async () => {
+    const s = sesionDuena("dueno-1", "t1");
+    const expiraEn = new Date(Date.now() + 72 * 3600_000).toISOString();
+    control.offlineGrants.set("g-t1", {
+      grantId: "g-t1",
+      tokenHash: "h1",
+      tenantId: "t1",
+      googleSub: "dueno-1",
+      deviceCode: "caja-01",
+      alcance: "venta",
+      expiraEn,
+    });
+    control.offlineGrants.set("g-otro-tenant", {
+      grantId: "g-otro-tenant",
+      tokenHash: "h2",
+      tenantId: "t2",
+      googleSub: "dueno-2",
+      deviceCode: "caja-01",
+      alcance: "venta",
+      expiraEn,
+    });
+
+    const rev = (await POSTRevocar(
+      ctx("http://x/api/devices/revocar-remoto", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${s.idPlano}` },
+        body: { tenant_id: "t1", device_code: "caja-01", motivo: "baja" },
+      }),
+    )) as Response;
+    expect(rev.status).toBe(200);
+    expect(((await rev.json()) as { grants_revocados: number }).grants_revocados).toBe(1);
+    expect(control.offlineGrants.get("g-t1")?.revocadoEn).toBeTruthy();
+    expect(control.offlineGrants.get("g-otro-tenant")?.revocadoEn).toBeUndefined();
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(true);
+    expect(await deviceTieneGrantRevocado("caja-01", "t2")).toBe(false);
+
+    control.deviceLocks.delete("caja-01");
+    const hb = (await POSTHeartbeat(
+      ctx("http://x/api/sync/heartbeat", {
+        method: "POST",
+        body: { device_code: "caja-01", pendientes: 0 },
+      }),
+    )) as Response;
+    expect(hb.status).toBe(200);
+    expect(((await hb.json()) as { wipe: boolean }).wipe).toBe(true);
   });
 });

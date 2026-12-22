@@ -2,7 +2,9 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { control } from "../../../lib/store.js";
 import { esDueno, exigirReauthReciente, jsonError, resolverSesion } from "../../../lib/control.js";
-import { persistirAuthEvent } from "../../../lib/control-db.js";
+import { persistirAuthEvent, persistirPinDispositivo } from "../../../lib/control-db.js";
+import { BaseNoDisponible } from "../../../lib/server-db.js";
+import { revocarGrantsDeDevice } from "../../../lib/repos/sync.js";
 
 export const prerender = false;
 
@@ -34,13 +36,22 @@ export const POST: APIRoute = async ({ request }) => {
     bloqueadoEn: ahora,
     bloqueadoPor: ctx.googleSub,
   });
+  const pin = control.devicePins.get(parsed.data.device_code);
+  await persistirPinDispositivo({
+    tenantId: parsed.data.tenant_id,
+    deviceCode: parsed.data.device_code,
+    ...(pin !== undefined ? { pinHash: pin.pinHash } : {}),
+    bloqueado: true,
+  });
   let grantsRevocados = 0;
-  for (const [id, g] of control.offlineGrants.entries()) {
-    if (g.deviceCode === parsed.data.device_code && !g.revocadoEn) {
-      g.revocadoEn = ahora;
-      control.offlineGrants.set(id, g);
-      grantsRevocados += 1;
+  try {
+    const resGrants = await revocarGrantsDeDevice(parsed.data.device_code, parsed.data.tenant_id);
+    grantsRevocados = resGrants.revocados;
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) {
+      return Response.json({ error: "base_no_disponible" }, { status: 503 });
     }
+    throw e;
   }
   control.events.push({
     tenantId: parsed.data.tenant_id,

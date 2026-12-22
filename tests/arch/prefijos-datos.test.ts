@@ -52,6 +52,8 @@ const EXCEPCIONES_CONTROL: ReadonlySet<string> = new Set([
   "/api/whatsapp/resumen",
   "/api/devices/register",
   "/api/devices/nombrar",
+  // AUD-FIX-FISCAL-4: hermana de register/nombrar; revoca grants del device con tenant_id del cuerpo validado por esDueno + reauth.
+  "/api/devices/revocar-remoto",
   "/api/auth/sesiones",
   "/api/tenants/[id]/sesiones",
   "/api/email/send",
@@ -115,7 +117,7 @@ describe("SEC2-S2 toda ruta de datos vive bajo un prefijo de PREFIJOS_DATOS", ()
   });
 
   it("las excepciones existen y usan datos de verdad", () => {
-    expect(EXCEPCIONES_CONTROL.size).toBe(35);
+    expect(EXCEPCIONES_CONTROL.size).toBe(36);
     for (const ruta of EXCEPCIONES_CONTROL) {
       const directo = `src/pages${ruta}.ts`;
       const archivo = existsSync(directo) ? directo : `src/pages${ruta}/index.ts`;

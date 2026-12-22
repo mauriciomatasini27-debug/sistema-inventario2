@@ -233,15 +233,15 @@ function alic_iva_xml(alic: ReadonlyArray<AlicIvaDet>): string {
   const items = alic
     .map((a) => `<AlicIva><Id>${a.id}</Id><BaseImp>${a.baseImp}</BaseImp><Importe>${a.importe}</Importe></AlicIva>`)
     .join("");
-  return `<Iva><AlicIva>${items}</AlicIva></Iva>`;
+  return `<Iva>${items}</Iva>`;
 }
 
 export function solicitar_envelope(a: WsfeAuth, cuit: string, ptoVta: number, cbteTipo: number, det: SolicitarDet): string {
-  const ivaTag =
-    det.alicIva !== undefined && det.alicIva.length > 0
-      ? `<ImpIVA>${det.impIVA ?? "0.00"}</ImpIVA><ImpOpEx>${det.impOpEx ?? "0.00"}</ImpOpEx><ImpTrib>${det.impTrib ?? "0.00"}</ImpTrib>` +
-        alic_iva_xml(det.alicIva)
-      : "";
+  const tieneIva = det.alicIva !== undefined && det.alicIva.length > 0;
+  const impIvaTags = tieneIva
+    ? `<ImpOpEx>${det.impOpEx ?? "0.00"}</ImpOpEx><ImpTrib>${det.impTrib ?? "0.00"}</ImpTrib><ImpIVA>${det.impIVA ?? "0.00"}</ImpIVA>`
+    : "";
+  const ivaBlock = tieneIva && det.alicIva ? alic_iva_xml(det.alicIva) : "";
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">` +
@@ -252,9 +252,10 @@ export function solicitar_envelope(a: WsfeAuth, cuit: string, ptoVta: number, cb
     `<Concepto>${det.concepto}</Concepto><DocTipo>${det.docTipo}</DocTipo><DocNro>${det.docNro}</DocNro>` +
     `<CbteDesde>${det.cbteDesde}</CbteDesde><CbteHasta>${det.cbteHasta}</CbteHasta><CbteFch>${det.cbteFch}</CbteFch>` +
     `<ImpTotal>${det.impTotal}</ImpTotal><ImpNeto>${det.impNeto}</ImpNeto>` +
-    `${ivaTag}` +
+    `${impIvaTags}` +
     `<MonId>${det.monId}</MonId><MonCotiz>${det.monCotiz}</MonCotiz>` +
     `<CondicionIVAReceptorId>${det.condIvaReceptorId}</CondicionIVAReceptorId>` +
+    `${ivaBlock}` +
     `</FECAEDetRequest></FeDetReq></FeCAEReq>` +
     `</FECAESolicitar></soapenv:Body></soapenv:Envelope>`
   );

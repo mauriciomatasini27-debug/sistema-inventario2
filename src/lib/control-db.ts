@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getControlDb } from "./db.js";
 import { leerVarEntorno } from "./env.js";
-import { filaConTenant } from "./tenant-scope.js";
+import { filaConTenant, tenantIdAlSellar, UUID_TENANT } from "./tenant-scope.js";
 import {
   authEvents,
   devicePins,
@@ -744,16 +744,49 @@ export function persistirPurgaDemo(tenantId: string): Promise<boolean> {
   );
 }
 
-export function persistirPinDispositivo(p: { deviceCode: string; pinHash: string; bloqueado: boolean }): Promise<boolean> {
+export function persistirPinDispositivo(p: {
+  tenantId?: string | undefined;
+  deviceCode: string;
+  pinHash?: string | undefined;
+  bloqueado: boolean;
+}): Promise<boolean> {
+  if (p.tenantId !== undefined && !UUID_TENANT.test(p.tenantId)) return Promise.resolve(false);
+  const ahora = new Date();
+  const setUpdate =
+    p.pinHash !== undefined
+      ? { pinHash: p.pinHash, bloqueado: p.bloqueado, actualizadoEn: ahora }
+      : { bloqueado: p.bloqueado, actualizadoEn: ahora };
   return intentarControl((db) =>
     db
       .insert(devicePins)
-      .values(filaConTenant({ deviceCode: p.deviceCode, pinHash: p.pinHash, bloqueado: p.bloqueado, actualizadoEn: new Date() }))
+      .values(
+        filaConTenant({
+          ...(p.tenantId !== undefined ? { tenantId: p.tenantId } : {}),
+          deviceCode: p.deviceCode,
+          pinHash: p.pinHash ?? "",
+          bloqueado: p.bloqueado,
+          actualizadoEn: ahora,
+        }),
+      )
       .onConflictDoUpdate({
-        target: devicePins.deviceCode,
-        set: { pinHash: p.pinHash, bloqueado: p.bloqueado, actualizadoEn: new Date() },
+        target: [devicePins.tenantId, devicePins.deviceCode],
+        set: setUpdate,
       }),
   );
+}
+
+export async function leerBloqueoDispositivo(deviceCode: string, tenantId?: string): Promise<boolean> {
+  if (tenantId !== undefined && !UUID_TENANT.test(tenantId)) return false;
+  try {
+    const tid = tenantId ?? tenantIdAlSellar();
+    const cond = tid
+      ? and(eq(devicePins.tenantId, tid), eq(devicePins.deviceCode, deviceCode), eq(devicePins.bloqueado, true))
+      : and(eq(devicePins.deviceCode, deviceCode), eq(devicePins.bloqueado, true));
+    const filas = await getControlDb().select({ bloqueado: devicePins.bloqueado }).from(devicePins).where(cond).limit(1);
+    return filas.length > 0;
+  } catch {
+    return false;
+  }
 }
 export function persistirAuthEvent(e: {
   tenantId: string | null;

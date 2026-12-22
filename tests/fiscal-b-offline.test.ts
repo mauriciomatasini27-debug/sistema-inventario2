@@ -56,7 +56,23 @@ describe("fiscal B + offline (FE-S12/S22)", () => {
       alicIva: [{ id: 5, baseImp: "100.00", importe: "21.00" }],
     });
     expect(b).toContain("<ImpIVA>21.00</ImpIVA>");
-    expect(b).toContain("<AlicIva><Id>5</Id>");
+    expect(b).toContain("<ImpOpEx>0.00</ImpOpEx><ImpTrib>0.00</ImpTrib><ImpIVA>21.00</ImpIVA>");
+    expect(b).toContain(
+      "<CondicionIVAReceptorId>5</CondicionIVAReceptorId><Iva><AlicIva><Id>5</Id><BaseImp>100.00</BaseImp><Importe>21.00</Importe></AlicIva></Iva>",
+    );
+    expect(b).not.toContain("<AlicIva><AlicIva>");
+    const bMulti = solicitar_envelope(auth, "20933331726", 3, 6, {
+      concepto: 1, docTipo: 99, docNro: "0", cbteDesde: 2, cbteHasta: 2, cbteFch: "20261010",
+      impTotal: "231.50", impNeto: "200.00", impIVA: "31.50", impOpEx: "0.00", impTrib: "0.00",
+      monId: "PES", monCotiz: 1, condIvaReceptorId: 5,
+      alicIva: [
+        { id: 5, baseImp: "100.00", importe: "21.00" },
+        { id: 4, baseImp: "100.00", importe: "10.50" },
+      ],
+    });
+    expect(bMulti).toContain(
+      "<CondicionIVAReceptorId>5</CondicionIVAReceptorId><Iva><AlicIva><Id>5</Id><BaseImp>100.00</BaseImp><Importe>21.00</Importe></AlicIva><AlicIva><Id>4</Id><BaseImp>100.00</BaseImp><Importe>10.50</Importe></AlicIva></Iva>",
+    );
     const c = solicitar_envelope(auth, "20933331726", 3, 11, {
       concepto: 1, docTipo: 99, docNro: "0", cbteDesde: 1, cbteHasta: 1, cbteFch: "20261010",
       impTotal: "121.00", impNeto: "121.00", monId: "PES", monCotiz: 1, condIvaReceptorId: 5,
