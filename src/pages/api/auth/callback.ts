@@ -250,7 +250,9 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
   }
   if (!tenantId) {
     for (const m of control.memberships.values()) {
-      if (m.googleSub === identidad.sub && m.estado === "activo") {
+      if (m.googleSub !== identidad.sub || m.estado !== "activo") continue;
+      const t = control.tenants.get(m.tenantId);
+      if (t && t.estado !== "baja") {
         tenantId = m.tenantId;
         break;
       }

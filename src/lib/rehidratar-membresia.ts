@@ -35,7 +35,9 @@ function rubroDesdeDurable(raw: string | null): string | undefined {
 function comerciosActivos(googleSub: string): string[] {
   const ids = new Set<string>();
   for (const m of control.memberships.values()) {
-    if (m.googleSub === googleSub && m.estado === "activo" && control.tenants.has(m.tenantId)) {
+    if (m.googleSub !== googleSub || m.estado !== "activo") continue;
+    const t = control.tenants.get(m.tenantId);
+    if (t && t.estado !== "baja") {
       ids.add(m.tenantId);
     }
   }
@@ -63,6 +65,7 @@ function volcar(filas: readonly FilaMembresiaDurable[]): void {
     } else {
       const existente = control.tenants.get(f.tenantId);
       if (existente) {
+        existente.estado = f.estadoTenant;
         if (!existente.rubro) {
           const rubro = rubroDesdeDurable(f.rubro);
           if (rubro) existente.rubro = rubro;

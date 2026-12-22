@@ -35,8 +35,23 @@ import { actualizarProspectoBot, registrarOActualizarProspecto } from "../../../
 import { leerAtribucionDeCookieHeader } from "../../../modules/ventas/atribucion-web.js";
 import { conTenant } from "../../../lib/tenant-mode.js";
 import { notificarNuevoDueno as notificarNuevoDuenoDefault } from "../../../lib/notificador-operador.js";
+import { esAdminAllowlist, leerAllowlist } from "../../../modules/admin/guard.js";
 
 export const prerender = false;
+
+function respuestaConflictoAlta(tenantId: string, estadoExistente: string | undefined): Response {
+  const esBaja = estadoExistente === "baja";
+  return Response.json(
+    {
+      error: esBaja
+        ? "Tu comercio anterior está cerrado. Si querés reabrirlo dentro de los 90 días, escribinos a soporte."
+        : "Ya tenés un comercio en este usuario.",
+      tenant_id: tenantId,
+      ...(estadoExistente ? { estado_comercio: estadoExistente } : {}),
+    },
+    { status: 409 },
+  );
+}
 
 export interface DepsPostAlta {
   readonly notificarNuevoDueno?: typeof notificarNuevoDuenoDefault | undefined;
@@ -63,37 +78,37 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
   }
   const b = parsed.data;
   const atribucion = leerAtribucionDeCookieHeader(request.headers.get("cookie"));
+  const esOperador = esAdminAllowlist(ctx.googleSub, leerAllowlist());
   const requestKey =
-    b.request_key ?? request.headers.get("Idempotency-Key") ?? `${ctx.googleSub}:${b.nombre_comercio}`;
+    b.request_key ??
+    request.headers.get("Idempotency-Key") ??
+    (esOperador ? crypto.randomUUID() : `${ctx.googleSub}:${b.nombre_comercio}`);
 
   const existentes = [...control.tenants.values()].map((t) => ({
     tenantId: t.id,
     ownerGoogleSub: t.ownerGoogleSub,
     nombreComercio: t.nombreComercio,
     requestKey: t.requestKey,
+    estado: t.estado,
   }));
   const planInicial = b.plan === "plus" ? "plus" : "basico";
   const decision = decidirAlta({
     solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: planInicial, requestKey },
     existentes,
+    permitirMultiplesPorDueno: esOperador,
   });
   if (decision.accion === "reusar") {
-    return Response.json(
-      { error: "Ya tenés un comercio en este usuario.", tenant_id: decision.tenantId },
-      { status: 409 },
-    );
+    return respuestaConflictoAlta(decision.tenantId, decision.estadoExistente);
   }
   if (leerVarEntorno("CONTROL_DATABASE_URL")) {
     const frias = await buscarAltasPorDueno(ctx.googleSub);
     const fria = decidirAlta({
       solicitud: { ownerGoogleSub: ctx.googleSub, nombreComercio: b.nombre_comercio, plan: planInicial, requestKey },
       existentes: frias,
+      permitirMultiplesPorDueno: esOperador,
     });
     if (fria.accion === "reusar") {
-      return Response.json(
-        { error: "Ya tenés un comercio en este usuario.", tenant_id: fria.tenantId },
-        { status: 409 },
-      );
+      return respuestaConflictoAlta(fria.tenantId, fria.estadoExistente);
     }
   }
 
@@ -125,7 +140,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     id = crypto.randomUUID();
   }
   let slug = slugDeNombre(b.nombre_comercio);
-  if ([...control.tenants.values()].some((t) => t.slug === slug)) slug = `${slug}-${id.slice(0, 8)}`;
+  if (esOperador || [...control.tenants.values()].some((t) => t.slug === slug)) slug = `${slug}-${id.slice(0, 8)}`;
   const database = nombreDatabase(id);
   control.tenants.set(id, {
     id,

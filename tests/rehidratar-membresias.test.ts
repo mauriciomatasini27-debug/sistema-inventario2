@@ -196,4 +196,57 @@ describe("rehidratar membresías después de un reinicio", () => {
     expect(membershipActiva(TENANT, SUB)?.rol).toBe("dueno");
     expect(membershipActiva("tenant-2", SUB)?.rol).toBe("dueno");
   });
+
+  it("no asigna un comercio en baja a una sesión sin tenant", async () => {
+    control.sessions.set("hash", {
+      idHash: "hash",
+      googleSub: SUB,
+      tenantId: null,
+      expiraAt: "2099-01-01T00:00:00.000Z",
+    });
+
+    await rehidratarMembresias(SUB, async () => [fila({ estadoTenant: "baja" })]);
+
+    expect(control.sessions.get("hash")?.tenantId).toBeNull();
+  });
+
+  it("elige el comercio activo cuando existe otro comercio en baja del mismo dueño", async () => {
+    control.sessions.set("hash", {
+      idHash: "hash",
+      googleSub: SUB,
+      tenantId: null,
+      expiraAt: "2099-01-01T00:00:00.000Z",
+    });
+
+    await rehidratarMembresias(SUB, async () => [
+      fila({ id: "mem-baja", tenantId: "tenant-baja", slug: "viejo", estadoTenant: "baja" }),
+      fila({ id: "mem-activo", tenantId: "tenant-activo", slug: "nuevo", estadoTenant: "activo" }),
+    ]);
+
+    expect(control.sessions.get("hash")?.tenantId).toBe("tenant-activo");
+  });
+
+  it("sincroniza el estado del tenant en memoria cuando cambia a baja en DB", async () => {
+    control.tenants.set(TENANT, {
+      id: TENANT,
+      nombreComercio: "Kiosco",
+      slug: "kiosco",
+      estado: "activo",
+      plan: "basico",
+      moneda: "ARS",
+      ownerGoogleSub: SUB,
+      esDemo: false,
+    });
+    control.sessions.set("hash", {
+      idHash: "hash",
+      googleSub: SUB,
+      tenantId: null,
+      expiraAt: "2099-01-01T00:00:00.000Z",
+    });
+
+    await rehidratarMembresias(SUB, async () => [fila({ estadoTenant: "baja" })]);
+
+    expect(control.tenants.get(TENANT)?.estado).toBe("baja");
+    expect(control.sessions.get("hash")?.tenantId).toBeNull();
+  });
 });

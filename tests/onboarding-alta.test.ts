@@ -163,4 +163,67 @@ describe("alta autoservicio ON1", () => {
     expect(j.estado).toBe("activo");
     expect(control.tenants.get(j.tenant_id)?.nombreComercio).toBe("Kiosco Resiliente");
   });
+
+  it("409 bloquea re-alta si el usuario tiene un comercio en baja e informa estado_comercio", async () => {
+    const plano = sesionEnStore("dueno-baja");
+    control.tenants.set("tenant-cerrado", {
+      id: "tenant-cerrado",
+      nombreComercio: "Kiosco Viejo",
+      slug: "kiosco-viejo",
+      estado: "baja",
+      plan: "basico",
+      moneda: "ARS",
+      ownerGoogleSub: "dueno-baja",
+      esDemo: false,
+    });
+    const r = await postAlta(
+      req(plano, {
+        nombre_comercio: "Kiosco Nuevo",
+        rubro: "kiosco",
+        numero: "11 5555-1234",
+      }),
+    );
+    expect(r.status).toBe(409);
+    const j = (await r.json()) as { error: string; tenant_id: string; estado_comercio?: string };
+    expect(j.tenant_id).toBe("tenant-cerrado");
+    expect(j.estado_comercio).toBe("baja");
+    expect(j.error).toContain("cerrado");
+    expect(control.tenants.size).toBe(1);
+  });
+
+  it("operador en ADMIN_ALLOWLIST_SUBS puede crear comercio nuevo aunque tenga uno en baja y mismo nombre", async () => {
+    const prevAllow = process.env.ADMIN_ALLOWLIST_SUBS;
+    process.env.ADMIN_ALLOWLIST_SUBS = "sub-operador";
+    try {
+      const plano = sesionEnStore("sub-operador");
+      control.tenants.set("tenant-viejo-op", {
+        id: "tenant-viejo-op",
+        nombreComercio: "Kiosco Viejo Operador",
+        slug: "kiosco-viejo-operador",
+        estado: "baja",
+        plan: "basico",
+        moneda: "ARS",
+        ownerGoogleSub: "sub-operador",
+        requestKey: "sub-operador:Kiosco Viejo Operador",
+        esDemo: false,
+      });
+      const r = await postAlta(
+        req(plano, {
+          nombre_comercio: "Kiosco Viejo Operador",
+          rubro: "kiosco",
+          numero: "11 5555-1234",
+        }),
+      );
+      expect(r.status).toBe(201);
+      const j = (await r.json()) as { tenant_id: string; estado: string; vincular: { codigo: string } | null };
+      expect(j.tenant_id).not.toBe("tenant-viejo-op");
+      expect(j.estado).toBe("activo");
+      expect(j.vincular?.codigo).toMatch(/^\d{6}$/);
+      expect(control.tenants.get(j.tenant_id)?.slug).toContain(j.tenant_id.slice(0, 8));
+      expect(control.tenants.size).toBe(2);
+    } finally {
+      if (prevAllow === undefined) delete process.env.ADMIN_ALLOWLIST_SUBS;
+      else process.env.ADMIN_ALLOWLIST_SUBS = prevAllow;
+    }
+  });
 });
