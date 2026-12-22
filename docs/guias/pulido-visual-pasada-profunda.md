@@ -117,8 +117,8 @@ Cargá una skill solo cuando el corte entra en su rama:
 | Rama / necesidad | Skill |
 |---|---|
 | Definir dirección o cambios estructurales con Mauri | `/grill-with-docs` → `/to-spec` |
-| Revisión integral de craft, espaciado, superficies y detalles invisibles | `emil-design-eng` o `better-interface` |
+| Revisión integral de craft, superficies y motion sobrio | `emil-design-eng` |
+| Revisión de diff y veredicto de gate (`Verdict: Approve`) | `interface-review` + `better-interface` |
+| Voz argentina (voseo), formato `es-AR` y UX móvil `360px` / formularios / `<dialog>` | `voz-ar-ux-movil` |
 | Stress con datos extremos, vacíos, desbordes y textos largos | `break-ui` |
-| Auditar y planificar mejoras de motion en modo solo-lectura | `improve-animations` |
-| Implementar una transición o micro-interacción nueva | `animate` |
 | Capturas reproducibles con sesión sembrada Dueño/Empleado | `control-app` |

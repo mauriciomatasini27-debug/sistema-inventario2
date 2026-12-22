@@ -16,6 +16,8 @@ resumen: Estrategia visual, skills y componentes para la app web (2026): criteri
 Fuente: mapa wayfinder GitHub [#279](https://github.com/mauriciomatasini27-debug/sistema-inventario2/issues/279), investigación #280/#281/#282 y decisiones #283–#289, #293. Restringido por ADR-0008, ADR-0009, ADR-0010, ADR-0037, ADR-0044, ADR-0113 y por `AGENTS.md` (sin migración de UI/lib fuera de alcance, sin tipografía/landing fuera de alcance, sin implementación visual en este mapa).
 
 > Estado al 2026-11-23: aceptado y con el pinneo de #287 implementado (lock v3 y `web-design-guidelines` v1.1.0), más el chequeo de completitud de las skills instaladas en `verify` (P10-102). Decisiones vinculantes #283–#289 y #293 (detalle en "Decisiones previas vinculantes"); veredictos en la tabla "Veredictos".
+>
+> Actualización 2026-12-22 (curaduría PR 2): se podan 17 skills de diseño/redacción redundantes (`animate`, `animation-performance`, `animation-vocabulary`, `ask-sonner`, `better-ui`, `better-writing`, `break`, `build-design`, `explain-interface`, `find-animation-opportunities`, `improve-animations`, `pick-ui-library`, `review-animations`, `state-machine`, `variant`, `web-design-guidelines`, `writing-guidelines`), dejando 8 skills remotas de diseño (`better-accessibility`, `better-colors`, `better-interface`, `better-layout`, `better-typography`, `break-ui`, `emil-design-eng`, `interface-review`) + 3 de ingeniería (`11` remotas en `skills-manifest.json`) y sumando la skill local `voz-ar-ux-movil`.
 
 ## Propósito y alcance
 
