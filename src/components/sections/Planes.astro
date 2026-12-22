@@ -99,7 +99,7 @@ const waProHref = whatsappWithUtm("plan-pro");
         type="button"
         data-cerrar-consulta-pro
         aria-label="Cerrar"
-        class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm text-ash-gray transition-[color,background-color,transform] duration-150 ease-out hover:bg-linen hover:text-void active:scale-[0.96]"
+        class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm text-ash-gray transition-[color,background-color,transform] duration-150 ease-out hover:bg-linen hover:text-void active:scale-[0.96]"
       >
         ✕
       </button>
@@ -107,25 +107,25 @@ const waProHref = whatsappWithUtm("plan-pro");
     <form id="consulta-pro-form" class="mt-4 grid gap-3">
       <label class="grid gap-1 text-sm font-medium">
         Tu nombre
-        <input name="nombre" required maxlength="120" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. Martín López" />
+        <input name="nombre" required maxlength="120" class="rounded border border-linen bg-space-mist text-void placeholder:text-ash-gray px-3 py-2 text-sm" placeholder="Ej. Martín López" />
       </label>
       <label class="grid gap-1 text-sm font-medium">
         Nombre del comercio
-        <input name="comercio" required maxlength="120" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. Distribuidora Central" />
+        <input name="comercio" required maxlength="120" class="rounded border border-linen bg-space-mist text-void placeholder:text-ash-gray px-3 py-2 text-sm" placeholder="Ej. Distribuidora Central" />
       </label>
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="grid gap-1 text-sm font-medium">
           WhatsApp / Teléfono
-          <input name="telefono" maxlength="60" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. 11 5555-1234" />
+          <input name="telefono" maxlength="60" class="rounded border border-linen bg-space-mist text-void placeholder:text-ash-gray px-3 py-2 text-sm" placeholder="Ej. 11 5555-1234" />
         </label>
         <label class="grid gap-1 text-sm font-medium">
           Email
-          <input name="email" type="email" maxlength="320" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="tu@correo.com" />
+          <input name="email" type="email" maxlength="320" class="rounded border border-linen bg-space-mist text-void placeholder:text-ash-gray px-3 py-2 text-sm" placeholder="tu@correo.com" />
         </label>
       </div>
       <label class="grid gap-1 text-sm font-medium">
         ¿Qué necesitás? (empleados, sucursales, rubro, integraciones)
-        <textarea name="mensaje" required rows="3" maxlength="2000" class="rounded border border-black/15 px-3 py-2 text-sm" placeholder="Ej. Somos 5 empleados y 2 depósitos..."></textarea>
+        <textarea name="mensaje" required rows="3" maxlength="2000" class="rounded border border-linen bg-space-mist text-void placeholder:text-ash-gray px-3 py-2 text-sm" placeholder="Ej. Somos 5 empleados y 2 depósitos..."></textarea>
       </label>
       <p class="text-xs text-ash-gray">
         Al enviar tu consulta aceptás los <a href="/terminos" class="underline hover:text-trust-slate">Términos de servicio</a> y la <a href="/privacidad" class="underline hover:text-trust-slate">Política de privacidad</a>.

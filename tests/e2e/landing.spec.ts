@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("landing renderiza los 6 beats en orden", async ({ page }) => {
+test("landing renderiza los 7 beats en orden", async ({ page }) => {
   await page.goto("/");
   for (const id of [
     "#inicio",
     "#circuito",
     "#contraste",
+    "#funciones",
     "#planes",
     "#faq",
     "#contacto",
@@ -39,4 +40,18 @@ test("contacto ofrece formulario o fallback mailto y el panel sigue vivo", async
   expect(formCount + fallbackCount).toBeGreaterThan(0);
   await page.goto("/panel");
   await expect(page.locator("h1.hello")).toContainText("Hola");
+});
+
+test("landing arranca en tema oscuro por defecto y permite cambiar a claro", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-tema", "oscuro");
+  const toggle = page.locator("header button[data-tema-toggle]");
+  await expect(toggle).toBeVisible();
+  const caja = await toggle.boundingBox();
+  expect(caja?.width ?? 0).toBeGreaterThanOrEqual(44);
+  expect(caja?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await toggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-tema", "claro");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-tema", "claro");
 });
