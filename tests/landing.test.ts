@@ -7,6 +7,7 @@ const BEAT_IDS = [
   "inicio",
   "circuito",
   "contraste",
+  "funciones",
   "planes",
   "faq",
   "contacto",
@@ -53,6 +54,7 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
       "components/sections/Hero.astro",
       "components/sections/Problema.astro",
       "components/sections/Contraste.astro",
+      "components/sections/Funciones.astro",
       "components/sections/Planes.astro",
       "components/sections/Publico.astro",
       "components/sections/Nota.astro",
@@ -67,7 +69,7 @@ describe("landing LP-S1/S7 (ADR-0010)", () => {
     }
   });
 
-  it("LP-S1: index.astro ensambla los 6 beats en orden", () => {
+  it("LP-S1: index.astro ensambla los 7 beats en orden", () => {
     expect(landingBeats.map((b) => b.id)).toEqual([...BEAT_IDS]);
     const index = src("pages/index.astro");
     expect(index).toContain("landingBeats.map");
@@ -265,7 +267,7 @@ describe("landing Gaps B1 (ADR-0022)", () => {
 
   it("E10: nav solo anclas, brand a / y CTA en header", () => {
     // ADR-0030: accesos Mi comercio/Admin como CTAs a login?next= fuera del nav.
-    expect(nav.map((n) => n.href)).toEqual(["#circuito", "#planes", "#faq", "#contacto"]);
+    expect(nav.map((n) => n.href)).toEqual(["#circuito", "#funciones", "#planes", "#faq", "#contacto"]);
     const header = src("components/ui/SiteHeader.astro");
     expect(header).toContain('href="/"');
     expect(header).not.toContain('href="#"');
@@ -504,5 +506,23 @@ describe("landing LP3 (ADR-0030)", () => {
     expect(textoArca).toContain("Plan Pro");
     expect(textoArca).toContain("Básico");
     expect(textoArca).toContain("Plus");
+  });
+
+  it("LAND-FUNCIONES-TEMA: sección Funciones expone los 8 pilares reales y la landing arranca en oscuro con toggle", () => {
+    const funciones = beatPorId("funciones");
+    expect(funciones.pilares).toHaveLength(8);
+    for (const pilar of funciones.pilares) {
+      expect(pilar.titulo.length).toBeGreaterThan(0);
+      expect(pilar.resumen.length).toBeGreaterThan(0);
+      expect(pilar.puntos.length).toBeGreaterThanOrEqual(3);
+    }
+    const comp = src("components/sections/Funciones.astro");
+    expect(comp).toContain("data-funciones-filtro");
+    expect(comp).toContain("data-funcion-card");
+
+    const layout = src("layouts/BaseLayout.astro");
+    expect(layout).toContain("landing-tema.css");
+    expect(layout).toContain("guardado === 'claro' || guardado === 'oscuro' ? guardado : 'oscuro'");
+    expect(src("components/ui/SiteHeader.astro")).toContain("TemaToggle");
   });
 });

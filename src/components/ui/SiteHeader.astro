@@ -1,12 +1,13 @@
 ---
 import { nav, brand, accesos, ctaPrueba } from '../../data/business';
+import TemaToggle from './TemaToggle.astro';
 ---
 
 <header
   class="sticky top-0 z-20 border-b border-linen bg-canvas-white"
 >
   <div
-    class="mx-auto grid max-w-[var(--width-content)] grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 px-4 py-2.5 md:flex md:flex-wrap md:justify-between md:gap-4 md:px-10 md:py-3.5"
+    class="mx-auto grid max-w-[var(--width-content)] grid-cols-[auto_1fr] items-center gap-x-2 gap-y-2 px-3 py-2.5 sm:px-4 md:flex md:flex-wrap md:justify-between md:gap-4 md:px-10 md:py-3.5"
   >
     <a href="/" class="text-sm font-semibold tracking-wide text-void">{brand.name}</a>
     <nav aria-label="Secciones" class="order-last col-span-2 flex flex-wrap gap-x-4 gap-y-1 text-sm md:order-none md:gap-x-5">
@@ -18,17 +19,18 @@ import { nav, brand, accesos, ctaPrueba } from '../../data/business';
         ))
       }
     </nav>
-    <div class="flex flex-wrap items-center justify-end gap-2 min-[350px]:flex-nowrap md:gap-3">
+    <div class="flex flex-wrap items-center justify-end gap-1.5 sm:flex-nowrap sm:gap-2 md:gap-3">
+      <TemaToggle />
       <a
         href={accesos.comercio.href}
         data-astro-prefetch="false"
-        class="whitespace-nowrap rounded-[var(--radius-button)] border border-trust/40 px-3 py-2 text-xs font-medium text-void transition-[color,border-color,background-color,transform] duration-150 ease-out hover:border-trust hover:bg-trust/5 active:scale-[0.96] md:px-4 md:text-sm"
+        class="inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-button)] border border-trust/40 px-2.5 py-2 text-xs font-medium text-void transition-[color,border-color,background-color,transform] duration-150 ease-out hover:border-trust hover:bg-trust/5 active:scale-[0.97] sm:px-3.5 md:px-4 md:text-sm"
       >
         {accesos.comercio.label}
       </a>
       <a
         href={ctaPrueba.href}
-        class="sg-flame-cta whitespace-nowrap rounded-[var(--radius-button)] px-3 py-2 text-xs md:px-4 md:text-sm"
+        class="sg-flame-cta inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-button)] px-2.5 py-2 text-xs sm:px-3.5 md:px-4 md:text-sm"
       >
         {ctaPrueba.label}
       </a>

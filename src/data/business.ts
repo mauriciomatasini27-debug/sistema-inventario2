@@ -31,6 +31,18 @@ export interface FaqItem {
   a: string;
 }
 
+export type FuncionCategoria = "mostrador" | "stock" | "automatizacion";
+
+export interface FuncionPilar {
+  id: string;
+  categoria: FuncionCategoria;
+  etiqueta: string;
+  plan: "Básico" | "Plus" | "Pro";
+  titulo: string;
+  resumen: string;
+  puntos: readonly string[];
+}
+
 export interface Business {
   marca: string;
   heroTitulo: string;
@@ -103,7 +115,7 @@ export const ctaPrueba = { label: "Probar 10 días", href: "#planes" } as const;
 export const ctaDemo = { label: "Pedir demo", href: "#contacto" } as const;
 export const ctaAltaLabel = "Probar 10 días" as const;
 
-export type NavLabel = "Cómo funciona" | "Planes" | "Preguntas" | "Contacto";
+export type NavLabel = "Cómo funciona" | "Funciones" | "Planes" | "Preguntas" | "Contacto";
 
 const GARANTIA_BAJA =
   "Sin permanencia, cancelás cuando quieras; conservás tus datos hasta 90 días tras el cierre." as const;
@@ -134,6 +146,15 @@ export type LandingBeat =
       lead: string;
       rows: readonly { hoy: string; con: string }[];
       highlights: readonly { title: string; detail: string }[];
+    }
+  | {
+      tipo: "funciones";
+      id: "funciones";
+      variant: "linen";
+      nav: "Funciones";
+      title: string;
+      lead: string;
+      pilares: readonly FuncionPilar[];
     }
   | {
       tipo: "oferta";
@@ -207,6 +228,120 @@ export const landingBeats: readonly LandingBeat[] = [
       { title: "Sin internet", detail: "Seguís vendiendo en corte de señal y sincroniza al volver." },
       { title: "Asistente IA seguro", detail: "Responde con tus datos reales; márgenes solo para el dueño." },
       { title: "1 caja, 1 depósito", detail: "Pensado para kioscos y almacenes de mostrador." },
+    ],
+  },
+  {
+    tipo: "funciones",
+    id: "funciones",
+    variant: "linen",
+    nav: "Funciones",
+    title: "Todo lo que trae ModoOps para tu negocio",
+    lead: "Ocho pilares reales para vender más rápido, bajar merma y controlar tu caja desde el celular o la PC.",
+    pilares: [
+      {
+        id: "mostrador",
+        categoria: "mostrador",
+        etiqueta: "Mostrador y ventas",
+        plan: "Básico",
+        titulo: "Mostrador sin comprar hardware",
+        resumen: "Escaneá con la cámara del celular, cobrá con pagos mixtos y emití tickets al instante.",
+        puntos: [
+          "Escáner de código de barras con cámara y alta rápida de productos nuevos.",
+          "Registro de efectivo, débito, Mercado Pago, QR, transferencia (incluidos pagos combinados) y ventas a cuenta (fiado).",
+          "Vuelto automático, carga ágil con Enter y tickets en PDF o térmica Bluetooth 58/80 mm si ya tenés una.",
+        ],
+      },
+      {
+        id: "stock",
+        categoria: "stock",
+        etiqueta: "Stock y vencimientos",
+        plan: "Básico",
+        titulo: "Lotes y vencimientos FEFO",
+        resumen: "Descuenta primero lo que vence antes y te avisa antes de quedarte sin mercadería.",
+        puntos: [
+          "Control por lotes con fecha de vencimiento y alertas tempranas en el panel para bajar merma.",
+          "Mínimo por producto, detección de mercadería quieta y conteo físico auditado.",
+          "Importación masiva por Excel o CSV y código de barras imprimible para cada producto.",
+        ],
+      },
+      {
+        id: "precios",
+        categoria: "stock",
+        etiqueta: "Precios y márgenes",
+        plan: "Básico",
+        titulo: "Precios masivos y protección de margen",
+        resumen: "Actualizá listas en segundos por rubro o proveedor y cuidá tu rentabilidad ante cada suba.",
+        puntos: [
+          "Aumentos masivos por categoría o proveedor con redondeo comercial automático.",
+          "Historial de precios de 90 días y alerta de caída de margen ante subas de costo.",
+          "Costos y márgenes protegidos por rol: al sumar empleados (desde Plus), venden sin ver tu ganancia.",
+        ],
+      },
+      {
+        id: "caja",
+        categoria: "mostrador",
+        etiqueta: "Caja y fiado",
+        plan: "Básico",
+        titulo: "Caja ciega y fiado ordenado",
+        resumen: "Arqueo por turno separado por medio de pago y cuenta corriente por cliente con tope.",
+        puntos: [
+          "Arqueo ciego de cierre de turno con registro claro de cada diferencia.",
+          "Cuenta corriente de fiado con límite de crédito, abonos parciales y alertas de mora en el panel.",
+          "Control de egresos, gastos diarios y resumen de turno listo en minutos.",
+        ],
+      },
+      {
+        id: "offline",
+        categoria: "mostrador",
+        etiqueta: "Modo offline real",
+        plan: "Básico",
+        titulo: "Vendés igual si se corta internet",
+        resumen: "App instalable con catálogo local y sincronización automática apenas vuelve la señal.",
+        puntos: [
+          "Seguís cobrando y registrando salidas de stock en cortes de señal sin frenar la fila.",
+          "Cola de sincronización con clave de idempotencia para evitar tickets duplicados al reconectar.",
+          "Se instala directo desde el navegador (PWA) en Android, iOS o PC sin tiendas de apps.",
+        ],
+      },
+      {
+        id: "proveedores",
+        categoria: "automatizacion",
+        etiqueta: "OCR, Gmail y pagos",
+        plan: "Plus",
+        titulo: "OCR de comprobantes, Gmail y pagos",
+        resumen: "Precargá facturas con foto o PDF, importá servicios desde Gmail y ordená tus pagos.",
+        puntos: [
+          "Lectura OCR de facturas y remitos (PDF o foto) para precargar datos e ítems, con revisión antes de confirmar.",
+          "Conexión opcional con Gmail para leer facturas de servicios y crear borradores de vencimiento y monto.",
+          "Órdenes de pago, beneficiarios, registro de ya pagué, resumen semanal y lectura de avisos bancarios.",
+        ],
+      },
+      {
+        id: "ia-whatsapp",
+        categoria: "automatizacion",
+        etiqueta: "WhatsApp + Asistente IA",
+        plan: "Plus",
+        titulo: "Asistente IA en panel y WhatsApp",
+        resumen: "Preguntale a tu negocio en español criollo y recibí cifras verificadas directo de tu base.",
+        puntos: [
+          "Consultas de ventas, caja del día, fiado, stock bajo y rotación desde panel o WhatsApp según tu cupo mensual.",
+          "Modo solo lectura: nunca modifica stock ni caja por accidente.",
+          "Alertas automáticas de stock mínimo y vencimientos por WhatsApp (con opt-in y cupo mensual del plan).",
+        ],
+      },
+      {
+        id: "arca-seguridad",
+        categoria: "automatizacion",
+        etiqueta: "ARCA y control de acceso",
+        plan: "Pro",
+        titulo: "Facturación ARCA y control de acceso",
+        resumen: "Comprobantes electrónicos con prueba previa junto a tu contador y permisos por rol.",
+        puntos: [
+          "Facturación electrónica integrada con ARCA (en Pro), validada primero en ambiente de prueba.",
+          "Acceso con Google y sesiones revocables desde Básico; permisos granulares por empleado desde Plus.",
+          "Exportación de tus datos cuando quieras y respaldo conservado por 90 días en todos los planes.",
+        ],
+      },
     ],
   },
   {

@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/sections/Hero.astro';
 import Circuito from '../components/sections/Circuito.astro';
 import Contraste from '../components/sections/Contraste.astro';
+import Funciones from '../components/sections/Funciones.astro';
 import Planes from '../components/sections/Planes.astro';
 import Faq from '../components/sections/Faq.astro';
 import Contacto from '../components/sections/Contacto.astro';
@@ -43,6 +44,8 @@ const description = seo.description;
           <Circuito beat={beat} />
         ) : beat.tipo === "contraste" ? (
           <Contraste beat={beat} />
+        ) : beat.tipo === "funciones" ? (
+          <Funciones beat={beat} />
         ) : beat.tipo === "oferta" ? (
           <Planes beat={beat} />
         ) : beat.tipo === "faq" ? (

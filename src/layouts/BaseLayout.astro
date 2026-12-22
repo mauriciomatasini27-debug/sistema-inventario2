@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import '../styles/landing-tema.css';
 import '../styles/navegacion.css';
 import SiteHeader from '../components/ui/SiteHeader.astro';
 import ChatLanding from '../components/ui/ChatLanding.astro';
@@ -46,6 +47,29 @@ const googleTag = resolverGoogleTagConfig();
     <meta name="twitter:image" content={ogImageUrl} />
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta name="theme-color" content="#f7f5f2" />
+    <script is:inline>
+      (function () {
+        var raiz = document.documentElement;
+        var guardado = null;
+        try {
+          guardado = localStorage.getItem('tema');
+        } catch (_err) {
+          guardado = null;
+        }
+        var tema = guardado === 'claro' || guardado === 'oscuro' ? guardado : 'oscuro';
+        raiz.dataset.tema = tema;
+        function syncMeta() {
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', raiz.dataset.tema === 'claro' ? '#f7f5f2' : '#141414');
+          }
+        }
+        syncMeta();
+        if (typeof MutationObserver === 'function') {
+          new MutationObserver(syncMeta).observe(raiz, { attributes: true, attributeFilter: ['data-tema'] });
+        }
+      })();
+    </script>
     <title>{title}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
