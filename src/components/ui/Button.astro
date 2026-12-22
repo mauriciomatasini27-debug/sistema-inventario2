@@ -9,7 +9,7 @@ interface Props {
 const { href, variant = 'primary', class: className, ...rest } = Astro.props;
 
 const base =
-  'inline-flex items-center justify-center text-center rounded-[var(--radius-button)] px-6 py-4 text-base transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.96]';
+  'inline-flex min-h-11 items-center justify-center text-center rounded-[var(--radius-button)] px-6 py-4 text-base transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.96]';
 
 const variants = {
   primary: 'sg-flame-cta',

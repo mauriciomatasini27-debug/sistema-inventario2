@@ -242,7 +242,9 @@ header .tema-toggle:active {
   color: #ffffff;
 }
 
-:root[data-tema="oscuro"] .border-trust-slate {
+:root[data-tema="oscuro"] .border-trust-slate,
+:root[data-tema="oscuro"] .border-trust-slate\/70,
+:root[data-tema="oscuro"] header .border-trust\/70 {
   border-color: #82c4e6;
 }
 
@@ -319,5 +321,36 @@ header .tema-toggle:active {
   :root[data-tema="oscuro"] a.galaxy-card:hover,
   :root[data-tema="oscuro"] label.galaxy-card:hover {
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  }
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--color-peligro, #b3261e);
+}
+
+:root[data-tema="oscuro"] input:focus-visible,
+:root[data-tema="oscuro"] textarea:focus-visible {
+  border-color: #82c4e6;
+}
+
+:root[data-tema="oscuro"] input[aria-invalid="true"],
+:root[data-tema="oscuro"] textarea[aria-invalid="true"] {
+  border-color: #ff8a80;
+}
+
+@media (max-width: 639px) {
+  dialog#consulta-pro-dialog {
+    margin-bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    border-inline: 0;
+    border-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  dialog#consulta-pro-dialog .consulta-pro-cuerpo {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
   }
 }
