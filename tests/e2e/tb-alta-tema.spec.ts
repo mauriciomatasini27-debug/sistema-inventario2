@@ -48,7 +48,7 @@ test("alta: el toggle cambia data-tema en la misma página", async ({ page }) =>
 
 test("alta: validación cliente marca nombre corto", async ({ page }) => {
   await page.goto("/alta");
-  await page.locator("#nombre").fill("ab");
+  await page.locator("#nombre").fill("a");
   await page.locator("#numero").fill("");
   await page.locator("#crear").click();
   await expect(page.locator("#nombre")).toHaveAttribute("aria-invalid", "true");

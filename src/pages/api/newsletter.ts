@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { crearSuscripcionNewsletter, notificarAdminLanding } from "../../lib/contacto-landing.js";
 import type { EmailProvider } from "../../modules/email/proveedor.js";
-import { crearHandlerPublicoJson } from "./_contacto-handler.js";
+import { crearHandlerPublicoJson, escaparHtml } from "./_contacto-handler.js";
 
 export const prerender = false;
 
@@ -31,9 +31,9 @@ export function crearPostNewsletter(deps?: DepsPostNewsletter): APIRoute {
       const sub = await crearSuscripcionNewsletter(data.email);
       await notificarAdminLanding({
         idempotencyKey: `newsletter-${sub.id}`,
-        asunto: "Nueva suscripción al newsletter",
-        texto: `Se suscribió al newsletter: ${sub.email}`,
-        html: `<p>Se suscribió al newsletter: <strong>${sub.email}</strong></p>`,
+        asunto: "Nueva suscripción a la newsletter",
+        texto: `Se suscribió a la newsletter: ${sub.email}`,
+        html: `<p>Se suscribió a la newsletter: <strong>${escaparHtml(sub.email)}</strong></p>`,
         emailProvider: deps?.emailProvider,
         adminEmail: deps?.adminEmail,
       });

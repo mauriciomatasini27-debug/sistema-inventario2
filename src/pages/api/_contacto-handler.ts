@@ -2,6 +2,15 @@ import type { APIRoute } from "astro";
 import type { z } from "zod";
 import { crearRateLimiterIp } from "../../lib/contacto-landing.js";
 
+export function escaparHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function crearHandlerPublicoJson<T extends { _gotcha: string }>(opts: {
   schema: z.ZodType<T>;
   mensajeRateLimit: string;

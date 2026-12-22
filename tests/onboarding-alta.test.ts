@@ -4,6 +4,7 @@ import { control, resetStore } from "../src/lib/store.js";
 import { crearSesion } from "../src/modules/auth/sesiones.js";
 import { calcular_checklist } from "../src/modules/onboarding/checklist.js";
 import { crearPostAlta, POST as postAlta } from "../src/pages/api/onboarding/alta.js";
+import { erroresDesdeZod } from "../src/lib/errores-campo.js";
 import type { DatosNuevoDueno } from "../src/lib/notificador-operador.js";
 
 function sesionEnStore(sub: string, tenantId: string | null = null) {
@@ -79,6 +80,21 @@ describe("alta autoservicio ON1", () => {
     const plano = sesionEnStore("dueno-2");
     const r422 = await postAlta(req(plano, { nombre_comercio: "Kiosco X", rubro: "kiosco", numero: "abc" }));
     expect(r422.status).toBe(422);
+  });
+
+  it("422 devuelve fieldErrors compatibles con erroresDesdeZod para nombre corto y celular inválido", async () => {
+    const plano = sesionEnStore("dueno-422");
+    const rNombre = await postAlta(req(plano, { nombre_comercio: " A ", rubro: "kiosco" }));
+    expect(rNombre.status).toBe(422);
+    const jNombre = (await rNombre.json()) as { error: { fieldErrors?: Record<string, string[]> } };
+    expect(jNombre.error.fieldErrors?.nombre_comercio?.length).toBeGreaterThan(0);
+    expect(erroresDesdeZod(jNombre).nombre_comercio).toBe("Revisá el nombre del comercio.");
+
+    const rNumero = await postAlta(req(plano, { nombre_comercio: "Kiosco OK", rubro: "kiosco", numero: "12345" }));
+    expect(rNumero.status).toBe(422);
+    const jNumero = (await rNumero.json()) as { error: { fieldErrors?: Record<string, string[]> } };
+    expect(jNumero.error.fieldErrors?.numero?.length).toBeGreaterThan(0);
+    expect(erroresDesdeZod(jNumero).numero).toContain("código de área");
   });
 
   it("verificar después: sin número crea igual sin vincular y la checklist lo pide primero (ON1.5)", async () => {

@@ -74,7 +74,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
   }
   const parsed = altaAutoservicioSchema.safeParse(body);
   if (!parsed.success) {
-    return jsonError(parsed.error.issues[0]?.message ?? "Datos del comercio inválidos.", 422);
+    return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   }
   const b = parsed.data;
   const atribucion = leerAtribucionDeCookieHeader(request.headers.get("cookie"));
@@ -115,7 +115,12 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
   let numero: string | null = null;
   if (b.numero.trim()) {
     numero = normalizar_ar(b.numero);
-    if (!numero) return jsonError("El número no es un celular argentino válido.", 422);
+    if (!numero) {
+      return Response.json(
+        { error: { formErrors: [], fieldErrors: { numero: ["El número no es un celular argentino válido."] } } },
+        { status: 422 },
+      );
+    }
   }
 
   // P1-68: en multi el id es el sufijo de TENANT_DATABASE_URL_<id> ya cargado.
