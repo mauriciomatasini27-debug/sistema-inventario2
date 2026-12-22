@@ -47,16 +47,19 @@ describe("fiscal B + offline (FE-S12/S22)", () => {
     expect(armar_pedido_b({ ...base, impNetoCentavos: 10000n, impIvaCentavos: 2100n, alicId: 99 })).toBeNull();
   });
 
-  it("envelope B incluye ImpIVA y AlicIva, C no", () => {
+  it("envelope B incluye Iva/AlicIva y C emite importes minOccurs=1 sin Iva", () => {
     const auth = { token: "t", sign: "s", cuit: "20933331726" };
     const b = solicitar_envelope(auth, "20933331726", 3, 6, {
       concepto: 1, docTipo: 99, docNro: "0", cbteDesde: 1, cbteHasta: 1, cbteFch: "20261010",
-      impTotal: "121.00", impNeto: "100.00", impIVA: "21.00", impOpEx: "0.00", impTrib: "0.00",
+      impTotal: "136.50", impTotConc: "15.50", impNeto: "100.00", impIVA: "21.00", impOpEx: "0.00", impTrib: "0.00",
       monId: "PES", monCotiz: 1, condIvaReceptorId: 5,
       alicIva: [{ id: 5, baseImp: "100.00", importe: "21.00" }],
     });
-    expect(b).toContain("<ImpIVA>21.00</ImpIVA>");
-    expect(b).toContain("<ImpOpEx>0.00</ImpOpEx><ImpTrib>0.00</ImpTrib><ImpIVA>21.00</ImpIVA>");
+    expect(b).toContain("<FeCabReq><CantReg>1</CantReg><PtoVta>3</PtoVta><CbteTipo>6</CbteTipo></FeCabReq>");
+    expect(b).not.toContain("<FeCabReq><Cuit>");
+    expect(b).toContain(
+      "<ImpTotal>136.50</ImpTotal><ImpTotConc>15.50</ImpTotConc><ImpNeto>100.00</ImpNeto><ImpOpEx>0.00</ImpOpEx><ImpTrib>0.00</ImpTrib><ImpIVA>21.00</ImpIVA>",
+    );
     expect(b).toContain(
       "<CondicionIVAReceptorId>5</CondicionIVAReceptorId><Iva><AlicIva><Id>5</Id><BaseImp>100.00</BaseImp><Importe>21.00</Importe></AlicIva></Iva>",
     );
@@ -76,8 +79,14 @@ describe("fiscal B + offline (FE-S12/S22)", () => {
     const c = solicitar_envelope(auth, "20933331726", 3, 11, {
       concepto: 1, docTipo: 99, docNro: "0", cbteDesde: 1, cbteHasta: 1, cbteFch: "20261010",
       impTotal: "121.00", impNeto: "121.00", monId: "PES", monCotiz: 1, condIvaReceptorId: 5,
+      alicIva: [],
     });
-    expect(c).not.toContain("<ImpIVA>");
+    expect(c).toContain("<FeCabReq><CantReg>1</CantReg><PtoVta>3</PtoVta><CbteTipo>11</CbteTipo></FeCabReq>");
+    expect(c).toContain(
+      "<ImpTotal>121.00</ImpTotal><ImpTotConc>0.00</ImpTotConc><ImpNeto>121.00</ImpNeto><ImpOpEx>0.00</ImpOpEx><ImpTrib>0.00</ImpTrib><ImpIVA>0.00</ImpIVA>",
+    );
+    expect(c).not.toContain("<Iva>");
+    expect(c).not.toContain("<AlicIva>");
   });
 
   it("fecha offline: válida conserva venta, vieja usa hoy con leyenda", () => {

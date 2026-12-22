@@ -242,6 +242,14 @@ function centavos_a_decimal(c: bigint): string {
   return `${neg}${enteros.toString()}.${resto}`;
 }
 
+function decimal_a_centavos(v: string): bigint | null {
+  const s = v.trim();
+  if (!s) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return null;
+  return BigInt(Math.round(n * 100));
+}
+
 export function limpiar_ta_cache(): void {
   taCache.clear();
   taInflight = null;
@@ -389,7 +397,7 @@ export function crear_arca_provider(cfg: ArcaConfig, deps: DepsArca = {}): Fisca
         d.docTipo === esperado.docTipo &&
         d.docNro === esperado.docNro &&
         d.cbteFch === esperado.cbteFch &&
-        d.impTotal === centavos_a_decimal(esperado.impTotalCentavos);
+        decimal_a_centavos(d.impTotal) === esperado.impTotalCentavos;
       return { existe: true, coincide, cae: d.cae };
     },
   };
