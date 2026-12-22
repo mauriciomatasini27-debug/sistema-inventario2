@@ -10,7 +10,8 @@ import { resetFlagCompartido } from "../src/offline/dispositivo.js";
 import { latido, type LatidoPost } from "../src/offline/latido.js";
 import { POST as POSTRevocar } from "../src/pages/api/devices/revocar-remoto.js";
 import { POST as POSTHeartbeat } from "../src/pages/api/sync/heartbeat.js";
-import { deviceTieneGrantRevocado } from "../src/lib/repos/sync.js";
+import { POST as POSTOfflineGrants } from "../src/pages/api/sync/offline-grants.js";
+import { deviceTieneGrantRevocado, guardarGrant } from "../src/lib/repos/sync.js";
 
 function sesionDuena(sub: string, tenantId: string) {
   const ahora = new Date();
@@ -161,5 +162,209 @@ describe("P1-8 circuito borrado remoto: revocar-remoto → heartbeat wipe → la
     )) as Response;
     expect(hb.status).toBe(200);
     expect(((await hb.json()) as { wipe: boolean }).wipe).toBe(true);
+  });
+
+  it("re-enrolar con un grant activo posterior a revocadoEn levanta el wipe", async () => {
+    const s = sesionDuena("dueno-1", "t1");
+    const expiraEn = new Date(Date.now() + 72 * 3600_000).toISOString();
+    await guardarGrant(
+      {
+        grantId: "g-inicial",
+        tokenHash: "h1",
+        tenantId: "t1",
+        googleSub: "dueno-1",
+        deviceCode: "caja-01",
+        alcance: "venta",
+        expiraEn,
+        creadoEn: new Date(Date.now() - 60_000).toISOString(),
+      },
+      "t1",
+    );
+
+    const rev = (await POSTRevocar(
+      ctx("http://x/api/devices/revocar-remoto", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${s.idPlano}` },
+        body: { tenant_id: "t1", device_code: "caja-01", motivo: "perdido" },
+      }),
+    )) as Response;
+    expect(rev.status).toBe(200);
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(true);
+
+    const revocadoEn = control.offlineGrants.get("g-inicial")?.revocadoEn;
+    expect(revocadoEn).toBeTruthy();
+    if (!revocadoEn) throw new Error("revocadoEn ausente");
+
+    control.deviceLocks.set("caja-01", { bloqueado: false });
+    await guardarGrant(
+      {
+        grantId: "g-reenrolado",
+        tokenHash: "h2",
+        tenantId: "t1",
+        googleSub: "dueno-1",
+        deviceCode: "caja-01",
+        alcance: "venta",
+        expiraEn,
+        creadoEn: new Date(Date.parse(revocadoEn) + 1_000).toISOString(),
+      },
+      "t1",
+    );
+
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(false);
+    const hb = (await POSTHeartbeat(
+      ctx("http://x/api/sync/heartbeat", {
+        method: "POST",
+        body: { device_code: "caja-01", pendientes: 0 },
+      }),
+    )) as Response;
+    expect(hb.status).toBe(200);
+    expect(((await hb.json()) as { wipe: boolean }).wipe).toBe(false);
+  });
+
+  it("POST /api/sync/offline-grants bloquea device bloqueado (409), impide bypass de empleado (403) y permite re-enrolar al dueño con reauth (201)", async () => {
+    const sDueno = sesionDuena("dueno-1", "t1");
+    const ahora = new Date();
+    const sEmp = crearSesion({ googleSub: "emp-1", tenantId: "t1", ahora });
+    control.sessions.set(sEmp.registro.idHash, {
+      idHash: sEmp.registro.idHash,
+      googleSub: "emp-1",
+      tenantId: "t1",
+      expiraAt: sEmp.registro.expiraAt,
+      expiraAbsoluta: sEmp.registro.expiraAbsoluta,
+      lastSeenAt: ahora.toISOString(),
+      reauthAt: ahora.toISOString(),
+    });
+    control.memberships.set("m-emp-1", {
+      id: "m-emp-1",
+      tenantId: "t1",
+      googleSub: "emp-1",
+      rol: "empleado",
+      permisos: [],
+      estado: "activo",
+    });
+
+    const expiraEn = new Date(Date.now() + 72 * 3600_000).toISOString();
+    control.offlineGrants.set("g-rev", {
+      grantId: "g-rev",
+      tokenHash: "h1",
+      tenantId: "t1",
+      googleSub: "dueno-1",
+      deviceCode: "caja-01",
+      alcance: "venta",
+      expiraEn,
+      creadoEn: new Date(Date.now() - 60_000).toISOString(),
+      revocadoEn: new Date(Date.now() - 10_000).toISOString(),
+    });
+    control.deviceLocks.set("caja-01", { bloqueado: true, bloqueadoEn: ahora.toISOString(), bloqueadoPor: "dueno-1" });
+
+    const rBloq = (await POSTOfflineGrants(
+      ctx("http://x/api/sync/offline-grants", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sDueno.idPlano}` },
+        body: { tenant_id: "t1", device_code: "caja-01", alcance: "venta" },
+      }),
+    )) as Response;
+    expect(rBloq.status).toBe(409);
+
+    control.deviceLocks.set("caja-01", { bloqueado: false });
+    const rEmp = (await POSTOfflineGrants(
+      ctx("http://x/api/sync/offline-grants", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sEmp.idPlano}` },
+        body: { tenant_id: "t1", device_code: "caja-01", alcance: "venta" },
+      }),
+    )) as Response;
+    expect(rEmp.status).toBe(403);
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(true);
+
+    const rDueno = (await POSTOfflineGrants(
+      ctx("http://x/api/sync/offline-grants", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${sDueno.idPlano}` },
+        body: { tenant_id: "t1", device_code: "caja-01", alcance: "venta" },
+      }),
+    )) as Response;
+    expect(rDueno.status).toBe(201);
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(false);
+  });
+
+  it("una segunda revocación tras re-enrolar vuelve a activar el wipe", async () => {
+    const s = sesionDuena("dueno-1", "t1");
+    const expiraEn = new Date(Date.now() + 72 * 3600_000).toISOString();
+    const t0 = Date.now() - 120_000;
+    control.offlineGrants.set("g-1", {
+      grantId: "g-1",
+      tokenHash: "h1",
+      tenantId: "t1",
+      googleSub: "dueno-1",
+      deviceCode: "caja-01",
+      alcance: "venta",
+      expiraEn,
+      creadoEn: new Date(t0).toISOString(),
+      revocadoEn: new Date(t0 + 10_000).toISOString(),
+    });
+    await guardarGrant(
+      {
+        grantId: "g-2",
+        tokenHash: "h2",
+        tenantId: "t1",
+        googleSub: "dueno-1",
+        deviceCode: "caja-01",
+        alcance: "venta",
+        expiraEn,
+        creadoEn: new Date(t0 + 20_000).toISOString(),
+      },
+      "t1",
+    );
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(false);
+
+    const rev2 = (await POSTRevocar(
+      ctx("http://x/api/devices/revocar-remoto", {
+        method: "POST",
+        headers: { cookie: `__Host-sesion=${s.idPlano}` },
+        body: { tenant_id: "t1", device_code: "caja-01", motivo: "robo" },
+      }),
+    )) as Response;
+    expect(rev2.status).toBe(200);
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(true);
+  });
+
+  it("un grant previo a la revocación o un re-enrolamiento en otro tenant no cancela el wipe", async () => {
+    const expiraEn = new Date(Date.now() + 72 * 3600_000).toISOString();
+    const base = Date.now() - 60_000;
+    control.offlineGrants.set("g-previo", {
+      grantId: "g-previo",
+      tokenHash: "h1",
+      tenantId: "t1",
+      googleSub: "dueno-1",
+      deviceCode: "caja-01",
+      alcance: "venta",
+      expiraEn,
+      creadoEn: new Date(base).toISOString(),
+    });
+    control.offlineGrants.set("g-revocado", {
+      grantId: "g-revocado",
+      tokenHash: "h2",
+      tenantId: "t1",
+      googleSub: "dueno-1",
+      deviceCode: "caja-01",
+      alcance: "caja",
+      expiraEn,
+      creadoEn: new Date(base + 1_000).toISOString(),
+      revocadoEn: new Date(base + 5_000).toISOString(),
+    });
+    control.offlineGrants.set("g-otro-tenant-nuevo", {
+      grantId: "g-otro-tenant-nuevo",
+      tokenHash: "h3",
+      tenantId: "t2",
+      googleSub: "dueno-2",
+      deviceCode: "caja-01",
+      alcance: "venta",
+      expiraEn,
+      creadoEn: new Date(base + 10_000).toISOString(),
+    });
+
+    expect(await deviceTieneGrantRevocado("caja-01", "t1")).toBe(true);
+    expect(await deviceTieneGrantRevocado("caja-01", "t2")).toBe(false);
   });
 });

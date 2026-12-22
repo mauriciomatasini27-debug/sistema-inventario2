@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, like, sql } from "drizzle-orm";
+import { and, eq, isNull, like, sql } from "drizzle-orm";
 import { idMappings, outbox, productCodes, products, sales, ticketCounters, tickets, type OutboxPayload } from "../../db/schema.js";
 import { priceSettings } from "../../db/schema-precios.js";
 import { deviceSyncState, offlineGrants } from "../../db/schema-sync.js";
@@ -919,6 +919,7 @@ export interface GrantEntrada {
   readonly deviceCode: string;
   readonly alcance: string;
   readonly expiraEn: string;
+  readonly creadoEn?: string | undefined;
 }
 
 export interface GrantVista extends GrantEntrada {
@@ -946,7 +947,9 @@ function vistaDesdeMemoria(
 // el espejo en memoria. Con base viva la fila manda ante un reinicio.
 export async function guardarGrant(g: GrantEntrada, tenantId?: string): Promise<{ fuente: "db" | "memoria" }> {
   const grants = crearAlmacenGrants();
-  grants.guardar(g.grantId, { ...g });
+  const creadoDate = g.creadoEn ? new Date(g.creadoEn) : new Date();
+  const creadoEn = g.creadoEn ?? creadoDate.toISOString();
+  grants.guardar(g.grantId, { ...g, creadoEn });
   // Tenant explícito: las rutas de control fuera del prefijo de datos no
   // corren bajo el contexto del middleware y dan el comercio validado.
   const db = dbVivaTenant(tenantId);
@@ -962,6 +965,7 @@ export async function guardarGrant(g: GrantEntrada, tenantId?: string): Promise<
         deviceCode: g.deviceCode,
         alcance: g.alcance,
         expiraEn: new Date(g.expiraEn),
+        creadoEn: creadoDate,
       })
       .onConflictDoNothing();
     return { fuente: "db" };
@@ -993,6 +997,7 @@ export async function leerGrant(grantId: string, tenantId?: string): Promise<Gra
       deviceCode: f.deviceCode,
       alcance: f.alcance,
       expiraEn: f.expiraEn.toISOString(),
+      creadoEn: f.creadoEn.toISOString(),
       ...(f.revocadoEn ? { revocadoEn: f.revocadoEn.toISOString() } : {}),
     });
     return {
@@ -1017,7 +1022,8 @@ export async function leerGrant(grantId: string, tenantId?: string): Promise<Gra
 // grant no está en la fuente que manda.
 export async function revocarGrant(grantId: string, tenantId?: string): Promise<GrantVista | null> {
   const grants = crearAlmacenGrants();
-  const ahora = new Date().toISOString();
+  const ahoraDate = new Date();
+  const ahora = ahoraDate.toISOString();
   const db = dbVivaTenant(tenantId);
   if (!db) {
     const m = grants.obtener(grantId);
@@ -1030,7 +1036,7 @@ export async function revocarGrant(grantId: string, tenantId?: string): Promise<
     const filas = await db.select().from(offlineGrants).where(eq(offlineGrants.grantId, grantId)).limit(1);
     const f = filas[0];
     if (!f) return null;
-    await db.update(offlineGrants).set({ revocadoEn: new Date() }).where(eq(offlineGrants.grantId, grantId));
+    await db.update(offlineGrants).set({ revocadoEn: ahoraDate }).where(eq(offlineGrants.grantId, grantId));
     grants.guardar(grantId, {
       grantId: f.grantId,
       tokenHash: f.tokenHash,
@@ -1039,6 +1045,7 @@ export async function revocarGrant(grantId: string, tenantId?: string): Promise<
       deviceCode: f.deviceCode,
       alcance: f.alcance,
       expiraEn: f.expiraEn.toISOString(),
+      creadoEn: f.creadoEn.toISOString(),
       revocadoEn: ahora,
     });
     return {
@@ -1120,6 +1127,7 @@ export interface RegistroDeviceEntrada {
 export async function registrarDeviceConGrant(e: RegistroDeviceEntrada, tenantId?: string): Promise<{ creado: boolean; fuente: "db" | "memoria" }> {
   const devices = crearAlmacenDevices();
   const grants = crearAlmacenGrants();
+  const creadoEn = e.grant.creadoEn ?? e.registradoEn;
   const db = dbVivaTenant(tenantId ?? e.tenantId);
   if (!db) {
     if (devices.obtener(e.deviceCode)) return { creado: false, fuente: "memoria" };
@@ -1129,7 +1137,7 @@ export async function registrarDeviceConGrant(e: RegistroDeviceEntrada, tenantId
       registradoPor: e.registradoPor,
       registradoEn: e.registradoEn,
     });
-    grants.guardar(e.grant.grantId, { ...e.grant });
+    grants.guardar(e.grant.grantId, { ...e.grant, creadoEn });
     return { creado: true, fuente: "memoria" };
   }
   try {
@@ -1157,6 +1165,7 @@ export async function registrarDeviceConGrant(e: RegistroDeviceEntrada, tenantId
           deviceCode: e.grant.deviceCode,
           alcance: e.grant.alcance,
           expiraEn: new Date(e.grant.expiraEn),
+          creadoEn: new Date(creadoEn),
         })
         .onConflictDoNothing();
       return { creado: true as const };
@@ -1168,7 +1177,7 @@ export async function registrarDeviceConGrant(e: RegistroDeviceEntrada, tenantId
         registradoPor: e.registradoPor,
         registradoEn: e.registradoEn,
       });
-      grants.guardar(e.grant.grantId, { ...e.grant });
+      grants.guardar(e.grant.grantId, { ...e.grant, creadoEn });
     }
     return { creado: salida.creado, fuente: "db" };
   } catch (err) {
@@ -1184,7 +1193,7 @@ export async function registrarDeviceConGrant(e: RegistroDeviceEntrada, tenantId
       registradoPor: e.registradoPor,
       registradoEn: e.registradoEn,
     });
-    grants.guardar(e.grant.grantId, { ...e.grant });
+    grants.guardar(e.grant.grantId, { ...e.grant, creadoEn });
     return { creado: true, fuente: "memoria" };
   }
 }
@@ -1194,7 +1203,8 @@ export async function revocarGrantsDeDevice(
   tenantId: string,
 ): Promise<{ revocados: number; fuente: "db" | "memoria" }> {
   const grants = crearAlmacenGrants();
-  const ahora = new Date().toISOString();
+  const ahoraDate = new Date();
+  const ahora = ahoraDate.toISOString();
   let revocadosMem = 0;
   for (const [id, g] of grants.comoMapaSoloLectura().entries()) {
     if (g.deviceCode === deviceCode && g.tenantId === tenantId && !g.revocadoEn) {
@@ -1207,7 +1217,7 @@ export async function revocarGrantsDeDevice(
   try {
     const filas = await db
       .update(offlineGrants)
-      .set({ revocadoEn: new Date(ahora) })
+      .set({ revocadoEn: ahoraDate })
       .where(
         and(
           eq(offlineGrants.deviceCode, deviceCode),
@@ -1223,24 +1233,46 @@ export async function revocarGrantsDeDevice(
   }
 }
 
+function aMs(v: string | Date | null | undefined): number {
+  if (!v) return Number.NaN;
+  return v instanceof Date ? v.getTime() : Date.parse(v);
+}
+
+function tieneRevocacionVigente(
+  filas: ReadonlyArray<{ creadoEn?: string | Date | null | undefined; revocadoEn?: string | Date | null | undefined }>,
+): boolean {
+  let maxRevocadoMs = Number.NEGATIVE_INFINITY;
+  for (const f of filas) {
+    const ms = aMs(f.revocadoEn);
+    if (Number.isFinite(ms) && ms > maxRevocadoMs) maxRevocadoMs = ms;
+  }
+  if (maxRevocadoMs === Number.NEGATIVE_INFINITY) return false;
+  for (const f of filas) {
+    if (f.revocadoEn) continue;
+    const creadoMs = aMs(f.creadoEn);
+    if (Number.isFinite(creadoMs) && creadoMs > maxRevocadoMs) return false;
+  }
+  return true;
+}
+
 export async function deviceTieneGrantRevocado(deviceCode: string, tenantId?: string): Promise<boolean> {
   const grants = crearAlmacenGrants();
-  const enMemoria = [...grants.comoMapaSoloLectura().values()].some(
-    (g) => g.deviceCode === deviceCode && (tenantId === undefined || g.tenantId === tenantId) && Boolean(g.revocadoEn),
+  const filasMemoria = [...grants.comoMapaSoloLectura().values()].filter(
+    (g) => g.deviceCode === deviceCode && (tenantId === undefined || g.tenantId === tenantId),
   );
+  const enMemoria = tieneRevocacionVigente(filasMemoria);
   const db = dbVivaTenant(tenantId);
   if (!db) return enMemoria;
   try {
     const cond =
       tenantId !== undefined
-        ? and(eq(offlineGrants.deviceCode, deviceCode), eq(offlineGrants.tenantId, tenantId), isNotNull(offlineGrants.revocadoEn))
-        : and(eq(offlineGrants.deviceCode, deviceCode), isNotNull(offlineGrants.revocadoEn));
+        ? and(eq(offlineGrants.deviceCode, deviceCode), eq(offlineGrants.tenantId, tenantId))
+        : eq(offlineGrants.deviceCode, deviceCode);
     const filas = await db
-      .select({ grantId: offlineGrants.grantId })
+      .select({ creadoEn: offlineGrants.creadoEn, revocadoEn: offlineGrants.revocadoEn })
       .from(offlineGrants)
-      .where(cond)
-      .limit(1);
-    return filas.length > 0 || enMemoria;
+      .where(cond);
+    return tieneRevocacionVigente(filas);
   } catch (e) {
     grants.anteFalloPersistencia(e);
     return enMemoria;
