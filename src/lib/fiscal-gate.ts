@@ -25,9 +25,9 @@ export async function exigirFacturacionArca(): Promise<Response | null> {
   if (habilitada) return null;
   return Response.json(
     {
-      error: "La Facturación ARCA es exclusiva del Plan Pro.",
+      error: "La Facturación ARCA requiere Plan Plus o Pro activo.",
       codigo: "plan_requerido",
-      plan_requerido: "pro",
+      plan_requerido: "plus",
     },
     { status: 403 },
   );

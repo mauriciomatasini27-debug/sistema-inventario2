@@ -273,6 +273,10 @@ export function vistaPlan(entrada: {
       : null;
   const enPrueba = entrada.estadoCobro === "prueba";
   const pruebaActivaConPlus = enPrueba && !prueba.prueba_vencida && plan !== null;
+  const arcaBloqueada =
+    entrada.estadoCobro !== undefined &&
+    entrada.estadoCobro !== "activa" &&
+    entrada.estadoCobro !== "gracia";
   const planEfectivo: PlanEjemplo | null = pruebaActivaConPlus
     ? {
         ...plan,
@@ -290,7 +294,12 @@ export function vistaPlan(entrada: {
           asistente_ia: CUPO_TRIAL_ASISTENTE_IA,
         },
       }
-    : plan;
+    : plan !== null && arcaBloqueada
+      ? {
+          ...plan,
+          features: { ...plan.features, facturacion_arca: false },
+        }
+      : plan;
   const whatsapp = medidorWhatsapp(planEfectivo, entrada.mensajesWhatsappMes ?? 0, reinicia_el);
   const otros_planes: PlanOtro[] = entrada.catalogo
     .filter((p) => p.id !== "pro" && (enPrueba || p.id !== plan?.id))

@@ -70,6 +70,7 @@ export const business: Business = {
         "Hasta 2 empleados adicionales al Dueño.",
         `Todo lo de Básico, más hasta ${CUPOS_WHATSAPP_MENSUALES.plus} consultas y alertas por WhatsApp al mes.`,
         `Bot de rubro (kiosco) y Asistente IA (hasta ${CUPO_ASISTENTE_POR_DEFECTO} consultas/mes).`,
+        "Facturación electrónica con ARCA (al activar el plan pago).",
         "Costos y márgenes visibles únicamente para el Dueño.",
       ],
     },
@@ -78,10 +79,9 @@ export const business: Business = {
       nombre: "Pro",
       precioUnico: "A medida",
       features: [
-        "Todo lo de Plus, con cupo de empleados a medida.",
+        "Todo lo de Plus (incluida Facturación ARCA), con cupo de empleados a medida.",
         "Módulos avanzados para comercios más grandes o flujos a medida.",
         `Hasta ${CUPOS_WHATSAPP_MENSUALES.pro} consultas de WhatsApp al mes y automatizaciones.`,
-        "Facturación electrónica con ARCA.",
         "Configuración asistida y soporte prioritario.",
       ],
     },
@@ -238,7 +238,7 @@ export const landingBeats: readonly LandingBeat[] = [
       },
       {
         q: "¿Incluye facturación electrónica ARCA?",
-        a: "La Facturación ARCA viene incluida en el Plan Pro. Probamos todo primero en modo de prueba junto con tu contador antes de emitir en vivo; si arrancás en Básico o Plus y después la necesitás, podés pasar a Pro cuando quieras.",
+        a: "La Facturación ARCA viene incluida en los planes Plus y Pro pagos (no durante la prueba gratis). Antes de emitir comprobantes reales, validamos todo junto con tu contador en un entorno de ensayo sin valor fiscal; si arrancás en Básico y después la necesitás, podés pasar a Plus cuando quieras.",
       },
     ],
   },

@@ -198,7 +198,8 @@ describe("landing-chat PRD-LP-04 (solo datos de ejemplo)", () => {
       proveedor: proveedorRoto,
     });
     expect(fallback.deriva).toBe(false);
-    expect(fallback.texto).toContain("Plan Pro");
+    expect(fallback.texto).toContain("Plus");
+    expect(fallback.texto).toContain("Pro");
   });
 
   it("endpoint: POST feliz responde 200, valida payload > 500, > 4096 bytes y sesionId", async () => {
@@ -298,14 +299,16 @@ describe("landing-chat PRD-LP-04 (solo datos de ejemplo)", () => {
 
 
 describe("P10-110: chat público y Facturación ARCA", () => {
-  it("responde qué incluye la Facturación ARCA: solo Plan Pro y pase desde Básico o Plus", () => {
+  it("responde qué incluye la Facturación ARCA: planes Plus y Pro pagos y pase desde Básico", () => {
     for (const pregunta of ["¿Incluye facturación con ARCA?", "como integro la facturacion arca", "Tienen factura electronica?"]) {
       const r = responderLanding(pregunta);
       expect(r.fuente, pregunta).toBe("planes");
       expect(r.deriva, pregunta).toBe(false);
-      expect(r.texto, pregunta).toContain("Plan Pro");
-      expect(r.texto, pregunta).toContain("Básico");
       expect(r.texto, pregunta).toContain("Plus");
+      expect(r.texto, pregunta).toContain("Pro");
+      expect(r.texto, pregunta).toContain("Básico");
+      expect(r.texto, pregunta).toMatch(/pagos/i);
+      expect(r.texto, pregunta).toMatch(/prueba gratis/i);
     }
   });
 

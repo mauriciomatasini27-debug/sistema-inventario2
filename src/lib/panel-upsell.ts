@@ -264,13 +264,18 @@ export function ofertaPaseArca(args: {
   readonly comercio: string;
   readonly planActual: string | null;
   readonly whatsapp: string;
+  readonly enPrueba?: boolean | undefined;
 }): OfertaPaseArca {
-  const plan = args.planActual ?? "sin plan activo";
-  const mensaje = `Hola Inventario — quiero integrar la Facturación ARCA y pasarme a Plan Pro. Comercio: ${args.comercio}. Plan actual: ${plan}.`;
+  const planBase = args.planActual ?? "sin plan activo";
+  const plan = args.enPrueba ? `${planBase} (prueba gratis)` : planBase;
+  const mensaje = `Hola ModoOps — quiero activar la Facturación ARCA con Plan Plus. Comercio: ${args.comercio}. Plan actual: ${plan}.`;
   return {
-    titulo: "Facturación ARCA es del Plan Pro",
-    texto:
-      "Tu plan actual no incluye la Facturación ARCA. Escribinos y te pasamos a Plan Pro para integrarla.",
+    titulo: args.enPrueba
+      ? "Activá tu abono Plan Plus para emitir con ARCA"
+      : "Facturación ARCA está incluida en Plan Plus",
+    texto: args.enPrueba
+      ? "Durante la prueba gratis la emisión fiscal está desactivada. Activá el abono Plan Plus pago (o Pro) desde tu plan para dejarla lista junto con tu contador."
+      : "Con Plan Plus pago (o Pro) podés emitir facturas electrónicas con ARCA. No está disponible durante la prueba gratis y, al activarlo, la dejamos lista junto con tu contador antes de emitir en vivo.",
     whatsappHref: `${args.whatsapp}?text=${encodeURIComponent(mensaje)}`,
     planHref: "/panel/ajustes?seccion=plan",
   };

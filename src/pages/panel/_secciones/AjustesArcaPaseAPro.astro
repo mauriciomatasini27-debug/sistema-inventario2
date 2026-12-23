@@ -10,8 +10,8 @@ const { oferta } = Astro.props;
   <h2>{oferta.titulo}</h2>
   <p class="nota">{oferta.texto}</p>
   <div class="botones">
-    <a class="btn-primario" href={oferta.whatsappHref} target="_blank" rel="noopener">Pasarme a Plan Pro por WhatsApp</a>
-    <a class="btn-secundario" href={oferta.planHref}>Ver mi plan</a>
+    <a class="btn-primario" href={oferta.planHref}>Activar Plan Plus</a>
+    <a class="btn-secundario" href={oferta.whatsappHref} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
   </div>
 </section>
 

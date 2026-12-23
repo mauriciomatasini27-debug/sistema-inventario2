@@ -38,7 +38,7 @@ function pedido(url: string, metodo: "GET" | "POST") {
 
 const emitir = POSTEmitir as Handler;
 
-describe("P10-110: gate de Plan Pro en la API fiscal (multi-tenant)", () => {
+describe("P10-110: gate de Plan Plus/Pro en la API fiscal (multi-tenant)", () => {
   beforeEach(() => {
     delete process.env.TENANT_DATABASE_URL;
     olvidarPlanesEnMemoria();
@@ -46,22 +46,27 @@ describe("P10-110: gate de Plan Pro en la API fiscal (multi-tenant)", () => {
   afterEach(() => olvidarPlanesEnMemoria());
 
   for (const [nombre, url, handler, metodo] of ENDPOINTS) {
-    it(`${nombre}: 403 plan_requerido en Básico, Plus y sin plan`, async () => {
+    it(`${nombre}: 403 plan_requerido en Básico, prueba Plus, pendiente Plus y sin plan`, async () => {
       const cobro = crearProveedorCobro();
       await cobro.crearSuscripcion({ tenantId: "t-basico", planId: "basico" });
-      await cobro.crearSuscripcion({ tenantId: "t-plus", planId: "plus" });
-      for (const tenantId of ["t-basico", "t-plus", "t-sin-plan"]) {
+      await cobro.crearSuscripcion({ tenantId: "t-prueba-plus", planId: "plus", estadoCobro: "prueba" });
+      await cobro.crearSuscripcion({ tenantId: "t-pendiente-plus", planId: "plus", estadoCobro: "pendiente" });
+      for (const tenantId of ["t-basico", "t-prueba-plus", "t-pendiente-plus", "t-sin-plan"]) {
         const res = await conModoTenant(MULTI, () => conTenant(tenantId, async () => handler(pedido(url, metodo))));
         expect(res.status, `${nombre} ${tenantId}`).toBe(403);
-        expect(await res.json()).toMatchObject({ codigo: "plan_requerido", plan_requerido: "pro" });
+        expect(await res.json()).toMatchObject({ codigo: "plan_requerido", plan_requerido: "plus" });
       }
     });
 
-    it(`${nombre}: en Plan Pro activo el gate deja pasar`, async () => {
-      await crearProveedorCobro().crearSuscripcion({ tenantId: "t-pro", planId: "pro" });
-      const res = await conModoTenant(MULTI, () => conTenant("t-pro", async () => handler(pedido(url, metodo))));
-      const cuerpo = (await res.clone().json().catch(() => ({}))) as { codigo?: string };
-      expect(cuerpo.codigo, nombre).not.toBe("plan_requerido");
+    it(`${nombre}: en Plan Plus pago y Plan Pro activo el gate deja pasar`, async () => {
+      const cobro = crearProveedorCobro();
+      await cobro.crearSuscripcion({ tenantId: "t-plus", planId: "plus" });
+      await cobro.crearSuscripcion({ tenantId: "t-pro", planId: "pro" });
+      for (const tenantId of ["t-plus", "t-pro"]) {
+        const res = await conModoTenant(MULTI, () => conTenant(tenantId, async () => handler(pedido(url, metodo))));
+        const cuerpo = (await res.clone().json().catch(() => ({}))) as { codigo?: string };
+        expect(cuerpo.codigo, `${nombre} ${tenantId}`).not.toBe("plan_requerido");
+      }
     });
   }
 

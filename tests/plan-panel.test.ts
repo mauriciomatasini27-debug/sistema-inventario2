@@ -425,3 +425,51 @@ describe("plan-panel: errorCambioPlan y cableado de AjustesPlan", () => {
     expect(featWa?.incluida).toBe(false);
   });
 });
+
+describe("plan-panel: facturacion_arca según estadoCobro", () => {
+  const tieneArca = (v: ReturnType<typeof vistaPlan>) =>
+    v.features.find((f) => f.clave === "facturacion_arca")?.incluida;
+
+  it("Plus en activa o gracia incluye facturacion_arca; Básico activo no", () => {
+    for (const estadoCobro of ["activa", "gracia"] as const) {
+      const v = vistaPlan({
+        planId: "plus",
+        catalogo: PLANES_ARS,
+        consultasAsistenteMes: 0,
+        hoy,
+        estadoCobro,
+      });
+      expect(tieneArca(v), estadoCobro).toBe(true);
+    }
+    const basico = vistaPlan({
+      planId: "basico",
+      catalogo: PLANES_ARS,
+      consultasAsistenteMes: 0,
+      hoy,
+      estadoCobro: "activa",
+    });
+    expect(tieneArca(basico)).toBe(false);
+  });
+
+  it("Plus bloquea facturacion_arca en prueba (activa y vencida), pendiente, mora, cancelada y null", () => {
+    const casos = [
+      { nombre: "prueba activa", estadoCobro: "prueba" as const, trialHasta: "2026-10-25" },
+      { nombre: "prueba vencida", estadoCobro: "prueba" as const, trialHasta: "2026-10-16" },
+      { nombre: "pendiente", estadoCobro: "pendiente" as const, trialHasta: null },
+      { nombre: "mora", estadoCobro: "mora" as const, trialHasta: null },
+      { nombre: "cancelada", estadoCobro: "cancelada" as const, trialHasta: null },
+      { nombre: "sin estado", estadoCobro: null, trialHasta: null },
+    ];
+    for (const c of casos) {
+      const v = vistaPlan({
+        planId: "plus",
+        catalogo: PLANES_ARS,
+        consultasAsistenteMes: 0,
+        hoy,
+        estadoCobro: c.estadoCobro,
+        trialHasta: c.trialHasta,
+      });
+      expect(tieneArca(v), c.nombre).toBe(false);
+    }
+  });
+});

@@ -40,6 +40,7 @@ if (seccion === "arca") {
       comercio: control.tenants.get(tenantId)?.nombreComercio ?? "mi comercio",
       planActual: plan?.nombre ?? null,
       whatsapp: business.contacto.wa,
+      enPrueba: activa?.estadoCobro === "prueba",
     });
   });
 }
