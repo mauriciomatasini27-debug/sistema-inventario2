@@ -5,10 +5,12 @@ import {
   CONCEPTO_PRODUCTOS,
   DOC_TIPO_CF,
   DOC_TIPO_CUIT,
+  DOC_TIPO_DNI,
   MON_ID_PES,
   armar_pedido_b,
   condicion_iva_receptor_valida,
   validar_cuit,
+  validar_dni,
   type PedidoB,
   type PedidoBInput,
 } from "./fiscal.js";
@@ -328,6 +330,9 @@ export function armar_pedido_b_con_alicuotas(
   } else if (input.docTipo === DOC_TIPO_CUIT) {
     if (!validar_cuit(input.docNro)) return null;
     docNro = BigInt(input.docNro.replace(/\D/g, ""));
+  } else if (input.docTipo === DOC_TIPO_DNI) {
+    if (!validar_dni(input.docNro)) return null;
+    docNro = BigInt(input.docNro.replace(/\D/g, ""));
   } else {
     return null;
   }
@@ -339,6 +344,7 @@ export function armar_pedido_b_con_alicuotas(
   const sumaBases = alicIva.reduce((acc, a) => acc + a.baseImpCentavos, 0n);
   const sumaIva = alicIva.reduce((acc, a) => acc + a.importeCentavos, 0n);
   if (sumaBases !== desglose.impNetoCentavos || sumaIva !== desglose.impIvaCentavos) return null;
+  const asoc = input.cbtesAsoc && input.cbtesAsoc.length > 0 ? { cbtesAsoc: input.cbtesAsoc } : {};
 
   return {
     cbteTipo: cbteTipo as PedidoB["cbteTipo"],
@@ -358,5 +364,6 @@ export function armar_pedido_b_con_alicuotas(
     monId: MON_ID_PES,
     monCotiz: 1,
     alicIva,
+    ...asoc,
   };
 }

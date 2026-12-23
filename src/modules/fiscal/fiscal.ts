@@ -46,6 +46,7 @@ export function idempotency_key_for_nd(ndId: string, cbteTipo: number): string {
 export const CONCEPTO_PRODUCTOS = 1 as const;
 export const DOC_TIPO_CF = 99 as const;
 export const DOC_TIPO_CUIT = 80 as const;
+export const DOC_TIPO_DNI = 96 as const;
 export const COND_IVA_CF = 5 as const;
 // Tabla vigente ARCA (FEParamGetCondicionIvaReceptor, manual WSFEv1 v4.8):
 // 11 IDs con clase; lo fuera de la tabla se rechaza con condicion_invalida.
@@ -103,7 +104,7 @@ export function determinar_clase(
   if (etapa < 2) return null;
   if (receptor === "consumidor_final" || receptor === "exento" || receptor === "no_categorizado") return CBTE_TIPO_B;
   // FE-E2 etapa 3: RI a RI con CUIT obligatorio es A (1).
-  if (etapa >= 3 && receptor === "responsable_inscripto") return CBTE_TIPO_A;
+  if (etapa >= 3 && (receptor === "responsable_inscripto" || receptor === "monotributo")) return CBTE_TIPO_A;
   return null;
 }
 
@@ -111,13 +112,14 @@ export interface ReceptorInput {
   readonly totalCentavos: bigint;
   readonly offline: boolean;
   readonly cuit?: string | undefined;
+  readonly dni?: string | undefined;
   /** Condición IVA receptor declarada (RG 5616, 1-9) cuando hay CUIT a pedido. */
   readonly condIvaReceptor?: number | undefined;
 }
 
 export type ReceptorResuelto =
-  | { readonly ok: true; readonly docTipo: typeof DOC_TIPO_CF | typeof DOC_TIPO_CUIT; readonly docNro: string; readonly condIvaReceptor: number }
-  | { readonly ok: false; readonly codigo: "pide_dni" | "en_espera_de_datos" | "cuit_invalido" | "condicion_invalida" };
+  | { readonly ok: true; readonly docTipo: typeof DOC_TIPO_CF | typeof DOC_TIPO_CUIT | typeof DOC_TIPO_DNI; readonly docNro: string; readonly condIvaReceptor: number }
+  | { readonly ok: false; readonly codigo: "pide_dni" | "en_espera_de_datos" | "cuit_invalido" | "dni_invalido" | "condicion_invalida" };
 
 // FE-S8. Sin datos y bajo umbral → CF por defecto. Sobre umbral sin DNI:
 // online bloquea (pide_dni), offline queda en_espera_de_datos (FE-E6 la
@@ -130,6 +132,14 @@ export function resolver_receptor(input: ReceptorInput): ReceptorResuelto {
       return { ok: false, codigo: "condicion_invalida" };
     }
     return { ok: true, docTipo: DOC_TIPO_CUIT, docNro: input.cuit.replace(/\D/g, ""), condIvaReceptor: cond };
+  }
+  if (input.dni !== undefined) {
+    if (!validar_dni(input.dni)) return { ok: false, codigo: "dni_invalido" };
+    const cond = input.condIvaReceptor ?? COND_IVA_CF;
+    if (!condicion_iva_receptor_valida(cond)) {
+      return { ok: false, codigo: "condicion_invalida" };
+    }
+    return { ok: true, docTipo: DOC_TIPO_DNI, docNro: input.dni.replace(/\D/g, ""), condIvaReceptor: cond };
   }
   if (input.totalCentavos >= UMBRAL_DNI_CENTAVOS) {
     return input.offline ? { ok: false, codigo: "en_espera_de_datos" } : { ok: false, codigo: "pide_dni" };
@@ -151,6 +161,11 @@ export function validar_cuit(cuit: string): boolean {
   const mod = acc % 11;
   const ver = mod === 0 ? 0 : mod === 1 ? 9 : 11 - mod;
   return ver === Number(d[10]);
+}
+
+export function validar_dni(dni: string): boolean {
+  const d = dni.replace(/\D/g, "");
+  return /^\d{7,8}$/.test(d) && Number(d) > 0;
 }
 
 export interface PedidoCInput {
@@ -175,6 +190,7 @@ export interface PedidoC {
   readonly impNeto: bigint;
   readonly monId: typeof MON_ID_PES;
   readonly monCotiz: 1;
+  readonly cbtesAsoc?: ReadonlyArray<CbtesAsoc> | undefined;
 }
 
 export function armar_pedido_c(input: PedidoCInput): PedidoC | null {
@@ -207,10 +223,14 @@ export interface QrInput {
   readonly importeCentavos: bigint;
   readonly cae: string;
   readonly tipoCmp?: number | undefined;
+  readonly docTipo?: number | undefined;
+  readonly docNro?: string | number | undefined;
 }
 
 export function armar_qr_payload(input: QrInput): string {
   const importe = Number(input.importeCentavos) / 100;
+  const nroDocLimpio = input.docNro !== undefined ? String(input.docNro).replace(/\D/g, "") : "0";
+  const caeLimpio = input.cae.trim();
   const json = {
     ver: 1,
     fecha: input.fecha,
@@ -221,10 +241,10 @@ export function armar_qr_payload(input: QrInput): string {
     importe,
     moneda: MON_ID_PES,
     ctz: 1,
-    tipoDocRec: DOC_TIPO_CF,
-    nroDocRec: 0,
+    tipoDocRec: input.docTipo ?? DOC_TIPO_CF,
+    nroDocRec: nroDocLimpio ? Number(nroDocLimpio) : 0,
     tipoCodAut: "E",
-    codAut: input.cae,
+    codAut: /^\d{1,15}$/.test(caeLimpio) ? Number(caeLimpio) : input.cae,
   };
   return QR_BASE + Buffer.from(JSON.stringify(json), "utf-8").toString("base64");
 }
@@ -234,6 +254,7 @@ export interface PedidoConReceptorInput extends PedidoCInput {
   readonly docTipo: number;
   readonly docNro: string;
   readonly condIvaReceptor: number;
+  readonly cbtesAsoc?: ReadonlyArray<CbtesAsoc> | undefined;
 }
 
 // Generaliza armar_pedido_c para FE-S7/S8: clase decidida por
@@ -253,6 +274,7 @@ export function armar_pedido_con_receptor(input: PedidoConReceptorInput): Pedido
   )
     return null;
   if (!condicion_iva_receptor_valida(input.condIvaReceptor)) return null;
+  const asoc = input.cbtesAsoc && input.cbtesAsoc.length > 0 ? { cbtesAsoc: input.cbtesAsoc } : {};
   if (input.docTipo === DOC_TIPO_CF) {
     if (input.docNro !== "0") return null;
     return {
@@ -269,6 +291,7 @@ export function armar_pedido_con_receptor(input: PedidoConReceptorInput): Pedido
       impNeto: input.totalCentavos,
       monId: MON_ID_PES,
       monCotiz: 1,
+      ...asoc,
     };
   }
   if (input.docTipo === DOC_TIPO_CUIT) {
@@ -287,6 +310,26 @@ export function armar_pedido_con_receptor(input: PedidoConReceptorInput): Pedido
       impNeto: input.totalCentavos,
       monId: MON_ID_PES,
       monCotiz: 1,
+      ...asoc,
+    };
+  }
+  if (input.docTipo === DOC_TIPO_DNI) {
+    if (!validar_dni(input.docNro)) return null;
+    return {
+      cbteTipo: input.cbteTipo,
+      ptoVta: input.ptoVta,
+      cbteDesde: input.cbteNro,
+      cbteHasta: input.cbteNro,
+      cbteFch: input.cbteFch,
+      concepto: CONCEPTO_PRODUCTOS,
+      docTipo: DOC_TIPO_DNI,
+      docNro: BigInt(input.docNro.replace(/\D/g, "")),
+      condIvaReceptor: input.condIvaReceptor,
+      impTotal: input.totalCentavos,
+      impNeto: input.totalCentavos,
+      monId: MON_ID_PES,
+      monCotiz: 1,
+      ...asoc,
     };
   }
   return null;
@@ -337,6 +380,7 @@ export interface PedidoB {
   readonly monId: typeof MON_ID_PES;
   readonly monCotiz: 1;
   readonly alicIva: ReadonlyArray<AlicIvaItem>;
+  readonly cbtesAsoc?: ReadonlyArray<CbtesAsoc> | undefined;
 }
 
 export interface PedidoBInput {
@@ -358,6 +402,7 @@ export interface PedidoBInput {
     | typeof CBTE_ND_B
     | typeof CBTE_ND_A
     | undefined;
+  readonly cbtesAsoc?: ReadonlyArray<CbtesAsoc> | undefined;
 }
 
 export function armar_pedido_b(input: PedidoBInput): PedidoB | null {
@@ -389,9 +434,13 @@ export function armar_pedido_b(input: PedidoBInput): PedidoB | null {
   } else if (input.docTipo === DOC_TIPO_CUIT) {
     if (!validar_cuit(input.docNro)) return null;
     docNro = BigInt(input.docNro.replace(/\D/g, ""));
+  } else if (input.docTipo === DOC_TIPO_DNI) {
+    if (!validar_dni(input.docNro)) return null;
+    docNro = BigInt(input.docNro.replace(/\D/g, ""));
   } else {
     return null;
   }
+  const asoc = input.cbtesAsoc && input.cbtesAsoc.length > 0 ? { cbtesAsoc: input.cbtesAsoc } : {};
   return {
     cbteTipo,
     ptoVta: input.ptoVta,
@@ -410,6 +459,7 @@ export function armar_pedido_b(input: PedidoBInput): PedidoB | null {
     monId: MON_ID_PES,
     monCotiz: 1,
     alicIva: [{ id: input.alicId, baseImpCentavos: input.impNetoCentavos, importeCentavos: input.impIvaCentavos }],
+    ...asoc,
   };
 }
 
@@ -425,6 +475,7 @@ export interface ConsultaEsperada {
 }
 
 export interface FiscalProvider {
+  readonly ambiente?: "homo" | "prod" | undefined;
   get_ta(): Promise<{ token: string; sign: string }>;
   ultimo_autorizado(cuit: string, ptoVta: number, cbteTipo: number): Promise<number>;
   autorizar_c(pedido: PedidoAutorizable, authCuit: string): Promise<{ cae: string; caeVto: string; raw: unknown }>;
@@ -433,5 +484,6 @@ export interface FiscalProvider {
     ptoVta: number,
     nro: number,
     esperado?: ConsultaEsperada,
+    authCuit?: string,
   ): Promise<{ existe: boolean; coincide: boolean; cae?: string }>;
 }

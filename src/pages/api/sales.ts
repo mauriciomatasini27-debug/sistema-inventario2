@@ -167,12 +167,19 @@ export const POST: APIRoute = async ({ request }) => {
               : "condición IVA receptor inválida";
         return { ok: false as const, error: msg };
       }
+      const condRec = b.fiscal_cond_iva_receptor;
       const receptorKind =
         b.fiscal_receptor_cuit === undefined
           ? "consumidor_final"
-          : b.fiscal_cond_iva_receptor === 1
+          : condRec === 1
             ? "responsable_inscripto"
-            : "monotributo";
+            : condRec === 6 || condRec === 13 || condRec === 16
+              ? "monotributo"
+              : condRec === 4 || condRec === 10 || condRec === 15
+                ? "exento"
+                : condRec === 7
+                  ? "no_categorizado"
+                  : "consumidor_final";
       const clase = determinar_clase(emisor, receptorKind, etapa as 1 | 2 | 3);
       if (receptor.ok && clase === null && !b.offline) {
         return { ok: false as const, error: "clase fiscal no soportada en el slice" };
@@ -220,12 +227,19 @@ export const POST: APIRoute = async ({ request }) => {
   });
   // FE-S7: emisor y etapa ya resueltos arriba para la puerta fiscal;
   // acá se recomputan receptor y clase para el doc fiscal (mismas funciones).
+  const condRec = b.fiscal_cond_iva_receptor;
   const receptorKind =
     b.fiscal_receptor_cuit === undefined
       ? "consumidor_final"
-      : b.fiscal_cond_iva_receptor === 1
+      : condRec === 1
         ? "responsable_inscripto"
-        : "monotributo";
+        : condRec === 6 || condRec === 13 || condRec === 16
+          ? "monotributo"
+          : condRec === 4 || condRec === 10 || condRec === 15
+            ? "exento"
+            : condRec === 7
+              ? "no_categorizado"
+              : "consumidor_final";
   const clase = determinar_clase(emisor, receptorKind, etapa as 1 | 2 | 3);
   // A exige CUIT: online sin clase rechaza; offline sin clase se vende igual
   // y queda en_espera_de_datos para completar datos (FE-S23).

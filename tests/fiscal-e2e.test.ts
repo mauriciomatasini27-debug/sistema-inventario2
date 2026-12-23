@@ -47,7 +47,7 @@ describe("fiscal E2E slice homo (ADR-0019)", () => {
     expect(r.doc.cae?.length).toBe(14);
     expect(r.doc.qr_payload?.startsWith("https://www.arca.gob.ar/fe/qr/?p=")).toBe(true);
     const payload = JSON.parse(Buffer.from(r.doc.qr_payload!.split("?p=")[1]!, "base64").toString("utf-8")) as Record<string, unknown>;
-    expect(payload["codAut"]).toBe(r.doc.cae);
+    expect(payload["codAut"]).toBe(Number(r.doc.cae));
     store.fiscalDocs.set(fkey, r.doc);
     store.fiscalLastNumber = r.lastNumber;
 

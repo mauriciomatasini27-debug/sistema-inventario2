@@ -326,6 +326,7 @@ export function crear_arca_provider(cfg: ArcaConfig, deps: DepsArca = {}): Fisca
   }
 
   return {
+    ambiente: cfg.ambiente,
     get_ta,
     async ultimo_autorizado(cuit: string, ptoVta: number, cbteTipo: number): Promise<number> {
       const ta = await get_ta();
@@ -350,6 +351,10 @@ export function crear_arca_provider(cfg: ArcaConfig, deps: DepsArca = {}): Fisca
           ? pedido.alicIva.map((a) => ({ id: a.id, baseImp: centavos_a_decimal(a.baseImpCentavos), importe: centavos_a_decimal(a.importeCentavos) }))
           : undefined;
       const detIva = esB && "impIVA" in pedido ? centavos_a_decimal(pedido.impIVA) : undefined;
+      const detAsoc =
+        pedido.cbtesAsoc && pedido.cbtesAsoc.length > 0
+          ? pedido.cbtesAsoc.map((c) => ({ tipo: c.tipo, ptoVta: c.ptoVta, nro: c.nro }))
+          : undefined;
       const detSolicitar = {
         concepto: pedido.concepto,
         docTipo: pedido.docTipo,
@@ -364,6 +369,7 @@ export function crear_arca_provider(cfg: ArcaConfig, deps: DepsArca = {}): Fisca
         monCotiz: pedido.monCotiz,
         condIvaReceptorId: pedido.condIvaReceptor,
         ...(detAlic !== undefined ? { alicIva: detAlic } : {}),
+        ...(detAsoc !== undefined ? { cbtesAsoc: detAsoc } : {}),
       };
       const pedidoAudit = pedido_a_auditoria(pedido);
       const r = (await medir_llamada_arca("FECAESolicitar", tenantId, pedidoAudit, () =>
@@ -372,7 +378,7 @@ export function crear_arca_provider(cfg: ArcaConfig, deps: DepsArca = {}): Fisca
       if (r.resultado !== "A") {
         const codigo = r.codigoRechazo ?? `resultado-${r.resultado}`;
         registrar_rechazo_arca(codigo);
-        throw new Error(`ARCA rechazo ${r.resultado}`);
+        throw new Error(`ARCA rechazo ${r.resultado} (${codigo})`);
       }
       return { cae: r.cae, caeVto: r.caeVto, raw: { resultado: r.resultado } };
     },
@@ -381,13 +387,15 @@ export function crear_arca_provider(cfg: ArcaConfig, deps: DepsArca = {}): Fisca
       ptoVta: number,
       nro: number,
       esperado?: ConsultaEsperada,
+      authCuit?: string,
     ): Promise<{ existe: boolean; coincide: boolean; cae?: string }> {
       const ta = await get_ta();
+      const cuitConsulta = authCuit ?? cfg.cuitProveedor;
       const d = await medir_llamada_arca(
         "FECompConsultar",
         tenantId,
-        { cbteTipo, ptoVta, nro },
-        () => feCon(cfg.ambiente, { ...ta, cuit: cfg.cuitProveedor }, cbteTipo, ptoVta, nro),
+        { cbteTipo, ptoVta, nro, cuit: cuitConsulta },
+        () => feCon(cfg.ambiente, { ...ta, cuit: cuitConsulta }, cbteTipo, ptoVta, nro),
       );
       if (!d) return { existe: false, coincide: false };
       // D5: coincide compara total, doc y fecha (FECompConsultar). Sin

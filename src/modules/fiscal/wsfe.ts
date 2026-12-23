@@ -1,5 +1,7 @@
 // WSAA loginCms + WSFEv1 por fetch + XML manual (Fase 0: fetch+XML, timeout 30 s).
 // Sin dependencia soap. Envelopes puros y testeables; el transporte es fino.
+import { constants } from "node:crypto";
+import https from "node:https";
 export const WSAA_URL: Record<"homo" | "prod", string> = {
   homo: "https://wsaahomo.afip.gov.ar/ws/services/LoginCms",
   prod: "https://wsaa.afip.gov.ar/ws/services/LoginCms",
@@ -14,21 +16,116 @@ const TIMEOUT_MS = 30_000;
 const WSFE_NS = "http://ar.gov.afip.dif.FEV1/";
 const WSAA_NS = "http://wsaa.view.sua.dvadac.desein.afip.gov";
 
+const NATIVE_FETCH = globalThis.fetch;
+
+const ARCA_HTTPS_AGENT = new https.Agent({
+  ciphers: "DEFAULT@SECLEVEL=0",
+  secureOptions: constants.SSL_OP_LEGACY_SERVER_CONNECT,
+  keepAlive: false,
+});
+
+function escapar_xml(s: string): string {
+  return s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
 function desescapar_xml(s: string): string {
   return s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 }
 
-async function post_xml(url: string, body: string, soapAction: string): Promise<string> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `"${soapAction}"` },
-    body,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+function post_xml_https(
+  url: string,
+  body: string,
+  soapAction: string,
+): Promise<{ ok: boolean; status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    if (target.protocol !== "https:") {
+      reject(new Error(`protocolo no soportado para ARCA: ${target.protocol}`));
+      return;
+    }
+    let settled = false;
+    const finish = (err: Error | null, value?: { ok: boolean; status: number; text: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else if (value) resolve(value);
+    };
+    const req = https.request(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port || 443,
+        path: `${target.pathname}${target.search}`,
+        method: "POST",
+        agent: ARCA_HTTPS_AGENT,
+        headers: {
+          "Content-Type": "text/xml; charset=utf-8",
+          SOAPAction: `"${soapAction}"`,
+          "Content-Length": Buffer.byteLength(body, "utf8"),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer | string) => {
+          chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+        });
+        res.on("error", (err) => finish(err instanceof Error ? err : new Error(String(err))));
+        res.on("end", () => {
+          const status = res.statusCode ?? 0;
+          finish(null, {
+            ok: status >= 200 && status < 300,
+            status,
+            text: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+        res.on("close", () => {
+          if (!res.complete) finish(new Error("conexion cerrada antes de completar respuesta"));
+        });
+      },
+    );
+    const timer = setTimeout(() => {
+      const err = new Error("timeout");
+      req.destroy(err);
+      finish(err);
+    }, TIMEOUT_MS);
+    req.on("error", (err) => finish(err instanceof Error ? err : new Error(String(err))));
+    req.write(body);
+    req.end();
   });
-  const text = await res.text();
-  if (!res.ok) {
+}
+
+async function post_xml(url: string, body: string, soapAction: string): Promise<string> {
+  let ok: boolean;
+  let status: number;
+  let text: string;
+  const usaFetchMock =
+    typeof globalThis.fetch === "function" &&
+    (globalThis.fetch !== NATIVE_FETCH || "mock" in globalThis.fetch);
+  if (usaFetchMock) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `"${soapAction}"` },
+      body,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    ok = res.ok;
+    status = res.status;
+    text = await res.text();
+  } else {
+    const res = await post_xml_https(url, body, soapAction);
+    ok = res.ok;
+    status = res.status;
+    text = res.text;
+  }
+  if (!ok) {
     const fault = /<faultstring>([^<]+)<\/faultstring>/i.exec(text)?.[1]?.trim();
-    throw new Error(fault ? `http ${res.status}: ${fault}` : `http ${res.status}`);
+    throw new Error(fault ? `http ${status}: ${fault}` : `http ${status}`);
   }
   return text;
 }
@@ -221,6 +318,14 @@ export interface AlicIvaDet {
   readonly importe: string;
 }
 
+export interface CbteAsocDet {
+  readonly tipo: number;
+  readonly ptoVta: number;
+  readonly nro: number;
+  readonly cuit?: string | undefined;
+  readonly cbteFch?: string | undefined;
+}
+
 export interface SolicitarDet {
   readonly concepto: number;
   readonly docTipo: number;
@@ -238,6 +343,7 @@ export interface SolicitarDet {
   readonly monCotiz: number;
   readonly condIvaReceptorId: number;
   readonly alicIva?: ReadonlyArray<AlicIvaDet> | undefined;
+  readonly cbtesAsoc?: ReadonlyArray<CbteAsocDet> | undefined;
 }
 
 function alic_iva_xml(alic: ReadonlyArray<AlicIvaDet>): string {
@@ -248,7 +354,21 @@ function alic_iva_xml(alic: ReadonlyArray<AlicIvaDet>): string {
   return `<Iva>${items}</Iva>`;
 }
 
+function cbtes_asoc_xml(asoc: ReadonlyArray<CbteAsocDet>): string {
+  if (asoc.length === 0) return "";
+  const items = asoc
+    .map(
+      (c) =>
+        `<CbteAsoc><Tipo>${c.tipo}</Tipo><PtoVta>${c.ptoVta}</PtoVta><Nro>${c.nro}</Nro>` +
+        `${c.cuit ? `<Cuit>${escapar_xml(c.cuit)}</Cuit>` : ""}` +
+        `${c.cbteFch ? `<CbteFch>${escapar_xml(c.cbteFch)}</CbteFch>` : ""}</CbteAsoc>`,
+    )
+    .join("");
+  return `<CbtesAsoc>${items}</CbtesAsoc>`;
+}
+
 export function solicitar_envelope(a: WsfeAuth, _cuit: string, ptoVta: number, cbteTipo: number, det: SolicitarDet): string {
+  const asocBlock = det.cbtesAsoc !== undefined && det.cbtesAsoc.length > 0 ? cbtes_asoc_xml(det.cbtesAsoc) : "";
   const ivaBlock = det.alicIva !== undefined && det.alicIva.length > 0 ? alic_iva_xml(det.alicIva) : "";
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
@@ -261,9 +381,9 @@ export function solicitar_envelope(a: WsfeAuth, _cuit: string, ptoVta: number, c
     `<CbteDesde>${det.cbteDesde}</CbteDesde><CbteHasta>${det.cbteHasta}</CbteHasta><CbteFch>${det.cbteFch}</CbteFch>` +
     `<ImpTotal>${det.impTotal}</ImpTotal><ImpTotConc>${det.impTotConc ?? "0.00"}</ImpTotConc><ImpNeto>${det.impNeto}</ImpNeto>` +
     `<ImpOpEx>${det.impOpEx ?? "0.00"}</ImpOpEx><ImpTrib>${det.impTrib ?? "0.00"}</ImpTrib><ImpIVA>${det.impIVA ?? "0.00"}</ImpIVA>` +
-    `<MonId>${det.monId}</MonId><MonCotiz>${det.monCotiz}</MonCotiz>` +
+    `<MonId>${escapar_xml(det.monId)}</MonId><MonCotiz>${det.monCotiz}</MonCotiz>` +
     `<CondicionIVAReceptorId>${det.condIvaReceptorId}</CondicionIVAReceptorId>` +
-    `${ivaBlock}` +
+    `${asocBlock}${ivaBlock}` +
     `</FECAEDetRequest></FeDetReq></FeCAEReq>` +
     `</FECAESolicitar></soapenv:Body></soapenv:Envelope>`
   );
@@ -289,9 +409,9 @@ export async function fe_solicitar(
   const parsed = parse_solicitar_response(xml);
   if (parsed) return parsed;
   const resultado = /<Resultado>([^<]+)<\/Resultado>/.exec(xml)?.[1];
-  if (resultado && resultado !== "A") {
-    const codigoRechazo = /<Code>(\d+)<\/Code>/.exec(xml)?.[1];
-    return { cae: "", caeVto: "", resultado, ...(codigoRechazo ? { codigoRechazo } : {}) };
+  const codigoRechazo = /<Code>(\d+)<\/Code>/.exec(xml)?.[1];
+  if ((resultado && resultado !== "A") || codigoRechazo) {
+    return { cae: "", caeVto: "", resultado: resultado ?? "R", ...(codigoRechazo ? { codigoRechazo } : {}) };
   }
   throw new Error("FECAESolicitar sin CAE");
 }

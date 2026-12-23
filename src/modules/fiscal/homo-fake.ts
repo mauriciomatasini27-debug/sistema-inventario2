@@ -26,6 +26,7 @@ export function crear_homo_fake(): FiscalProvider & { autorizados: Map<string, s
   const autorizados = new Map<string, string>();
   const detalles = new Map<string, Registro>();
   return {
+    ambiente: "homo" as const,
     autorizados,
     async get_ta() {
       return { token: "fake-token", sign: "fake-sign" };

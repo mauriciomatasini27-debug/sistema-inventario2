@@ -44,16 +44,45 @@ function qr_para(doc: StoredFiscalDoc, cuit: number, nro: number, total: bigint,
     importeCentavos: total,
     cae,
     tipoCmp: tipo,
+    docTipo: Number(doc.doc_tipo || "99"),
+    docNro: doc.doc_nro || "0",
   });
 }
 
-function representar(doc: StoredFiscalDoc, cae: string, caeVto: string | null, qr: string): StoredFiscalDoc {
+function representar(
+  doc: StoredFiscalDoc,
+  cae: string,
+  caeVto: string | null,
+  qr: string,
+  esProd: boolean,
+): StoredFiscalDoc {
   // Representación mínima: CAE + QR + marca de prueba + link token.
-  return { ...doc, estado: "autorizado", cae, cae_vto: caeVto, qr_payload: qr, marca: MARCA_PRUEBA, link_token: link_token() };
+  const { marca: _marcaPrevia, ...sinMarca } = doc;
+  return {
+    ...sinMarca,
+    estado: "autorizado",
+    cae,
+    cae_vto: caeVto,
+    qr_payload: qr,
+    ...(esProd ? {} : { marca: MARCA_PRUEBA }),
+    link_token: link_token(),
+  };
+}
+
+function cbtes_asoc_de(doc: StoredFiscalDoc) {
+  if (!doc.cbtes_asoc_tipo || !doc.cbtes_asoc_pto_vta || doc.cbtes_asoc_nro == null) return undefined;
+  const tipo = Number(doc.cbtes_asoc_tipo);
+  const ptoVta = Number(doc.cbtes_asoc_pto_vta);
+  const nro = doc.cbtes_asoc_nro;
+  if (!Number.isInteger(tipo) || tipo <= 0 || !Number.isInteger(ptoVta) || ptoVta <= 0 || !Number.isInteger(nro) || nro <= 0) {
+    return undefined;
+  }
+  return [{ tipo, ptoVta, nro }];
 }
 
 function armar_pedido(input: WorkerInput, nro: number): PedidoAutorizable | null {
   const cbteTipo = Number(input.doc.cbte_tipo || "11");
+  const cbtesAsoc = cbtes_asoc_de(input.doc);
   // FE-S12 (B/A) + FE-S14 (NC B/A) + FE-S16 (ND B/A): el pedido con IVA exige
   // neto + IVA que sumen el total. El doc guarda el desagregado al
   // vender/devolver; si falta (doc legacy) se deriva con 21%.
@@ -68,6 +97,7 @@ function armar_pedido(input: WorkerInput, nro: number): PedidoAutorizable | null
       docTipo: Number(input.doc.doc_tipo || "99"),
       docNro: input.doc.doc_nro || "0",
       condIvaReceptor: Number(input.doc.cond_iva_receptor || "5"),
+      ...(cbtesAsoc !== undefined ? { cbtesAsoc } : {}),
     };
     const meta = parsear_meta_fes12(input.doc.venta_leyenda);
     if (meta && meta.totalCobradoCentavos === input.totalCentavos) {
@@ -111,6 +141,7 @@ function armar_pedido(input: WorkerInput, nro: number): PedidoAutorizable | null
     docTipo: Number(input.doc.doc_tipo || "99"),
     docNro: input.doc.doc_nro || "0",
     condIvaReceptor: Number(input.doc.cond_iva_receptor || "5"),
+    ...(cbtesAsoc !== undefined ? { cbtesAsoc } : {}),
   });
 }
 
@@ -133,6 +164,8 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
   const ptoVta = Number(input.doc.pto_vta);
   const clave = clave_fiscal(input.cuit, input.doc.pto_vta, input.doc.cbte_tipo);
   const ahora = input.ahoraMs ?? Date.now();
+  const authCuit = String(input.cuit);
+  const esProd = input.provider.ambiente === "prod";
 
   // D5: si otro doc retiene la secuencia (respuesta_incierta), retroceder a
   // pendiente sin consumir número. Llamadas concurrentes misma clave deben
@@ -193,13 +226,19 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
   if (input.doc.cbte_nro != null && input.doc.ultimo_error_codigo === "timeout") {
     let consulta: { existe: boolean; coincide: boolean; cae?: string };
     try {
-      consulta = await input.provider.consultar(pedido.cbteTipo, ptoVta, nro, esperado);
+      consulta = await input.provider.consultar(pedido.cbteTipo, ptoVta, nro, esperado, authCuit);
     } catch {
       return { doc: programarReintento(enviando, input.doc.intentos ?? 0, ahora), lastNumber: input.lastNumber };
     }
     const decision = resolver_consulta(consulta.existe, consulta.coincide);
     if (decision.decision === "tomar-cae" && consulta.cae) {
-      const doc = representar(enviando, consulta.cae, null, qr_para(input.doc, input.cuit, nro, input.totalCentavos, consulta.cae, pedido.cbteTipo));
+      const doc = representar(
+        enviando,
+        consulta.cae,
+        null,
+        qr_para(input.doc, input.cuit, nro, input.totalCentavos, consulta.cae, pedido.cbteTipo),
+        esProd,
+      );
       liberar_en_vuelo(clave, input.doc.id);
       return { doc, lastNumber: Math.max(input.lastNumber, nro) };
     }
@@ -212,8 +251,14 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
   }
 
   try {
-    const r = await input.provider.autorizar_c(pedido, String(input.cuit));
-    const doc = representar(enviando, r.cae, r.caeVto, qr_para(input.doc, input.cuit, nro, input.totalCentavos, r.cae, pedido.cbteTipo));
+    const r = await input.provider.autorizar_c(pedido, authCuit);
+    const doc = representar(
+      enviando,
+      r.cae,
+      r.caeVto,
+      qr_para(input.doc, input.cuit, nro, input.totalCentavos, r.cae, pedido.cbteTipo),
+      esProd,
+    );
     liberar_en_vuelo(clave, input.doc.id);
     return { doc, lastNumber: Math.max(input.lastNumber, nro) };
   } catch (e) {
@@ -222,7 +267,7 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
     if (msg.includes("10016")) {
       let nro2 = nro;
       try {
-        const u = await input.provider.ultimo_autorizado(String(input.cuit), ptoVta, cbteTipo);
+        const u = await input.provider.ultimo_autorizado(authCuit, ptoVta, cbteTipo);
         if (Number.isInteger(u)) nro2 = siguiente_numero(Math.max(input.lastNumber, u));
       } catch {
         nro2 = nro;
@@ -236,12 +281,13 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
         };
       }
       try {
-        const r = await input.provider.autorizar_c(pedido2, String(input.cuit));
+        const r = await input.provider.autorizar_c(pedido2, authCuit);
         const doc = representar(
           { ...enviando, cbte_nro: nro2 },
           r.cae,
           r.caeVto,
           qr_para(input.doc, input.cuit, nro2, input.totalCentavos, r.cae, pedido2.cbteTipo),
+          esProd,
         );
         liberar_en_vuelo(clave, input.doc.id);
         return { doc, lastNumber: Math.max(input.lastNumber, nro2) };
@@ -262,7 +308,15 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
     }
     // Negocio (R: 10015/IVA receptor): no reintenta, bandeja con castellano.
     if (msg.includes("ARCA rechazo") || msg.includes("10015") || msg.includes("iva")) {
-      const codigo = msg.includes("10016") ? "10016" : msg.includes("iva") ? "iva-receptor" : "10015";
+      const codigoNum = /\b(\d{5})\b/.exec(msg)?.[1];
+      const codigo =
+        codigoNum === "10242" || codigoNum === "10243" || codigoNum === "10246" || msg.includes("iva")
+          ? (codigoNum ?? "iva-receptor")
+          : codigoNum === "10016"
+            ? "10016"
+            : codigoNum
+              ? codigoNum
+              : "10015";
       liberar_en_vuelo(clave, input.doc.id);
       return {
         doc: { ...enviando, estado: "rechazado", ultimo_error_codigo: codigo, motivo_castellano: texto_castellano(codigo) },
@@ -271,10 +325,16 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
     }
     // Timeout tras enviar → respuesta_incierta retenida → FECompConsultar con
     // total/doc/fecha antes de reenviar (D5). Nada se duplica.
-    const c = await input.provider.consultar(pedido.cbteTipo, Number(input.doc.pto_vta), nro, esperado);
+    const c = await input.provider.consultar(pedido.cbteTipo, Number(input.doc.pto_vta), nro, esperado, authCuit);
     const d = resolver_consulta(c.existe, c.coincide);
     if (d.decision === "tomar-cae" && c.cae) {
-      const doc = representar(enviando, c.cae, null, qr_para(input.doc, input.cuit, nro, input.totalCentavos, c.cae, pedido.cbteTipo));
+      const doc = representar(
+        enviando,
+        c.cae,
+        null,
+        qr_para(input.doc, input.cuit, nro, input.totalCentavos, c.cae, pedido.cbteTipo),
+        esProd,
+      );
       liberar_en_vuelo(clave, input.doc.id);
       return { doc, lastNumber: Math.max(input.lastNumber, nro) };
     }
@@ -286,13 +346,14 @@ export async function procesar_pendiente(input: WorkerInput): Promise<{ doc: Sto
       // viejo y el primero que coincide se toma en vez de reintentar.
       if (input.doc.cbte_nro === null || input.doc.cbte_nro === undefined) {
         for (let g = ultimo; g > input.lastNumber; g--) {
-          const gc = await input.provider.consultar(cbteTipo, ptoVta, g, esperado);
+          const gc = await input.provider.consultar(cbteTipo, ptoVta, g, esperado, authCuit);
           if (gc.existe && gc.coincide && gc.cae) {
             const doc = representar(
               { ...input.doc, cbte_nro: g, estado: "respuesta_incierta" },
               gc.cae,
               null,
               qr_para(input.doc, input.cuit, g, input.totalCentavos, gc.cae, cbteTipo),
+              esProd,
             );
             liberar_en_vuelo(clave, input.doc.id);
             return { doc, lastNumber: Math.max(input.lastNumber, g) };
@@ -340,8 +401,8 @@ export async function conciliarSerieDiaria(args: {
   for (let nro = args.ultimoLocal + 1; nro <= ultimoArca; nro += 1) {
     const esperado = args.esperadoPorNro.get(nro);
     const consulta = esperado
-      ? await args.provider.consultar(args.cbteTipo, args.ptoVta, nro, esperado)
-      : await args.provider.consultar(args.cbteTipo, args.ptoVta, nro);
+      ? await args.provider.consultar(args.cbteTipo, args.ptoVta, nro, esperado, args.cuit)
+      : await args.provider.consultar(args.cbteTipo, args.ptoVta, nro, undefined, args.cuit);
     if (!consulta.existe) {
       hallazgos.push({ nro, accion: "ausente" });
       continue;
