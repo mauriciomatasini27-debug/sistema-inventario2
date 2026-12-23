@@ -43,7 +43,7 @@ describe("fiscal slice mínimo", () => {
     const qr = armar_qr_payload({ fecha: "2026-10-10", cuit: 20933331726, ptoVta: 3, nroCmp: 125, importeCentavos: 266000n, cae: "12345678901234" });
     expect(qr.startsWith("https://www.arca.gob.ar/fe/qr/?p=")).toBe(true);
     const json = JSON.parse(Buffer.from(qr.split("?p=")[1]!, "base64").toString("utf-8"));
-    expect(json.codAut).toBe("12345678901234");
+    expect(json.codAut).toBe(12345678901234);
     expect(json.tipoCodAut).toBe("E");
   });
 

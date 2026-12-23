@@ -31,6 +31,7 @@ describe("fiscal A (FE-E2 etapa 3)", () => {
 
   it("clase: RI→RI etapa 3 es A, etapa 2 sigue null", () => {
     expect(determinar_clase("responsable_inscripto", "responsable_inscripto", 3)).toBe(1);
+    expect(determinar_clase("responsable_inscripto", "monotributo", 3)).toBe(1);
     expect(determinar_clase("responsable_inscripto", "responsable_inscripto", 2)).toBeNull();
     expect(determinar_clase("responsable_inscripto", "consumidor_final", 3)).toBe(6);
     expect(determinar_clase("monotributo", "responsable_inscripto", 3)).toBe(11);
@@ -87,12 +88,43 @@ describe("fiscal A (FE-E2 etapa 3)", () => {
     expect([...store.fiscalDocs.values()].at(-1)!.cbte_tipo).toBe("6");
   });
 
-  it("venta RI etapa 3 con CUIT no-RI online rechaza sin persistir", async () => {
+  it("venta RI etapa 3 con CUIT Monotributo crea pendiente A con IVA (RG 5003/5616)", async () => {
     const res = await POST(
-      req_venta("a-cuit-no-ri", 33, {
+      req_venta("a-cuit-mono", 33, {
         ...RI_ETAPA3,
         fiscal_receptor_cuit: "20-93333172-6",
         fiscal_cond_iva_receptor: 6,
+      }),
+    );
+    const json = (await res.json()) as Record<string, unknown>;
+    expect(res.status).toBe(201);
+    expect(json["fiscal_estado"]).toBe("pendiente");
+    const doc = [...store.fiscalDocs.values()].at(-1)!;
+    expect(doc.cbte_tipo).toBe("1");
+    expect(doc.doc_tipo).toBe("80");
+    expect(doc.cond_iva_receptor).toBe("6");
+  });
+
+  it("venta RI etapa 3 con CUIT Exento o CF emite Factura B y no A (RG 5616/5866)", async () => {
+    const res = await POST(
+      req_venta("b-cuit-exento", 37, {
+        ...RI_ETAPA3,
+        fiscal_receptor_cuit: "20-93333172-6",
+        fiscal_cond_iva_receptor: 4,
+      }),
+    );
+    expect(res.status).toBe(201);
+    const doc = [...store.fiscalDocs.values()].at(-1)!;
+    expect(doc.cbte_tipo).toBe("6");
+    expect(doc.cond_iva_receptor).toBe("4");
+  });
+
+  it("venta RI etapa 2 con CUIT RI online rechaza sin persistir", async () => {
+    const res = await POST(
+      req_venta("a-etapa2-online", 34, {
+        fiscal_emisor_condicion: "responsable_inscripto",
+        fiscal_emisor_etapa: 2,
+        ...CUIT_RI,
       }),
     );
     expect(res.status).toBe(422);
@@ -100,12 +132,12 @@ describe("fiscal A (FE-E2 etapa 3)", () => {
     expect(store.idempotency.size).toBe(0);
   });
 
-  it("venta RI etapa 3 con CUIT no-RI offline queda en espera", async () => {
+  it("venta RI etapa 2 con CUIT RI offline queda en espera", async () => {
     const res = await POST(
-      req_venta("a-off-espera", 34, {
-        ...RI_ETAPA3,
-        fiscal_receptor_cuit: "20-93333172-6",
-        fiscal_cond_iva_receptor: 6,
+      req_venta("a-off-espera", 35, {
+        fiscal_emisor_condicion: "responsable_inscripto",
+        fiscal_emisor_etapa: 2,
+        ...CUIT_RI,
         offline: true,
       }),
     );
@@ -116,7 +148,7 @@ describe("fiscal A (FE-E2 etapa 3)", () => {
   });
 
   it("venta RI etapa 3 offline con CUIT crea pendiente_de_sync A", async () => {
-    const res = await POST(req_venta("a-off", 35, { ...RI_ETAPA3, ...CUIT_RI, offline: true }));
+    const res = await POST(req_venta("a-off", 36, { ...RI_ETAPA3, ...CUIT_RI, offline: true }));
     const json = (await res.json()) as Record<string, unknown>;
     expect(res.status).toBe(201);
     expect(json["fiscal_estado"]).toBe("pendiente_de_sync");

@@ -254,10 +254,12 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
         .update(fiscalSequences)
         .set({ inFlightDocumentId: null })
         .where(
-          and(
-            eq(fiscalSequences.puntoVenta, clave.puntoVenta),
-            eq(fiscalSequences.cbteTipo, clave.cbteTipo),
-            eq(fiscalSequences.inFlightDocumentId, docId),
+          filtroSeq(
+            and(
+              eq(fiscalSequences.puntoVenta, clave.puntoVenta),
+              eq(fiscalSequences.cbteTipo, clave.cbteTipo),
+              eq(fiscalSequences.inFlightDocumentId, docId),
+            ),
           ),
         );
     });
@@ -270,19 +272,21 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
     const inciertas = await db
       .select({ id: fiscalDocuments.id })
       .from(fiscalDocuments)
-      .where(eq(fiscalDocuments.estado, "respuesta_incierta"));
+      .where(dondeTenant(fiscalDocuments.tenantId, eq(fiscalDocuments.estado, "respuesta_incierta")));
     for (const f of inciertas) ids.set(f.id, true);
     const retenidas = await db
       .select({ titular: fiscalSequences.inFlightDocumentId })
       .from(fiscalSequences)
-      .where(isNotNull(fiscalSequences.inFlightDocumentId));
+      .where(filtroSeq(isNotNull(fiscalSequences.inFlightDocumentId)));
     for (const f of retenidas) {
       if (f.titular !== null) ids.set(f.titular, true);
     }
     const difieren = await db
       .select({ id: fiscalDocuments.id })
       .from(fiscalDocuments)
-      .where(and(eq(fiscalDocuments.estado, "pendiente"), eq(fiscalDocuments.ultimoErrorCodigo, "difiere")));
+      .where(
+        dondeTenant(fiscalDocuments.tenantId, and(eq(fiscalDocuments.estado, "pendiente"), eq(fiscalDocuments.ultimoErrorCodigo, "difiere"))),
+      );
     for (const f of difieren) ids.set(f.id, true);
     for (const id of ids.keys()) {
       const doc = await leerFiscalDocPorId(db, id);
@@ -303,7 +307,7 @@ async function liberarSecuencia(tx: TxEmision, clave: SequenceKey): Promise<void
   await tx
     .update(fiscalSequences)
     .set({ inFlightDocumentId: null })
-    .where(and(eq(fiscalSequences.puntoVenta, clave.puntoVenta), eq(fiscalSequences.cbteTipo, clave.cbteTipo)));
+    .where(filtroSeq(and(eq(fiscalSequences.puntoVenta, clave.puntoVenta), eq(fiscalSequences.cbteTipo, clave.cbteTipo))));
 }
 
 function columnasDeDoc(doc: StoredFiscalDoc) {
@@ -471,19 +475,26 @@ export async function rehidratar_fiscal(
       const total = totalDe(doc);
       let consulta: { existe: boolean; coincide: boolean; cae?: string };
       try {
-        consulta = await ctx.provider.consultar(Number(doc.cbte_tipo), Number(doc.pto_vta), nro, {
-          docTipo: Number(doc.doc_tipo),
-          docNro: doc.doc_nro,
-          impTotalCentavos: total,
-          cbteFch: doc.cbte_fch,
-        });
+        consulta = await ctx.provider.consultar(
+          Number(doc.cbte_tipo),
+          Number(doc.pto_vta),
+          nro,
+          {
+            docTipo: Number(doc.doc_tipo),
+            docNro: doc.doc_nro,
+            impTotalCentavos: total,
+            cbteFch: doc.cbte_fch,
+          },
+          String(ctx.cuit),
+        );
       } catch {
         retenidos += 1;
         continue;
       }
       const decision = resolver_consulta(consulta.existe, consulta.coincide);
       if (decision.decision === "tomar-cae" && consulta.cae) {
-        const conciliado = representarConciliado(doc, ctx.cuit, total, nro, consulta.cae);
+        const esProd = ctx.provider.ambiente === "prod";
+        const conciliado = representarConciliado(doc, ctx.cuit, total, nro, consulta.cae, esProd);
         const salida = await puerto.store({ ...ctx, docId: doc.id }, { doc: conciliado, lastNumber: nro });
         if (salida.salida === "autorizado") resueltos += 1;
         else retenidos += 1;
@@ -511,6 +522,7 @@ function representarConciliado(
   total: bigint,
   nro: number,
   cae: string,
+  esProd: boolean,
 ): StoredFiscalDoc {
   const qr = armar_qr_payload({
     fecha: `${doc.cbte_fch.slice(0, 4)}-${doc.cbte_fch.slice(4, 6)}-${doc.cbte_fch.slice(6, 8)}`,
@@ -520,8 +532,19 @@ function representarConciliado(
     importeCentavos: total,
     cae,
     tipoCmp: Number(doc.cbte_tipo),
+    docTipo: Number(doc.doc_tipo || "99"),
+    docNro: doc.doc_nro || "0",
   });
-  return { ...doc, estado: "autorizado", cae, cae_vto: null, qr_payload: qr, marca: MARCA_PRUEBA, link_token: tokenLocal() };
+  const { marca: _marcaPrevia, ...sinMarca } = doc;
+  return {
+    ...sinMarca,
+    estado: "autorizado",
+    cae,
+    cae_vto: null,
+    qr_payload: qr,
+    ...(esProd ? {} : { marca: MARCA_PRUEBA }),
+    link_token: tokenLocal(),
+  };
 }
 
 export type MarcaNoFacturar =

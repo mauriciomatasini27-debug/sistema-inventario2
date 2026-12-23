@@ -4,11 +4,16 @@ export type AccionBandeja = "completar" | "reenviar" | "no_facturar" | "esperar"
 
 export function texto_castellano(codigo: string): string {
   switch (codigo) {
+    case "10005":
+      return "Rechazada: punto de venta no habilitado para Web Services en ARCA.";
     case "10015":
       return "Rechazada: dato inválido. Completá y reenviá.";
     case "10016":
       return "Rechazada: período o número. Resync hecho, reenviá.";
     case "iva-receptor":
+    case "10242":
+    case "10243":
+    case "10246":
       return "Rechazada: condición IVA del receptor inválida.";
     case "600":
     case "601":
@@ -24,9 +29,9 @@ export function texto_castellano(codigo: string): string {
 
 export function accion_para(codigo: string): AccionBandeja {
   const c = codigo;
-  if (c === "10015" || c === "iva-receptor") return "completar";
+  if (c === "10015" || c === "iva-receptor" || c === "10242" || c === "10243" || c === "10246") return "completar";
   if (c === "10016") return "reenviar";
-  if (c === "600" || c === "601" || c === "cert.expired") return "esperar";
+  if (c === "600" || c === "601" || c === "10005" || c === "cert.expired") return "esperar";
   if (c === "timeout" || c === "5xx" || c === "fedummy-caido") return "reenviar";
   return "completar";
 }
