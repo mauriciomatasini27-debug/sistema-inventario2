@@ -12,6 +12,7 @@ import { ofertaPaseArca } from "../../lib/panel-upsell.js";
 import { conTenant } from "../../lib/tenant-mode.js";
 import { control } from "../../lib/store.js";
 import { business } from "../../data/business.js";
+import { leerVarEntorno } from "../../lib/env.js";
 
 export const prerender = false;
 
@@ -29,6 +30,9 @@ const harness = import.meta.env.DEV && Astro.url.searchParams.get("data") === "w
 
 // P10-110 [fiscal]: fuera de Plan Pro activo, ARCA muestra la oferta de pase.
 let ofertaArca: ReturnType<typeof ofertaPaseArca> | null = null;
+const comercioArca = control.tenants.get(acceso.tenantId)?.nombreComercio ?? "mi comercio";
+const cuitModoOps = leerVarEntorno("ARCA_CUIT_PROVEEDOR").replace(/\D/g, "") || null;
+const ambienteArca: "homo" | "prod" = leerVarEntorno("ARCA_AMBIENTE") === "prod" ? "prod" : "homo";
 if (seccion === "arca") {
   const tenantId = acceso.tenantId;
   ofertaArca = await conTenant(tenantId, async () => {
@@ -37,7 +41,7 @@ if (seccion === "arca") {
     const activa = await leerSuscripcionActiva(tenantId);
     const plan = (await leerCatalogo()).find((p) => p.id === activa?.planId);
     return ofertaPaseArca({
-      comercio: control.tenants.get(tenantId)?.nombreComercio ?? "mi comercio",
+      comercio: comercioArca,
       planActual: plan?.nombre ?? null,
       whatsapp: business.contacto.wa,
       enPrueba: activa?.estadoCobro === "prueba",
@@ -54,7 +58,7 @@ const segmentos = [
 const SUBTITULO_POR_SECCION: Record<"plan" | "usuarios" | "arca", string> = {
   plan: "Tu plan, cuándo se renueva y los cupos del mes.",
   usuarios: "Invitá a alguien del local. Entra con su cuenta de Google.",
-  arca: "Delegación con el proveedor fiscal.",
+  arca: "Conectá tu comercio con ARCA en 3 pasos para emitir facturas electrónicas.",
 };
 
 const subtitulo = SUBTITULO_POR_SECCION[seccion];
@@ -64,7 +68,7 @@ const subtitulo = SUBTITULO_POR_SECCION[seccion];
   <TituloColapsable titulo="Ajustes" subtitulo={subtitulo} tituloCompacto="Ajustes" />
   <div class="ajustes-contenido" data-harness={harness}>
     <SegmentedControl etiquetaAria="Secciones de ajustes" items={segmentos} valorActivo={seccion} />
-    {seccion === "usuarios" ? <AjustesUsuarios /> : seccion === "arca" ? (ofertaArca ? <AjustesArcaPaseAPro oferta={ofertaArca} /> : <AjustesArca />) : <AjustesPlan />}
+    {seccion === "usuarios" ? <AjustesUsuarios /> : seccion === "arca" ? (ofertaArca ? <AjustesArcaPaseAPro oferta={ofertaArca} /> : <AjustesArca comercio={comercioArca} cuitModoOps={cuitModoOps} ambiente={ambienteArca} />) : <AjustesPlan />}
   </div>
 </PanelShell>
 

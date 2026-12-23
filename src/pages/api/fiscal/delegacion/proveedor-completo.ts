@@ -60,7 +60,7 @@ export const POST: APIRoute = async ({ request }) => {
   const provider = cfg ? crear_arca_provider(cfg) : crear_homo_fake();
   const ta = await provider.get_ta();
   const { wizard, prueba } = await completar_tarea_proveedor_y_probar(base, probar_delegacion, {
-    ambiente: "homo",
+    ambiente: cfg?.ambiente ?? "homo",
     auth: { ...ta, cuit },
     ptoVta,
     cbteTipo,

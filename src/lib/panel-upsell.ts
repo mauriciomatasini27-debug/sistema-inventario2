@@ -274,8 +274,8 @@ export function ofertaPaseArca(args: {
       ? "Activá tu abono Plan Plus para emitir con ARCA"
       : "Facturación ARCA está incluida en Plan Plus",
     texto: args.enPrueba
-      ? "Durante la prueba gratis la emisión fiscal está desactivada. Activá el abono Plan Plus pago (o Pro) desde tu plan para dejarla lista junto con tu contador."
-      : "Con Plan Plus pago (o Pro) podés emitir facturas electrónicas con ARCA. No está disponible durante la prueba gratis y, al activarlo, la dejamos lista junto con tu contador antes de emitir en vivo.",
+      ? "Durante la prueba gratis la emisión fiscal está desactivada. Activá el abono Plan Plus pago (o Pro) desde tu plan para conectarlo con ARCA vos mismo o con tu contador."
+      : "Con Plan Plus pago (o Pro) podés emitir facturas electrónicas con ARCA. No está disponible durante la prueba gratis y, al activarlo, la conectás en 3 pasos vos mismo (o con ayuda de tu contador).",
     whatsappHref: `${args.whatsapp}?text=${encodeURIComponent(mensaje)}`,
     planHref: "/panel/ajustes?seccion=plan",
   };

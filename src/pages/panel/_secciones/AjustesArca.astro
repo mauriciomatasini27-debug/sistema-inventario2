@@ -1,57 +1,453 @@
 ---
 import HojaModal from "../../../components/ui/HojaModal.astro";
+import {
+  etiquetaAmbienteArca,
+  formatearCuit,
+  hrefWhatsappContadorArca,
+  type AmbienteArca,
+} from "../../../lib/arca-onboarding.js";
+
+interface Props {
+  comercio?: string;
+  cuitModoOps?: string | null;
+  ambiente?: AmbienteArca;
+}
+
+const { comercio = "mi comercio", cuitModoOps = null, ambiente = "homo" } = Astro.props;
+const cuitModoOpsFormateado = cuitModoOps ? formatearCuit(cuitModoOps) : null;
+const waContadorHrefInicial = hrefWhatsappContadorArca({ comercio, cuitModoOps });
+const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
 ---
-  <section class="card card-ember card-ember--ambar" id="fiscal-delegacion">
-    <h2>Estado de la delegación</h2>
-    <p class="estado" id="delegacion-mensaje" role="status">Cargando…</p>
+  <section
+    class="card card-ember card-ember--ambar arca-resumen"
+    id="fiscal-delegacion"
+    data-comercio={comercio}
+    data-cuit-modoops={cuitModoOps ?? ""}
+    data-ambiente={ambiente}
+  >
+    <div class="arca-encabezado">
+      <h2>Facturación electrónica con ARCA</h2>
+      <div class="arca-pills">
+        <span class={`arca-pill ${ambiente === "prod" ? "estado-ok" : "estado-pendiente"}`} id="arca-ambiente-pill">
+          {etiquetaAmbiente}
+        </span>
+        <span class="arca-pill estado-pendiente" id="delegacion-badge">Cargando…</span>
+      </div>
+    </div>
+    <p class="estado" id="delegacion-mensaje" role="status">Cargando estado de tu conexión con ARCA…</p>
     <p class="nota" id="delegacion-detalle" hidden></p>
     <p class="aviso" id="delegacion-aviso" hidden role="alert"></p>
 
-    <div id="delegacion-acciones" hidden>
-      <button type="button" class="btn-primario" id="btn-ya-lo-hice">Ya lo hice en ARCA</button>
+    <ol class="arca-progreso" aria-label="Pasos para activar ARCA">
+      <li class="arca-progreso-item" data-indicador-paso="1">
+        <span class="arca-num tnum">1</span>
+        <span>Autorizar en ARCA</span>
+      </li>
+      <li class="arca-progreso-item" data-indicador-paso="2">
+        <span class="arca-num tnum">2</span>
+        <span>Punto de Venta</span>
+      </li>
+      <li class="arca-progreso-item" data-indicador-paso="3">
+        <span class="arca-num tnum">3</span>
+        <span>Datos y emisión</span>
+      </li>
+    </ol>
+  </section>
+
+  <section class="card arca-paso" id="paso-arca-1" data-paso="1">
+    <div class="arca-paso-head">
+      <span class="arca-paso-etiqueta tnum">Paso 1 de 3</span>
+      <h3>Autorizá a ModoOps en ARCA</h3>
+    </div>
+    <p class="nota">
+      Lo podés hacer vos en 2 minutos con tu Clave Fiscal desde <strong>arca.gob.ar</strong> autorizando el servicio
+      <strong>Facturación Electrónica (wsfe)</strong> al CUIT de ModoOps.
+    </p>
+
+    <div class="arca-cuit-box">
+      <div>
+        <span class="arca-cuit-label">CUIT de ModoOps a autorizar</span>
+        <strong class="arca-cuit-valor tnum" id="modoops-cuit-texto">
+          {cuitModoOpsFormateado ?? "Pendiente de configuración en el servidor"}
+        </strong>
+      </div>
+      {cuitModoOpsFormateado && (
+        <button type="button" class="btn-secundario" id="btn-copiar-cuit" data-cuit={cuitModoOps}>
+          Copiar CUIT
+        </button>
+      )}
     </div>
 
-    <div id="delegacion-activa" hidden>
-      <h3>Primera factura</h3>
-      <p class="nota">Elegí cómo querés probar la emisión cuando activemos tu delegación.</p>
+    <details class="arca-guia">
+      <summary>Cómo hacerlo vos en ARCA (4 pasos)</summary>
+      <ol class="arca-lista-pasos">
+        <li>Ingresá con tu Clave Fiscal en <strong>arca.gob.ar</strong> y abrí <strong>Administrador de Relaciones de Clave Fiscal</strong>.</li>
+        <li>Tocá <strong>Nueva Relación</strong> → <strong>Buscar</strong> → <strong>ARCA</strong> → <strong>WebServices</strong> → <strong>Facturación Electrónica</strong>.</li>
+        <li>En <strong>Representante</strong>, tocá <strong>Buscar</strong>, pegá el CUIT de ModoOps y confirmá.</li>
+        <li>Volvé acá y tocá <strong>Ya lo autoricé en ARCA</strong>.</li>
+      </ol>
+    </details>
+
+    <div id="delegacion-acciones" class="botones" hidden>
+      <button type="button" class="btn-primario" id="btn-ya-lo-hice">Ya lo autoricé en ARCA</button>
+    </div>
+
+    <div class="arca-contador-atajo">
+      <span class="nota">¿Preferís que lo haga tu contador?</span>
+      <a
+        class="btn-secundario arca-link-btn"
+        id="btn-wa-contador"
+        href={waContadorHrefInicial}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Mandar instrucciones por WhatsApp
+      </a>
+    </div>
+  </section>
+
+  <section class="card arca-paso" id="paso-arca-2" data-paso="2">
+    <div class="arca-paso-head">
+      <span class="arca-paso-etiqueta tnum">Paso 2 de 3</span>
+      <h3>Creá o verificá tu Punto de Venta Web Service</h3>
+    </div>
+    <p class="nota">
+      En ARCA necesitás un Punto de Venta habilitado para <strong>Web Service</strong> (lo creás vos en 2 minutos con tu Clave Fiscal).
+      Ingresá tu CUIT y el número de Punto de Venta para comprobar si ARCA ya responde.
+    </p>
+
+    <details class="arca-guia">
+      <summary>Cómo crear el Punto de Venta en ARCA (4 pasos)</summary>
+      <ol class="arca-lista-pasos">
+        <li>En <strong>arca.gob.ar</strong> abrí <strong>Administración de Puntos de Venta y Domicilios</strong> → elegí tu comercio → <strong>A/B/M de Puntos de Venta</strong>.</li>
+        <li>Tocá <strong>Agregar</strong>, elegí el siguiente número libre y poné un nombre de fantasía (ej: <em>ModoOps</em>).</li>
+        <li>En <strong>Sistema</strong>, elegí <strong>Factura Electrónica - Monotributo - Web Services</strong> (o <strong>RECE para aplicativo y Web Services</strong> si sos Responsable Inscripto).</li>
+        <li>Guardá, escribí ese número acá abajo y tocá <strong>Probar conexión con ARCA</strong>.</li>
+      </ol>
+    </details>
+
+    <div class="arca-grid-dos">
+      <label class="arca-campo">CUIT de tu comercio
+        <input id="prueba-cuit" class="tnum" type="text" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="20-12345678-9" />
+      </label>
+      <label class="arca-campo">Número de Punto de Venta
+        <input id="prueba-pto-vta" class="tnum" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="Ej: 4" />
+      </label>
+    </div>
+
+    <div class="botones">
+      <button type="button" class="btn-primario" id="btn-probar-conexion">Probar conexión con ARCA</button>
+    </div>
+    <p class="nota" id="prueba-conexion-resultado" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card arca-paso" id="paso-arca-3" data-paso="3">
+    <div class="arca-paso-head">
+      <span class="arca-paso-etiqueta tnum">Paso 3 de 3</span>
+      <h3>Confirmá tus datos fiscales y empezá a emitir</h3>
+    </div>
+    <p class="nota">
+      Estos datos aparecen en el encabezado de tus facturas electrónicas ({etiquetaAmbiente.toLowerCase()}).
+    </p>
+
+    <form id="datos-fiscales-form" class="arca-form" novalidate>
+      <div class="arca-grid-dos">
+        <label>CUIT del comercio
+          <input id="df-cuit" class="tnum" name="cuit" type="text" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="20-12345678-9" aria-describedby="datos-fiscales-error" />
+        </label>
+        <label>Condición frente al IVA
+          <select id="df-condicion-iva" name="condicion_iva">
+            <option value="monotributo">Monotributo</option>
+            <option value="responsable_inscripto">Responsable Inscripto</option>
+            <option value="exento">IVA Exento</option>
+          </select>
+        </label>
+      </div>
+
+      <label>Razón social o nombre y apellido
+        <input id="df-razon-social" name="razon_social" type="text" maxlength="200" placeholder="Ej: Kiosco Sol de Juan Pérez" />
+      </label>
+
+      <label>Domicilio comercial
+        <input id="df-domicilio" name="domicilio" type="text" maxlength="300" placeholder="Ej: Av. Belgrano 450, Alta Gracia" />
+      </label>
+
+      <div class="arca-grid-tres">
+        <label>Punto de Venta
+          <input id="df-pto-vta" class="tnum" name="pto_vta" type="text" inputmode="numeric" maxlength="5" placeholder="Ej: 4" />
+        </label>
+        <label>Inicio de actividades
+          <input id="df-inicio" class="tnum" name="inicio_actividades" type="date" />
+        </label>
+        <label>Ingresos Brutos (opcional)
+          <input id="df-iibb" class="tnum" name="iibb" type="text" maxlength="32" placeholder="Número IIBB" />
+        </label>
+      </div>
+
+      <label>Cuándo emitir factura al cobrar
+        <select id="df-modo" name="modo">
+          <option value="automatico">Automático en cada venta</option>
+          <option value="manual">Manual (elegís en cada venta)</option>
+          <option value="desactivado">Pausado por ahora</option>
+        </select>
+      </label>
+
+      <p class="error-campo" id="datos-fiscales-error" role="alert" aria-live="polite"></p>
       <div class="botones">
-        <button type="button" class="btn-secundario" data-modo="cae" aria-pressed="false">Primera venta con CAE</button>
-        <button type="button" class="btn-secundario" data-modo="prueba_nc" aria-pressed="false">Venta de prueba + nota de crédito</button>
+        <button type="submit" class="btn-primario" id="btn-guardar-datos-fiscales">Guardar datos fiscales</button>
+      </div>
+    </form>
+
+    <div id="delegacion-activa" class="arca-primera-factura" hidden>
+      <h4>Cómo querés hacer tu primera factura</h4>
+      <p class="nota">Tu conexión con ARCA está activa. Elegí cómo preferís estrenar la emisión.</p>
+      <div class="botones">
+        <button type="button" class="btn-secundario" data-modo="cae" aria-pressed="false">Emitir directo en la primera venta</button>
+        <button type="button" class="btn-secundario" data-modo="prueba_nc" aria-pressed="false">Hacer venta de prueba + nota de crédito</button>
       </div>
       <p class="nota" id="modo-elegido" aria-live="polite"></p>
     </div>
   </section>
 
-  <HojaModal id="hoja-cuit" titulo="Confirmar CUIT en ARCA">
+  <HojaModal id="hoja-cuit" titulo="Confirmar autorización en ARCA">
     <form id="cuit-form" class="arca-form" novalidate>
-      <label>CUIT del comercio (solo dígitos)
-        <input id="cuit" class="tnum" name="cuit" type="text" inputmode="numeric" autocomplete="off" maxlength="11" aria-describedby="cuit-error" />
+      <p class="nota">Ingresá el CUIT de tu comercio para dejar registrada tu autorización y pasar a verificar el Punto de Venta.</p>
+      <label>CUIT del comercio (11 dígitos)
+        <input id="cuit" class="tnum" name="cuit" type="text" inputmode="numeric" autocomplete="off" maxlength="13" aria-describedby="cuit-error" />
       </label>
       <p class="error-campo" id="cuit-error" aria-live="polite"></p>
-      <button type="submit" class="btn-primario">Confirmar delegación</button>
+      <button type="submit" class="btn-primario">Confirmar autorización</button>
     </form>
   </HojaModal>
 
 <style>
-  .nota { color: var(--tema-texto-suave); font-size: 14px; }
-  .aviso { color: var(--estado-aviso); font-weight: 600; }
-  .botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .nota { color: var(--tema-texto-suave); font-size: 14px; line-height: 1.45; }
+  .aviso { color: var(--estado-aviso); font-weight: 600; font-size: 14px; }
+  .arca-encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .arca-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .arca-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .arca-progreso {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
+  }
+  .arca-progreso-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--tema-linea);
+    font-size: 13px;
+    color: var(--tema-texto-suave);
+  }
+  .arca-progreso-item[data-estado="actual"] {
+    border-color: var(--tema-acento);
+    background: var(--estado-pendiente-tint);
+    color: var(--estado-pendiente);
+    font-weight: 600;
+  }
+  .arca-progreso-item[data-estado="hecho"] {
+    border-color: var(--estado-ok);
+    background: var(--estado-ok-tint);
+    color: var(--estado-ok);
+    font-weight: 600;
+  }
+  .arca-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .arca-paso { display: flex; flex-direction: column; gap: 10px; }
+  .arca-paso[data-estado="actual"] { border-color: var(--tema-acento); }
+  .arca-paso-head { display: flex; flex-direction: column; gap: 2px; }
+  .arca-paso-etiqueta {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tema-texto-suave);
+  }
+  .arca-cuit-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--tema-fondo);
+    border: 1px solid var(--tema-linea);
+  }
+  .arca-cuit-label { display: block; font-size: 12px; color: var(--tema-texto-suave); }
+  .arca-cuit-valor { font-size: 18px; letter-spacing: 0.02em; }
+  .arca-guia {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-fondo);
+    font-size: 14px;
+  }
+  .arca-guia summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--tema-acento);
+  }
+  .arca-lista-pasos {
+    margin: 10px 0 2px;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--tema-texto);
+    line-height: 1.45;
+  }
+  .arca-contador-atajo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--tema-linea);
+  }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .arca-link-btn { text-decoration: none; display: inline-flex; align-items: center; }
   .botones [aria-pressed="true"] {
     border-color: var(--tema-acento);
     background: var(--estado-pendiente-tint);
     color: var(--estado-pendiente);
   }
   .arca-form { display: flex; flex-direction: column; gap: 12px; }
-  .arca-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .arca-form label,
+  .arca-campo { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .arca-grid-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .arca-grid-tres { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .arca-primera-factura {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--tema-linea);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .arca-primera-factura h4 { margin: 0; font-size: 15px; }
+  .error-campo { color: var(--estado-peligro); font-size: 13px; margin: 0; }
+  @media (max-width: 640px) {
+    .arca-progreso { grid-template-columns: 1fr; }
+  }
 </style>
 
 <script>
   import { toast } from "sonner";
   import { conectarHojaModal } from "../../../lib/hoja-modal.js";
+  import {
+    etiquetaEstadoDelegacion,
+    formatearCuit,
+    hrefWhatsappContadorArca,
+    pasoActualOnboardingArca,
+  } from "../../../lib/arca-onboarding.js";
+  import type { DelegacionEstado } from "../../../modules/fiscal/wizard.js";
 
-  const $ = (id) => document.getElementById(id);
+  const $ = (id: string) => document.getElementById(id);
+  const resumenEl = $("fiscal-delegacion");
+  const comercio = resumenEl?.dataset.comercio ?? "mi comercio";
+  const cuitModoOps = resumenEl?.dataset.cuitModoops || null;
   const hojaCuit = conectarHojaModal($("hoja-cuit") as HTMLDialogElement);
   let modoActual: string | null = null;
+  let cuitGuardado = "";
+  let ptoVtaGuardado = "";
+
+  function actualizarLinkWhatsapp() {
+    const enlace = $("btn-wa-contador") as HTMLAnchorElement | null;
+    if (!enlace) return;
+    enlace.href = hrefWhatsappContadorArca({
+      comercio,
+      cuitModoOps,
+      cuitComercio: cuitGuardado || null,
+      puntoVenta: ptoVtaGuardado || null,
+    });
+  }
+
+  function pintarPasos(delegacion: DelegacionEstado) {
+    const pasoActual = pasoActualOnboardingArca({ delegacion });
+    for (const n of [1, 2, 3] as const) {
+      const estado = n < pasoActual ? "hecho" : n === pasoActual ? "actual" : "pendiente";
+      document.querySelector(`[data-indicador-paso="${n}"]`)?.setAttribute("data-estado", estado);
+      document.querySelector(`[data-paso="${n}"]`)?.setAttribute("data-estado", estado);
+    }
+    const badge = $("delegacion-badge");
+    if (badge) {
+      badge.textContent = etiquetaEstadoDelegacion(delegacion);
+      badge.className = `arca-pill ${
+        delegacion === "activa"
+          ? "estado-ok"
+          : delegacion === "revocada"
+            ? "estado-aviso"
+            : "estado-pendiente"
+      }`;
+    }
+  }
+
+  async function cargarDatosFiscales() {
+    const res = await fetch("/api/fiscal/settings");
+    if (!res.ok) return;
+    const s = await res.json();
+    const cuit = typeof s.cuit === "string" ? s.cuit : "";
+    const pto = typeof s.pto_vta === "string" ? s.pto_vta : "";
+    if (cuit) {
+      cuitGuardado = cuit;
+      const formateado = formatearCuit(cuit);
+      const inputCuitModal = $("cuit") as HTMLInputElement | null;
+      const inputCuitPrueba = $("prueba-cuit") as HTMLInputElement | null;
+      const inputCuitDf = $("df-cuit") as HTMLInputElement | null;
+      if (inputCuitModal && !inputCuitModal.value) inputCuitModal.value = formateado;
+      if (inputCuitPrueba && !inputCuitPrueba.value) inputCuitPrueba.value = formateado;
+      if (inputCuitDf) inputCuitDf.value = formateado;
+    }
+    if (pto) {
+      ptoVtaGuardado = pto;
+      const inputPtoPrueba = $("prueba-pto-vta") as HTMLInputElement | null;
+      const inputPtoDf = $("df-pto-vta") as HTMLInputElement | null;
+      if (inputPtoPrueba && !inputPtoPrueba.value) inputPtoPrueba.value = pto;
+      if (inputPtoDf) inputPtoDf.value = pto;
+    }
+    const razon = $("df-razon-social") as HTMLInputElement | null;
+    if (razon && typeof s.razon_social === "string") razon.value = s.razon_social;
+    const dom = $("df-domicilio") as HTMLInputElement | null;
+    if (dom && typeof s.domicilio === "string") dom.value = s.domicilio;
+    const cond = $("df-condicion-iva") as HTMLSelectElement | null;
+    if (cond && typeof s.condicion_iva === "string") cond.value = s.condicion_iva;
+    const ini = $("df-inicio") as HTMLInputElement | null;
+    if (ini && typeof s.inicio_actividades === "string") ini.value = s.inicio_actividades;
+    const iibb = $("df-iibb") as HTMLInputElement | null;
+    if (iibb && typeof s.iibb === "string") iibb.value = s.iibb;
+    const modo = $("df-modo") as HTMLSelectElement | null;
+    if (modo && typeof s.modo === "string") modo.value = s.modo;
+    actualizarLinkWhatsapp();
+  }
 
   async function cargar() {
     const res = await fetch("/api/fiscal/wizard");
@@ -60,22 +456,31 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       return;
     }
     const w = await res.json();
+    const delegacion = (w.delegacion ?? "pendiente") as DelegacionEstado;
+    pintarPasos(delegacion);
+
     const msg = $("delegacion-mensaje");
     if (msg) msg.textContent = w.mensaje_dueno ?? "Sin datos";
     const det = $("delegacion-detalle");
     if (det) {
       det.hidden = false;
-      det.textContent = `Estado: ${w.delegacion}${w.cola_pausada ? " · cola pausada" : ""}`;
+      det.textContent = `Estado actual: ${etiquetaEstadoDelegacion(delegacion)}${w.cola_pausada ? " · emisión pausada" : ""}`;
     }
     const aviso = $("delegacion-aviso");
-    if (aviso && w.aviso_revocacion) {
-      aviso.hidden = false;
-      aviso.textContent = w.aviso_revocacion;
+    if (aviso) {
+      if (w.aviso_revocacion) {
+        aviso.hidden = false;
+        aviso.textContent = w.aviso_revocacion;
+      } else {
+        aviso.hidden = true;
+      }
     }
     const acciones = $("delegacion-acciones");
-    if (acciones) acciones.hidden = w.delegacion !== "pendiente" && w.delegacion !== "pendiente_proveedor";
+    if (acciones) {
+      acciones.hidden = delegacion !== "pendiente" && delegacion !== "pendiente_proveedor" && delegacion !== "revocada";
+    }
     const activa = $("delegacion-activa");
-    if (activa) activa.hidden = w.delegacion !== "activa";
+    if (activa) activa.hidden = delegacion !== "activa";
     const modo = $("modo-elegido");
     modoActual = w.modo_primera_factura ?? null;
     document.querySelectorAll<HTMLElement>("[data-modo]").forEach((btn) => {
@@ -84,10 +489,22 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     if (modo && modoActual) {
       modo.textContent =
         modoActual === "cae"
-          ? "Modo elegido: primera venta con CAE."
-          : "Modo elegido: venta de prueba con nota de crédito inmediata.";
+          ? "Preferencia guardada: emitir directo en tu primera venta."
+          : "Preferencia guardada: hacer venta de prueba con nota de crédito inmediata.";
     }
   }
+
+  $("btn-copiar-cuit")?.addEventListener("click", async () => {
+    const btn = $("btn-copiar-cuit");
+    const valor = btn?.getAttribute("data-cuit") ?? "";
+    if (!valor) return;
+    try {
+      await navigator.clipboard.writeText(formatearCuit(valor));
+      toast.success("CUIT de ModoOps copiado.");
+    } catch {
+      toast.error("No pudimos copiar al portapapeles. Copialo manualmente.");
+    }
+  });
 
   $("btn-ya-lo-hice")?.addEventListener("click", () => hojaCuit.abrir());
 
@@ -96,11 +513,11 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     const input = $("cuit") as HTMLInputElement;
     const error = $("cuit-error");
     const cuit = input.value.replace(/\D/g, "");
-    error.textContent = "";
+    if (error) error.textContent = "";
     input.setAttribute("aria-invalid", "false");
     if (cuit.length !== 11) {
       input.setAttribute("aria-invalid", "true");
-      error.textContent = "El CUIT tiene que tener 11 dígitos.";
+      if (error) error.textContent = "El CUIT tiene que tener 11 dígitos.";
       input.focus();
       return;
     }
@@ -112,13 +529,174 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     const data = await res.json();
     if (!res.ok) {
       input.setAttribute("aria-invalid", "true");
-      error.textContent = data.error ?? "No se pudo confirmar el CUIT.";
+      if (error) error.textContent = data.error ?? "No se pudo confirmar el CUIT.";
       toast.error(data.error ?? "No se pudo confirmar");
       return;
     }
+    cuitGuardado = cuit;
+    const inputCuitPrueba = $("prueba-cuit") as HTMLInputElement | null;
+    const inputCuitDf = $("df-cuit") as HTMLInputElement | null;
+    if (inputCuitPrueba && !inputCuitPrueba.value) inputCuitPrueba.value = formatearCuit(cuit);
+    if (inputCuitDf && !inputCuitDf.value) inputCuitDf.value = formatearCuit(cuit);
+    actualizarLinkWhatsapp();
     hojaCuit.cerrar("programatico");
-    toast.success(data.mensaje_dueno ?? "Esperando confirmación del proveedor");
+    toast.success(data.mensaje_dueno ?? "Autorización registrada. Ahora probá tu Punto de Venta.");
     await cargar();
+  });
+
+  $("btn-probar-conexion")?.addEventListener("click", async () => {
+    const btn = $("btn-probar-conexion") as HTMLButtonElement | null;
+    const inputCuit = $("prueba-cuit") as HTMLInputElement | null;
+    const inputPto = $("prueba-pto-vta") as HTMLInputElement | null;
+    const salida = $("prueba-conexion-resultado");
+    const cuit = (inputCuit?.value ?? "").replace(/\D/g, "");
+    const ptoTexto = (inputPto?.value ?? "").replace(/\D/g, "");
+    const ptoNum = Number(ptoTexto);
+
+    if (cuit.length !== 11) {
+      inputCuit?.setAttribute("aria-invalid", "true");
+      if (salida) salida.textContent = "Ingresá un CUIT válido de 11 dígitos antes de probar.";
+      inputCuit?.focus();
+      return;
+    }
+    inputCuit?.setAttribute("aria-invalid", "false");
+    if (!Number.isInteger(ptoNum) || ptoNum < 1 || ptoNum > 99999) {
+      inputPto?.setAttribute("aria-invalid", "true");
+      if (salida) salida.textContent = "Ingresá un número de Punto de Venta válido (entre 1 y 99999).";
+      inputPto?.focus();
+      return;
+    }
+    inputPto?.setAttribute("aria-invalid", "false");
+
+    if (btn) btn.disabled = true;
+    if (salida) salida.textContent = "Probando conexión con ARCA…";
+    try {
+      const res = await fetch("/api/fiscal/delegacion/proveedor-completo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cuit, pto_vta: ptoNum }),
+      });
+      const data = await res.json();
+      if (res.ok && data.prueba?.ok) {
+        cuitGuardado = cuit;
+        ptoVtaGuardado = String(ptoNum);
+        const inputPtoDf = $("df-pto-vta") as HTMLInputElement | null;
+        if (inputPtoDf && !inputPtoDf.value) inputPtoDf.value = String(ptoNum);
+        actualizarLinkWhatsapp();
+        if (salida) salida.textContent = "Conexión verificada: ARCA respondió bien para este Punto de Venta.";
+        toast.success("Conexión con ARCA verificada.");
+        await cargar();
+        return;
+      }
+      const motivo = data.prueba?.motivo ?? data.error ?? "Todavía no pudimos verificar la delegación en ARCA.";
+      if (salida) salida.textContent = `No se pudo verificar todavía: ${motivo}`;
+      toast.error(motivo);
+      await cargar();
+    } catch {
+      if (salida) salida.textContent = "Error de red al probar la conexión con ARCA.";
+      toast.error("No pudimos conectar con el servidor.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  $("datos-fiscales-form")?.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const error = $("datos-fiscales-error");
+    if (error) error.textContent = "";
+
+    const cuitInput = $("df-cuit") as HTMLInputElement;
+    const razonInput = $("df-razon-social") as HTMLInputElement;
+    const domInput = $("df-domicilio") as HTMLInputElement;
+    const condInput = $("df-condicion-iva") as HTMLSelectElement;
+    const ptoInput = $("df-pto-vta") as HTMLInputElement;
+    const iniInput = $("df-inicio") as HTMLInputElement;
+    const iibbInput = $("df-iibb") as HTMLInputElement;
+    const modoInput = $("df-modo") as HTMLSelectElement;
+
+    const cuit = cuitInput.value.replace(/\D/g, "");
+    const pto = ptoInput.value.replace(/\D/g, "");
+    const razon = razonInput.value.trim();
+    const domicilio = domInput.value.trim();
+    const inicio = iniInput.value.trim();
+
+    for (const el of [cuitInput, razonInput, domInput, ptoInput, iniInput]) {
+      el.setAttribute("aria-invalid", "false");
+    }
+
+    if (cuit.length !== 11) {
+      cuitInput.setAttribute("aria-invalid", "true");
+      if (error) error.textContent = "El CUIT del comercio tiene que tener 11 dígitos.";
+      cuitInput.focus();
+      return;
+    }
+    if (!razon) {
+      razonInput.setAttribute("aria-invalid", "true");
+      if (error) error.textContent = "Ingresá la razón social o tu nombre y apellido.";
+      razonInput.focus();
+      return;
+    }
+    if (!domicilio) {
+      domInput.setAttribute("aria-invalid", "true");
+      if (error) error.textContent = "Ingresá el domicilio comercial.";
+      domInput.focus();
+      return;
+    }
+    if (!/^\d{1,5}$/.test(pto) || Number(pto) < 1) {
+      ptoInput.setAttribute("aria-invalid", "true");
+      if (error) error.textContent = "Ingresá un número de Punto de Venta válido.";
+      ptoInput.focus();
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio)) {
+      iniInput.setAttribute("aria-invalid", "true");
+      if (error) error.textContent = "Elegí la fecha de inicio de actividades.";
+      iniInput.focus();
+      return;
+    }
+
+    const btn = $("btn-guardar-datos-fiscales") as HTMLButtonElement | null;
+    if (btn) btn.disabled = true;
+    try {
+      const payload: Record<string, string> = {
+        cuit,
+        razon_social: razon,
+        domicilio,
+        condicion_iva: condInput.value,
+        inicio_actividades: inicio,
+        pto_vta: pto,
+        modo: modoInput.value,
+      };
+      const iibb = iibbInput.value.trim();
+      if (iibb) payload.iibb = iibb;
+
+      const res = await fetch("/api/fiscal/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.status === 401 && data.codigo === "reauth_requerida" && typeof data.reauth_url === "string") {
+        toast.info("Confirmá tu identidad con Google para guardar tus datos fiscales.");
+        window.location.href = `${data.reauth_url}?next=${encodeURIComponent("/panel/ajustes?seccion=arca")}`;
+        return;
+      }
+      if (!res.ok) {
+        const msg = typeof data.error === "string" ? data.error : "Revisá los datos fiscales ingresados.";
+        if (error) error.textContent = msg;
+        toast.error(msg);
+        return;
+      }
+      cuitGuardado = cuit;
+      ptoVtaGuardado = pto;
+      actualizarLinkWhatsapp();
+      toast.success("Datos fiscales guardados.");
+    } catch {
+      if (error) error.textContent = "No pudimos guardar los datos fiscales. Intentá de nuevo.";
+      toast.error("Error de red al guardar los datos fiscales.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   document.querySelectorAll<HTMLElement>("[data-modo]").forEach((btn) => {
@@ -138,5 +716,5 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     });
   });
 
-  cargar();
+  void Promise.all([cargar(), cargarDatosFiscales()]);
 </script>
