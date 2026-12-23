@@ -476,21 +476,23 @@ describe("landing LP3 (ADR-0030)", () => {
     expect(estado).not.toMatch(/\$\("despues"\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.href\s*=\s*"\/"/);
   });
 
-  it("P10-110: Plan Pro incluye Facturación ARCA y el beat fiscal aclara exclusividad y pase", () => {
+  it("P10-110: Plan Plus incluye Facturación ARCA y la FAQ aclara planes pagos y prueba gratis", () => {
     const basico = business.planes.find((p) => p.id === "basico");
     const plus = business.planes.find((p) => p.id === "plus");
     const pro = business.planes.find((p) => p.id === "pro");
 
-    expect(pro?.features).toContain("Facturación electrónica con ARCA.");
     expect(basico?.features.join(" ")).not.toMatch(/ARCA/i);
-    expect(plus?.features.join(" ")).not.toMatch(/ARCA/i);
+    expect(plus?.features.join(" ")).toMatch(/Facturación electrónica con ARCA/i);
+    expect(pro?.features.join(" ")).toMatch(/Facturación ARCA/i);
 
     const faq = beatPorId("faq");
     const textoArca = faq.items.find((i) => i.q.includes("ARCA"))?.a ?? "";
     expect(textoArca).toContain("Facturación ARCA");
-    expect(textoArca).toContain("Plan Pro");
-    expect(textoArca).toContain("Básico");
     expect(textoArca).toContain("Plus");
+    expect(textoArca).toContain("Pro");
+    expect(textoArca).toContain("Básico");
+    expect(textoArca).toMatch(/pagos/i);
+    expect(textoArca).toMatch(/prueba gratis/i);
   });
 
   it("LP4-PR3-LANDING: 5 beats, presupuesto de 7 tarjetas visibles, sin jerga técnica y tema oscuro con toggle", () => {

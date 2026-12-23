@@ -84,6 +84,7 @@ const FEATURES: ReadonlyArray<Feature> = [
   "alertas_whatsapp",
   "bot_rubro",
   "asistente_ia",
+  "facturacion_arca",
 ];
 
 // PRD-PLAN-01 [tenant]: módulos de pago se apagan tras 7 días de cobro rechazado (núcleo sigue).
@@ -1147,7 +1148,8 @@ export async function planIncluye(tenantId: string, feature: Feature): Promise<I
   // P10-110 [fiscal]: la Facturación ARCA no se regala durante la prueba de 14 días ni con cobro cancelado.
   if (
     feature === "facturacion_arca" &&
-    activa.estadoCobro === "cancelada"
+    activa.estadoCobro !== "activa" &&
+    activa.estadoCobro !== "gracia"
   ) {
     return { incluida: false, cupo: null, planId: plan.id };
   }

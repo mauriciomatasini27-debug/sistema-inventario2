@@ -62,7 +62,7 @@ const docsDeVenta = (tenantId: string, saleId: string) =>
     conTenant(tenantId, () => [...store.fiscalDocs.values()].filter((d) => d.sale_id === saleId)),
   );
 
-describe("P10-110: ventas y devoluciones según Plan Pro", () => {
+describe("P10-110: ventas y devoluciones según Plan Plus/Pro", () => {
   beforeEach(async () => {
     delete process.env.TENANT_DATABASE_URL;
     olvidarPlanesEnMemoria();
@@ -70,25 +70,26 @@ describe("P10-110: ventas y devoluciones según Plan Pro", () => {
     const cobro = crearProveedorCobro();
     await cobro.crearSuscripcion({ tenantId: "t-basico", planId: "basico" });
     await cobro.crearSuscripcion({ tenantId: "t-plus", planId: "plus" });
+    await cobro.crearSuscripcion({ tenantId: "t-prueba-plus", planId: "plus", estadoCobro: "prueba" });
     await cobro.crearSuscripcion({ tenantId: "t-pro", planId: "pro" });
   });
   afterEach(() => olvidarPlanesEnMemoria());
 
-  it("Plan Pro: la venta nueva encola su documento fiscal", async () => {
-    const v = await vender("t-pro", "k-pro-1", 1);
+  it.each(["t-plus", "t-pro"])("%s pago: la venta nueva encola su documento fiscal", async (tenantId) => {
+    const v = await vender(tenantId, `k-${tenantId}-1`, 1);
     expect(v.status).toBe(201);
     expect(v.json["fiscal_estado"]).not.toBeNull();
-    expect(docsDeVenta("t-pro", String(v.json["sale_id"])).length).toBe(1);
+    expect(docsDeVenta(tenantId, String(v.json["sale_id"])).length).toBe(1);
   });
 
-  it.each(["t-basico", "t-plus", "t-sin-plan"])("%s: la venta se registra y no crea documento fiscal", async (tenantId) => {
+  it.each(["t-basico", "t-prueba-plus", "t-sin-plan"])("%s: la venta se registra y no crea documento fiscal", async (tenantId) => {
     const v = await vender(tenantId, `k-${tenantId}-1`, 1);
     expect(v.status).toBe(201);
     expect(v.json["fiscal_estado"]).toBeNull();
     expect(docsDeVenta(tenantId, String(v.json["sale_id"]))).toEqual([]);
   });
 
-  it("sin Plan Pro, los datos fiscales del payload no frenan la venta (ni 422 por CUIT)", async () => {
+  it("sin Plan Plus/Pro pago, los datos fiscales del payload no frenan la venta (ni 422 por CUIT)", async () => {
     const v = await vender("t-basico", "k-basico-cuit", 2, { fiscal_receptor_cuit: "123", fiscal_cond_iva_receptor: 1 });
     expect(v.status).toBe(201);
     expect(v.json["fiscal_estado"]).toBeNull();

@@ -5,17 +5,25 @@ import { ofertaPaseArca } from "../src/lib/panel-upsell.js";
 
 const leer = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
 
-describe("P10-110: Ajustes → ARCA ofrece el pase a Plan Pro", () => {
+describe("P10-110: Ajustes → ARCA ofrece el pase a Plan Plus", () => {
   it("la oferta arma un WhatsApp con el comercio y su plan actual, y un enlace a Plan", () => {
     const oferta = ofertaPaseArca({ comercio: "Kiosco Sol", planActual: "Básico", whatsapp: "https://wa.me/5493547532008" });
     expect(oferta.titulo).toContain("Facturación ARCA");
-    expect(oferta.texto).toContain("Plan Pro");
+    expect(oferta.texto).toContain("Plan Plus");
     expect(oferta.whatsappHref.startsWith("https://wa.me/5493547532008?text=")).toBe(true);
     const mensaje = decodeURIComponent(oferta.whatsappHref.split("?text=")[1] ?? "");
     expect(mensaje).toContain("Kiosco Sol");
     expect(mensaje).toContain("Básico");
-    expect(mensaje).toContain("Plan Pro");
+    expect(mensaje).toContain("Plan Plus");
     expect(oferta.planHref).toBe("/panel/ajustes?seccion=plan");
+  });
+
+  it("en prueba gratis aclara que requiere activar el abono Plus pago", () => {
+    const oferta = ofertaPaseArca({ comercio: "Kiosco Sol", planActual: "Plus", whatsapp: "https://wa.me/1", enPrueba: true });
+    expect(oferta.titulo).toContain("Plan Plus");
+    expect(oferta.texto).toContain("prueba gratis");
+    const mensaje = decodeURIComponent(oferta.whatsappHref.split("?text=")[1] ?? "");
+    expect(mensaje).toContain("Plus (prueba gratis)");
   });
 
   it("sin plan activo el mensaje lo dice en vez de inventar uno", () => {

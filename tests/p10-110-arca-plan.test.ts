@@ -23,15 +23,15 @@ describe("P10-110: feature facturacion_arca en catálogo y planIncluye", () => {
     vi.useRealTimers();
   });
 
-  it("solo Plan Pro incluye facturacion_arca en PLANES_ARS y PLANES_EJEMPLO", () => {
+  it("Plan Plus y Plan Pro incluyen facturacion_arca en PLANES_ARS y PLANES_EJEMPLO", () => {
     for (const catalogo of [PLANES_ARS, PLANES_EJEMPLO]) {
       expect(planDe(catalogo, "basico").features.facturacion_arca).toBe(false);
-      expect(planDe(catalogo, "plus").features.facturacion_arca).toBe(false);
+      expect(planDe(catalogo, "plus").features.facturacion_arca).toBe(true);
       expect(planDe(catalogo, "pro").features.facturacion_arca).toBe(true);
     }
   });
 
-  it("planIncluye('facturacion_arca') solo habilita en Plan Pro activo; bloquea sin suscripción, básico, plus, prueba, mora y cancelada", async () => {
+  it("planIncluye('facturacion_arca') habilita en Plus y Pro pagos; bloquea sin suscripción, básico, prueba, pendiente, mora y cancelada", async () => {
     const cobro = crearProveedorCobro();
 
     expect(await planIncluye("t-sin-plan", "facturacion_arca")).toEqual({
@@ -49,7 +49,42 @@ describe("P10-110: feature facturacion_arca en catálogo y planIncluye", () => {
 
     await cobro.crearSuscripcion({ tenantId: "t-plus", planId: "plus" });
     expect(await planIncluye("t-plus", "facturacion_arca")).toEqual({
+      incluida: true,
+      cupo: null,
+      planId: "plus",
+    });
+
+    await cobro.crearSuscripcion({ tenantId: "t-prueba-plus", planId: "plus", estadoCobro: "prueba" });
+    expect(await planIncluye("t-prueba-plus", "facturacion_arca")).toEqual({
       incluida: false,
+      cupo: null,
+      planId: "plus",
+    });
+
+    await cobro.crearSuscripcion({ tenantId: "t-pendiente-plus", planId: "plus", estadoCobro: "pendiente" });
+    expect(await planIncluye("t-pendiente-plus", "facturacion_arca")).toEqual({
+      incluida: false,
+      cupo: null,
+      planId: "plus",
+    });
+
+    await cobro.crearSuscripcion({ tenantId: "t-mora-plus", planId: "plus", estadoCobro: "mora" });
+    expect(await planIncluye("t-mora-plus", "facturacion_arca")).toEqual({
+      incluida: false,
+      cupo: null,
+      planId: "plus",
+    });
+
+    await cobro.crearSuscripcion({ tenantId: "t-cancelada-plus", planId: "plus", estadoCobro: "cancelada" });
+    expect(await planIncluye("t-cancelada-plus", "facturacion_arca")).toEqual({
+      incluida: false,
+      cupo: null,
+      planId: "plus",
+    });
+
+    await cobro.crearSuscripcion({ tenantId: "t-gracia-plus", planId: "plus", estadoCobro: "gracia" });
+    expect(await planIncluye("t-gracia-plus", "facturacion_arca")).toEqual({
+      incluida: true,
       cupo: null,
       planId: "plus",
     });

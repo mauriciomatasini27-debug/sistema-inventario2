@@ -93,7 +93,7 @@ function textoFacturacionArca(): string {
   const arca = faq?.items.find((i) => /arca/i.test(i.q));
   return (
     arca?.a ??
-    "La Facturación ARCA viene incluida en el Plan Pro. Si arrancás en Básico o Plus y después la necesitás, podés pasar a Pro cuando quieras."
+    "La Facturación ARCA viene incluida en los planes Plus y Pro pagos (no durante la prueba gratis). Si arrancás en Básico y después la necesitás, podés pasar a Plus cuando quieras."
   );
 }
 
