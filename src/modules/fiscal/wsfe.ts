@@ -205,6 +205,16 @@ export function ptos_venta_envelope(a: WsfeAuth): string {
   );
 }
 
+export function parse_wsfe_error(xml: string): { code: string; msg: string } | null {
+  const bloque = /<Errors\b[^>]*>([\s\S]*?)<\/Errors>/.exec(xml)?.[1];
+  if (!bloque) return null;
+  const err = /<Err\b[^>]*>([\s\S]*?)<\/Err>/.exec(bloque)?.[1] ?? bloque;
+  const code = /<Code>\s*(\d+)\s*<\/Code>/.exec(err)?.[1];
+  if (!code) return null;
+  const msg = (/<Msg>([^<]*)<\/Msg>/.exec(err)?.[1] ?? "").trim();
+  return { code, msg };
+}
+
 export function parse_ptos_venta_response(xml: string): number[] | null {
   const ids = [...xml.matchAll(/<Nro>([^<]+)<\/Nro>/g)].map((m) => Number(m[1]));
   if (ids.length === 0) return null;
@@ -214,7 +224,13 @@ export function parse_ptos_venta_response(xml: string): number[] | null {
 export async function fe_param_get_ptos_venta(ambiente: "homo" | "prod", a: WsfeAuth): Promise<number[]> {
   const xml = await post_xml(WSFE_URL[ambiente], ptos_venta_envelope(a), `${WSFE_NS}FEParamGetPtosVenta`);
   const parsed = parse_ptos_venta_response(xml);
-  if (!parsed) throw new Error("FEParamGetPtosVenta sin Nro");
+  if (!parsed) {
+    const err = parse_wsfe_error(xml);
+    if (err) {
+      throw new Error("FEParamGetPtosVenta error " + err.code + (err.msg ? ": " + err.msg : ""));
+    }
+    throw new Error("FEParamGetPtosVenta sin Nro");
+  }
   return parsed;
 }
 
@@ -280,12 +296,23 @@ export async function probar_delegacion(
   try {
     const d = await dummyFn(ambiente);
     if (!dummy_ok(d)) return { ok: false, motivo: "FEDummy caído" };
-    await ptosFn(ambiente, a);
+    try {
+      await ptosFn(ambiente, a);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      const sinPtosHomo =
+        ambiente === "homo" &&
+        (m.includes("FEParamGetPtosVenta error 602") || m.includes("FEParamGetPtosVenta sin Nro"));
+      if (!sinPtosHomo) throw e;
+    }
     await ultimoFn(ambiente, a, ptoVta, cbteTipo);
     return { ok: true, motivo: "delegación activa" };
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    if (m.includes("601")) return { ok: false, motivo: "Falta confirmar delegación" };
+    if (/\b601\b/.test(m)) return { ok: false, motivo: "Falta confirmar delegación" };
+    if (/\b11002\b/.test(m)) {
+      return { ok: false, motivo: "El Punto de Venta no está habilitado para Web Service en ARCA." };
+    }
     return { ok: false, motivo: m };
   }
 }
@@ -308,7 +335,13 @@ export function parse_ultimo_response(xml: string): number | null {
 export async function fe_ultimo(ambiente: "homo" | "prod", a: WsfeAuth, ptoVta: number, cbteTipo: number): Promise<number> {
   const xml = await post_xml(WSFE_URL[ambiente], ultimo_envelope(a, ptoVta, cbteTipo), `${WSFE_NS}FECompUltimoAutorizado`);
   const n = parse_ultimo_response(xml);
-  if (n === null) throw new Error("FECompUltimoAutorizado sin CbteNro");
+  if (n === null) {
+    const err = parse_wsfe_error(xml);
+    if (err) {
+      throw new Error("FECompUltimoAutorizado error " + err.code + (err.msg ? ": " + err.msg : ""));
+    }
+    throw new Error("FECompUltimoAutorizado sin CbteNro");
+  }
   return n;
 }
 

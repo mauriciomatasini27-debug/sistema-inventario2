@@ -5,6 +5,7 @@ import type { StoredFiscalDoc } from "../../../lib/store.js";
 import type { ConsultaEsperada } from "../../../modules/fiscal/fiscal.js";
 import { crear_arca_provider, crear_arca_provider_desde_env } from "../../../modules/fiscal/arca-provider.js";
 import { conciliarSerieDiaria } from "../../../modules/fiscal/worker.js";
+import { taDurablePara } from "../../../lib/repos/fiscal-control.js";
 
 export const prerender = false;
 
@@ -59,7 +60,7 @@ export const POST: APIRoute = async ({ request }) => {
     const cuit = await resolverCuitFiscal(undefined);
     if (cuit === null) return Response.json({ comparado: false, motivo: "sin-cuit" });
     const docs = await listarFiscalDocs(tenantId);
-    const provider = crear_arca_provider(cfg);
+    const provider = crear_arca_provider(cfg, { ta: taDurablePara(cfg) });
     const series = [];
     for (const serie of seriesLocales(docs)) {
       const conciliacion = await conciliarSerieDiaria({
