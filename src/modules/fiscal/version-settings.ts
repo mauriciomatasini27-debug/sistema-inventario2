@@ -154,23 +154,36 @@ export function vaciarVersionesFiscales(): void {
 }
 
 export function versionDesdeFila(
-  fila: { cuit: string; condicionIva: string; puntoVenta: string; modo: string; createdAt: Date | string },
+  fila: {
+    cuit: string;
+    condicionIva: string;
+    puntoVenta: string;
+    modo: string;
+    razonSocial?: string | null | undefined;
+    domicilioComercial?: string | null | undefined;
+    inicioActividades?: string | null | undefined;
+    ingresosBrutos?: string | null | undefined;
+    createdAt: Date | string;
+  },
   ahora: string,
 ): VersionFiscal | null {
   if (!esCondicionIvaEmisor(fila.condicionIva)) return null;
   const modo = esModoFacturacion(fila.modo) ? fila.modo : "automatico";
-  const creado = fila.createdAt instanceof Date ? fila.createdAt.toISOString() : new Date(fila.createdAt).toISOString();
+  const fechaCreado = fila.createdAt instanceof Date ? fila.createdAt : new Date(fila.createdAt);
+  const vigenteDesde = Number.isNaN(fechaCreado.getTime()) ? ahora : fechaCreado.toISOString();
+  const iibbLimpio = fila.ingresosBrutos?.trim();
   return {
     version: 1,
-    vigente_desde: Number.isNaN(new Date(creado).getTime()) ? ahora : creado,
+    vigente_desde: vigenteDesde,
     ficha: {
       cuit: fila.cuit,
       condicion_iva: fila.condicionIva,
       pto_vta: fila.puntoVenta,
       modo,
-      razon_social: "",
-      domicilio: "",
-      inicio_actividades: "",
+      razon_social: fila.razonSocial?.trim() ?? "",
+      domicilio: fila.domicilioComercial?.trim() ?? "",
+      inicio_actividades: fila.inicioActividades?.trim() ?? "",
+      ...(iibbLimpio ? { iibb: iibbLimpio } : {}),
     },
   };
 }

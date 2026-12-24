@@ -323,12 +323,23 @@ async function liberarSecuencia(tx: TxEmision, clave: SequenceKey): Promise<void
 }
 
 function columnasDeDoc(doc: StoredFiscalDoc) {
+  const tipo = doc.cbtes_asoc_tipo?.trim() || null;
+  const ptoVta = doc.cbtes_asoc_pto_vta?.trim() || null;
+  const nro =
+    typeof doc.cbtes_asoc_nro === "number" && Number.isInteger(doc.cbtes_asoc_nro) && doc.cbtes_asoc_nro > 0
+      ? doc.cbtes_asoc_nro
+      : null;
+  const cbtesAsoc =
+    tipo && ptoVta && nro !== null
+      ? { cbtesAsocTipo: tipo, cbtesAsocPtoVta: ptoVta, cbtesAsocNro: nro }
+      : {};
   return {
     estado: doc.estado,
     cbteNro: doc.cbte_nro,
     cae: doc.cae,
     caeVto: doc.cae_vto,
     qrPayload: doc.qr_payload,
+    ...cbtesAsoc,
     intentos: Number(doc.intentos ?? 0),
     proximoIntento: doc.proximo_intento ? new Date(doc.proximo_intento) : null,
     ultimoErrorCodigo: doc.ultimo_error_codigo ?? null,

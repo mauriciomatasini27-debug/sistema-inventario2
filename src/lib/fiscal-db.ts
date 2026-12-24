@@ -17,6 +17,18 @@ export function dbViva(tenantId?: string): TenantDb | null {
   }
 }
 
+function columnasCbtesAsoc(d: Pick<StoredFiscalDoc, "cbtes_asoc_tipo" | "cbtes_asoc_pto_vta" | "cbtes_asoc_nro">) {
+  const tipo = d.cbtes_asoc_tipo?.trim() || null;
+  const ptoVta = d.cbtes_asoc_pto_vta?.trim() || null;
+  const nro = typeof d.cbtes_asoc_nro === "number" && Number.isInteger(d.cbtes_asoc_nro) && d.cbtes_asoc_nro > 0
+    ? d.cbtes_asoc_nro
+    : null;
+  if (tipo && ptoVta && nro !== null) {
+    return { cbtesAsocTipo: tipo, cbtesAsocPtoVta: ptoVta, cbtesAsocNro: nro };
+  }
+  return { cbtesAsocTipo: null, cbtesAsocPtoVta: null, cbtesAsocNro: null };
+}
+
 type FilaFiscal = typeof fiscalDocuments.$inferSelect;
 
 function filaAFiscalDoc(f: FilaFiscal): StoredFiscalDoc {
@@ -46,6 +58,9 @@ function filaAFiscalDoc(f: FilaFiscal): StoredFiscalDoc {
     ultimo_error_codigo: f.ultimoErrorCodigo,
     motivo_castellano: f.motivoCastellano,
     no_facturar: (f.noFacturar as StoredFiscalDoc["no_facturar"]) ?? null,
+    cbtes_asoc_tipo: f.cbtesAsocTipo,
+    cbtes_asoc_pto_vta: f.cbtesAsocPtoVta,
+    cbtes_asoc_nro: f.cbtesAsocNro,
   };
 }
 
@@ -219,6 +234,7 @@ export function persistirFiscalDoc(d: StoredFiscalDoc, tenantId?: string): Promi
         cae: d.cae,
         caeVto: d.cae_vto,
         qrPayload: d.qr_payload,
+        ...columnasCbtesAsoc(d),
       })
       .onConflictDoNothing({ target: [fiscalDocuments.tenantId, fiscalDocuments.idempotencyKey] }),
     dueno ?? undefined,
@@ -354,6 +370,7 @@ export async function asegurarFiscalDoc(
         cae: d.cae,
         caeVto: d.cae_vto,
         qrPayload: d.qr_payload,
+        ...columnasCbtesAsoc(d),
       })
       .onConflictDoNothing({ target: [fiscalDocuments.tenantId, fiscalDocuments.idempotencyKey] })
       .returning({ id: fiscalDocuments.id });

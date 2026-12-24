@@ -17,13 +17,28 @@ import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
 export const prerender = false;
 
+function esFechaCalendarioIso(v: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return false;
+  const anio = Number(m[1]);
+  const mes = Number(m[2]);
+  const dia = Number(m[3]);
+  const d = new Date(Date.UTC(anio, mes - 1, dia));
+  return d.getUTCFullYear() === anio && d.getUTCMonth() + 1 === mes && d.getUTCDate() === dia;
+}
+
+function textoNoVacio(v: string | null | undefined): string | undefined {
+  const limpio = v?.trim();
+  return limpio ? limpio : undefined;
+}
+
 const settingsSchema = z.object({
   cuit: z.string().min(11).max(13),
-  razon_social: z.string().min(1).max(200),
-  domicilio: z.string().min(1).max(300),
+  razon_social: z.string().trim().min(1).max(200),
+  domicilio: z.string().trim().min(1).max(300),
   condicion_iva: z.enum(["monotributo", "exento", "responsable_inscripto"]),
-  iibb: z.string().max(32).optional(),
-  inicio_actividades: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  iibb: z.string().trim().max(32).optional(),
+  inicio_actividades: z.string().trim().refine(esFechaCalendarioIso, "fecha de inicio de actividades inválida"),
   pto_vta: z.string().regex(/^\d{1,5}$/),
   modo: z.enum(["automatico", "manual", "desactivado"]).default("automatico"),
 });
@@ -58,7 +73,7 @@ export const POST: APIRoute = async ({ request }) => {
     inicio_actividades: parsed.data.inicio_actividades,
     pto_vta: parsed.data.pto_vta,
     modo: parsed.data.modo,
-    ...(parsed.data.iibb !== undefined ? { iibb: parsed.data.iibb } : {}),
+    ...(parsed.data.iibb ? { iibb: parsed.data.iibb } : {}),
   };
   const antes = leerCadenaFiscal(tenant);
   let previaExterna = null;
@@ -83,9 +98,22 @@ export const POST: APIRoute = async ({ request }) => {
         condicionIva: ficha.condicion_iva,
         puntoVenta: ficha.pto_vta,
         modo: ficha.modo,
+        razonSocial: ficha.razon_social,
+        domicilioComercial: ficha.domicilio,
+        inicioActividades: ficha.inicio_actividades,
+        ingresosBrutos: ficha.iibb ?? null,
       }).onConflictDoUpdate({
         target: fiscalSettings.tenantId,
-        set: { cuit: digitos, condicionIva: ficha.condicion_iva, puntoVenta: ficha.pto_vta, modo: ficha.modo },
+        set: {
+          cuit: digitos,
+          condicionIva: ficha.condicion_iva,
+          puntoVenta: ficha.pto_vta,
+          modo: ficha.modo,
+          razonSocial: ficha.razon_social,
+          domicilioComercial: ficha.domicilio,
+          inicioActividades: ficha.inicio_actividades,
+          ingresosBrutos: ficha.iibb ?? null,
+        },
       }),
       tenant,
     );
@@ -107,7 +135,16 @@ export const GET: APIRoute = async ({ request }) => {
   if (!t.ok) return t.respuesta;
   const cadena = leerCadenaFiscal(t.tenantId);
   const vigente = cadena.versiones.at(-1) ?? null;
-  let fila: { cuit: string; condicionIva: string; puntoVenta: string; modo: string } | null = null;
+  let fila: {
+    cuit: string;
+    condicionIva: string;
+    puntoVenta: string;
+    modo: string;
+    razonSocial: string | null;
+    domicilioComercial: string | null;
+    inicioActividades: string | null;
+    ingresosBrutos: string | null;
+  } | null = null;
   try {
     fila = await intentarLeer(async (db) => {
       const filas = await db.select().from(fiscalSettings).where(eq(fiscalSettings.tenantId, t.tenantId)).limit(1);
@@ -117,20 +154,20 @@ export const GET: APIRoute = async ({ request }) => {
     if (!(e instanceof BaseNoDisponible)) throw e;
   }
   if (fila) {
+    const razonSocial = textoNoVacio(fila.razonSocial) ?? textoNoVacio(vigente?.ficha.razon_social);
+    const domicilio = textoNoVacio(fila.domicilioComercial) ?? textoNoVacio(vigente?.ficha.domicilio);
+    const inicioActividades = textoNoVacio(fila.inicioActividades) ?? textoNoVacio(vigente?.ficha.inicio_actividades);
+    const iibb = textoNoVacio(fila.ingresosBrutos);
     return Response.json({
       tenant_id: t.tenantId,
       cuit: fila.cuit,
       condicion_iva: fila.condicionIva,
       pto_vta: fila.puntoVenta,
       modo: fila.modo,
-      ...(vigente
-        ? {
-            razon_social: vigente.ficha.razon_social,
-            domicilio: vigente.ficha.domicilio,
-            inicio_actividades: vigente.ficha.inicio_actividades,
-            ...(vigente.ficha.iibb !== undefined ? { iibb: vigente.ficha.iibb } : {}),
-          }
-        : {}),
+      ...(razonSocial !== undefined ? { razon_social: razonSocial } : {}),
+      ...(domicilio !== undefined ? { domicilio } : {}),
+      ...(inicioActividades !== undefined ? { inicio_actividades: inicioActividades } : {}),
+      ...(iibb !== undefined ? { iibb } : {}),
       version: vigente?.version ?? null,
       auditoria: cadena.auditoria,
     });
