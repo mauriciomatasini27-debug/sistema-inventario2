@@ -11,6 +11,10 @@ export const fiscalSettings = pgTable("fiscal_settings", {
   condicionIva: text("condicion_iva").notNull().default("monotributo"),
   puntoVenta: text("punto_venta").notNull(),
   modo: text("modo").notNull().default("automatico"),
+  razonSocial: text("razon_social"),
+  domicilioComercial: text("domicilio_comercial"),
+  inicioActividades: text("inicio_actividades"),
+  ingresosBrutos: text("ingresos_brutos"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -71,6 +75,9 @@ export const fiscalDocuments = pgTable(
   cae: text("cae"),
   caeVto: text("cae_vto"),
   qrPayload: text("qr_payload"),
+  cbtesAsocTipo: text("cbtes_asoc_tipo"),
+  cbtesAsocPtoVta: text("cbtes_asoc_pto_vta"),
+  cbtesAsocNro: bigint("cbtes_asoc_nro", { mode: "number" }),
   request: jsonb("request"),
   response: jsonb("response"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

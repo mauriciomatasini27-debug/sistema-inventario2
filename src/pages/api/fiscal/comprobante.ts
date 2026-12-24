@@ -14,6 +14,11 @@ import { leerCadenaFiscal } from "../../../modules/fiscal/version-settings.js";
 
 export const prerender = false;
 
+function textoNoVacio(v: string | null | undefined): string | undefined {
+  const limpio = v?.trim();
+  return limpio ? limpio : undefined;
+}
+
 async function resolverDatosEmisor(tenantId: string, ptoVtaFallback: string): Promise<DatosEmisorComprobante> {
   const cadena = leerCadenaFiscal(tenantId);
   const vigente = cadena.versiones.at(-1)?.ficha ?? null;
@@ -23,12 +28,12 @@ async function resolverDatosEmisor(tenantId: string, ptoVtaFallback: string): Pr
   }, tenantId);
   return {
     cuit: fila?.cuit ?? vigente?.cuit ?? "00000000000",
-    razon_social: vigente?.razon_social ?? "Comercio",
-    domicilio: vigente?.domicilio ?? "Domicilio comercial no informado",
+    razon_social: textoNoVacio(fila?.razonSocial) ?? textoNoVacio(vigente?.razon_social) ?? "Comercio",
+    domicilio: textoNoVacio(fila?.domicilioComercial) ?? textoNoVacio(vigente?.domicilio) ?? "Domicilio comercial no informado",
     condicion_iva: fila?.condicionIva ?? vigente?.condicion_iva ?? "monotributo",
-    inicio_actividades: vigente?.inicio_actividades ?? "",
+    inicio_actividades: textoNoVacio(fila?.inicioActividades) ?? textoNoVacio(vigente?.inicio_actividades) ?? "",
     pto_vta: fila?.puntoVenta ?? vigente?.pto_vta ?? ptoVtaFallback,
-    iibb: vigente?.iibb ?? null,
+    iibb: fila ? (textoNoVacio(fila.ingresosBrutos) ?? null) : (textoNoVacio(vigente?.iibb) ?? null),
   };
 }
 

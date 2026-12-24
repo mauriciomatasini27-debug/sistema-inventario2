@@ -2,7 +2,7 @@ import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { dondeTenant, filaConTenant } from "./tenant-scope.js";
 import { esModoAisladoPorTenant, tenantActual } from "./tenant-mode.js";
 import { fiscalDocuments, fiscalSequences } from "../db/schema-fiscal.js";
-import { leerFiscalDocPorId, type TenantDb } from "./fiscal-db.js";
+import { columnasCbtesAsoc, leerFiscalDocPorId, type TenantDb } from "./fiscal-db.js";
 import { store as memoria, type StoredFiscalDoc } from "./store.js";
 import { procesar_pendiente } from "../modules/fiscal/worker.js";
 import { clave_fiscal, liberar_en_vuelo } from "../modules/fiscal/lock.js";
@@ -323,12 +323,15 @@ async function liberarSecuencia(tx: TxEmision, clave: SequenceKey): Promise<void
 }
 
 function columnasDeDoc(doc: StoredFiscalDoc) {
+  const asoc = columnasCbtesAsoc(doc);
+  const cbtesAsoc = asoc.cbtesAsocNro !== null ? asoc : {};
   return {
     estado: doc.estado,
     cbteNro: doc.cbte_nro,
     cae: doc.cae,
     caeVto: doc.cae_vto,
     qrPayload: doc.qr_payload,
+    ...cbtesAsoc,
     intentos: Number(doc.intentos ?? 0),
     proximoIntento: doc.proximo_intento ? new Date(doc.proximo_intento) : null,
     ultimoErrorCodigo: doc.ultimo_error_codigo ?? null,
