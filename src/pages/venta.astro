@@ -156,10 +156,14 @@ const mostrarReceptorArca =
       .acciones-secundarias button { margin-block: 0; font-size: 14px; }
       .card { border-radius: 12px; padding: 12px; margin-block: 8px; min-width: 0; }
       #estado { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
-      #visor-camara, #hoja-descuento { width: min(360px, calc(100vw - 24px)); padding: 0; border: 1px solid var(--tema-linea); border-radius: 16px; background: var(--tema-superficie); color: var(--tema-texto); }
-      #visor-camara::backdrop, #hoja-descuento::backdrop { background: color-mix(in srgb, var(--tema-fondo) 55%, transparent); }
-      #visor-camara[open], #hoja-descuento[open] { display: grid; gap: 12px; padding: 16px; margin: auto; }
-      #hoja-descuento-titulo { margin: 0; font-size: 18px; }
+      #visor-camara, #hoja-descuento, #hoja-precio-linea { width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 0; border: 1px solid var(--tema-linea); border-radius: 16px; background: var(--tema-superficie); color: var(--tema-texto); box-shadow: var(--sombra-cta); }
+      #visor-camara::backdrop, #hoja-descuento::backdrop, #hoja-precio-linea::backdrop { background: color-mix(in srgb, var(--tema-fondo) 55%, transparent); }
+      #visor-camara[open] { display: grid; gap: 12px; padding: 16px; margin: auto; }
+      #hoja-descuento[open], #hoja-precio-linea[open] { display: block; padding: 0; margin: auto; }
+      .hoja-cuerpo { display: grid; gap: 12px; padding: 16px; }
+      #hoja-descuento-titulo, #hoja-precio-linea-titulo { margin: 0; font-size: 18px; }
+      .acciones-hoja { display: flex; flex-wrap: wrap; gap: 8px; }
+      .acciones-hoja button { flex: 1 1 84px; margin-block: 0; min-height: 44px; }
       #visor-camara-titulo { margin: 0; font-size: 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       #visor-camara-cerrar { width: auto; min-width: 44px; min-height: 44px; margin: 0; padding-inline: 12px; }
       #visor-camara-ayuda { margin: 0; font-size: 14px; color: var(--tema-texto-suave, var(--color-muted-dark)); }
@@ -176,12 +180,16 @@ const mostrarReceptorArca =
       li { padding-block: 4px; }
       :root[data-tema="oscuro"] input, :root[data-tema="oscuro"] select { background: var(--tema-fondo); color: var(--tema-texto); border: 1px solid var(--color-ash); }
       :root[data-tema="oscuro"] button:not(.tema-toggle):not([data-nav-mas]):not(.modo-control) { background: var(--color-mid); color: var(--tema-texto); border-color: var(--color-ash); }
-      #qty, #precio, #alta-costo, #alta-markup, #efectivo-recibido, #descuento-valor { font-variant-numeric: tabular-nums; }
-      #lista-carrito .fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-      #lista-carrito button { width: auto; flex: 0 0 auto; margin-block: 0; padding-inline: 12px; min-width: 44px; min-height: 44px; }
+      #qty, #precio, #alta-costo, #alta-markup, #efectivo-recibido, #descuento-valor, #editar-precio-valor { font-variant-numeric: tabular-nums; }
       #carrito-total, #ticket-total, #cobro-total { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; margin: 6px 0; }
       #barra-total-descuento { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-      #abrir-descuento { width: auto; margin-block: 0; }
+      .barra-carrito-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+      #abrir-descuento, #vaciar-carrito { width: auto; margin-block: 0; }
+      .acciones-linea { display: flex; gap: 8px; margin-block: 6px 2px; }
+      .acciones-linea button { margin-block: 0; }
+      #agregar-linea { flex: 1 1 auto; font-weight: 600; }
+      #cancelar-linea { width: auto; flex: 0 0 auto; padding-inline: 14px; }
+      .aviso-inline-error { margin: 4px 0; font-size: 13px; font-weight: 600; color: var(--estado-peligro); }
       .buscador { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
       .buscador-campo { flex: 1 1 160px; min-width: 0; }
       .buscador-campo input { width: 100%; margin-block: 0; }
@@ -198,7 +206,7 @@ const mostrarReceptorArca =
       /* TB-160: el apagado es mid sobre el flame. Sin opacidad ni pointer-events como único apagado. */
       #cobrar.cobrar-apagado { background: var(--tema-linea); color: var(--tema-texto-suave); border: 1px solid color-mix(in srgb, var(--tema-texto-suave) 25%, transparent); box-shadow: none; cursor: not-allowed; }
       :root[data-tema="oscuro"] #cobrar.cobrar-apagado { background: var(--color-mid); color: var(--color-muted-dark); border: 1px solid var(--color-ash); }
-      #cobrar.sg-flame-cta, #confirmar-cobro.sg-flame-cta { background-color: var(--color-star-glow); color: var(--color-star-white); border: 0; box-shadow: var(--sombra-cta); }
+      #cobrar.sg-flame-cta, #confirmar-cobro.sg-flame-cta, #agregar-linea.sg-flame-cta, #editar-precio-aplicar.sg-flame-cta { background-color: var(--color-star-glow); color: var(--color-star-white); border: 0; box-shadow: var(--sombra-cta); }
       #paso-ticket[hidden], #paso-cobro[hidden] { display: none; }
       #efectivo-vuelto { margin: 4px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
       .visor-continuo { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
@@ -239,15 +247,23 @@ const mostrarReceptorArca =
       #visor-camara-cancelar,
       #volver-ticket,
       #cobrar,
-      #confirmar-cobro {
+      #confirmar-cobro,
+      #agregar-linea,
+      #cancelar-linea,
+      #vaciar-carrito {
         box-sizing: border-box;
         min-width: 44px;
         min-height: 44px;
       }
-      #lista-carrito .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      #lista-carrito .fila { display: grid; gap: 6px; padding-block: 8px; border-bottom: 1px solid var(--tema-linea); }
+      #lista-carrito .fila-cabecera { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+      #lista-carrito .fila-controles { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      #lista-carrito .fila-subtotal { display: inline-flex; align-items: baseline; gap: 4px; flex: 0 0 auto; white-space: nowrap; }
       #lista-carrito .nombre { min-width: 0; flex: 1 1 8rem; overflow-wrap: anywhere; }
       #lista-carrito .monto, #lista-carrito .qty { font-variant-numeric: tabular-nums; }
-      #lista-carrito button { width: auto; flex: 0 0 auto; padding-inline: 12px; }
+      #lista-carrito button { width: auto; flex: 0 0 auto; margin-block: 0; padding-inline: 8px; }
+      #lista-carrito .precio-linea-btn { font-size: 13px; font-variant-numeric: tabular-nums; }
+      #lista-carrito .quitar-linea-btn { margin-inline-start: auto; }
       #resultados button { width: 100%; text-align: start; }
       #cliente-fiado-elegido, #cliente-fiado-preview { margin: 4px 0 0; font-size: 14px; }
       #tarjeta-ticket h2 { margin: 0 0 6px; font-size: 18px; }
@@ -300,16 +316,17 @@ const mostrarReceptorArca =
           <button id="visor-camara-cancelar" type="button">Listo</button>
         </dialog>
         <div class="datos-linea">
-          <label><span id="cantidad-etiqueta">Cantidad</span> <input id="qty" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="1" value={harness.data === "worst" ? VENTA_WORST.qty : 1} /></label>
-          <label><span id="precio-etiqueta">Precio (pesos)</span> <input id="precio" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.234,50" value={harness.data === "worst" ? pesosParaInput(VENTA_WORST.precioCentavos) : ""} /></label>
+          <label><span id="cantidad-etiqueta">Cantidad</span> <input id="qty" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="1" value={harness.data === "worst" ? VENTA_WORST.qty : 1} /></label>
+          <label><span id="precio-etiqueta">Precio (pesos)</span> <input id="precio" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="Ej. 1.234,50" value={harness.data === "worst" ? pesosParaInput(VENTA_WORST.precioCentavos) : ""} /></label>
         </div>
         <p id="peso-error" class="estado" role="alert" hidden></p>
+        <p id="precio-error" class="estado aviso-inline-error" role="alert" hidden></p>
         <p id="alta-maestro-aviso" class="estado" role="status" hidden></p>
-        <label id="alta-nombre-label" hidden>Nombre del producto nuevo <input id="alta-nombre" maxlength="120" /></label>
+        <label id="alta-nombre-label" hidden>Nombre del producto nuevo <input id="alta-nombre" maxlength="120" enterkeyhint="done" /></label>
         {esDuenoVenta && (
           <div id="alta-calculadora" class="datos-linea" hidden>
-            <label>Costo (opcional) <input id="alta-costo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 1.000,00" /></label>
-            <label>Recargo (%) <input id="alta-markup" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="30" /></label>
+            <label>Costo (opcional) <input id="alta-costo" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="Ej. 1.000,00" /></label>
+            <label>Recargo (%) <input id="alta-markup" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="30" /></label>
           </div>
         )}
         {esDuenoVenta && (
@@ -319,6 +336,13 @@ const mostrarReceptorArca =
           </div>
         )}
         <p id="alta-precio-ayuda" class="estado" hidden>Si no tiene precio cargado, poné el de esta venta en el campo Precio de arriba.</p>
+        {esDuenoVenta && (
+          <label id="guardar-precio-catalogo-label" class="visor-continuo" hidden><input id="guardar-precio-catalogo" type="checkbox" checked /> Guardar este precio en el catálogo</label>
+        )}
+        <div id="acciones-linea" class="acciones-linea">
+          <button id="agregar-linea" type="button">Agregar al ticket</button>
+          <button id="cancelar-linea" type="button" hidden>Cancelar</button>
+        </div>
         <ul id="resultados" hidden aria-label="Resultados"></ul>
         <p id="catalogo-estado">Sin catálogo descargado</p>
         <section id="panel-carrito" aria-label="Ticket de la venta">
@@ -326,27 +350,47 @@ const mostrarReceptorArca =
           <ul id="lista-carrito"></ul>
           <div id="barra-total-descuento">
             <p id="carrito-total">Total: $0.00</p>
-            <button id="abrir-descuento" type="button" hidden>Descuento</button>
+            <div class="barra-carrito-acciones">
+              <button id="abrir-descuento" type="button" hidden>Descuento</button>
+              <button id="vaciar-carrito" type="button" hidden>Vaciar</button>
+            </div>
           </div>
           <p id="carrito-descuento-resumen" class="estado" hidden></p>
         </section>
         <dialog id="hoja-descuento" aria-labelledby="hoja-descuento-titulo">
-          <h2 id="hoja-descuento-titulo">Descuento por ticket</h2>
-          <p class="estado">Solo baja el total del ticket. Para subir un precio, editalo en Precio.</p>
-          <div class="datos-linea">
-            <label>Tipo
-              <select id="descuento-tipo">
-                <option value="porcentaje">Porcentaje (%)</option>
-                <option value="monto">Monto ($)</option>
-              </select>
-            </label>
-            <label>Valor <input id="descuento-valor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 10" /></label>
+          <div class="hoja-cuerpo">
+            <h2 id="hoja-descuento-titulo">Descuento por ticket</h2>
+            <p class="estado">Solo baja el total del ticket. Para subir un precio, editalo en Precio.</p>
+            <div class="datos-linea">
+              <label>Tipo
+                <select id="descuento-tipo">
+                  <option value="porcentaje">Porcentaje (%)</option>
+                  <option value="monto">Monto ($)</option>
+                </select>
+              </label>
+              <label>Valor <input id="descuento-valor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Ej. 10" /></label>
+            </div>
+            <p id="descuento-error" class="estado" role="alert" hidden></p>
+            <div class="acciones-hoja">
+              <button id="descuento-aplicar" type="button">Aplicar</button>
+              <button id="descuento-quitar" type="button">Quitar descuento</button>
+              <button id="descuento-cerrar" type="button">Cerrar</button>
+            </div>
           </div>
-          <p id="descuento-error" class="estado" role="alert" hidden></p>
-          <div class="datos-linea">
-            <button id="descuento-aplicar" type="button">Aplicar</button>
-            <button id="descuento-quitar" type="button">Quitar descuento</button>
-            <button id="descuento-cerrar" type="button">Cerrar</button>
+        </dialog>
+        <dialog id="hoja-precio-linea" aria-labelledby="hoja-precio-linea-titulo">
+          <div class="hoja-cuerpo">
+            <h2 id="hoja-precio-linea-titulo">Editar precio</h2>
+            <p id="editar-precio-producto" class="estado"></p>
+            <label><span id="editar-precio-etiqueta">Precio (pesos)</span> <input id="editar-precio-valor" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="Ej. 1.234,50" /></label>
+            {esDuenoVenta && (
+              <label id="editar-precio-guardar-label" class="visor-continuo"><input id="editar-precio-guardar-catalogo" type="checkbox" /> Guardar también en el catálogo</label>
+            )}
+            <p id="editar-precio-error" class="estado aviso-inline-error" role="alert" hidden></p>
+            <div class="acciones-hoja">
+              <button id="editar-precio-aplicar" type="button" class="sg-flame-cta">Aplicar</button>
+              <button id="editar-precio-cerrar" type="button">Cancelar</button>
+            </div>
           </div>
         </dialog>
         <button id="cobrar" type="button" class="cobrar-apagado" disabled>Cobrar</button>
@@ -470,7 +514,7 @@ const mostrarReceptorArca =
       import { codigoDispositivoLocal } from "../offline/device-code-local.js";
       import { debeDrenarPorVisibilidad, drenadoUnico, textoDeDrenado } from "../offline/drenado-unico.js";
       import { contarPendientesCola, reducirIndicadorSync } from "../offline/indicador-sync.js";
-      import { agregarProvisorio, calcularPrecioDesdeCostoLocal, configCalculadoraLocal, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal } from "../offline/catalogo-local.js";
+      import { actualizarPrecioCatalogoLocal, agregarProvisorio, calcularPrecioDesdeCostoLocal, configCalculadoraLocal, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal } from "../offline/catalogo-local.js";
       import { avisoStockLocalAgotado, stockLocal } from "../offline/stock-local.js";
       import { fechaAR, horaMinutoAR } from "../lib/fecha-ar.js";
       import { formatearCentavos, textoError } from "../lib/panel-modulos.js";
@@ -555,6 +599,20 @@ const mostrarReceptorArca =
         }
         estado(mensaje);
       };
+      const limpiarErrorPrecio = () => {
+        const aviso = $("precio-error");
+        if (!aviso) return;
+        aviso.textContent = "";
+        aviso.hidden = true;
+      };
+      const mostrarErrorPrecio = (mensaje) => {
+        const aviso = $("precio-error");
+        if (aviso) {
+          aviso.textContent = mensaje;
+          aviso.hidden = false;
+        }
+        estado(mensaje);
+      };
       const pintarUnidad = () => {
         const porPeso = porPesoActual();
         const etiquetaCantidad = $("cantidad-etiqueta");
@@ -578,6 +636,55 @@ const mostrarReceptorArca =
       let modoPrecioAlta = undefined;
       let sugerenciaAltaActual = null;
       let ultimaLecturaAgregada = false;
+      let pendientePrecio = false;
+      let skuEditandoPrecio = null;
+      let focoPrevioDescuento = null;
+      let focoPrevioPrecio = null;
+      let versionCatalogoLocal = 0;
+      const patchSeqPorSku = new Map();
+      const syncAccionesLinea = () => {
+        const necesitaConfirmacion = pendientePrecio || pedirNombre;
+        const btnAgregar = $("agregar-linea");
+        if (btnAgregar) btnAgregar.classList.toggle("sg-flame-cta", necesitaConfirmacion);
+        const btnCancelar = $("cancelar-linea");
+        if (btnCancelar) btnCancelar.hidden = !necesitaConfirmacion;
+        const lblGuardar = $("guardar-precio-catalogo-label");
+        if (lblGuardar) {
+          lblGuardar.hidden = !(esDuenoEnVenta && pendientePrecio && !pedirNombre && navigator.onLine);
+        }
+      };
+      const guardarPrecioEnCatalogo = async (sku, centavos, contexto = "alta") => {
+        if (!esDuenoEnVenta || !navigator.onLine || !sku || centavos <= 0) return;
+        const claveSeq = sku.trim().toUpperCase();
+        const seq = (patchSeqPorSku.get(claveSeq) ?? 0) + 1;
+        patchSeqPorSku.set(claveSeq, seq);
+        const msgFallo = contexto === "edicion"
+          ? "Precio actualizado en el ticket, pero no se pudo guardar " + sku + " en el catálogo."
+          : "Agregado al ticket, pero no se pudo guardar el precio de " + sku + " en el catálogo.";
+        try {
+          const r = await fetch("/api/products?sku=" + encodeURIComponent(sku), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ precio_centavos: centavos }),
+          });
+          if (patchSeqPorSku.get(claveSeq) !== seq) return;
+          if (!r.ok) {
+            if (!cobrando) estado(msgFallo);
+            return;
+          }
+          if (tenant) {
+            versionCatalogoLocal += 1;
+            const actualizado = actualizarPrecioCatalogoLocal(storage, tenant, sku, centavos);
+            if (actualizado) {
+              catalogo = actualizado;
+              mostrarCatalogo();
+            }
+          }
+        } catch (error) {
+          console.warn("[venta] guardar precio catálogo", error);
+          if (patchSeqPorSku.get(claveSeq) === seq && !cobrando) estado(msgFallo);
+        }
+      };
       const limpiarSugerenciaAlta = () => {
         sugerenciaAltaActual = null;
         const aviso = $("alta-maestro-aviso");
@@ -657,6 +764,8 @@ const mostrarReceptorArca =
         precioEditado = true;
         precioCalculadoAlta = false;
         modoPrecioAlta = "manual";
+        limpiarErrorPrecio();
+        $("agregar-linea")?.focus();
       };
       $("chip-sugerido-sin-retiro")?.addEventListener("click", (ev) => aplicarChipSugerido(ev.currentTarget));
       $("chip-sugerido-con-retiro")?.addEventListener("click", (ev) => aplicarChipSugerido(ev.currentTarget));
@@ -697,6 +806,7 @@ const mostrarReceptorArca =
         const avisoMaestro = $("alta-maestro-aviso");
         if (avisoMaestro) avisoMaestro.hidden = !(altaVisible && sugerenciaAltaActual);
         pintarChipsSugeridosAlta();
+        syncAccionesLinea();
       };
       const mostrarCatalogo = () => {
         configCalculadora = configCalculadoraLocal(catalogo);
@@ -715,19 +825,27 @@ const mostrarReceptorArca =
       let skuElegido = $("sku").value;
       const completarPrecio = () => {
         if (precioEditado) return;
-        const centavos = precioLocal(catalogo, $("sku").value);
-        if (centavos === null) return;
+        const centavos = precioLocal(catalogo, $("sku").value.trim());
+        if (centavos === null || centavos <= 0) {
+          $("precio").value = "";
+          return;
+        }
         $("precio").value = pesosParaInput(centavos);
       };
       $("sku").addEventListener("input", () => {
         if ($("sku").value !== skuElegido) {
           skuElegido = $("sku").value;
           precioEditado = false;
+          markupEditado = false;
           precioCalculadoAlta = false;
           modoPrecioAlta = undefined;
           pedirNombre = false;
+          pendientePrecio = false;
+          $("alta-nombre").value = "";
+          if ($("alta-costo")) $("alta-costo").value = "";
           limpiarSugerenciaAlta();
           limpiarErrorPeso();
+          limpiarErrorPrecio();
         }
         pintarUnidad();
         completarPrecio();
@@ -738,16 +856,19 @@ const mostrarReceptorArca =
         precioEditado = true;
         precioCalculadoAlta = false;
         modoPrecioAlta = "manual";
+        limpiarErrorPrecio();
       });
-      const aplicarSkuEncontrado = (sku) => {
+      const aplicarSkuEncontrado = (sku, conservarPrecioManual = false) => {
         $("sku").value = sku;
         skuElegido = sku;
-        precioEditado = false;
+        if (!conservarPrecioManual) precioEditado = false;
         precioCalculadoAlta = false;
         modoPrecioAlta = undefined;
         pedirNombre = false;
+        pendientePrecio = false;
         limpiarSugerenciaAlta();
         limpiarErrorPeso();
+        limpiarErrorPrecio();
         pintarUnidad();
         completarPrecio();
         mostrarAlta();
@@ -846,6 +967,13 @@ const mostrarReceptorArca =
         const monto = document.createElement("span");
         monto.className = "monto";
         monto.textContent = formatearCentavos(Number(subtotalLinea(linea.qty, linea.precio_centavos, linea.porPeso)));
+        const editarPrecio = document.createElement("button");
+        editarPrecio.type = "button";
+        editarPrecio.className = "precio-linea-btn";
+        editarPrecio.dataset.editarPrecio = linea.product_id;
+        editarPrecio.textContent = formatearCentavos(linea.precio_centavos) + (linea.porPeso ? "/kg" : " c/u");
+        editarPrecio.setAttribute("aria-label", "Editar precio " + linea.product_id);
+        editarPrecio.addEventListener("click", () => abrirHojaPrecioLinea(linea.product_id, editarPrecio));
         const menos = document.createElement("button");
         menos.type = "button";
         menos.textContent = "−";
@@ -858,12 +986,137 @@ const mostrarReceptorArca =
         mas.addEventListener("click", () => cambiarQty(linea.product_id, 1));
         const quitar = document.createElement("button");
         quitar.type = "button";
+        quitar.className = "quitar-linea-btn";
         quitar.textContent = "Quitar";
         quitar.setAttribute("aria-label", "Quitar " + linea.product_id);
         quitar.addEventListener("click", () => quitarLinea(linea.product_id));
-        li.append(nombre, menos, qty, mas, etiqueta, monto, quitar);
+        const cabecera = document.createElement("div");
+        cabecera.className = "fila-cabecera";
+        const subtotalWrap = document.createElement("span");
+        subtotalWrap.className = "fila-subtotal";
+        subtotalWrap.append(etiqueta, monto);
+        cabecera.append(nombre, subtotalWrap);
+        const controles = document.createElement("div");
+        controles.className = "fila-controles";
+        controles.append(editarPrecio, menos, qty, mas, quitar);
+        li.append(cabecera, controles);
         ul.appendChild(li);
       };
+      const restaurarFocoDialogo = (el) => {
+        if (el && typeof el.focus === "function" && el.isConnected) el.focus();
+      };
+      const cerrarHojaPrecioLinea = () => {
+        skuEditandoPrecio = null;
+        const dlg = $("hoja-precio-linea");
+        if (dlg) {
+          if (typeof dlg.close === "function" && dlg.open) dlg.close();
+          else dlg.hidden = true;
+        }
+        const destino = focoPrevioPrecio;
+        focoPrevioPrecio = null;
+        restaurarFocoDialogo(destino);
+      };
+      const abrirHojaPrecioLinea = (productId, disparador) => {
+        if (cobroTomado()) return;
+        const linea = carrito.find((l) => l.product_id === productId);
+        if (!linea) return;
+        focoPrevioPrecio = disparador ?? document.activeElement;
+        skuEditandoPrecio = productId;
+        const prod = $("editar-precio-producto");
+        if (prod) prod.textContent = nombreDeLinea(linea);
+        const etiquetaPrecio = $("editar-precio-etiqueta");
+        if (etiquetaPrecio) etiquetaPrecio.textContent = linea.porPeso ? "Precio ($/kg)" : "Precio (pesos)";
+        const input = $("editar-precio-valor");
+        if (input) input.value = pesosParaInput(linea.precio_centavos);
+        const err = $("editar-precio-error");
+        if (err) { err.hidden = true; err.textContent = ""; }
+        const lblGuardar = $("editar-precio-guardar-label");
+        if (lblGuardar) lblGuardar.hidden = !(esDuenoEnVenta && navigator.onLine && !linea.alta);
+        const chkGuardar = $("editar-precio-guardar-catalogo");
+        if (chkGuardar) chkGuardar.checked = false;
+        const dlg = $("hoja-precio-linea");
+        if (!dlg) return;
+        if (typeof dlg.showModal === "function") dlg.showModal();
+        else dlg.hidden = false;
+        input?.focus();
+        input?.select();
+      };
+      const aplicarHojaPrecioLinea = () => {
+        if (cobroTomado() || !skuEditandoPrecio) return;
+        const err = $("editar-precio-error");
+        const raw = $("editar-precio-valor")?.value ?? "";
+        const parseo = parsearPesos(raw);
+        if (!parseo.ok || parseo.centavos <= 0) {
+          if (err) {
+            err.textContent = parseo.ok ? "El precio tiene que ser mayor a $0." : mensajePesos(parseo.motivo);
+            err.hidden = false;
+          }
+          $("editar-precio-valor")?.focus();
+          return;
+        }
+        const idx = carrito.findIndex((l) => l.product_id === skuEditandoPrecio);
+        const linea = carrito[idx];
+        if (!linea) {
+          cerrarHojaPrecioLinea();
+          return;
+        }
+        let altaActualizada = linea.alta;
+        if (altaActualizada && altaActualizada.modo_precio === "markup_fijo") {
+          const { markup_bp: _omit, ...restoAlta } = altaActualizada;
+          altaActualizada = { ...restoAlta, modo_precio: "manual" };
+        }
+        const next = carrito.slice();
+        next[idx] = {
+          ...linea,
+          precio_centavos: parseo.centavos,
+          ...(altaActualizada ? { alta: altaActualizada } : {}),
+        };
+        carrito = next;
+        const guardarCat = Boolean($("editar-precio-guardar-catalogo")?.checked);
+        const skuObjetivo = linea.product_id;
+        focoPrevioPrecio = null;
+        cerrarHojaPrecioLinea();
+        pintarCarrito();
+        const botonVivo = Array.from($("lista-carrito").querySelectorAll("[data-editar-precio]")).find(
+          (el) => el.dataset.editarPrecio === skuObjetivo,
+        );
+        if (botonVivo instanceof HTMLElement) botonVivo.focus();
+        else $("sku")?.focus();
+        if (guardarCat && !linea.alta) {
+          void guardarPrecioEnCatalogo(skuObjetivo, parseo.centavos, "edicion");
+        }
+      };
+      $("editar-precio-aplicar")?.addEventListener("click", aplicarHojaPrecioLinea);
+      $("editar-precio-cerrar")?.addEventListener("click", cerrarHojaPrecioLinea);
+      $("hoja-precio-linea")?.addEventListener("cancel", (ev) => {
+        ev.preventDefault();
+        cerrarHojaPrecioLinea();
+      });
+      $("hoja-precio-linea")?.addEventListener("click", (ev) => {
+        if (ev.target === $("hoja-precio-linea")) cerrarHojaPrecioLinea();
+      });
+      $("editar-precio-valor")?.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter") return;
+        ev.preventDefault();
+        aplicarHojaPrecioLinea();
+      });
+      $("vaciar-carrito")?.addEventListener("click", async () => {
+        if (cobroTomado() || carrito.length === 0) return;
+        if (carrito.length > 1) {
+          const ok = await confirmar({
+            titulo: "Vaciar ticket",
+            mensaje: "Se van a quitar los " + carrito.length + " productos del ticket actual.",
+            accion: "Vaciar",
+          });
+          if (!ok) return;
+        }
+        carrito = [];
+        nombresLinea.clear();
+        descuentoTicket = null;
+        if ($("descuento-valor")) $("descuento-valor").value = "";
+        pintarCarrito();
+        $("sku").focus();
+      });
       const pintarCarrito = () => {
         const ul = $("lista-carrito");
         ul.replaceChildren();
@@ -872,6 +1125,8 @@ const mostrarReceptorArca =
         $("carrito-total").textContent = textoTotal();
         const btnDesc = $("abrir-descuento");
         if (btnDesc) btnDesc.hidden = carrito.length === 0;
+        const btnVaciar = $("vaciar-carrito");
+        if (btnVaciar) btnVaciar.hidden = carrito.length === 0;
         const resumenDesc = $("carrito-descuento-resumen");
         if (resumenDesc) {
           resumenDesc.hidden = descuento <= 0;
@@ -883,12 +1138,17 @@ const mostrarReceptorArca =
       };
       const cerrarHojaDescuento = () => {
         const dlg = $("hoja-descuento");
-        if (!dlg) return;
-        if (typeof dlg.close === "function" && dlg.open) dlg.close();
-        else dlg.hidden = true;
+        if (dlg) {
+          if (typeof dlg.close === "function" && dlg.open) dlg.close();
+          else dlg.hidden = true;
+        }
+        const destino = focoPrevioDescuento;
+        focoPrevioDescuento = null;
+        restaurarFocoDialogo(destino);
       };
       $("abrir-descuento")?.addEventListener("click", () => {
         if (cobroTomado() || carrito.length === 0) return;
+        focoPrevioDescuento = $("abrir-descuento");
         const err = $("descuento-error");
         if (err) { err.hidden = true; err.textContent = ""; }
         const dlg = $("hoja-descuento");
@@ -898,6 +1158,13 @@ const mostrarReceptorArca =
         $("descuento-valor")?.focus();
       });
       $("descuento-cerrar")?.addEventListener("click", cerrarHojaDescuento);
+      $("hoja-descuento")?.addEventListener("cancel", (ev) => {
+        ev.preventDefault();
+        cerrarHojaDescuento();
+      });
+      $("hoja-descuento")?.addEventListener("click", (ev) => {
+        if (ev.target === $("hoja-descuento")) cerrarHojaDescuento();
+      });
       $("descuento-quitar")?.addEventListener("click", () => {
         descuentoTicket = null;
         if ($("descuento-valor")) $("descuento-valor").value = "";
@@ -990,9 +1257,16 @@ const mostrarReceptorArca =
         if (cobroTomado()) return false;
         const parseo = parsearPesos($("precio").value);
         if (!parseo.ok) {
-          estado(mensajePesos(parseo.motivo));
+          mostrarErrorPrecio(mensajePesos(parseo.motivo));
+          $("precio").focus();
           return false;
         }
+        if (parseo.centavos <= 0) {
+          mostrarErrorPrecio("El precio tiene que ser mayor a $0.");
+          $("precio").focus();
+          return false;
+        }
+        limpiarErrorPrecio();
         const product_id = $("sku").value.trim();
         const porPeso = porPesoActual();
         let qty;
@@ -1043,16 +1317,32 @@ const mostrarReceptorArca =
           estado(textoCarrito(r.codigo));
           return false;
         }
+        const precioPrevioEnCatalogo = precioLocal(catalogo, product_id);
+        const debiaGuardarCatalogo =
+          pendientePrecio &&
+          !alta &&
+          (precioPrevioEnCatalogo === null || precioPrevioEnCatalogo <= 0) &&
+          esDuenoEnVenta &&
+          navigator.onLine &&
+          Boolean($("guardar-precio-catalogo")?.checked);
         carrito = r.carrito;
         pintarCarrito();
         $("qty").value = "1";
+        $("precio").value = "";
         $("alta-nombre").value = "";
         if ($("alta-costo")) $("alta-costo").value = "";
+        precioEditado = false;
         markupEditado = false;
         precioCalculadoAlta = false;
         modoPrecioAlta = undefined;
+        pedirNombre = false;
+        pendientePrecio = false;
         limpiarSugerenciaAlta();
-        pintarChipsSugeridosAlta();
+        mostrarAlta();
+        $("resultados").hidden = true;
+        if (debiaGuardarCatalogo) {
+          void guardarPrecioEnCatalogo(product_id, parseo.centavos, "alta");
+        }
         $("sku").focus();
         $("sku").select();
         estado("Lista.");
@@ -1064,10 +1354,24 @@ const mostrarReceptorArca =
         ultimaLecturaAgregada = false;
         const texto = String(raw ?? "").trim();
         if (!texto) return;
+        const precioPrevioManual = precioEditado && $("precio").value.trim() !== "";
         const res = await resolverEnPantalla(texto);
         let desconocido = false;
-        if (res.estado === "encontrado") aplicarSkuEncontrado(res.sku);
-        else if (res.estado === "desconocido") {
+        if (res.estado === "encontrado") {
+          if (res.nombre && res.nombre !== res.sku) nombresLinea.set(res.sku, res.nombre);
+          aplicarSkuEncontrado(res.sku, precioPrevioManual);
+          const precioCatalogo = precioLocal(catalogo, res.sku) ?? res.precioCentavos ?? null;
+          if (!precioPrevioManual && precioCatalogo !== null && precioCatalogo > 0 && $("precio").value.trim() === "") {
+            $("precio").value = pesosParaInput(precioCatalogo);
+          }
+          if ((precioCatalogo === null || precioCatalogo <= 0) && $("precio").value.trim() === "") {
+            pendientePrecio = true;
+            syncAccionesLinea();
+            mostrarErrorPrecio("Este producto no tiene precio cargado. Escribí el precio y tocá Agregar al ticket.");
+            $("precio").focus();
+            return;
+          }
+        } else if (res.estado === "desconocido") {
           if (!puedeCrearProductosEnVenta) {
             pedirNombre = false;
             limpiarSugerenciaAlta();
@@ -1075,12 +1379,21 @@ const mostrarReceptorArca =
             estado("Producto no encontrado. No tenés permiso para dar de alta productos nuevos.");
             return;
           }
+          const cambioCodigo = texto !== skuElegido;
           desconocido = true;
           pedirNombre = true;
           $("sku").value = texto;
           skuElegido = texto;
-          precioEditado = false;
-          if (precioLocal(catalogo, texto) === null) $("precio").value = "";
+          if (cambioCodigo) {
+            $("alta-nombre").value = "";
+            if ($("alta-costo")) $("alta-costo").value = "";
+            markupEditado = false;
+            precioCalculadoAlta = false;
+            modoPrecioAlta = undefined;
+            limpiarSugerenciaAlta();
+          }
+          if (precioLocal(catalogo, texto) === null && !precioPrevioManual) $("precio").value = "";
+          precioEditado = precioPrevioManual;
           if (res.sugerenciaMaestro) {
             sugerenciaAltaActual = res.sugerenciaMaestro;
             if (!$("alta-nombre").value.trim()) {
@@ -1102,7 +1415,7 @@ const mostrarReceptorArca =
             return;
           }
           if (res.sugerenciaMaestro && $("precio").value.trim() === "") {
-            estado("Completá el precio de " + res.sugerenciaMaestro.nombre + " y tocá Enter para agregarlo.");
+            mostrarErrorPrecio("Completá el precio de " + res.sugerenciaMaestro.nombre + " y tocá Agregar al ticket.");
             const destino = $("alta-costo") && !$("alta-calculadora")?.hidden ? $("alta-costo") : $("precio");
             destino.focus();
             return;
@@ -1119,7 +1432,12 @@ const mostrarReceptorArca =
         }
         const sku = $("sku").value.trim();
         const linea = carrito.find((l) => l.product_id === sku);
-        const cola = JSON.parse(storage.getItem(outboxKey) ?? "[]");
+        let cola = [];
+        try {
+          cola = JSON.parse(storage.getItem(outboxKey) ?? "[]");
+        } catch (error) {
+          console.warn("[venta] outbox ilegible", error);
+        }
         if (linea && avisoStockLocalAgotado(stockLocal(catalogo, cola, linea.product_id, linea.qty))) {
           estado("El stock registrado de este producto ya estaba en 0. Si vendés igual, el ticket va a quedar marcado.");
         }
@@ -1133,6 +1451,54 @@ const mostrarReceptorArca =
         }
         agregarLineaDesdeFormulario();
       });
+      const confirmarDesdeFormulario = () => {
+        const codigo = $("sku").value.trim();
+        if (!codigo) {
+          estado("Buscá o escaneá un producto primero.");
+          $("sku").focus();
+          return;
+        }
+        if (!pendientePrecio && !pedirNombre) {
+          void incorporarLectura(codigo);
+          return;
+        }
+        if (!$("alta-nombre-label").hidden && $("alta-nombre").value.trim() === "") {
+          estado(efectoCodigoDesconocido().mensaje);
+          $("alta-nombre").focus();
+          return;
+        }
+        agregarLineaDesdeFormulario();
+      };
+      $("agregar-linea")?.addEventListener("click", confirmarDesdeFormulario);
+      $("cancelar-linea")?.addEventListener("click", () => {
+        $("sku").value = "";
+        skuElegido = "";
+        $("qty").value = "1";
+        $("precio").value = "";
+        $("alta-nombre").value = "";
+        if ($("alta-costo")) $("alta-costo").value = "";
+        precioEditado = false;
+        markupEditado = false;
+        precioCalculadoAlta = false;
+        modoPrecioAlta = undefined;
+        pedirNombre = false;
+        pendientePrecio = false;
+        limpiarSugerenciaAlta();
+        limpiarErrorPeso();
+        limpiarErrorPrecio();
+        pintarUnidad();
+        mostrarAlta();
+        $("resultados").hidden = true;
+        estado("Lista.");
+        $("sku").focus();
+      });
+      for (const idCampo of ["precio", "qty", "alta-costo", "alta-markup"]) {
+        $(idCampo)?.addEventListener("keydown", (ev) => {
+          if (ev.key !== "Enter") return;
+          ev.preventDefault();
+          confirmarDesdeFormulario();
+        });
+      }
       const pintarResultados = (hits) => {
         const ul = $("resultados");
         ul.replaceChildren();
@@ -1152,18 +1518,35 @@ const mostrarReceptorArca =
           const li = document.createElement("li");
           const boton = document.createElement("button");
           boton.type = "button";
-          boton.textContent = hit.nombre + " · " + hit.sku + " · " + formatearCentavos(hit.precioCentavos);
+          const etiquetaPrecio = hit.precioCentavos > 0 ? formatearCentavos(hit.precioCentavos) : "Sin precio";
+          boton.textContent = hit.nombre + " · " + hit.sku + " · " + etiquetaPrecio;
           if (hit.stock === 0) boton.append(" · Stock en 0");
           boton.addEventListener("click", () => {
+            const conservarManual = precioEditado && $("precio").value.trim() !== "";
             $("sku").value = hit.sku;
             skuElegido = hit.sku;
-            precioEditado = false;
             limpiarErrorPeso();
+            limpiarErrorPrecio();
             pintarUnidad();
-            completarPrecio();
-            if (precioLocal(catalogo, hit.sku) === null) $("precio").value = pesosParaInput(hit.precioCentavos);
             if (hit.nombre && hit.nombre !== hit.sku) nombresLinea.set(hit.sku, hit.nombre);
             pedirNombre = false;
+            if (!conservarManual) {
+              precioEditado = false;
+              if (hit.precioCentavos > 0) {
+                $("precio").value = pesosParaInput(hit.precioCentavos);
+              } else {
+                $("precio").value = "";
+              }
+            }
+            if ($("precio").value.trim() === "") {
+              pendientePrecio = true;
+              mostrarAlta();
+              $("resultados").hidden = true;
+              mostrarErrorPrecio("Este producto no tiene precio cargado. Escribí el precio y tocá Agregar al ticket.");
+              $("precio").focus();
+              return;
+            }
+            pendientePrecio = false;
             mostrarAlta();
             agregarLineaDesdeFormulario();
           });
@@ -1218,23 +1601,23 @@ const mostrarReceptorArca =
       });
       let sesion = null;
       const visor = $("visor-camara");
-      const cerrarVisorCamara = () => {
+      const cerrarVisorCamara = (enfocarSku = true) => {
         if (sesion) {
           sesion.cerrar();
           sesion = null;
         }
         if (visor instanceof HTMLDialogElement && visor.open) visor.close();
-        $("sku").focus();
+        if (enfocarSku) $("sku").focus();
       };
       const abrirVisorCamara = () => {
         if (!(visor instanceof HTMLDialogElement)) return;
         if (!visor.open) visor.showModal();
       };
-      $("visor-camara-cerrar").addEventListener("click", cerrarVisorCamara);
-      $("visor-camara-cancelar").addEventListener("click", cerrarVisorCamara);
+      $("visor-camara-cerrar").addEventListener("click", () => cerrarVisorCamara(true));
+      $("visor-camara-cancelar").addEventListener("click", () => cerrarVisorCamara(true));
       visor?.addEventListener("cancel", (ev) => {
         ev.preventDefault();
-        cerrarVisorCamara();
+        cerrarVisorCamara(true);
       });
       $("leer-camara").addEventListener("click", async () => {
         const video = $("camara-video");
@@ -1259,9 +1642,13 @@ const mostrarReceptorArca =
         try {
           const continuo = Boolean($("visor-camara-continuo")?.checked);
           if (continuo) {
+            let frenoPorDato = false;
             await sesion.leerContinuo(async (codigo) => {
               await incorporarLectura(codigo);
-              if (!ultimaLecturaAgregada) return false;
+              if (!ultimaLecturaAgregada) {
+                frenoPorDato = true;
+                return false;
+              }
               if (estadoVisor) {
                 estadoVisor.textContent = "Agregado: " + codigo + " (" + carrito.length + " en ticket)";
                 estadoVisor.hidden = false;
@@ -1269,11 +1656,11 @@ const mostrarReceptorArca =
               return Boolean($("visor-camara-continuo")?.checked);
             });
             sesion = null;
-            cerrarVisorCamara();
+            cerrarVisorCamara(!frenoPorDato);
           } else {
             const codigo = await sesion.leer();
             sesion = null;
-            cerrarVisorCamara();
+            cerrarVisorCamara(!codigo);
             if (!codigo) return;
             await incorporarLectura(codigo);
           }
@@ -1286,6 +1673,7 @@ const mostrarReceptorArca =
       const refrescarCatalogo = async () => {
         if (esHarnessWorst || !tenant) return;
         if (!debeDescargar(catalogo, new Date(), navigator.onLine)) return;
+        const versionInicio = versionCatalogoLocal;
         const r = await descargarCatalogo({
           tenantId: tenant,
           fetch: async (url) => {
@@ -1294,7 +1682,7 @@ const mostrarReceptorArca =
           },
           storage,
         });
-        if (!r.ok) return;
+        if (!r.ok || versionInicio !== versionCatalogoLocal) return;
         catalogo = r.snapshot;
         mostrarCatalogo();
       };

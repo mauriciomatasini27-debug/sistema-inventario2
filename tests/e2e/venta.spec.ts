@@ -209,6 +209,10 @@ test("buscador, ticket y volver conservan líneas y total", async ({ page }) => 
   await expect(page.locator("#lista-carrito")).not.toContainText("codigo-que-no-esta");
   await page.fill("#alta-nombre", "Producto nuevo");
   await page.press("#alta-nombre", "Enter");
+  await expect(page.locator("#precio-error")).toBeVisible();
+  await expect(page.locator("#lista-carrito")).not.toContainText("Producto nuevo");
+  await page.fill("#precio", "1500");
+  await page.press("#precio", "Enter");
   await expect(page.locator("#lista-carrito")).toContainText("Producto nuevo");
   await expect(page.getByRole("button", { name: "Quitar codigo-que-no-esta" })).toBeVisible();
 });
