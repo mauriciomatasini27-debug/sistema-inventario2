@@ -303,6 +303,7 @@ export const ENTRADAS_MAS: readonly EntradaMas[] = Object.freeze([
     soloDueno: true,
   },
   { id: "reportes", label: "Reportes", href: "/panel/reportes", grupo: "reportes", indice: "reportes" },
+  { id: "comprobantes", label: "Comprobantes ARCA", href: "/panel/reportes?seccion=comprobantes", grupo: "reportes" },
   { id: "bot", label: "Bot", href: "/panel/bot", grupo: "ajustes", indice: "bot" },
   { id: "bot-historial", label: "Historial del bot", href: "/panel/bot?seccion=historial", grupo: "ajustes", indice: "bot" },
   { id: "plan", label: "Plan", href: "/panel/ajustes?seccion=plan", grupo: "ajustes" },

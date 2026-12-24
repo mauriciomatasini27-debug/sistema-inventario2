@@ -139,7 +139,7 @@ export async function reencolarFiscalDoc(
   const actual = await leerFiscalDocPorId(db, id);
   if (!actual) return { ok: false, codigo: "inexistente", doc: null };
   if (actual.no_facturar) return { ok: false, codigo: "no-facturar", doc: actual };
-  if (actual.estado !== "rechazado" && actual.estado !== "pendiente") {
+  if (actual.estado !== "rechazado" && actual.estado !== "pendiente" && actual.estado !== "en_espera_de_datos") {
     return { ok: false, codigo: "no-reintentable", doc: actual };
   }
   const sets = [
@@ -149,11 +149,22 @@ export async function reencolarFiscalDoc(
     sql`ultimo_error_codigo = null`,
     sql`motivo_castellano = null`,
   ];
-  if (corr.docNro !== undefined) sets.push(sql`doc_nro = ${BigInt(corr.docNro)}`);
+  let docNroLimpio: string | undefined;
+  let docTipoCorr: "80" | "96" | undefined;
+  if (corr.docNro !== undefined) {
+    const digitos = corr.docNro.replace(/\D/g, "");
+    if (!/^\d{7,8}$|^\d{11}$/.test(digitos)) {
+      throw new Error("doc_nro inválido");
+    }
+    docNroLimpio = digitos;
+    docTipoCorr = digitos.length === 11 ? "80" : "96";
+    sets.push(sql`doc_nro = ${BigInt(digitos)}`);
+    sets.push(sql`doc_tipo = ${docTipoCorr}`);
+  }
   if (corr.condIva !== undefined) sets.push(sql`cond_iva_receptor = ${corr.condIva}`);
   const tidShared = tenantIdShared();
   const filtroTenant = tidShared ? sql` and tenant_id = ${tidShared}` : sql``;
-  const q = sql`update fiscal_documents set ${sql.join(sets, sql`, `)} where id = ${id}${filtroTenant} and estado in ('rechazado', 'pendiente') and no_facturar is null returning intentos, idempotency_key`;
+  const q = sql`update fiscal_documents set ${sql.join(sets, sql`, `)} where id = ${id}${filtroTenant} and estado in ('rechazado', 'pendiente', 'en_espera_de_datos') and no_facturar is null returning intentos, idempotency_key`;
   const filas = (await db.execute(q)) as unknown as Array<{ intentos: unknown; idempotency_key: unknown }>;
   const ganada = filas[0];
   if (!ganada) {
@@ -171,7 +182,7 @@ export async function reencolarFiscalDoc(
       proximo_intento: null,
       ultimo_error_codigo: null,
       motivo_castellano: null,
-      ...(corr.docNro !== undefined ? { doc_nro: corr.docNro } : {}),
+      ...(docNroLimpio !== undefined && docTipoCorr !== undefined ? { doc_nro: docNroLimpio, doc_tipo: docTipoCorr } : {}),
       ...(corr.condIva !== undefined ? { cond_iva_receptor: corr.condIva } : {}),
     },
   };

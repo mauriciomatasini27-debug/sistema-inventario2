@@ -65,6 +65,7 @@ export const POST: APIRoute = async ({ request }) => {
       monto_centavos: r.montoCentavos,
       fiscal_estado: r.fiscalEstado,
       nc_tipo: r.ncTipo,
+      ...(r.ncDocumentId !== null ? { nc_document_id: r.ncDocumentId } : {}),
     },
     { status: 201 },
   );

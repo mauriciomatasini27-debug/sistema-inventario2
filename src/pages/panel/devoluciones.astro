@@ -39,6 +39,15 @@ const medios = medioSchema.options;
       <button id="dev-otra" class="btn-secundario" type="button" hidden>Otra devolución</button>
       <button id="dev-enviar" type="button" hidden>Registrar devolución</button>
     </div>
+    <div id="dev-nc-panel" class="dev-nc-panel" hidden>
+      <p id="dev-nc-estado" class="estado" role="status"></p>
+      <div class="fila dev-acciones">
+        <button id="dev-nc-emitir" class="btn-primario" type="button" hidden>Emitir nota de crédito</button>
+        <a id="dev-nc-ver-a4" class="btn-secundario dev-link-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>Ver A4</a>
+        <a id="dev-nc-pdf-a4" class="btn-secundario dev-link-btn" href="#" hidden>Descargar PDF A4</a>
+        <a id="dev-nc-comprobantes" class="btn-secundario dev-link-btn" href="/panel/reportes?seccion=comprobantes">Ver en Comprobantes</a>
+      </div>
+    </div>
   </GrupoInset>
 </PanelShell>
 
@@ -56,6 +65,8 @@ const medios = medioSchema.options;
   .panel-shell .dev-grupo button:disabled { opacity: 0.55; cursor: not-allowed; }
   .panel-shell .dev-linea { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; min-height: 44px; padding: 10px 0; }
   .panel-shell .dev-linea input { width: 6.5rem; flex: 0 0 auto; text-align: right; }
+  .panel-shell .dev-nc-panel { border-top: 1px solid var(--tema-linea); padding-top: 10px; display: grid; gap: 8px; }
+  .panel-shell .dev-link-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 </style>
 
 <script>
@@ -69,10 +80,12 @@ const medios = medioSchema.options;
     type VistaDevolucion,
   } from "../../lib/devolucion-borrador.js";
   import type { Medio } from "../../lib/validation.js";
-  import { formatearCentavos } from "../../lib/panel-modulos.js";
+  import { formatearCentavos, textoError } from "../../lib/panel-modulos.js";
   import { confirmar } from "../../lib/confirmar-dom.js";
 
   let estado: EstadoDevolucion = estadoInicial();
+  let ncEmitidoId: string | null = null;
+  let ncEmitidoMensaje: string | null = null;
 
   function porId(id: string): HTMLElement {
     const el = document.getElementById(id);
@@ -196,6 +209,79 @@ const medios = medioSchema.options;
     const ocupado = vista.buscando || vista.boton?.etiqueta === "Registrando…";
     campo("dev-numero").disabled = ocupado;
     boton("dev-buscar").disabled = ocupado;
+    pintarNc(vista);
+  }
+
+  function pintarNc(vista: VistaDevolucion): void {
+    const panel = porId("dev-nc-panel");
+    const nc = vista.nc;
+    if (!nc) {
+      panel.hidden = true;
+      ncEmitidoId = null;
+      ncEmitidoMensaje = null;
+      return;
+    }
+    panel.hidden = false;
+    const estadoNc = porId("dev-nc-estado");
+    const btnEmitir = boton("dev-nc-emitir");
+    const linkVer = porId("dev-nc-ver-a4") as HTMLAnchorElement;
+    const linkPdf = porId("dev-nc-pdf-a4") as HTMLAnchorElement;
+    const yaEmitida = ncEmitidoId === nc.documentId;
+    linkVer.href = `/api/fiscal/comprobante?id=${encodeURIComponent(nc.documentId)}&formato=html`;
+    linkPdf.href = `/api/fiscal/comprobante?id=${encodeURIComponent(nc.documentId)}&formato=pdf&descargar=1`;
+    linkVer.hidden = !yaEmitida;
+    linkPdf.hidden = !yaEmitida;
+    btnEmitir.hidden = yaEmitida || nc.estado !== "pendiente";
+    estadoNc.textContent =
+      ncEmitidoMensaje ??
+      (nc.estado === "pendiente"
+        ? "Nota de crédito lista para emitir en ARCA."
+        : "La nota de crédito quedará disponible cuando la factura original tenga CAE.");
+  }
+
+  async function emitirNc(): Promise<void> {
+    const vista = vistaDe(estado, formatearCentavos);
+    const nc = vista.nc;
+    if (!nc) return;
+    const btn = boton("dev-nc-emitir");
+    const estadoNc = porId("dev-nc-estado");
+    btn.disabled = true;
+    btn.textContent = "Emitiendo…";
+    estadoNc.textContent = "Emitiendo nota de crédito en ARCA…";
+    try {
+      const r = await fetch("/api/fiscal/emitir", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fiscal_document_id: nc.documentId }),
+      });
+      let cuerpo: Record<string, unknown> = {};
+      try {
+        cuerpo = (await r.json()) as Record<string, unknown>;
+      } catch (err) {
+        console.warn("[panel/devoluciones] emitir NC sin JSON", r.status, err);
+      }
+      if (vistaDe(estado, formatearCentavos).nc?.documentId !== nc.documentId) return;
+      if (!r.ok) {
+        ncEmitidoMensaje = `No se pudo emitir la nota de crédito: ${textoError(cuerpo["error"] ?? cuerpo["motivo"], r.status)}.`;
+        btn.disabled = false;
+        btn.textContent = "Emitir nota de crédito";
+        pintar();
+        return;
+      }
+      ncEmitidoId = nc.documentId;
+      const cae = typeof cuerpo["cae"] === "string" ? cuerpo["cae"] : null;
+      ncEmitidoMensaje = cae ? `Nota de crédito autorizada con CAE ${cae}.` : "Nota de crédito autorizada.";
+      btn.disabled = false;
+      btn.textContent = "Emitir nota de crédito";
+      pintar();
+    } catch (err) {
+      console.warn("[panel/devoluciones] error emitir NC", err);
+      if (vistaDe(estado, formatearCentavos).nc?.documentId !== nc.documentId) return;
+      ncEmitidoMensaje = "No hay conexión para emitir la nota de crédito.";
+      btn.disabled = false;
+      btn.textContent = "Emitir nota de crédito";
+      pintar();
+    }
   }
 
   async function buscar(): Promise<void> {
@@ -299,6 +385,9 @@ const medios = medioSchema.options;
   });
   boton("dev-enviar").addEventListener("click", () => {
     void enviar();
+  });
+  boton("dev-nc-emitir").addEventListener("click", () => {
+    void emitirNc();
   });
 
   pintar();
