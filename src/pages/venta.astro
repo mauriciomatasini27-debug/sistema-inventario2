@@ -18,6 +18,11 @@ import ReportesComercioDialog from "../components/panel/ReportesComercioDialog.a
 import { resolverRolEfectivo } from "../lib/control.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../lib/panel-modulos.js";
 import { puedeCrearProductos } from "../modules/inventario/escaneo.js";
+import { facturacionArcaHabilitada } from "../lib/fiscal-gate.js";
+import { leerConfigFiscalVigente, type ConfigFiscalMostrador } from "../lib/repos/fiscal.js";
+import { conTenant } from "../lib/tenant-mode.js";
+import { BaseNoDisponible } from "../lib/server-db.js";
+import { OPCIONES_COND_IVA_RECEPTOR } from "../lib/arca-mostrador.js";
 
 const medios = ["Efectivo", "Debito", "Mercado Pago", "QR", "Transferencia", "A cuenta"];
 const harness = modoHarness(Astro.url, import.meta.env.DEV);
@@ -30,6 +35,37 @@ const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
 const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 const puedeCrear = puedeCrearProductos(navRol.rol, navRol.permisos);
 const esDuenoVenta = navRol.rol === "dueno";
+let arcaMostradorHabilitada = false;
+let configFiscalMostrador: ConfigFiscalMostrador = {
+  configurado: false,
+  delegacionActiva: false,
+  modo: "desactivado",
+  condicionIva: "monotributo",
+  ptoVta: "3",
+  cuit: null,
+};
+try {
+  const resolverEstadoFiscal = async () => {
+    const habilitada = (await facturacionArcaHabilitada()) === true;
+    if (!habilitada) return;
+    arcaMostradorHabilitada = true;
+    configFiscalMostrador = await leerConfigFiscalVigente(tenantId ?? undefined);
+  };
+  if (tenantId) {
+    await conTenant(tenantId, resolverEstadoFiscal);
+  } else {
+    await resolverEstadoFiscal();
+  }
+} catch (error) {
+  if (!(error instanceof BaseNoDisponible)) {
+    console.warn("[venta] estado fiscal SSR", error);
+  }
+}
+const mostrarReceptorArca =
+  arcaMostradorHabilitada &&
+  configFiscalMostrador.configurado &&
+  configFiscalMostrador.delegacionActiva &&
+  configFiscalMostrador.modo !== "desactivado";
 ---
 <!doctype html>
 <html lang="es" dir={harness.dir}>
@@ -175,6 +211,25 @@ const esDuenoVenta = navRol.rol === "dueno";
       .medios-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 6px; }
       .medio-chip { width: auto; flex: 1 1 auto; min-height: 44px; margin-block: 0; padding: 8px 12px; font-size: 14px; }
       .medio-chip.activo { background-color: var(--color-star-glow); color: var(--color-star-white); border-color: var(--color-star-glow); }
+      .fiscal-receptor { margin-block: 10px 6px; padding-top: 8px; border-top: 1px solid var(--tema-linea); }
+      .fiscal-receptor[hidden] { display: none; }
+      .fiscal-receptor-titulo { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--tema-texto-suave); }
+      .fiscal-receptor-campos { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+      .fiscal-receptor-campos[hidden] { display: none; }
+      .fiscal-receptor-aviso { margin: 4px 0 0; font-size: 13px; color: var(--estado-peligro); }
+      .fiscal-receptor-aviso[hidden] { display: none; }
+      .fiscal-tarjeta { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--tema-linea); font-size: 14px; }
+      .fiscal-tarjeta[hidden] { display: none; }
+      .fiscal-tarjeta.fiscal-ok { background: var(--estado-ok-tint, transparent); border-color: var(--estado-ok, var(--tema-linea)); }
+      .fiscal-tarjeta.fiscal-pendiente { background: var(--estado-pendiente-tint, transparent); border-color: var(--estado-pendiente, var(--tema-linea)); }
+      .fiscal-tarjeta.fiscal-aviso { background: var(--estado-aviso-tint, transparent); border-color: var(--estado-aviso, var(--tema-linea)); }
+      .fiscal-tarjeta.fiscal-peligro { background: var(--estado-peligro-tint, transparent); border-color: var(--estado-peligro, var(--tema-linea)); }
+      .fiscal-titulo { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .fiscal-detalle { margin: 4px 0 0; font-size: 13px; color: var(--tema-texto-suave); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .fiscal-detalle[hidden] { display: none; }
+      .fiscal-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+      .fiscal-acciones[hidden] { display: none; }
+      .fiscal-acciones button { width: auto; flex: 1 1 auto; min-height: 44px; margin-block: 0; font-size: 14px; }
     </style>
     <style is:global>
       #lista-carrito button,
@@ -201,10 +256,12 @@ const esDuenoVenta = navRol.rol === "dueno";
         body * { visibility: hidden; }
         #tarjeta-ticket, #tarjeta-ticket * { visibility: visible; }
         #tarjeta-ticket { position: absolute; left: 0; top: 0; width: 100%; }
+        #ticket-fiscal { break-inside: avoid; }
+        #ticket-fiscal[hidden], #ticket-fiscal-acciones, #ticket-fiscal-acciones * { display: none !important; visibility: hidden !important; }
       }
     </style>
   </head>
-  <body data-ver-saldo={verSaldo ? "si" : "no"} data-crear-productos={puedeCrear ? "si" : "no"} data-es-dueno={esDuenoVenta ? "si" : "no"}>
+  <body data-ver-saldo={verSaldo ? "si" : "no"} data-crear-productos={puedeCrear ? "si" : "no"} data-es-dueno={esDuenoVenta ? "si" : "no"} data-arca-habilitada={arcaMostradorHabilitada ? "si" : "no"} data-arca-modo={configFiscalMostrador.modo} data-arca-configurada={configFiscalMostrador.configurado ? "si" : "no"} data-arca-delegacion={configFiscalMostrador.delegacionActiva ? "si" : "no"}>
     <div class="tablero">
       <NavTablero activo="ventas" incluirBuscar={false} incluirPerfil={false} />
       <div class="tablero-contenido">
@@ -331,6 +388,31 @@ const esDuenoVenta = navRol.rol === "dueno";
           <p id="cliente-fiado-elegido"></p>
           <p id="cliente-fiado-preview"></p>
         </div>
+        {mostrarReceptorArca && (
+          <div id="fiscal-receptor" class="fiscal-receptor">
+            <p class="fiscal-receptor-titulo">Comprobante ARCA (opcional)</p>
+            <div class="medios-chips" role="group" aria-label="Datos del comprador">
+              <button type="button" class="medio-chip activo" data-receptor-chip="cf" aria-pressed="true">Consumidor Final</button>
+              <button type="button" class="medio-chip" data-receptor-chip="dni" aria-pressed="false">Con DNI</button>
+              <button type="button" class="medio-chip" data-receptor-chip="cuit" aria-pressed="false">Con CUIT</button>
+            </div>
+            <div id="fiscal-receptor-campos" class="fiscal-receptor-campos" hidden>
+              <label>
+                <span id="fiscal-receptor-nro-label">DNI (7 u 8 dígitos)</span>
+                <input id="fiscal-receptor-nro" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="13" placeholder="Solo números" />
+              </label>
+              <label id="fiscal-receptor-iva-wrap" hidden>
+                Condición frente al IVA
+                <select id="fiscal-receptor-iva">
+                  {OPCIONES_COND_IVA_RECEPTOR.map((op) => (
+                    <option value={String(op.id)} selected={op.id === 6}>{op.etiqueta}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p id="fiscal-receptor-aviso" class="fiscal-receptor-aviso" role="alert" hidden></p>
+          </div>
+        )}
         <button id="confirmar-cobro" type="button" class="sg-flame-cta">Confirmar cobro</button>
       </section>
       <section id="tarjeta-ticket" class="card vidrio-card" hidden aria-label="Ticket">
@@ -338,6 +420,14 @@ const esDuenoVenta = navRol.rol === "dueno";
         <p id="ticket-medio"></p>
         <ul id="ticket-lineas"></ul>
         <p id="ticket-total"></p>
+        <div id="ticket-fiscal" class="fiscal-tarjeta" hidden role="status" aria-live="polite">
+          <p id="ticket-fiscal-titulo" class="fiscal-titulo"></p>
+          <p id="ticket-fiscal-detalle" class="fiscal-detalle" hidden></p>
+          <div id="ticket-fiscal-acciones" class="fiscal-acciones" hidden>
+            <button id="ticket-fiscal-emitir" type="button" hidden>Emitir factura</button>
+            <button id="ticket-fiscal-reintentar" type="button" hidden>Reintentar emisión</button>
+          </div>
+        </div>
         <p id="ticket-leyenda">DOCUMENTO NO VÁLIDO COMO FACTURA</p>
         <p id="ticket-modo" hidden>Sin conexión — número provisorio</p>
       </section>
@@ -400,6 +490,12 @@ const esDuenoVenta = navRol.rol === "dueno";
       import { hitsCatalogoLocal, unirHits } from "../modules/sales/buscar_venta_ticket.js";
       import { construir_resumen_ticket, construir_wa_me_url } from "../modules/sales/ticket_share.js";
       import { confirmar } from "../lib/confirmar-dom.js";
+      import {
+        mapearRespuestaEmision,
+        requiereIdentificacionPorMonto,
+        resumenEstadoFiscalMostrador,
+        validarReceptorMostrador,
+      } from "../lib/arca-mostrador.js";
       import {
         efectoCodigoDesconocido,
         efectoDeTecla,
@@ -681,6 +777,7 @@ const esDuenoVenta = navRol.rol === "dueno";
         if (!modoRaiz) return;
         const enPasoCobro = document.querySelector("main")?.dataset.paso === "cobro";
         modoRaiz.dataset.modoCobrando = enPasoCobro || cobrando || cobroEnVuelo ? "si" : "no";
+        syncBloqueoReceptor();
       };
       let busquedaToken = 0;
       let buscaTimer = 0;
@@ -1201,9 +1298,210 @@ const esDuenoVenta = navRol.rol === "dueno";
         catalogo = r.snapshot;
         mostrarCatalogo();
       };
+      const arcaHabilitadaCliente = document.body.dataset.arcaHabilitada === "si";
+      const arcaModoCliente = document.body.dataset.arcaModo || "desactivado";
+      const arcaConfiguradaCliente = document.body.dataset.arcaConfigurada === "si";
+      const arcaDelegacionCliente = document.body.dataset.arcaDelegacion === "si";
+      const arcaListaCliente =
+        arcaHabilitadaCliente &&
+        arcaConfiguradaCliente &&
+        arcaDelegacionCliente &&
+        arcaModoCliente !== "desactivado";
+      const esDuenoCliente = document.body.dataset.esDueno === "si";
+      let receptorModo = "cf";
+      const emisionesEnVuelo = new Set();
+      const syncBloqueoReceptor = () => {
+        const bloqueado = Boolean(cobroEnVuelo);
+        document.querySelectorAll("[data-receptor-chip]").forEach((btn) => {
+          btn.disabled = bloqueado;
+        });
+        if ($("fiscal-receptor-nro")) $("fiscal-receptor-nro").disabled = bloqueado;
+        if ($("fiscal-receptor-iva")) $("fiscal-receptor-iva").disabled = bloqueado;
+      };
+      const limpiarAvisoReceptor = () => {
+        const aviso = $("fiscal-receptor-aviso");
+        if (!aviso) return;
+        aviso.hidden = true;
+        aviso.textContent = "";
+      };
+      const pintarAvisoReceptor = (texto) => {
+        const aviso = $("fiscal-receptor-aviso");
+        if (!aviso) return;
+        aviso.hidden = false;
+        aviso.textContent = texto;
+      };
+      const syncReceptorUI = () => {
+        const bloque = $("fiscal-receptor");
+        if (!bloque) return;
+        const esFiado = $("medio").value === "A cuenta";
+        bloque.hidden = esFiado;
+        document.querySelectorAll("[data-receptor-chip]").forEach((btn) => {
+          const activo = btn.dataset.receptorChip === receptorModo;
+          btn.classList.toggle("activo", activo);
+          btn.setAttribute("aria-pressed", String(activo));
+        });
+        const campos = $("fiscal-receptor-campos");
+        const ivaWrap = $("fiscal-receptor-iva-wrap");
+        const nroLabel = $("fiscal-receptor-nro-label");
+        const nroInput = $("fiscal-receptor-nro");
+        if (campos) campos.hidden = receptorModo === "cf";
+        if (ivaWrap) ivaWrap.hidden = receptorModo !== "cuit";
+        if (nroLabel) {
+          nroLabel.textContent = receptorModo === "cuit" ? "CUIT (11 dígitos)" : "DNI (7 u 8 dígitos)";
+        }
+        if (nroInput) {
+          nroInput.placeholder = receptorModo === "cuit" ? "Ej: 20123456789" : "Ej: 30123456";
+        }
+        syncBloqueoReceptor();
+        limpiarAvisoReceptor();
+      };
+      const resetReceptor = () => {
+        receptorModo = "cf";
+        if ($("fiscal-receptor-nro")) $("fiscal-receptor-nro").value = "";
+        if ($("fiscal-receptor-iva")) $("fiscal-receptor-iva").value = "6";
+        syncReceptorUI();
+      };
+      document.querySelectorAll("[data-receptor-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (cobroEnVuelo) return;
+          const modo = btn.dataset.receptorChip;
+          if (modo !== "cf" && modo !== "dni" && modo !== "cuit") return;
+          receptorModo = modo;
+          syncReceptorUI();
+          if (modo !== "cf" && $("fiscal-receptor-nro")) $("fiscal-receptor-nro").focus();
+        });
+      });
       // 8.Ticket salida: snapshot para la tarjeta y para BT (TV15 P2).
       let lastSaleId = null;
       let lastTicket = null;
+      const pintarBloqueFiscal = () => {
+        const caja = $("ticket-fiscal");
+        const tituloEl = $("ticket-fiscal-titulo");
+        const detalleEl = $("ticket-fiscal-detalle");
+        const accionesEl = $("ticket-fiscal-acciones");
+        const btnEmitir = $("ticket-fiscal-emitir");
+        const btnReintentar = $("ticket-fiscal-reintentar");
+        const leyendaEl = $("ticket-leyenda");
+        const btnImprimir = $("imprimir");
+        const fiscal = lastTicket?.fiscal ?? null;
+        if (!caja || !fiscal || !fiscal.estado) {
+          if (caja) caja.hidden = true;
+          if (leyendaEl) leyendaEl.hidden = false;
+          if (btnImprimir) btnImprimir.textContent = "Imprimir ticket";
+          return;
+        }
+        const vista = resumenEstadoFiscalMostrador(fiscal.estado, {
+          cbteTipo: fiscal.cbte_tipo,
+          ptoVta: fiscal.pto_vta,
+          cbteNro: fiscal.cbte_nro,
+          cae: fiscal.cae,
+          caeVto: fiscal.cae_vto,
+          motivo: fiscal.motivo,
+          esDueno: esDuenoCliente,
+        });
+        caja.hidden = false;
+        caja.className = "fiscal-tarjeta fiscal-" + vista.tono;
+        tituloEl.textContent = vista.titulo;
+        detalleEl.textContent = vista.detalle;
+        detalleEl.hidden = !vista.detalle;
+        const hayEmitir = vista.mostrarEmitir && Boolean(fiscal.doc_id);
+        const hayReintentar = vista.mostrarReintentar && Boolean(fiscal.doc_id);
+        const enVueloActual = Boolean(fiscal.doc_id && emisionesEnVuelo.has(fiscal.doc_id));
+        btnEmitir.hidden = !hayEmitir;
+        btnEmitir.disabled = enVueloActual;
+        btnReintentar.hidden = !hayReintentar;
+        btnReintentar.disabled = enVueloActual;
+        accionesEl.hidden = !hayEmitir && !hayReintentar;
+        if (leyendaEl) leyendaEl.hidden = fiscal.estado === "autorizado";
+        if (btnImprimir) {
+          btnImprimir.textContent = fiscal.estado === "autorizado" ? "Imprimir comprobante" : "Imprimir ticket";
+        }
+      };
+      const actualizarFiscalTicket = (opId, patch) => {
+        if (!lastTicket || lastTicket.op_id !== opId) return;
+        lastTicket = {
+          ...lastTicket,
+          fiscal: { ...(lastTicket.fiscal ?? {}), ...patch },
+        };
+        pintarBloqueFiscal();
+      };
+      const emitirFiscalEnSegundoPlano = async (docId, opId) => {
+        if (!docId || emisionesEnVuelo.has(docId)) return;
+        emisionesEnVuelo.add(docId);
+        actualizarFiscalTicket(opId, { estado: "emitiendo", doc_id: docId, motivo: null });
+        try {
+          const r = await fetch("/api/fiscal/emitir", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fiscal_document_id: docId }),
+          });
+          const j = await r.json().catch((error) => {
+            console.warn("[venta] fiscal emitir sin JSON", r.status, error);
+            return {};
+          });
+          const mapeado = mapearRespuestaEmision(r.status, j, textoError(j.error, r.status));
+          actualizarFiscalTicket(opId, {
+            estado: mapeado.estado,
+            doc_id: mapeado.doc_id ?? docId,
+            cae: mapeado.cae ?? null,
+            cae_vto: mapeado.cae_vto ?? null,
+            cbte_nro: mapeado.cbte_nro ?? null,
+            cbte_tipo: mapeado.cbte_tipo ?? lastTicket?.fiscal?.cbte_tipo ?? null,
+            pto_vta: mapeado.pto_vta ?? lastTicket?.fiscal?.pto_vta ?? null,
+            qr_payload: mapeado.qr_payload ?? null,
+            motivo: mapeado.motivo,
+          });
+        } catch (error) {
+          console.warn("[venta] fiscal emitir red", error);
+          actualizarFiscalTicket(opId, { estado: "error_red", doc_id: docId, motivo: null });
+        } finally {
+          emisionesEnVuelo.delete(docId);
+          pintarBloqueFiscal();
+        }
+      };
+      if ($("ticket-fiscal-emitir")) {
+        $("ticket-fiscal-emitir").addEventListener("click", () => {
+          const docId = lastTicket?.fiscal?.doc_id;
+          if (!docId || !lastTicket) return;
+          void emitirFiscalEnSegundoPlano(docId, lastTicket.op_id);
+        });
+      }
+      if ($("ticket-fiscal-reintentar")) {
+        $("ticket-fiscal-reintentar").addEventListener("click", async () => {
+          const docId = lastTicket?.fiscal?.doc_id;
+          if (!docId || !lastTicket || !esDuenoCliente || emisionesEnVuelo.has(docId)) return;
+          const opId = lastTicket.op_id;
+          emisionesEnVuelo.add(docId);
+          actualizarFiscalTicket(opId, { estado: "emitiendo", doc_id: docId, motivo: null });
+          try {
+            const rr = await fetch("/api/fiscal/retry", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ fiscal_document_id: docId }),
+            });
+            const jr = await rr.json().catch((error) => {
+              console.warn("[venta] fiscal retry sin JSON", rr.status, error);
+              return {};
+            });
+            if (!rr.ok) {
+              actualizarFiscalTicket(opId, {
+                estado: "rechazado",
+                doc_id: docId,
+                motivo: typeof jr.error === "string" ? jr.error : textoError(jr.error, rr.status),
+              });
+              return;
+            }
+          } catch (error) {
+            console.warn("[venta] fiscal retry red", error);
+            actualizarFiscalTicket(opId, { estado: "error_red", doc_id: docId, motivo: null });
+            return;
+          } finally {
+            emisionesEnVuelo.delete(docId);
+            pintarBloqueFiscal();
+          }
+          void emitirFiscalEnSegundoPlano(docId, opId);
+        });
+      }
       const pintarTicket = () => {
         const card = $("tarjeta-ticket");
         if (!lastTicket) {
@@ -1234,6 +1532,7 @@ const esDuenoVenta = navRol.rol === "dueno";
         }
         $("ticket-total").textContent = "Total: " + formatearCentavos(lastTicket.total);
         $("ticket-modo").hidden = Boolean(lastTicket.sale_id);
+        pintarBloqueFiscal();
       };
       const publicarTicket = (ticket) => {
         lastTicket = ticket;
@@ -1246,6 +1545,7 @@ const esDuenoVenta = navRol.rol === "dueno";
         $("efectivo-recibido").value = "";
         $("efectivo-vuelto").hidden = true;
         $("efectivo-vuelto").textContent = "";
+        resetReceptor();
         syncModoCobrando();
         mostrarPaso("ticket");
         $("sku").focus();
@@ -1318,6 +1618,7 @@ const esDuenoVenta = navRol.rol === "dueno";
         syncChipsMedio();
         syncClienteFiado();
         syncEfectivoRecibido();
+        syncReceptorUI();
       };
       document.querySelectorAll("[data-medio-chip]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -1537,6 +1838,15 @@ const esDuenoVenta = navRol.rol === "dueno";
         if ($("cobrar").disabled || carrito.length === 0) return;
         pintarCobro();
         syncEfectivoRecibido();
+        if (arcaListaCliente) {
+          const superaUmbral = requiereIdentificacionPorMonto(calcularResumenTicket().netoBigInt);
+          if (superaUmbral && receptorModo === "cf" && navigator.onLine) {
+            receptorModo = "dni";
+          } else if (!superaUmbral && receptorModo === "dni" && !($("fiscal-receptor-nro")?.value ?? "").trim()) {
+            receptorModo = "cf";
+          }
+        }
+        syncReceptorUI();
         mostrarPaso("cobro");
         $("cobro-titulo").focus();
       });
@@ -1576,6 +1886,27 @@ const esDuenoVenta = navRol.rol === "dueno";
             return;
           }
         }
+        let camposFiscalReceptor = {};
+        if (!fiado && !cobroEnVuelo && arcaListaCliente) {
+          const validacionRec = validarReceptorMostrador({
+            modo: receptorModo,
+            numero: $("fiscal-receptor-nro")?.value ?? "",
+            condIva: Number($("fiscal-receptor-iva")?.value ?? "6"),
+            totalCentavos: calcularResumenTicket().netoBigInt,
+            offline: !navigator.onLine,
+          });
+          if (!validacionRec.ok) {
+            if (receptorModo === "cf") {
+              receptorModo = "dni";
+              syncReceptorUI();
+            }
+            pintarAvisoReceptor(validacionRec.mensaje);
+            estado(validacionRec.mensaje);
+            if ($("fiscal-receptor-nro")) $("fiscal-receptor-nro").focus();
+            return;
+          }
+          camposFiscalReceptor = validacionRec.camposPayload;
+        }
         cobrando = true;
         syncCobrar();
         syncModoCobrando();
@@ -1605,7 +1936,12 @@ const esDuenoVenta = navRol.rol === "dueno";
                 ticketBase: armado.ticketBase,
               };
             } else {
-              cobroEnVuelo = { op_id, fiado: false, payload: armado.payload, ticketBase: armado.ticketBase };
+              cobroEnVuelo = {
+                op_id,
+                fiado: false,
+                payload: { ...armado.payload, ...camposFiscalReceptor },
+                ticketBase: armado.ticketBase,
+              };
             }
           }
           const vuelo = cobroEnVuelo;
@@ -1732,6 +2068,14 @@ const esDuenoVenta = navRol.rol === "dueno";
               }
               const ticketOk = j.ticket_definitivo || j.ticket_provisorio || vuelo.ticketBase.provisorio;
               const totalOk = Number(j.total_centavos ?? vuelo.ticketBase.total);
+              const docFiscalId = typeof j.fiscal_document_id === "string" ? j.fiscal_document_id : null;
+              const estadoFiscalInicial = typeof j.fiscal_estado === "string"
+                ? (!arcaListaCliente
+                    ? "config_pendiente"
+                    : j.fiscal_estado === "pendiente" && arcaModoCliente === "manual"
+                      ? "manual"
+                      : j.fiscal_estado)
+                : null;
               publicarTicket({
                 definitivo: j.ticket_definitivo ?? null,
                 provisorio: j.ticket_provisorio || vuelo.ticketBase.provisorio,
@@ -1740,8 +2084,24 @@ const esDuenoVenta = navRol.rol === "dueno";
                 lineas: vuelo.ticketBase.lineas,
                 sale_id: j.sale_id ?? null,
                 op_id: vuelo.op_id,
+                fiscal: estadoFiscalInicial
+                  ? {
+                      estado: estadoFiscalInicial,
+                      doc_id: docFiscalId,
+                      cbte_tipo: j.fiscal_cbte_tipo ?? null,
+                      pto_vta: j.fiscal_pto_vta ?? null,
+                      cbte_nro: null,
+                      cae: null,
+                      cae_vto: null,
+                      qr_payload: null,
+                      motivo: null,
+                    }
+                  : null,
               });
               estado("Venta registrada · Ticket " + ticketOk + " · Total " + formatearCentavos(totalOk));
+              if (arcaListaCliente && arcaModoCliente === "automatico" && docFiscalId && j.fiscal_estado === "pendiente") {
+                void emitirFiscalEnSegundoPlano(docFiscalId, vuelo.op_id);
+              }
               return;
             }
             if (r.status === 409) {
@@ -1761,7 +2121,14 @@ const esDuenoVenta = navRol.rol === "dueno";
             }
             if (r.status >= 400 && r.status < 500) {
               cobroEnVuelo = null;
-              estado("No se pudo cobrar: " + textoError(j.error, r.status) + ".");
+              const errTexto = textoError(j.error, r.status);
+              if (typeof j.error === "string" && j.error.toLowerCase().includes("umbral")) {
+                receptorModo = "dni";
+                syncReceptorUI();
+                pintarAvisoReceptor("Por el monto de esta venta necesitás cargar DNI o CUIT del comprador.");
+                if ($("fiscal-receptor-nro")) $("fiscal-receptor-nro").focus();
+              }
+              estado("No se pudo cobrar: " + errTexto + ".");
               return;
             }
             estado("No se pudo cobrar: " + textoError(j.error, r.status) + ".");
@@ -1794,6 +2161,19 @@ const esDuenoVenta = navRol.rol === "dueno";
               lineas: vuelo.ticketBase.lineas,
               sale_id: null,
               op_id: vuelo.op_id,
+              fiscal: arcaListaCliente
+                ? {
+                    estado: "pendiente_de_sync",
+                    doc_id: null,
+                    cbte_tipo: null,
+                    pto_vta: null,
+                    cbte_nro: null,
+                    cae: null,
+                    cae_vto: null,
+                    qr_payload: null,
+                    motivo: null,
+                  }
+                : null,
             });
             // P1-59: el aviso mira el stock proyectado después de encolar y no frena el cobro.
             let avisoAgotado = "";
