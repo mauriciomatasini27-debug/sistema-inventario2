@@ -1,0 +1,633 @@
+---
+interface Props {
+  esDueno?: boolean;
+}
+
+const { esDueno = false } = Astro.props;
+---
+
+<section class="card fc-filtros" id="panel-comprobantes" data-es-dueno={esDueno ? "1" : "0"}>
+  <div class="fc-cabecera">
+    <div>
+      <h2>Comprobantes electrónicos ARCA</h2>
+      <p class="nota">Consultá, emití o descargá tus facturas y notas en formato A4 con QR oficial.</p>
+    </div>
+    {esDueno && (
+      <button type="button" class="btn-secundario" id="fc-exportar-csv">Exportar CSV</button>
+    )}
+  </div>
+
+  <form id="fc-filtros-form" class="fc-grid-filtros" novalidate>
+    <label>Desde
+      <input id="fc-desde" type="date" class="tnum" />
+    </label>
+    <label>Hasta
+      <input id="fc-hasta" type="date" class="tnum" />
+    </label>
+    <label>Tipo
+      <select id="fc-tipo">
+        <option value="">Todos</option>
+        <option value="11">Factura C</option>
+        <option value="6">Factura B</option>
+        <option value="1">Factura A</option>
+        <option value="13">Nota de Crédito C</option>
+        <option value="8">Nota de Crédito B</option>
+        <option value="3">Nota de Crédito A</option>
+        <option value="12">Nota de Débito C</option>
+        <option value="7">Nota de Débito B</option>
+        <option value="2">Nota de Débito A</option>
+      </select>
+    </label>
+    <label>Estado
+      <select id="fc-estado">
+        <option value="">Todos</option>
+        <option value="autorizado">Autorizado</option>
+        <option value="pendiente">Pendiente</option>
+        <option value="rechazado">Rechazado</option>
+        <option value="en_espera_de_datos">Falta DNI/CUIT</option>
+        <option value="espera_cae">Espera CAE factura</option>
+        <option value="respuesta_incierta">En verificación</option>
+      </select>
+    </label>
+    <label>Receptor (DNI/CUIT)
+      <input id="fc-receptor" type="text" inputmode="numeric" placeholder="Ej: 20123456789" class="tnum" />
+    </label>
+    <div class="fc-filtros-acciones">
+      <button type="submit" class="btn-primario" id="fc-filtrar">Filtrar</button>
+      <button type="button" class="btn-secundario" id="fc-limpiar">Limpiar</button>
+    </div>
+  </form>
+
+  <div class="fc-resumen" id="fc-resumen" aria-live="polite"></div>
+  <p class="estado" id="fc-estado-texto" role="status">Cargando comprobantes…</p>
+  <div id="fc-lista" class="fc-lista"></div>
+</section>
+
+<style>
+  .fc-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .fc-cabecera h2 { margin: 0 0 4px; }
+  .fc-cabecera .nota { margin: 0; font-size: 13px; color: var(--tema-texto-suave); }
+  .fc-grid-filtros {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    align-items: end;
+    margin-bottom: 12px;
+  }
+  .fc-grid-filtros label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--tema-texto-suave);
+  }
+  .fc-grid-filtros input,
+  .fc-grid-filtros select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 8px;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    font-size: 13px;
+  }
+  .fc-filtros-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .fc-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .fc-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--tema-linea);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fc-lista {
+    display: grid;
+    gap: 10px;
+  }
+  .fc-item {
+    border: 1px solid var(--tema-linea);
+    border-radius: 10px;
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+    background: var(--tema-superficie);
+  }
+  .fc-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .fc-item-titulo {
+    font-weight: 700;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fc-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .fc-pill--ok { background: var(--estado-ok-tint); color: var(--estado-ok); }
+  .fc-pill--warn { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
+  .fc-pill--err { background: var(--estado-peligro-tint); color: var(--estado-peligro); }
+  .fc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 13px;
+    color: var(--tema-texto-suave);
+    font-variant-numeric: tabular-nums;
+  }
+  .fc-motivo {
+    margin: 0;
+    font-size: 12px;
+    color: var(--estado-peligro);
+    font-weight: 600;
+  }
+  .fc-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .fc-link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+  }
+  .fc-retry-panel {
+    margin-top: 6px;
+    padding: 10px;
+    border-top: 1px solid var(--tema-linea);
+    display: grid;
+    gap: 8px;
+  }
+  .fc-retry-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+  }
+  .fc-retry-campos label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--tema-texto-suave);
+  }
+  .fc-retry-campos input,
+  .fc-retry-campos select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 8px;
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    font-size: 13px;
+  }
+  .fc-item button:disabled { opacity: 0.55; cursor: not-allowed; }
+  @media (pointer: coarse), (max-width: 640px) {
+    .fc-grid-filtros input,
+    .fc-grid-filtros select,
+    .fc-retry-campos input,
+    .fc-retry-campos select { font-size: 16px; }
+  }
+</style>
+
+<script>
+  import {
+    CONDICIONES_IVA_COMPROBANTE,
+    etiquetaDocTipo,
+    etiquetaEstadoFiscal,
+    etiquetaTipoComprobante,
+    formatearFechaFiscal,
+    formatearImporteCentavos,
+    formatearNumeroComprobante,
+  } from "../../../lib/fiscal-formato.js";
+  import { erroresDesdeZod } from "../../../lib/errores-campo.js";
+  import { textoError } from "../../../lib/panel-modulos.js";
+
+  interface DocFiscalItem {
+    id: string;
+    cbte_tipo: string;
+    pto_vta: string;
+    cbte_nro: number | null;
+    cbte_fch: string;
+    doc_tipo: string;
+    doc_nro: string;
+    cond_iva_receptor: string;
+    estado: string;
+    cae: string | null;
+    cae_vto: string | null;
+    imp_total_centavos?: string | null;
+    motivo_castellano?: string | null;
+    no_facturar?: { motivo: string } | null;
+  }
+
+  const raiz = document.getElementById("panel-comprobantes");
+  const esDueno = raiz?.dataset.esDueno === "1";
+
+  const $ = (id: string) => document.getElementById(id);
+
+  function valorInput(id: string): string {
+    const el = $(id);
+    if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) return el.value.trim();
+    return "";
+  }
+
+  function fechaInputAYyyymmdd(valor: string): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+    return m ? `${m[1]}${m[2]}${m[3]}` : "";
+  }
+
+  function claseEstado(estado: string): string {
+    if (estado === "autorizado") return "fc-pill fc-pill--ok";
+    if (estado === "rechazado" || estado === "en_espera_de_datos") return "fc-pill fc-pill--err";
+    return "fc-pill fc-pill--warn";
+  }
+
+  function construirQueryFiltros(): URLSearchParams {
+    const params = new URLSearchParams();
+    const desde = fechaInputAYyyymmdd(valorInput("fc-desde"));
+    const hasta = fechaInputAYyyymmdd(valorInput("fc-hasta"));
+    const tipo = valorInput("fc-tipo");
+    const estado = valorInput("fc-estado");
+    const receptor = valorInput("fc-receptor").replace(/\D/g, "");
+    if (desde) params.set("desde", desde);
+    if (hasta) params.set("hasta", hasta);
+    if (tipo) params.set("tipo", tipo);
+    if (estado) params.set("estado", estado);
+    if (receptor) params.set("receptor", receptor);
+    return params;
+  }
+
+  function setEstado(texto: string): void {
+    const el = $("fc-estado-texto");
+    if (el) el.textContent = texto;
+  }
+
+  function pintarResumen(docs: readonly DocFiscalItem[]): void {
+    const cont = $("fc-resumen");
+    if (!cont) return;
+    cont.replaceChildren();
+    const autorizados = docs.filter((d) => d.estado === "autorizado").length;
+    const pendientes = docs.filter((d) => d.estado === "pendiente" || d.estado === "espera_cae").length;
+    const revisar = docs.filter((d) => d.estado === "rechazado" || d.estado === "en_espera_de_datos").length;
+    const datos = [
+      `Total: ${docs.length}`,
+      `Autorizados: ${autorizados}`,
+      `Pendientes: ${pendientes}`,
+      `A revisar: ${revisar}`,
+    ];
+    for (const texto of datos) {
+      const chip = document.createElement("span");
+      chip.className = "fc-chip";
+      chip.textContent = texto;
+      cont.appendChild(chip);
+    }
+  }
+
+  async function emitirDoc(docId: string, boton: HTMLButtonElement): Promise<void> {
+    boton.disabled = true;
+    const textoPrevio = boton.textContent ?? "Emitir ahora";
+    boton.textContent = "Emitiendo…";
+    setEstado("Emitiendo comprobante en ARCA…");
+    try {
+      const r = await fetch("/api/fiscal/emitir", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fiscal_document_id: docId }),
+      });
+      let cuerpo: Record<string, unknown> = {};
+      try {
+        cuerpo = (await r.json()) as Record<string, unknown>;
+      } catch (err) {
+        console.warn("[panel/comprobantes] respuesta emitir sin JSON", r.status, err);
+      }
+      if (!r.ok) {
+        setEstado(`No se pudo emitir: ${textoError(cuerpo["error"] ?? cuerpo["motivo"], r.status)}.`);
+      } else {
+        const cae = typeof cuerpo["cae"] === "string" ? cuerpo["cae"] : null;
+        setEstado(cae ? `Comprobante autorizado con CAE ${cae}.` : "Emisión procesada.");
+      }
+      await cargar();
+    } catch (err) {
+      console.warn("[panel/comprobantes] error emitir", err);
+      setEstado("No hay conexión con el servidor para emitir.");
+      boton.disabled = false;
+      boton.textContent = textoPrevio;
+    }
+  }
+
+  async function reintentarDoc(
+    docId: string,
+    docNro: string,
+    condIva: string,
+    boton: HTMLButtonElement,
+  ): Promise<void> {
+    boton.disabled = true;
+    boton.textContent = "Reintentando…";
+    setEstado("Reencolando y reintentando emisión en ARCA…");
+    const payload: Record<string, unknown> = { fiscal_document_id: docId };
+    const nroLimpio = docNro.replace(/\D/g, "");
+    if (nroLimpio) payload.correccion_doc_nro = nroLimpio;
+    if (condIva) payload.correccion_cond_iva = Number(condIva);
+    try {
+      const rRetry = await fetch("/api/fiscal/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      let cuerpoRetry: Record<string, unknown> = {};
+      try {
+        cuerpoRetry = (await rRetry.json()) as Record<string, unknown>;
+      } catch (err) {
+        console.warn("[panel/comprobantes] respuesta retry sin JSON", rRetry.status, err);
+      }
+      if (!rRetry.ok) {
+        const detalle = Object.values(erroresDesdeZod(cuerpoRetry["error"]))[0] ?? textoError(cuerpoRetry["error"], rRetry.status);
+        setEstado(`No se pudo reintentar: ${detalle}.`);
+        boton.disabled = false;
+        boton.textContent = "Guardar y reintentar";
+        return;
+      }
+      const rEmit = await fetch("/api/fiscal/emitir", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fiscal_document_id: docId }),
+      });
+      let cuerpoEmit: Record<string, unknown> = {};
+      try {
+        cuerpoEmit = (await rEmit.json()) as Record<string, unknown>;
+      } catch (err) {
+        console.warn("[panel/comprobantes] respuesta emitir tras retry sin JSON", rEmit.status, err);
+      }
+      if (!rEmit.ok) {
+        setEstado(`Reencolado, pero ARCA respondió: ${textoError(cuerpoEmit["error"] ?? cuerpoEmit["motivo"], rEmit.status)}.`);
+      } else {
+        const cae = typeof cuerpoEmit["cae"] === "string" ? cuerpoEmit["cae"] : null;
+        setEstado(cae ? `Comprobante reemitido y autorizado con CAE ${cae}.` : "Comprobante reencolado y enviado.");
+      }
+      await cargar();
+    } catch (err) {
+      console.warn("[panel/comprobantes] error retry", err);
+      setEstado("No hay conexión con el servidor para reintentar.");
+      boton.disabled = false;
+      boton.textContent = "Guardar y reintentar";
+    }
+  }
+
+  function crearTarjetaDoc(doc: DocFiscalItem): HTMLElement {
+    const card = document.createElement("article");
+    card.className = "fc-item";
+
+    const head = document.createElement("div");
+    head.className = "fc-item-head";
+
+    const tipo = etiquetaTipoComprobante(doc.cbte_tipo);
+    const titulo = document.createElement("span");
+    titulo.className = "fc-item-titulo";
+    titulo.textContent = `${tipo.nombre} ${formatearNumeroComprobante(doc.pto_vta, doc.cbte_nro)}`;
+
+    const pill = document.createElement("span");
+    pill.className = claseEstado(doc.estado);
+    pill.textContent = doc.no_facturar ? "Marcado no facturar" : etiquetaEstadoFiscal(doc.estado);
+
+    head.append(titulo, pill);
+
+    const meta = document.createElement("div");
+    meta.className = "fc-meta";
+    const docTexto =
+      doc.doc_tipo === "99" || !doc.doc_nro || doc.doc_nro === "0"
+        ? "Consumidor Final"
+        : `${etiquetaDocTipo(doc.doc_tipo)} ${doc.doc_nro}`;
+    const itemsMeta = [
+      `Fecha: ${formatearFechaFiscal(doc.cbte_fch)}`,
+      `Receptor: ${docTexto}`,
+      `Total: ${formatearImporteCentavos(doc.imp_total_centavos)}`,
+      ...(doc.cae ? [`CAE: ${doc.cae}`] : []),
+    ];
+    for (const texto of itemsMeta) {
+      const s = document.createElement("span");
+      s.textContent = texto;
+      meta.appendChild(s);
+    }
+
+    card.append(head, meta);
+
+    if (doc.motivo_castellano) {
+      const motivo = document.createElement("p");
+      motivo.className = "fc-motivo";
+      motivo.textContent = doc.motivo_castellano;
+      card.appendChild(motivo);
+    }
+
+    const acciones = document.createElement("div");
+    acciones.className = "fc-acciones";
+
+    const linkHtml = document.createElement("a");
+    linkHtml.className = "btn-secundario fc-link-btn";
+    linkHtml.href = `/api/fiscal/comprobante?id=${encodeURIComponent(doc.id)}&formato=html`;
+    linkHtml.target = "_blank";
+    linkHtml.rel = "noopener noreferrer";
+    linkHtml.textContent = doc.cae ? "Ver A4" : "Borrador A4";
+    acciones.appendChild(linkHtml);
+
+    const linkPdf = document.createElement("a");
+    linkPdf.className = "btn-secundario fc-link-btn";
+    linkPdf.href = `/api/fiscal/comprobante?id=${encodeURIComponent(doc.id)}&formato=pdf&descargar=1`;
+    linkPdf.textContent = "PDF A4";
+    acciones.appendChild(linkPdf);
+
+    if (!doc.no_facturar && doc.estado === "pendiente") {
+      const btnEmitir = document.createElement("button");
+      btnEmitir.type = "button";
+      btnEmitir.className = "btn-primario";
+      btnEmitir.textContent = "Emitir ahora";
+      btnEmitir.addEventListener("click", () => {
+        void emitirDoc(doc.id, btnEmitir);
+      });
+      acciones.appendChild(btnEmitir);
+    }
+
+    let retryPanel: HTMLElement | null = null;
+    if (
+      esDueno &&
+      !doc.no_facturar &&
+      (doc.estado === "rechazado" || doc.estado === "en_espera_de_datos")
+    ) {
+      const btnAbrirRetry = document.createElement("button");
+      btnAbrirRetry.type = "button";
+      btnAbrirRetry.className = "btn-primario";
+      btnAbrirRetry.textContent = "Corregir y reintentar";
+      acciones.appendChild(btnAbrirRetry);
+
+      retryPanel = document.createElement("div");
+      retryPanel.className = "fc-retry-panel";
+      retryPanel.id = `fc-retry-${doc.id}`;
+      retryPanel.hidden = true;
+      btnAbrirRetry.setAttribute("aria-controls", retryPanel.id);
+      btnAbrirRetry.setAttribute("aria-expanded", "false");
+
+      const campos = document.createElement("div");
+      campos.className = "fc-retry-campos";
+
+      const labelDoc = document.createElement("label");
+      labelDoc.textContent = "DNI o CUIT receptor (opcional)";
+      const inputDoc = document.createElement("input");
+      inputDoc.type = "text";
+      inputDoc.inputMode = "numeric";
+      inputDoc.placeholder = "Ej: 20123456789";
+      inputDoc.value = doc.doc_nro && doc.doc_nro !== "0" ? doc.doc_nro : "";
+      labelDoc.appendChild(inputDoc);
+
+      const labelIva = document.createElement("label");
+      labelIva.textContent = "Condición frente al IVA";
+      const selectIva = document.createElement("select");
+      const optVacio = document.createElement("option");
+      optVacio.value = "";
+      optVacio.textContent = "Mantener actual";
+      selectIva.appendChild(optVacio);
+      for (const cond of CONDICIONES_IVA_COMPROBANTE) {
+        const opt = document.createElement("option");
+        opt.value = String(cond.id);
+        opt.textContent = cond.desc;
+        if (String(cond.id) === doc.cond_iva_receptor) opt.selected = true;
+        selectIva.appendChild(opt);
+      }
+      labelIva.appendChild(selectIva);
+      campos.append(labelDoc, labelIva);
+
+      const btnConfirmar = document.createElement("button");
+      btnConfirmar.type = "button";
+      btnConfirmar.className = "btn-primario";
+      btnConfirmar.textContent = "Guardar y reintentar";
+      btnConfirmar.addEventListener("click", () => {
+        void reintentarDoc(doc.id, inputDoc.value, selectIva.value, btnConfirmar);
+      });
+
+      retryPanel.append(campos, btnConfirmar);
+      btnAbrirRetry.addEventListener("click", () => {
+        if (!retryPanel) return;
+        retryPanel.hidden = !retryPanel.hidden;
+        btnAbrirRetry.setAttribute("aria-expanded", String(!retryPanel.hidden));
+      });
+    }
+
+    card.appendChild(acciones);
+    if (retryPanel) card.appendChild(retryPanel);
+    return card;
+  }
+
+  async function cargar(): Promise<void> {
+    const lista = $("fc-lista");
+    const query = construirQueryFiltros().toString();
+    const url = query ? `/api/fiscal/history?${query}` : "/api/fiscal/history";
+    try {
+      const r = await fetch(url, { credentials: "same-origin" });
+      let cuerpo: Record<string, unknown> = {};
+      try {
+        cuerpo = (await r.json()) as Record<string, unknown>;
+      } catch (err) {
+        console.warn("[panel/comprobantes] respuesta history sin JSON", r.status, err);
+      }
+      if (!r.ok) {
+        setEstado(`No se pudieron cargar los comprobantes: ${textoError(cuerpo["error"], r.status)}.`);
+        return;
+      }
+      const docs = Array.isArray(cuerpo["docs"]) ? (cuerpo["docs"] as DocFiscalItem[]) : [];
+      const ordenados = [...docs].sort((a, b) => {
+        const cmpFecha = (b.cbte_fch ?? "").localeCompare(a.cbte_fch ?? "");
+        if (cmpFecha !== 0) return cmpFecha;
+        return (b.cbte_nro ?? 0) - (a.cbte_nro ?? 0);
+      });
+      pintarResumen(ordenados);
+      if (lista) {
+        lista.replaceChildren();
+        for (const doc of ordenados) {
+          lista.appendChild(crearTarjetaDoc(doc));
+        }
+      }
+      setEstado(ordenados.length === 0 ? "No hay comprobantes para los filtros elegidos." : "");
+    } catch (err) {
+      console.warn("[panel/comprobantes] error history", err);
+      setEstado("No hay conexión con el servidor.");
+    }
+  }
+
+  async function exportarCsv(): Promise<void> {
+    const params = construirQueryFiltros();
+    params.set("formato", "csv");
+    setEstado("Generando archivo CSV…");
+    try {
+      const r = await fetch(`/api/fiscal/export?${params.toString()}`, { credentials: "same-origin" });
+      if (!r.ok) {
+        let cuerpo: Record<string, unknown> = {};
+        try {
+          cuerpo = (await r.json()) as Record<string, unknown>;
+        } catch (err) {
+          console.warn("[panel/comprobantes] error export sin JSON", r.status, err);
+        }
+        setEstado(`No se pudo exportar CSV: ${textoError(cuerpo["error"], r.status)}.`);
+        return;
+      }
+      const blob = await r.blob();
+      const enlace = document.createElement("a");
+      const href = URL.createObjectURL(blob);
+      enlace.href = href;
+      enlace.download = "comprobantes-arca.csv";
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      URL.revokeObjectURL(href);
+      setEstado("CSV descargado.");
+    } catch (err) {
+      console.warn("[panel/comprobantes] error export", err);
+      setEstado("No hay conexión para exportar CSV.");
+    }
+  }
+
+  $("fc-filtros-form")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void cargar();
+  });
+
+  $("fc-limpiar")?.addEventListener("click", () => {
+    for (const id of ["fc-desde", "fc-hasta", "fc-tipo", "fc-estado", "fc-receptor"]) {
+      const el = $(id);
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = "";
+    }
+    void cargar();
+  });
+
+  $("fc-exportar-csv")?.addEventListener("click", () => {
+    void exportarCsv();
+  });
+
+  void cargar();
+</script>

@@ -4,6 +4,7 @@ import TituloColapsable from "../../components/ui/TituloColapsable.astro";
 import SegmentedControl from "../../components/ui/SegmentedControl.astro";
 import ReportesResumen from "./_secciones/ReportesResumen.astro";
 import ReportesPendientes from "./_secciones/ReportesPendientes.astro";
+import ReportesComprobantes from "./_secciones/ReportesComprobantes.astro";
 import { resolverRolEfectivo } from "../../lib/control.js";
 import { rolParaNav } from "../../lib/panel-modulos.js";
 
@@ -12,10 +13,23 @@ export const prerender = false;
 const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
 const esDueno = navRol.rol === "dueno";
 const pedida = Astro.url.searchParams.get("seccion");
-const seccion = esDueno && pedida === "pendientes" ? "pendientes" : "resumen";
+const seccion =
+  pedida === "comprobantes"
+    ? "comprobantes"
+    : esDueno && pedida === "pendientes"
+      ? "pendientes"
+      : "resumen";
+
+const subtitulo =
+  seccion === "comprobantes"
+    ? "Facturas, notas de crédito y débito ARCA en formato A4."
+    : seccion === "pendientes"
+      ? "Ventas offline que no se pudieron aplicar. Corregí las líneas o descartalas."
+      : "Rotación, snapshots y ventas por medio.";
 
 const segmentos = [
   { valor: "resumen", etiqueta: "Resumen", href: "/panel/reportes?seccion=resumen", activo: seccion === "resumen" },
+  { valor: "comprobantes", etiqueta: "Comprobantes", href: "/panel/reportes?seccion=comprobantes", activo: seccion === "comprobantes" },
   ...(esDueno
     ? [{ valor: "pendientes", etiqueta: "Ventas pendientes", href: "/panel/reportes?seccion=pendientes", activo: seccion === "pendientes" }]
     : []),
@@ -25,14 +39,14 @@ const segmentos = [
 <PanelShell titulo="Reportes" ocultarTitulo activo="reportes">
   <TituloColapsable
     titulo="Reportes"
-    subtitulo={seccion === "pendientes" ? "Ventas offline que no se pudieron aplicar. Corregí las líneas o descartalas." : "Rotación, snapshots y ventas por medio."}
+    subtitulo={subtitulo}
     tituloCompacto="Reportes"
   />
   <div class="reportes-cabecera">
     <SegmentedControl etiquetaAria="Secciones de reportes" items={segmentos} valorActivo={seccion} />
     {esDueno && <span class="pill-contador" id="pendientes-contador" hidden aria-live="polite"></span>}
   </div>
-  {seccion === "pendientes" ? <ReportesPendientes /> : <ReportesResumen />}
+  {seccion === "comprobantes" ? <ReportesComprobantes esDueno={esDueno} /> : seccion === "pendientes" ? <ReportesPendientes /> : <ReportesResumen />}
 </PanelShell>
 
 <style>

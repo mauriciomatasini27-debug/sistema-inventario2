@@ -81,6 +81,7 @@ export type VistaDevolucion = {
   readonly bloquearEdicion: boolean;
   readonly boton: { readonly etiqueta: string; readonly disabled: boolean } | null;
   readonly confirmacion: { readonly titulo: string; readonly mensaje: string; readonly accion: string } | null;
+  readonly nc: { readonly documentId: string; readonly estado: string; readonly tipo: number | null } | null;
 };
 
 type LineaTicket = {
@@ -133,7 +134,11 @@ type FaseDevolucion =
   | { readonly tipo: "editando"; readonly borrador: BorradorEditable }
   | { readonly tipo: "reintento"; readonly borrador: BorradorCongelado }
   | { readonly tipo: "enviando"; readonly borrador: BorradorCongelado }
-  | { readonly tipo: "registrada"; readonly texto: string };
+  | {
+      readonly tipo: "registrada";
+      readonly texto: string;
+      readonly nc: { readonly documentId: string; readonly estado: string; readonly tipo: number | null } | null;
+    };
 
 type EstadoInterno = {
   readonly busqueda: number;
@@ -486,15 +491,19 @@ function alResponderDevolucion(estado: EstadoInterno, accion: Extract<AccionDevo
     const fila = objeto(accion.json);
     const numero = fila ? textoDe(fila.numero_devolucion) : null;
     const fiscal = fila ? textoDe(fila.fiscal_estado) : null;
+    const ncDocumentId = fila ? textoDe(fila.nc_document_id) : null;
+    const ncTipoCrudo = fila?.nc_tipo;
+    const ncTipo = typeof ncTipoCrudo === "number" && Number.isInteger(ncTipoCrudo) ? ncTipoCrudo : null;
+    const nc = ncDocumentId && fiscal ? { documentId: ncDocumentId, estado: fiscal, tipo: ncTipo } : null;
     const texto = numero ? textoRegistrada(numero, fiscal, false) : "Devolución registrada.";
-    return paso({ busqueda: estado.busqueda, fase: { tipo: "registrada", texto } }, NADA);
+    return paso({ busqueda: estado.busqueda, fase: { tipo: "registrada", texto, nc } }, NADA);
   }
   if (accion.status === 409) {
     const original = objeto(objeto(accion.json)?.original);
     const numero = original ? textoDe(original.numero_devolucion) : null;
     if (!numero) return aVacio(estado, "Esa devolución ya estaba registrada, pero no pude leer el número.");
     return paso(
-      { busqueda: estado.busqueda, fase: { tipo: "registrada", texto: textoRegistrada(numero, null, true) } },
+      { busqueda: estado.busqueda, fase: { tipo: "registrada", texto: textoRegistrada(numero, null, true), nc: null } },
       NADA,
     );
   }
@@ -683,5 +692,6 @@ export function vistaDe(estado: EstadoDevolucion, pesos: FormatoPesos): VistaDev
     bloquearEdicion: !editando,
     boton,
     confirmacion: borrador && boton && !boton.disabled ? confirmacionDe(borrador, pesos, reintento) : null,
+    nc: fase.tipo === "registrada" ? fase.nc : null,
   };
 }

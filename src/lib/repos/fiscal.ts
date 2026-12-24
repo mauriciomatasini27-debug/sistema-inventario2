@@ -196,8 +196,20 @@ function buscarEnMemoriaPorId(docId: string, tenantId?: string): StoredFiscalDoc
   return null;
 }
 
-function reencolarEnMemoria(doc: StoredFiscalDoc, corr: ReintentoCorrecciones): ReencolarDocResultado {
+function docNormalizadoDesdeNro(docNro: string): { readonly nro: string; readonly tipo: "80" | "96" } | null {
+  const digitos = docNro.replace(/\D/g, "");
+  if (digitos.length === 11) return { nro: digitos, tipo: "80" };
+  if (digitos.length === 7 || digitos.length === 8) return { nro: digitos, tipo: "96" };
+  return null;
+}
+
+function esReintentable(estado: StoredFiscalDoc["estado"]): boolean {
+  return estado === "rechazado" || estado === "pendiente" || estado === "en_espera_de_datos";
+}
+
+function reencolarEnMemoria(doc: StoredFiscalDoc, corr: ReintentoCorrecciones, tenantId?: string): ReencolarDocResultado {
   const fiscalDocs = crearAlmacenFiscalDocs();
+  const docNorm = corr.docNro !== undefined ? docNormalizadoDesdeNro(corr.docNro) : null;
   const actualizado: StoredFiscalDoc = {
     ...doc,
     estado: "pendiente",
@@ -205,11 +217,11 @@ function reencolarEnMemoria(doc: StoredFiscalDoc, corr: ReintentoCorrecciones): 
     proximo_intento: null,
     ultimo_error_codigo: null,
     motivo_castellano: null,
-    ...(corr.docNro !== undefined ? { doc_nro: corr.docNro } : {}),
+    ...(docNorm ? { doc_nro: docNorm.nro, doc_tipo: docNorm.tipo } : {}),
     ...(corr.condIva !== undefined ? { cond_iva_receptor: corr.condIva } : {}),
   };
   fiscalDocs.guardar(doc.idempotency_key, actualizado);
-  void asegurarFiscalDoc(actualizado).then(
+  void asegurarFiscalDoc(actualizado, tenantId).then(
     (r) => fiscalDocs.guardar(r.doc.idempotency_key, r.doc),
     () => {},
   );
@@ -229,10 +241,10 @@ export async function reencolarDoc(
     const doc = memDoc ?? null;
     if (!doc) return { ok: false, codigo: "inexistente", doc: null };
     if (doc.no_facturar) return { ok: false, codigo: "no-facturar", doc };
-    if (doc.estado !== "rechazado" && doc.estado !== "pendiente") {
+    if (!esReintentable(doc.estado)) {
       return { ok: false, codigo: "no-reintentable", doc };
     }
-    return reencolarEnMemoria(doc, corr);
+    return reencolarEnMemoria(doc, corr, tenantId);
   }
   try {
     let doc = memDoc;
@@ -246,7 +258,7 @@ export async function reencolarDoc(
     }
     if (!doc) return { ok: false, codigo: "inexistente", doc: null };
     if (doc.no_facturar) return { ok: false, codigo: "no-facturar", doc };
-    if (doc.estado !== "rechazado" && doc.estado !== "pendiente") {
+    if (!esReintentable(doc.estado)) {
       return { ok: false, codigo: "no-reintentable", doc };
     }
     let r = await reencolarFiscalDoc(db, docId, corr);
@@ -260,14 +272,15 @@ export async function reencolarDoc(
     }
     fiscalDocs.guardar(r.doc.idempotency_key, r.doc);
     return r;
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("Falta tenant")) throw err;
     const doc = memDoc ?? (await buscarFiscalDocPorId(docId, tenantId));
     if (!doc) return { ok: false, codigo: "inexistente", doc: null };
     if (doc.no_facturar) return { ok: false, codigo: "no-facturar", doc };
-    if (doc.estado !== "rechazado" && doc.estado !== "pendiente") {
+    if (!esReintentable(doc.estado)) {
       return { ok: false, codigo: "no-reintentable", doc };
     }
-    return reencolarEnMemoria(doc, corr);
+    return reencolarEnMemoria(doc, corr, tenantId);
   }
 }
 

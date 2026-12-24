@@ -20,7 +20,7 @@ import {
   crearListaMovimientosStock,
 } from "./_almacen.js";
 import type { Medio } from "../validation.js";
-import { idempotency_key_for_return } from "../../modules/fiscal/fiscal.js";
+import { clase_nc_desde_factura, idempotency_key_for_return } from "../../modules/fiscal/fiscal.js";
 import { decidir_nc } from "../../modules/fiscal/nc.js";
 import { desagregar_iva_21 } from "../../modules/fiscal/iva.js";
 import {
@@ -396,7 +396,7 @@ export interface RegistrarDevolucionInput {
 }
 
 export type RegistrarDevolucionResultado =
-  | { ok: true; returnId: string; numero: string; saleId: string; montoCentavos: string; fiscalEstado: string; ncTipo: number | null }
+  | { ok: true; returnId: string; numero: string; saleId: string; montoCentavos: string; fiscalEstado: string; ncTipo: number | null; ncDocumentId: string | null }
   | { ok: false; status: 409; error: string; original: VistoDevolucion }
   | { ok: false; status: 404; error: string }
   | { ok: false; status: 422; error: string; acumulado_centavos?: string; facturado_centavos?: string; sku?: string; disponible?: number };
@@ -732,13 +732,14 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
 
   let fiscalEstado: string;
   let ncTipo: number | null = null;
+  let ncDocumentId: string | null = null;
   const fch = fechaHoy();
   if (decision.decision === "solo-interno") {
     fiscalEstado = "sin_factura";
   } else if (decision.decision === "esperar-cae") {
-    ncTipo = 13;
+    ncTipo = (factura ? clase_nc_desde_factura(Number(factura.cbte_tipo)) : null) ?? 13;
     const fkey = `return:${returnId}:espera`;
-    await asegurarDoc(
+    const rEspera = await asegurarDoc(
       {
         id: crypto.randomUUID(),
         idempotency_key: fkey,
@@ -767,6 +768,7 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
       },
       input.tenantId,
     );
+    ncDocumentId = rEspera.doc.id;
     fiscalEstado = "espera_cae";
   } else {
     ncTipo = decision.ncTipo;
@@ -782,7 +784,7 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
       }
     }
     const facturaDoc = factura!;
-    await asegurarDoc(
+    const rNc = await asegurarDoc(
       {
         id: crypto.randomUUID(),
         idempotency_key: fkey,
@@ -811,6 +813,7 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
       },
       input.tenantId,
     );
+    ncDocumentId = rNc.doc.id;
     fiscalEstado = "pendiente";
   }
 
@@ -822,6 +825,7 @@ export async function registrarDevolucion(input: RegistrarDevolucionInput): Prom
     montoCentavos: input.montoCentavos.toString(),
     fiscalEstado,
     ncTipo,
+    ncDocumentId,
   };
 }
 
