@@ -2,7 +2,7 @@ import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { dondeTenant, filaConTenant } from "./tenant-scope.js";
 import { esModoAisladoPorTenant, tenantActual } from "./tenant-mode.js";
 import { fiscalDocuments, fiscalSequences } from "../db/schema-fiscal.js";
-import { leerFiscalDocPorId, type TenantDb } from "./fiscal-db.js";
+import { columnasCbtesAsoc, leerFiscalDocPorId, type TenantDb } from "./fiscal-db.js";
 import { store as memoria, type StoredFiscalDoc } from "./store.js";
 import { procesar_pendiente } from "../modules/fiscal/worker.js";
 import { clave_fiscal, liberar_en_vuelo } from "../modules/fiscal/lock.js";
@@ -323,16 +323,8 @@ async function liberarSecuencia(tx: TxEmision, clave: SequenceKey): Promise<void
 }
 
 function columnasDeDoc(doc: StoredFiscalDoc) {
-  const tipo = doc.cbtes_asoc_tipo?.trim() || null;
-  const ptoVta = doc.cbtes_asoc_pto_vta?.trim() || null;
-  const nro =
-    typeof doc.cbtes_asoc_nro === "number" && Number.isInteger(doc.cbtes_asoc_nro) && doc.cbtes_asoc_nro > 0
-      ? doc.cbtes_asoc_nro
-      : null;
-  const cbtesAsoc =
-    tipo && ptoVta && nro !== null
-      ? { cbtesAsocTipo: tipo, cbtesAsocPtoVta: ptoVta, cbtesAsocNro: nro }
-      : {};
+  const asoc = columnasCbtesAsoc(doc);
+  const cbtesAsoc = asoc.cbtesAsocNro !== null ? asoc : {};
   return {
     estado: doc.estado,
     cbteNro: doc.cbte_nro,

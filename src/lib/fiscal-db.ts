@@ -17,7 +17,9 @@ export function dbViva(tenantId?: string): TenantDb | null {
   }
 }
 
-function columnasCbtesAsoc(d: Pick<StoredFiscalDoc, "cbtes_asoc_tipo" | "cbtes_asoc_pto_vta" | "cbtes_asoc_nro">) {
+export function columnasCbtesAsoc(
+  d: Pick<StoredFiscalDoc, "cbtes_asoc_tipo" | "cbtes_asoc_pto_vta" | "cbtes_asoc_nro">,
+) {
   const tipo = d.cbtes_asoc_tipo?.trim() || null;
   const ptoVta = d.cbtes_asoc_pto_vta?.trim() || null;
   const nro = typeof d.cbtes_asoc_nro === "number" && Number.isInteger(d.cbtes_asoc_nro) && d.cbtes_asoc_nro > 0
@@ -340,7 +342,14 @@ export async function asegurarFiscalDoc(
   if (esModoMulti() && !dueno) {
     throw new Error("Falta tenant: doc fiscal sin dueño en modo multi");
   }
-  const conDueno = { ...d, tenant_id: dueno };
+  const asoc = columnasCbtesAsoc(d);
+  const conDueno: StoredFiscalDoc = {
+    ...d,
+    tenant_id: dueno,
+    cbtes_asoc_tipo: asoc.cbtesAsocTipo,
+    cbtes_asoc_pto_vta: asoc.cbtesAsocPtoVta,
+    cbtes_asoc_nro: asoc.cbtesAsocNro,
+  };
   const db = dbViva(dueno ?? undefined);
   if (!db) return { doc: conDueno, fuente: "memoria" };
   try {
@@ -370,7 +379,7 @@ export async function asegurarFiscalDoc(
         cae: d.cae,
         caeVto: d.cae_vto,
         qrPayload: d.qr_payload,
-        ...columnasCbtesAsoc(d),
+        ...asoc,
       })
       .onConflictDoNothing({ target: [fiscalDocuments.tenantId, fiscalDocuments.idempotencyKey] })
       .returning({ id: fiscalDocuments.id });
