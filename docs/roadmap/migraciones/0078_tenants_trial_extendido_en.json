@@ -1,0 +1,6 @@
+{
+  "tag": "0078_tenants_trial_extendido_en",
+  "fecha": "2026-12-24",
+  "aprobado_por": "Mauri",
+  "evidencia": "Verificada aplicada en Supabase: columna tenants.trial_extendido_en (timestamp without time zone, nullable) y fila en drizzle.__drizzle_migrations id=81, hash=04733bc5d0b51adbe20eaed81f9734ccf7c9b486e2029288b0e89a51723c1606, created_at=1797897600000."
+}

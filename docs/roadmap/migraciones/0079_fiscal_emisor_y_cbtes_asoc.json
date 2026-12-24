@@ -1,0 +1,6 @@
+{
+  "tag": "0079_fiscal_emisor_y_cbtes_asoc",
+  "fecha": "2026-12-24",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase vía MCP apply_migration (version=20261224155424) y registrada en drizzle.__drizzle_migrations (id=82, hash=4dbdaea9c24bbae272adb46de19d91a17cf38f9a5c3dab4764bc397c17bd83cc, created_at=1797984000000). Verificado en public: fiscal_settings.{razon_social,domicilio_comercial,inicio_actividades,ingresos_brutos} (text nullable), fiscal_documents.{cbtes_asoc_tipo,cbtes_asoc_pto_vta} (text nullable), fiscal_documents.cbtes_asoc_nro (bigint nullable) y constraint CHECK fiscal_documents_cbtes_asoc_all_or_none."
+}
