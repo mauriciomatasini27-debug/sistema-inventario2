@@ -1,6 +1,11 @@
 import type { APIRoute } from "astro";
 import { postSalesSchema } from "../../lib/validation.js";
-import { determinar_clase, idempotency_key_for_sale_tipo, resolver_receptor } from "../../modules/fiscal/fiscal.js";
+import {
+  condicion_iva_receptor_valida,
+  determinar_clase,
+  idempotency_key_for_sale_tipo,
+  resolver_receptor,
+} from "../../modules/fiscal/fiscal.js";
 import { z } from "zod";
 import {
   calcular_fes12,
@@ -10,7 +15,7 @@ import {
   type EntradaCalculoFeS12,
 } from "../../modules/fiscal/iva.js";
 import { BaseNoDisponible } from "../../lib/server-db.js";
-import { asegurarDoc, buscarDocPorKey } from "../../lib/repos/fiscal.js";
+import { asegurarDoc, buscarDocPorKey, leerConfigFiscalVigente } from "../../lib/repos/fiscal.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
 import { facturacionArcaHabilitada } from "../../lib/fiscal-gate.js";
 import { resolverSesion } from "../../lib/control.js";
@@ -124,14 +129,29 @@ export const POST: APIRoute = async ({ request }) => {
   // fiscal no escriba nada (mismo orden histórico).
   // P10-110 [fiscal]: sin Plan Pro activo la venta sigue pero no inicia comprobantes ARCA.
   let arcaHabilitada: boolean;
+  let configFiscal: Awaited<ReturnType<typeof leerConfigFiscalVigente>>;
   try {
     arcaHabilitada = (await facturacionArcaHabilitada()) === true;
+    configFiscal = arcaHabilitada
+      ? await leerConfigFiscalVigente(tenantId)
+      : {
+          configurado: false,
+          delegacionActiva: false,
+          modo: "desactivado" as const,
+          condicionIva: "monotributo" as const,
+          ptoVta: "3",
+          cuit: null,
+        };
   } catch (e) {
     if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
     throw e;
   }
-  const emisor = b.fiscal_emisor_condicion ?? "monotributo";
-  const etapa = b.fiscal_emisor_etapa ?? 1;
+  const emitirFiscal = arcaHabilitada && configFiscal.modo !== "desactivado";
+  const emisor = b.fiscal_emisor_condicion ?? configFiscal.condicionIva;
+  const etapa = b.fiscal_emisor_etapa ?? (emisor === "responsable_inscripto" ? 3 : 1);
+  const ptoVtaFiscal = configFiscal.ptoVta || "3";
+  const receptorCuit = b.fiscal_receptor_cuit?.trim() || undefined;
+  const receptorDni = b.fiscal_receptor_dni?.trim() || undefined;
   let reg: Awaited<ReturnType<typeof registrar_venta>>;
   try {
     reg = await registrar_venta({
@@ -151,11 +171,29 @@ export const POST: APIRoute = async ({ request }) => {
     ...(ses?.googleSub ? { creadoPor: ses.googleSub } : {}),
     clientOccurredAt: b.client_occurred_at,
     gateFiscal: (total) => {
-      if (!arcaHabilitada) return { ok: true as const };
+      if (!emitirFiscal) return { ok: true as const };
+      if (b.fiscal_cond_iva_receptor !== undefined && !condicion_iva_receptor_valida(b.fiscal_cond_iva_receptor)) {
+        return { ok: false as const, error: "condición IVA receptor inválida" };
+      }
+      if (receptorCuit !== undefined && receptorDni !== undefined) {
+        return { ok: false as const, error: "enviá solo DNI o CUIT del receptor" };
+      }
+      if (
+        receptorDni !== undefined &&
+        receptorCuit === undefined &&
+        b.fiscal_cond_iva_receptor !== undefined &&
+        (b.fiscal_cond_iva_receptor === 1 ||
+          b.fiscal_cond_iva_receptor === 6 ||
+          b.fiscal_cond_iva_receptor === 13 ||
+          b.fiscal_cond_iva_receptor === 16)
+      ) {
+        return { ok: false as const, error: "la condición IVA elegida exige CUIT del receptor" };
+      }
       const receptor = resolver_receptor({
         totalCentavos: total,
         offline: b.offline,
-        cuit: b.fiscal_receptor_cuit,
+        cuit: receptorCuit,
+        dni: receptorDni,
         condIvaReceptor: b.fiscal_cond_iva_receptor,
       });
       if (!receptor.ok && receptor.codigo !== "en_espera_de_datos") {
@@ -164,12 +202,14 @@ export const POST: APIRoute = async ({ request }) => {
             ? "venta sobre umbral $10M exige DNI/CUIT del receptor"
             : receptor.codigo === "cuit_invalido"
               ? "CUIT receptor inválido"
-              : "condición IVA receptor inválida";
+              : receptor.codigo === "dni_invalido"
+                ? "DNI receptor inválido"
+                : "condición IVA receptor inválida";
         return { ok: false as const, error: msg };
       }
       const condRec = b.fiscal_cond_iva_receptor;
       const receptorKind =
-        b.fiscal_receptor_cuit === undefined
+        receptorCuit === undefined
           ? "consumidor_final"
           : condRec === 1
             ? "responsable_inscripto"
@@ -222,14 +262,15 @@ export const POST: APIRoute = async ({ request }) => {
   const receptor = resolver_receptor({
     totalCentavos: e.ticket.totalCentavos,
     offline: b.offline,
-    cuit: b.fiscal_receptor_cuit,
+    cuit: receptorCuit,
+    dni: receptorDni,
     condIvaReceptor: b.fiscal_cond_iva_receptor,
   });
   // FE-S7: emisor y etapa ya resueltos arriba para la puerta fiscal;
   // acá se recomputan receptor y clase para el doc fiscal (mismas funciones).
   const condRec = b.fiscal_cond_iva_receptor;
   const receptorKind =
-    b.fiscal_receptor_cuit === undefined
+    receptorCuit === undefined
       ? "consumidor_final"
       : condRec === 1
         ? "responsable_inscripto"
@@ -255,6 +296,9 @@ export const POST: APIRoute = async ({ request }) => {
   // - online: pendiente para el worker.
   // Idempotente por sale:{sale_id}:{tipo}: el retry YA_VISTA retorna antes.
   let fiscal_estado: string | null = null;
+  let fiscal_document_id: string | null = null;
+  let fiscal_cbte_tipo: string | null = null;
+  let fiscal_pto_vta: string | null = null;
   const now = new Date();
   const fch = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
   function camposFiscales(total: bigint): {
@@ -288,17 +332,18 @@ export const POST: APIRoute = async ({ request }) => {
   // PERS2-S26: fiscal doc idempotente por idempotency_key en el repo fiscal
   // (pre-check + onConflictDoNothing, carrera → existente). Espejo memoria
   // tras el insert; sin DB queda en memoria como antes.
-  if (!arcaHabilitada) {
+  if (!emitirFiscal) {
     // P10-110 [fiscal]: comercio fuera de Plan Pro, sin documento fiscal ni espera de datos.
   } else if (!receptor.ok || claseNullOffline) {
     const fkey = `sale:${saleId}:espera`;
-    if (!(await buscarDocPorKey(fkey))) {
-      await asegurarDoc({
+    let docFiscal = await buscarDocPorKey(fkey);
+    if (!docFiscal) {
+      const res = await asegurarDoc({
         id: crypto.randomUUID(),
         idempotency_key: fkey,
         sale_id: saleId,
         cbte_tipo: String(clase ?? 11),
-        pto_vta: "3",
+        pto_vta: ptoVtaFiscal,
         cbte_nro: null,
         cbte_fch: fch,
         doc_tipo: "99",
@@ -314,18 +359,23 @@ export const POST: APIRoute = async ({ request }) => {
         venta_leyenda: null,
         imp_total_centavos: e.ticket.totalCentavos.toString(),
       }, tenantId);
+      docFiscal = res.doc;
     }
     fiscal_estado = "en_espera_de_datos";
+    fiscal_document_id = docFiscal.id;
+    fiscal_cbte_tipo = docFiscal.cbte_tipo;
+    fiscal_pto_vta = docFiscal.pto_vta;
   } else if (e.ticket.definitivo === null) {
     const fkey = idempotency_key_for_sale_tipo(saleId, clase ?? 11);
-    if (!(await buscarDocPorKey(fkey)) && e.ticket.totalCentavos > 0n && clase !== null) {
+    let docFiscal = await buscarDocPorKey(fkey);
+    if (!docFiscal && e.ticket.totalCentavos > 0n && clase !== null) {
       const fiscal = camposFiscales(e.ticket.totalCentavos);
-      await asegurarDoc({
+      const res = await asegurarDoc({
         id: crypto.randomUUID(),
         idempotency_key: fkey,
         sale_id: saleId,
         cbte_tipo: String(clase),
-        pto_vta: "3",
+        pto_vta: ptoVtaFiscal,
         cbte_nro: null,
         cbte_fch: fch,
         doc_tipo: String(receptor.docTipo),
@@ -341,18 +391,23 @@ export const POST: APIRoute = async ({ request }) => {
         venta_leyenda: fiscal.venta_leyenda,
         imp_total_centavos: e.ticket.totalCentavos.toString(),
       }, tenantId);
+      docFiscal = res.doc;
     }
     fiscal_estado = "pendiente_de_sync";
+    fiscal_document_id = docFiscal?.id ?? null;
+    fiscal_cbte_tipo = docFiscal?.cbte_tipo ?? null;
+    fiscal_pto_vta = docFiscal?.pto_vta ?? null;
   } else if (e.ticket.definitivo && e.ticket.totalCentavos > 0n && clase !== null) {
     const fkey = idempotency_key_for_sale_tipo(saleId, clase);
-    if (!(await buscarDocPorKey(fkey))) {
+    let docFiscal = await buscarDocPorKey(fkey);
+    if (!docFiscal) {
       const fiscal = camposFiscales(e.ticket.totalCentavos);
-      await asegurarDoc({
+      const res = await asegurarDoc({
         id: crypto.randomUUID(),
         idempotency_key: fkey,
         sale_id: saleId,
         cbte_tipo: String(clase),
-        pto_vta: "3",
+        pto_vta: ptoVtaFiscal,
         cbte_nro: null,
         cbte_fch: fch,
         doc_tipo: String(receptor.docTipo),
@@ -368,8 +423,12 @@ export const POST: APIRoute = async ({ request }) => {
         venta_leyenda: fiscal.venta_leyenda,
         imp_total_centavos: e.ticket.totalCentavos.toString(),
       }, tenantId);
+      docFiscal = res.doc;
     }
-    fiscal_estado = (await buscarDocPorKey(fkey))?.estado ?? "pendiente";
+    fiscal_estado = docFiscal.estado ?? "pendiente";
+    fiscal_document_id = docFiscal.id;
+    fiscal_cbte_tipo = docFiscal.cbte_tipo;
+    fiscal_pto_vta = docFiscal.pto_vta;
   }
   if (tenantId) {
     void actualizarTelemetriaRetencion(tenantId, {
@@ -385,6 +444,9 @@ export const POST: APIRoute = async ({ request }) => {
       sobreventa: e.ticket.sobreventa,
       leyenda: e.ticket.leyenda,
       fiscal_estado,
+      fiscal_document_id,
+      fiscal_cbte_tipo,
+      fiscal_pto_vta,
       fuente,
       lineas_bajo_costo: lineasBajoCosto,
       pagos: pagosConId.map((p) => ({ medio: p.medio, monto_centavos: String(p.monto_centavos), cash_movement_id: p.cashMovementId })),

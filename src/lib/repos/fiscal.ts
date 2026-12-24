@@ -22,8 +22,13 @@ import {
   type ReintentoCorrecciones,
 } from "../fiscal-db.js";
 import { puertoMemoria, puertoPostgres, type PuertoFiscalDurable } from "../fiscal-emitir.js";
-import { tenantActual } from "../tenant-mode.js";
+import { esModoAisladoPorTenant, tenantActual } from "../tenant-mode.js";
 import { validar_cuit } from "../../modules/fiscal/fiscal.js";
+import {
+  esCondicionIvaEmisor,
+  esModoFacturacion,
+  leerCadenaFiscal,
+} from "../../modules/fiscal/version-settings.js";
 import { wizard_inicial, type WizardEstado } from "../../modules/fiscal/wizard.js";
 
 function aBaseNoDisponible(e: unknown): BaseNoDisponible {
@@ -35,13 +40,20 @@ function memoriaDelTenant(tenantId: string): StoredFiscalDoc[] {
   return soloDelTenant([...fiscalDocs.comoMapaSoloLectura().values()], tenantId);
 }
 
-function dbActual(): TenantDb | null {
+function dbActual(tenantId?: string): TenantDb | null {
   try {
-    return dbVivaTenant();
+    return dbVivaTenant(tenantId);
   } catch (e) {
     if (e instanceof BaseNoDisponible) return null;
     throw e;
   }
+}
+
+function perteneceAlTenant(doc: StoredFiscalDoc, tenantId?: string): boolean {
+  if (!esModoAisladoPorTenant()) return true;
+  const dueno = tenantId ?? tenantActual();
+  if (!dueno) return false;
+  return doc.tenant_id === dueno;
 }
 
 /** Lectura: union memoria caliente + DB fria filtrada por tenant. Ante BaseNoDisponible cae a memoria (excepcion ADR-0052 en el repo). */
@@ -59,15 +71,16 @@ export async function listarFiscalDocs(tenantId: string): Promise<StoredFiscalDo
 }
 
 /** Lookup por id en union (memoria primero, luego DB). Sin espejo: igual que la via historica. */
-export async function buscarFiscalDocPorId(docId: string): Promise<StoredFiscalDoc | null> {
+export async function buscarFiscalDocPorId(docId: string, tenantId?: string): Promise<StoredFiscalDoc | null> {
   const fiscalDocs = crearAlmacenFiscalDocs();
   for (const d of fiscalDocs.comoMapaSoloLectura().values()) {
-    if (d.id === docId) return d;
+    if (d.id === docId && perteneceAlTenant(d, tenantId)) return d;
   }
-  const db = dbActual();
+  const db = dbActual(tenantId);
   if (!db) return null;
   try {
-    return await leerFiscalDocPorId(db, docId);
+    const doc = await leerFiscalDocPorId(db, docId);
+    return doc && perteneceAlTenant(doc, tenantId) ? doc : null;
   } catch {
     return null;
   }
@@ -176,9 +189,9 @@ export type ReencolarDocResultado =
   | { ok: true; doc: StoredFiscalDoc }
   | { ok: false; codigo: "inexistente" | "no-facturar" | "no-reintentable"; doc: StoredFiscalDoc | null };
 
-function buscarEnMemoriaPorId(docId: string): StoredFiscalDoc | null {
+function buscarEnMemoriaPorId(docId: string, tenantId?: string): StoredFiscalDoc | null {
   for (const d of crearAlmacenFiscalDocs().comoMapaSoloLectura().values()) {
-    if (d.id === docId) return d;
+    if (d.id === docId && perteneceAlTenant(d, tenantId)) return d;
   }
   return null;
 }
@@ -204,10 +217,14 @@ function reencolarEnMemoria(doc: StoredFiscalDoc, corr: ReintentoCorrecciones): 
 }
 
 /** Reencolado DB-first con backfill desde memoria y via memoria ante caida (igual que la ruta historica). */
-export async function reencolarDoc(docId: string, corr: ReintentoCorrecciones): Promise<ReencolarDocResultado> {
+export async function reencolarDoc(
+  docId: string,
+  corr: ReintentoCorrecciones,
+  tenantId?: string,
+): Promise<ReencolarDocResultado> {
   const fiscalDocs = crearAlmacenFiscalDocs();
-  const memDoc = buscarEnMemoriaPorId(docId);
-  const db = dbActual();
+  const memDoc = buscarEnMemoriaPorId(docId, tenantId);
+  const db = dbActual(tenantId);
   if (!db) {
     const doc = memDoc ?? null;
     if (!doc) return { ok: false, codigo: "inexistente", doc: null };
@@ -221,7 +238,8 @@ export async function reencolarDoc(docId: string, corr: ReintentoCorrecciones): 
     let doc = memDoc;
     if (!doc) {
       try {
-        doc = await leerFiscalDocPorId(db, docId);
+        const leido = await leerFiscalDocPorId(db, docId);
+        doc = leido && perteneceAlTenant(leido, tenantId) ? leido : null;
       } catch {
         doc = null;
       }
@@ -233,7 +251,7 @@ export async function reencolarDoc(docId: string, corr: ReintentoCorrecciones): 
     }
     let r = await reencolarFiscalDoc(db, docId, corr);
     if (!r.ok && r.codigo === "inexistente" && memDoc) {
-      await asegurarFiscalDoc(memDoc);
+      await asegurarFiscalDoc(memDoc, tenantId);
       r = await reencolarFiscalDoc(db, docId, corr);
     }
     if (!r.ok) {
@@ -243,7 +261,7 @@ export async function reencolarDoc(docId: string, corr: ReintentoCorrecciones): 
     fiscalDocs.guardar(r.doc.idempotency_key, r.doc);
     return r;
   } catch {
-    const doc = memDoc ?? (await buscarFiscalDocPorId(docId));
+    const doc = memDoc ?? (await buscarFiscalDocPorId(docId, tenantId));
     if (!doc) return { ok: false, codigo: "inexistente", doc: null };
     if (doc.no_facturar) return { ok: false, codigo: "no-facturar", doc };
     if (doc.estado !== "rechazado" && doc.estado !== "pendiente") {
@@ -305,8 +323,107 @@ export async function resolverCuitFiscal(bodyCuit: string | undefined): Promise<
       crudo = "";
     }
   }
-  if (!crudo) crudo = process.env["ARCA_CUIT_PROVEEDOR"] ?? "";
+  if (!crudo) {
+    const duenoMem = tenantActual();
+    if (duenoMem) {
+      crudo = leerCadenaFiscal(duenoMem).versiones.at(-1)?.ficha.cuit ?? "";
+    }
+  }
+  if (!crudo && !esModoAisladoPorTenant()) crudo = process.env["ARCA_CUIT_PROVEEDOR"] ?? "";
   const digitos = crudo.replace(/\D/g, "");
   if (!digitos || !validar_cuit(digitos)) return null;
   return Number(digitos);
+}
+
+export interface ConfigFiscalMostrador {
+  readonly configurado: boolean;
+  readonly delegacionActiva: boolean;
+  readonly modo: "automatico" | "manual" | "desactivado";
+  readonly condicionIva: "monotributo" | "exento" | "responsable_inscripto";
+  readonly ptoVta: string;
+  readonly cuit: string | null;
+}
+
+function normalizarModoFiscal(valor: string | undefined): ConfigFiscalMostrador["modo"] {
+  if (valor && esModoFacturacion(valor)) return valor;
+  return "automatico";
+}
+
+function normalizarCondicionEmisor(valor: string | undefined): ConfigFiscalMostrador["condicionIva"] {
+  if (valor && esCondicionIvaEmisor(valor)) return valor;
+  return "monotributo";
+}
+
+export async function leerConfigFiscalVigente(tenantId?: string): Promise<ConfigFiscalMostrador> {
+  const dueno = tenantId ?? tenantActual() ?? undefined;
+  if (esModoAisladoPorTenant() && !dueno) {
+    return {
+      configurado: false,
+      delegacionActiva: false,
+      modo: "desactivado",
+      condicionIva: "monotributo",
+      ptoVta: "3",
+      cuit: null,
+    };
+  }
+  const delegacionActiva = dueno ? (await leerWizard(dueno)).delegacion === "activa" : false;
+  const db = dbActual(dueno);
+  if (db) {
+    try {
+      const filas = dueno
+        ? await db
+            .select({
+              cuit: fiscalSettings.cuit,
+              condicionIva: fiscalSettings.condicionIva,
+              puntoVenta: fiscalSettings.puntoVenta,
+              modo: fiscalSettings.modo,
+            })
+            .from(fiscalSettings)
+            .where(eq(fiscalSettings.tenantId, dueno))
+            .limit(1)
+        : await db
+            .select({
+              cuit: fiscalSettings.cuit,
+              condicionIva: fiscalSettings.condicionIva,
+              puntoVenta: fiscalSettings.puntoVenta,
+              modo: fiscalSettings.modo,
+            })
+            .from(fiscalSettings)
+            .limit(1);
+      const fila = filas[0];
+      if (fila) {
+        return {
+          configurado: Boolean(fila.cuit),
+          delegacionActiva,
+          modo: normalizarModoFiscal(fila.modo),
+          condicionIva: normalizarCondicionEmisor(fila.condicionIva),
+          ptoVta: fila.puntoVenta || "3",
+          cuit: fila.cuit || null,
+        };
+      }
+    } catch (error) {
+      throw aBaseNoDisponible(error);
+    }
+  }
+  if (dueno) {
+    const vigente = leerCadenaFiscal(dueno).versiones.at(-1)?.ficha;
+    if (vigente) {
+      return {
+        configurado: Boolean(vigente.cuit),
+        delegacionActiva,
+        modo: normalizarModoFiscal(vigente.modo),
+        condicionIva: normalizarCondicionEmisor(vigente.condicion_iva),
+        ptoVta: vigente.pto_vta || "3",
+        cuit: vigente.cuit || null,
+      };
+    }
+  }
+  return {
+    configurado: false,
+    delegacionActiva,
+    modo: "automatico",
+    condicionIva: "monotributo",
+    ptoVta: "3",
+    cuit: null,
+  };
 }

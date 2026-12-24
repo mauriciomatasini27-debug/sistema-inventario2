@@ -47,6 +47,7 @@ function aRespuesta(salida: EmisionDurable): Response {
           cbte_nro: doc.cbte_nro,
           cbte_tipo: doc.cbte_tipo,
           pto_vta: doc.pto_vta,
+          qr_payload: doc.qr_payload,
         },
         { status: 200 },
       );

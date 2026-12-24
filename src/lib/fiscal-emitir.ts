@@ -1,5 +1,6 @@
 import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { dondeTenant, filaConTenant } from "./tenant-scope.js";
+import { esModoAisladoPorTenant, tenantActual } from "./tenant-mode.js";
 import { fiscalDocuments, fiscalSequences } from "../db/schema-fiscal.js";
 import { leerFiscalDocPorId, type TenantDb } from "./fiscal-db.js";
 import { store as memoria, type StoredFiscalDoc } from "./store.js";
@@ -23,6 +24,10 @@ export function claveDeDoc(doc: StoredFiscalDoc): SequenceKey {
 
 function filtroSeq(extra?: SQL): SQL | undefined {
   return dondeTenant(fiscalSequences.tenantId, extra);
+}
+
+function filtroDoc(extra?: SQL): SQL | undefined {
+  return dondeTenant(fiscalDocuments.tenantId, extra);
 }
 
 export type EmisionDurable =
@@ -108,9 +113,16 @@ async function ultimoRemoto(ctx: ContextoEmision, clave: SequenceKey): Promise<n
   }
 }
 
+function perteneceMemoriaAlTenant(doc: StoredFiscalDoc): boolean {
+  if (!esModoAisladoPorTenant()) return true;
+  const dueno = tenantActual();
+  if (!dueno) return false;
+  return doc.tenant_id === dueno;
+}
+
 function porIdMemoria(docId: string): StoredFiscalDoc | null {
   for (const d of memoria.fiscalDocs.values()) {
-    if (d.id === docId) return d;
+    if (d.id === docId && perteneceMemoriaAlTenant(d)) return d;
   }
   return null;
 }
@@ -160,7 +172,7 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
       const estampadas = await tx
         .update(fiscalDocuments)
         .set({ estado: "respuesta_incierta", cbteNro: numero })
-        .where(and(eq(fiscalDocuments.id, ctx.docId), isNull(fiscalDocuments.noFacturar)))
+        .where(filtroDoc(and(eq(fiscalDocuments.id, ctx.docId), isNull(fiscalDocuments.noFacturar))))
         .returning({ id: fiscalDocuments.id });
       if (!estampadas[0]) {
         await tx
@@ -204,7 +216,7 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
       switch (salida) {
         case "autorizado": {
           const nro = resultado.doc.cbte_nro ?? vigente + 1;
-          await tx.update(fiscalDocuments).set(columnasDeDoc(resultado.doc)).where(eq(fiscalDocuments.id, resultado.doc.id));
+          await tx.update(fiscalDocuments).set(columnasDeDoc(resultado.doc)).where(filtroDoc(eq(fiscalDocuments.id, resultado.doc.id)));
           await tx
             .update(fiscalSequences)
             .set({ lastNumber: Math.max(vigente, nro), lastCbteFch: resultado.doc.cbte_fch, inFlightDocumentId: null })
@@ -212,7 +224,7 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
           return resultado.doc;
         }
         case "rechazado": {
-          await tx.update(fiscalDocuments).set(columnasDeDoc(resultado.doc)).where(eq(fiscalDocuments.id, resultado.doc.id));
+          await tx.update(fiscalDocuments).set(columnasDeDoc(resultado.doc)).where(filtroDoc(eq(fiscalDocuments.id, resultado.doc.id)));
           await liberarSecuencia(tx, clave);
           return resultado.doc;
         }
@@ -220,14 +232,14 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
           const escritas = await tx
             .update(fiscalDocuments)
             .set(columnasDeDoc(resultado.doc))
-            .where(and(eq(fiscalDocuments.id, resultado.doc.id), isNull(fiscalDocuments.noFacturar)))
+            .where(filtroDoc(and(eq(fiscalDocuments.id, resultado.doc.id), isNull(fiscalDocuments.noFacturar))))
             .returning({ id: fiscalDocuments.id });
           await liberarSecuencia(tx, clave);
           if (!escritas[0]) return (await leerFiscalDocPorId(db, resultado.doc.id)) ?? resultado.doc;
           return resultado.doc;
         }
         case "difiere": {
-          await tx.update(fiscalDocuments).set(columnasDeDoc(resultado.doc)).where(eq(fiscalDocuments.id, resultado.doc.id));
+          await tx.update(fiscalDocuments).set(columnasDeDoc(resultado.doc)).where(filtroDoc(eq(fiscalDocuments.id, resultado.doc.id)));
           return resultado.doc;
         }
         case "respuesta_incierta": {
@@ -237,7 +249,7 @@ export function puertoPostgres(db: TenantDb): PuertoFiscalDurable {
           await tx
             .update(fiscalDocuments)
             .set({ estado: "pendiente", cbteNro: null })
-            .where(eq(fiscalDocuments.id, resultado.doc.id));
+            .where(filtroDoc(eq(fiscalDocuments.id, resultado.doc.id)));
           await liberarSecuencia(tx, clave);
           return { ...resultado.doc, estado: "pendiente" as const, cbte_nro: null };
         }
@@ -408,6 +420,7 @@ export function puertoMemoria(): PuertoFiscalDurable {
   async function listar_varados(): Promise<ReadonlyArray<StoredFiscalDoc>> {
     const out = new Map<string, StoredFiscalDoc>();
     for (const d of memoria.fiscalDocs.values()) {
+      if (!perteneceMemoriaAlTenant(d)) continue;
       if (d.estado === "respuesta_incierta") out.set(d.id, d);
       else if (d.estado === "pendiente" && d.ultimo_error_codigo === "difiere") out.set(d.id, d);
     }
@@ -575,7 +588,7 @@ export async function marcar_no_facturar(
   await db
     .update(fiscalDocuments)
     .set({ noFacturar: marca })
-    .where(and(eq(fiscalDocuments.id, docId), isNull(fiscalDocuments.noFacturar)));
+    .where(filtroDoc(and(eq(fiscalDocuments.id, docId), isNull(fiscalDocuments.noFacturar))));
   const doc = (await leerFiscalDocPorId(db, docId)) ?? { ...actual, no_facturar: marca };
   espejar(doc);
   return { ok: true, doc };

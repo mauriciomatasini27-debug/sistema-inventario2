@@ -2,7 +2,7 @@ import { eq, like, sql } from "drizzle-orm";
 import { BaseNoDisponible, intentarLeer, intentarPersistir } from "./server-db.js";
 import { getTenantDb } from "./db.js";
 import { esModoMulti, esModoShared, tenantActual } from "./tenant-mode.js";
-import { dondeTenant } from "./tenant-scope.js";
+import { dondeTenant, tenantIdShared } from "./tenant-scope.js";
 import { fiscalDocuments, fiscalWizard } from "../db/schema-fiscal.js";
 import type { StoredFiscalDoc } from "./store.js";
 import type { DelegacionEstado, ModoPrimeraFactura, WizardEstado } from "../modules/fiscal/wizard.js";
@@ -106,7 +106,11 @@ export async function leerNdPorHeaderKey(db: TenantDb, key: string): Promise<Sto
 /** Lee un doc fiscal por id (uuid). Sin uuid válido resuelve null sin tocar DB. */
 export async function leerFiscalDocPorId(db: TenantDb, id: string): Promise<StoredFiscalDoc | null> {
   if (!esUuid(id)) return null;
-  const filas = await db.select().from(fiscalDocuments).where(eq(fiscalDocuments.id, id)).limit(1);
+  const filas = await db
+    .select()
+    .from(fiscalDocuments)
+    .where(dondeTenant(fiscalDocuments.tenantId, eq(fiscalDocuments.id, id)))
+    .limit(1);
   const fila = filas[0];
   return fila ? filaAFiscalDoc(fila) : null;
 }
@@ -147,7 +151,9 @@ export async function reencolarFiscalDoc(
   ];
   if (corr.docNro !== undefined) sets.push(sql`doc_nro = ${BigInt(corr.docNro)}`);
   if (corr.condIva !== undefined) sets.push(sql`cond_iva_receptor = ${corr.condIva}`);
-  const q = sql`update fiscal_documents set ${sql.join(sets, sql`, `)} where id = ${id} and estado in ('rechazado', 'pendiente') and no_facturar is null returning intentos, idempotency_key`;
+  const tidShared = tenantIdShared();
+  const filtroTenant = tidShared ? sql` and tenant_id = ${tidShared}` : sql``;
+  const q = sql`update fiscal_documents set ${sql.join(sets, sql`, `)} where id = ${id}${filtroTenant} and estado in ('rechazado', 'pendiente') and no_facturar is null returning intentos, idempotency_key`;
   const filas = (await db.execute(q)) as unknown as Array<{ intentos: unknown; idempotency_key: unknown }>;
   const ganada = filas[0];
   if (!ganada) {

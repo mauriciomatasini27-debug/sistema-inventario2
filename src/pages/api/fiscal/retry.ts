@@ -5,6 +5,8 @@ import {
   reencolarDoc,
 } from "../../../lib/repos/fiscal.js";
 import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
+import { esModoAisladoPorTenant } from "../../../lib/tenant-mode.js";
+import { exigirDuenoDeRequest } from "../../../lib/tenant-context.js";
 
 export const prerender = false;
 
@@ -12,6 +14,12 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   const sinPlan = await exigirFacturacionArca();
   if (sinPlan) return sinPlan;
+  let tenantAutorizado: string | undefined;
+  if (esModoAisladoPorTenant()) {
+    const dueno = exigirDuenoDeRequest(request);
+    if (!dueno.ok) return dueno.respuesta;
+    tenantAutorizado = dueno.tenantId;
+  }
   let body: unknown;
   try {
     body = await request.json();
@@ -26,14 +34,14 @@ export const POST: APIRoute = async ({ request }) => {
     ...(b.correccion_cond_iva !== undefined ? { condIva: String(b.correccion_cond_iva) } : {}),
   };
 
-  const doc = await buscarFiscalDocPorId(b.fiscal_document_id);
+  const doc = await buscarFiscalDocPorId(b.fiscal_document_id, tenantAutorizado);
   if (!doc) return Response.json({ error: "documento inexistente" }, { status: 404 });
   if (doc.no_facturar) return Response.json({ error: "cerrado como no facturar" }, { status: 422 });
   if (doc.estado !== "rechazado" && doc.estado !== "pendiente") {
     return Response.json({ error: `estado ${doc.estado} no reintentable` }, { status: 422 });
   }
 
-  const r = await reencolarDoc(b.fiscal_document_id, corr);
+  const r = await reencolarDoc(b.fiscal_document_id, corr, tenantAutorizado);
   if (!r.ok) {
     if (r.codigo === "inexistente") return Response.json({ error: "documento inexistente" }, { status: 404 });
     if (r.codigo === "no-facturar") return Response.json({ error: "cerrado como no facturar" }, { status: 422 });

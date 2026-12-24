@@ -7,6 +7,7 @@ import { TOPE_CENTAVOS } from "./pesos.js";
 import { z } from "zod";
 import { CATEGORIAS_ORDEN } from "../modules/payments/ordenes.js";
 import { MAX_GRAMOS, MAX_UNIDADES } from "./cantidades.js";
+import { condicion_iva_receptor_valida } from "../modules/fiscal/fiscal.js";
 
 export const medioSchema = z.enum([
   "Efectivo",
@@ -60,7 +61,8 @@ export const postSalesSchema = z.object({
   offline: z.boolean().default(false),
   // FE-S8: CUIT a pedido + condición IVA receptor declarada (RG 5616).
   fiscal_receptor_cuit: z.string().max(13).optional(),
-  fiscal_cond_iva_receptor: z.number().int().min(1).max(9).optional(),
+  fiscal_receptor_dni: z.string().max(11).optional(),
+  fiscal_cond_iva_receptor: z.number().int().min(1).max(16).optional(),
   // FE-S7 (B): emisor para determinar clase. Default monotributo etapa 1
   fiscal_emisor_condicion: z.enum(["monotributo", "exento", "responsable_inscripto"]).optional(),
   fiscal_emisor_etapa: z.number().int().min(1).max(3).optional(),
@@ -405,8 +407,8 @@ export const fiscalWizardSchema = z.object({
 
 export const fiscalRetrySchema = z.object({
   fiscal_document_id: z.string().min(1).max(128),
-  correccion_doc_nro: z.string().max(11).optional(),
-  correccion_cond_iva: z.number().int().min(1).max(9).optional(),
+  correccion_doc_nro: z.string().regex(/^\d{7,11}$/).optional(),
+  correccion_cond_iva: z.number().int().min(1).max(16).refine(condicion_iva_receptor_valida).optional(),
 });
 
 // G2d fiscal: emisión durable de un doc pendiente por id. Cuit opcional; sin
