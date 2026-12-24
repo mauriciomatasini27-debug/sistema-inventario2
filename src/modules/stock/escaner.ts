@@ -24,7 +24,13 @@ export type SugerenciaMaestro = {
 };
 
 export type ResolucionEscaneo =
-  | { readonly estado: "encontrado"; readonly sku: string }
+  | {
+      readonly estado: "encontrado";
+      readonly sku: string;
+      readonly precioCentavos?: number;
+      readonly nombre?: string;
+      readonly porPeso?: boolean;
+    }
   | { readonly estado: "desconocido"; readonly sugerenciaMaestro?: SugerenciaMaestro }
   | { readonly estado: "vacio" };
 
@@ -127,18 +133,54 @@ type RespuestaLectura = {
   json: () => Promise<unknown>;
 };
 
-function productosDe(body: unknown): { sku: string }[] {
+type ProductoResueltoHttp = {
+  sku: string;
+  precioCentavos?: number;
+  nombre?: string;
+  porPeso?: boolean;
+};
+
+function productosDe(body: unknown): ProductoResueltoHttp[] {
   if (!body || typeof body !== "object") return [];
   const lista = (body as { productos?: unknown }).productos;
   if (!Array.isArray(lista)) return [];
-  const out: { sku: string }[] = [];
+  const out: ProductoResueltoHttp[] = [];
   for (const item of lista) {
     if (!item || typeof item !== "object") continue;
-    const sku = (item as { sku?: unknown }).sku;
+    const obj = item as Record<string, unknown>;
+    const sku = obj.sku;
     if (typeof sku !== "string") continue;
-    out.push({ sku });
+    const precioRaw = typeof obj.precioCentavos === "number" ? obj.precioCentavos : obj.precio_centavos;
+    const precioCentavos =
+      typeof precioRaw === "number" && Number.isInteger(precioRaw) && precioRaw >= 0 ? precioRaw : undefined;
+    const nombre = typeof obj.nombre === "string" && obj.nombre.trim() !== "" ? obj.nombre.trim() : undefined;
+    const porPesoRaw = typeof obj.porPeso === "boolean" ? obj.porPeso : obj.por_peso;
+    const porPeso = typeof porPesoRaw === "boolean" ? porPesoRaw : undefined;
+    out.push({
+      sku,
+      ...(precioCentavos !== undefined ? { precioCentavos } : {}),
+      ...(nombre !== undefined ? { nombre } : {}),
+      ...(porPeso !== undefined ? { porPeso } : {}),
+    });
   }
   return out;
+}
+
+function enriquecerEncontrado(
+  resuelto: ResolucionEscaneo,
+  lista: readonly ProductoResueltoHttp[],
+): ResolucionEscaneo {
+  if (resuelto.estado !== "encontrado") return resuelto;
+  const objetivo = resuelto.sku.trim().toUpperCase();
+  const ficha = lista.find((p) => p.sku.trim().toUpperCase() === objetivo);
+  if (!ficha) return resuelto;
+  return {
+    estado: "encontrado",
+    sku: resuelto.sku,
+    ...(ficha.precioCentavos !== undefined ? { precioCentavos: ficha.precioCentavos } : {}),
+    ...(ficha.nombre !== undefined ? { nombre: ficha.nombre } : {}),
+    ...(ficha.porPeso !== undefined ? { porPeso: ficha.porPeso } : {}),
+  };
 }
 
 function sugerenciaMaestroDe(body: unknown): SugerenciaMaestro | undefined {
@@ -184,12 +226,13 @@ export async function resolverLectura(args: {
     const porCodigo = await args.fetch("/api/products?codigo=" + encodeURIComponent(args.raw.trim()));
     if (porCodigo.ok) {
       const cuerpoCodigo = await porCodigo.json();
+      const listaCodigo = productosDe(cuerpoCodigo);
       const resuelto = resolverEscaneo(
-        codigosDesdeRespuesta(productosDe(cuerpoCodigo), args.tenantId, args.raw),
+        codigosDesdeRespuesta(listaCodigo, args.tenantId, args.raw),
         args.tenantId,
         args.raw,
       );
-      if (resuelto.estado !== "desconocido") return resuelto;
+      if (resuelto.estado !== "desconocido") return enriquecerEncontrado(resuelto, listaCodigo);
       sugerenciaMaestro = sugerenciaMaestroDe(cuerpoCodigo);
       if (sugerenciaMaestro) return { estado: "desconocido", sugerenciaMaestro };
     }
@@ -197,9 +240,10 @@ export async function resolverLectura(args: {
     if (!porNombre.ok) {
       return sugerenciaMaestro ? { estado: "desconocido", sugerenciaMaestro } : { estado: "desconocido" };
     }
-    const exactos = productosConSkuExacto(productosDe(await porNombre.json()), args.raw);
+    const listaNombre = productosDe(await porNombre.json());
+    const exactos = productosConSkuExacto(listaNombre, args.raw);
     const porSku = resolverEscaneo(codigosDesdeRespuesta(exactos, args.tenantId, args.raw), args.tenantId, args.raw);
-    if (porSku.estado !== "desconocido") return porSku;
+    if (porSku.estado !== "desconocido") return enriquecerEncontrado(porSku, listaNombre);
     return sugerenciaMaestro ? { estado: "desconocido", sugerenciaMaestro } : { estado: "desconocido" };
   } catch {
     return { estado: "desconocido" };

@@ -1,7 +1,7 @@
 // P1-59: el stock del mostrador es el último pull menos lo pendiente en la cola.
 // Se calcula al leer para no escribir el snapshot, que solo actualiza el pull.
 
-import type { SnapshotCatalogoLocal } from "./catalogo-local.js";
+import { claveProductoLocal, type SnapshotCatalogoLocal } from "./catalogo-local.js";
 import type { ItemCola } from "./cola-venta.js";
 
 function esRecord(v: unknown): v is Record<string, unknown> {
@@ -25,13 +25,14 @@ function lineasLegibles(payload: unknown): readonly { product_id: string; qty: n
 }
 
 function qtyPendiente(itemsCola: readonly ItemCola[], sku: string): number {
+  const objetivo = sku.trim().toUpperCase();
   const vistos = new Set<string>();
   let total = 0;
   for (const item of itemsCola) {
     if (vistos.has(item.op_id)) continue;
     vistos.add(item.op_id);
     for (const linea of lineasLegibles(item.payload)) {
-      if (linea.product_id === sku) total += linea.qty;
+      if (linea.product_id.trim().toUpperCase() === objetivo) total += linea.qty;
     }
   }
   return total;
@@ -43,8 +44,10 @@ export function stockLocal(
   sku: string,
   qtyEnCarrito = 0,
 ): number | null {
-  if (snapshot === null || !Object.hasOwn(snapshot.productos, sku)) return null;
-  const producto = snapshot.productos[sku];
+  if (snapshot === null) return null;
+  const claveReal = claveProductoLocal(snapshot.productos, sku);
+  if (!claveReal) return null;
+  const producto = snapshot.productos[claveReal];
   if (!producto) return null;
   const enCarrito = Number.isInteger(qtyEnCarrito) && qtyEnCarrito > 0 ? qtyEnCarrito : 0;
   return producto.stock - qtyPendiente(itemsCola, sku) - enCarrito;

@@ -365,15 +365,18 @@ export function agregarProvisorio(
   const clave = claveCatalogo(tenantId);
   if (!clave) return snapshotVacio();
   const previo = leerCatalogoLocal(storage, tenantId) ?? snapshotVacio();
-  if (sku.trim() === "" || CLAVES_PELIGROSAS.has(sku)) return previo;
-  if (Object.hasOwn(previo.productos, sku)) return previo;
+  const skuLimpio = sku.trim();
+  if (skuLimpio === "" || CLAVES_PELIGROSAS.has(skuLimpio) || CLAVES_PELIGROSAS.has(skuLimpio.toLowerCase())) {
+    return previo;
+  }
+  if (claveProductoLocal(previo.productos, skuLimpio) !== null) return previo;
   if (!esEnteroNoNegativo(precioCentavos)) return previo;
 
   // P1-58: el alta no inventa un EAN. El mapa queda como estaba.
   const snapshot: SnapshotCatalogoLocal = {
     version: VERSION_CATALOGO,
     descargadoEl: previo.descargadoEl,
-    productos: { ...previo.productos, [sku]: { stock: 0, precioCentavos } },
+    productos: { ...previo.productos, [skuLimpio]: { stock: 0, precioCentavos } },
     codigos: { ...previo.codigos },
     ...(previo.config ? { config: previo.config } : {}),
   };
@@ -398,14 +401,69 @@ export function leerCatalogoLocal(storage: StorageCatalogo, tenantId: string | n
   }
 }
 
+export function claveProductoLocal(
+  productos: Readonly<Record<string, ProductoCatalogoLocal>>,
+  sku: string,
+): string | null {
+  const skuLimpio = sku.trim();
+  if (skuLimpio === "" || CLAVES_PELIGROSAS.has(skuLimpio) || CLAVES_PELIGROSAS.has(skuLimpio.toLowerCase())) {
+    return null;
+  }
+  if (Object.hasOwn(productos, skuLimpio)) return skuLimpio;
+  const upper = skuLimpio.toUpperCase();
+  if (Object.hasOwn(productos, upper)) return upper;
+  for (const clave of Object.keys(productos)) {
+    if (clave.toUpperCase() === upper) return clave;
+  }
+  return null;
+}
+
+export function actualizarPrecioCatalogoLocal(
+  storage: StorageCatalogo,
+  tenantId: string | null,
+  sku: string,
+  precioCentavos: number,
+): SnapshotCatalogoLocal | null {
+  const clave = claveCatalogo(tenantId);
+  if (!clave) return null;
+  const previo = leerCatalogoLocal(storage, tenantId);
+  if (!previo) return null;
+  const claveReal = claveProductoLocal(previo.productos, sku);
+  if (!claveReal) return previo;
+  if (!esEnteroNoNegativo(precioCentavos) || precioCentavos <= 0) return previo;
+  const existente = previo.productos[claveReal];
+  if (!existente) return previo;
+  const snapshot: SnapshotCatalogoLocal = {
+    version: VERSION_CATALOGO,
+    descargadoEl: previo.descargadoEl,
+    productos: {
+      ...previo.productos,
+      [claveReal]: { ...existente, precioCentavos },
+    },
+    codigos: { ...previo.codigos },
+    ...(previo.config ? { config: previo.config } : {}),
+    ...(previo.recomendacion ? { recomendacion: previo.recomendacion } : {}),
+  };
+  try {
+    storage.setItem(clave, JSON.stringify(snapshot));
+  } catch (error) {
+    console.warn("[catalogo-local] no se pudo actualizar precio", error);
+  }
+  return snapshot;
+}
+
 export function esPorPesoLocal(snapshot: SnapshotCatalogoLocal | null, sku: string): boolean {
-  if (!snapshot || !Object.hasOwn(snapshot.productos, sku)) return false;
-  return snapshot.productos[sku]?.porPeso === true;
+  if (!snapshot) return false;
+  const claveReal = claveProductoLocal(snapshot.productos, sku);
+  if (!claveReal) return false;
+  return snapshot.productos[claveReal]?.porPeso === true;
 }
 
 export function precioLocal(snapshot: SnapshotCatalogoLocal | null, sku: string): number | null {
-  if (!snapshot || !Object.hasOwn(snapshot.productos, sku)) return null;
-  const producto = snapshot.productos[sku];
+  if (!snapshot) return null;
+  const claveReal = claveProductoLocal(snapshot.productos, sku);
+  if (!claveReal) return null;
+  const producto = snapshot.productos[claveReal];
   return producto ? producto.precioCentavos : null;
 }
 
