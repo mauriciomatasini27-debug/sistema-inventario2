@@ -1,6 +1,9 @@
 ---
 import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
+import GrillaFunciones from "../../../components/ui/GrillaFunciones.astro";
+import HojaModal from "../../../components/ui/HojaModal.astro";
 import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
+import { crearFuncionesProductos } from "../../../lib/panel/productos-grilla.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
 import { resolverRolEfectivo } from "../../../lib/control.js";
 
@@ -10,8 +13,11 @@ const tenantId = tenant.ok ? tenant.tenantId : null;
 const rolEfectivo = resolverRolEfectivo(Astro.request);
 const rol = rolEfectivo.estado === "sesion" ? rolEfectivo.rol : "dueno";
 const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
+const esDueno = rol === "dueno";
+const funcionesKpi = crearFuncionesProductos();
 ---
   <div id="stock-contexto" data-rol={rol} data-permisos={JSON.stringify(permisos)} hidden></div>
+  <GrillaFunciones id="productos-grilla-kpi" etiquetaAria="Accesos rápidos de productos" esDueno={esDueno} funciones={funcionesKpi} />
   <div class="panel-stock-layout">
     <div class="panel-stock-catalogo">
       <div class="grid">
@@ -122,12 +128,6 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     </form>
   </section>
   <p class="resumen-pantalla" id="stock-resumen" aria-live="polite">Cargando catálogo…</p>
-  <section class="card" id="cola-cabecera" hidden>
-    <h2>Completá tu catálogo</h2>
-    <p>Para vender con precio y con el stock registrado en el Historial.</p>
-    <p class="estado"><span id="cola-quedan"></span> <span id="cola-indicador"></span></p>
-    <p class="estado" id="cola-restantes" hidden></p>
-  </section>
   <p class="estado" id="aviso-minimo" hidden></p>
   <section class="card" id="catalogo-sugerido" data-tenant={tenantId ?? ""} hidden>
     <h2>Catálogo sugerido para tu rubro</h2>
@@ -139,20 +139,6 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     </div>
     <p class="estado">Si las omitís, no volverán a mostrarse hasta una versión nueva de la plantilla.</p>
     <div class="estado" id="estado-catalogo-sugerido" role="status"></div>
-  </section>
-
-  <section class="card" id="stock-inicial" hidden>
-    <h2>Cargá el stock inicial</h2>
-    <p>Estos productos los diste de alta al vender. Contá cuántos tenés y cargalos; te mostramos los más vendidos primero.</p>
-    <ul class="lista" id="stock-inicial-lista"></ul>
-    <div class="estado" id="estado-stock-inicial" role="status"></div>
-  </section>
-
-  <section class="card" id="precio-pendiente" hidden>
-    <h2>Completá el precio</h2>
-    <p>Estos productos no tienen precio todavía. Cargalo para poder venderlos bien; primero los más vendidos.</p>
-    <ul class="lista" id="precio-pendiente-lista"></ul>
-    <div class="estado" id="estado-precio-pendiente" role="status"></div>
   </section>
 
   <p><button id="abrir-ubicaciones" type="button" class="btn-secundario" aria-expanded="false" aria-controls="ubicaciones">Ubicaciones</button></p>
@@ -228,8 +214,28 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     </div>
   </div>
 
+  {esDueno && (
+    <>
+      <HojaModal id="hoja-precio-pendiente" detent="large" titulo="Completá el precio">
+        <div id="precio-pendiente" class="hoja-cola">
+          <p class="estado">Estos productos no tienen precio todavía. Cargalo para poder venderlos bien; primero los más vendidos.</p>
+          <ul class="lista" id="precio-pendiente-lista"></ul>
+          <div class="estado" id="estado-precio-pendiente" role="status"></div>
+        </div>
+      </HojaModal>
+
+      <HojaModal id="hoja-stock-inicial" detent="large" titulo="Cargá el stock inicial">
+        <div id="stock-inicial" class="hoja-cola">
+          <p class="estado">Estos productos los diste de alta al vender. Contá cuántos tenés y cargalos; te mostramos los más vendidos primero.</p>
+          <ul class="lista" id="stock-inicial-lista"></ul>
+          <div class="estado" id="estado-stock-inicial" role="status"></div>
+        </div>
+      </HojaModal>
+    </>
+  )}
+
 <style>
-  .panel-stock-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+  .panel-stock-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 0; }
   .panel-stock-catalogo { order: 2; min-width: 0; }
   .panel-stock-accion { order: 1; min-width: 0; }
   .panel-stock-accion { display: flex; flex-direction: column; gap: 1rem; }
@@ -291,17 +297,28 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   #ubicaciones-lista li button {
     margin-left: 8px;
   }
-  #stock-inicial-lista li {
+  .hoja-cola {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .hoja-cola > p.estado {
+    margin: 0;
+  }
+  #stock-inicial-lista :global(li) {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: end;
     gap: 8px;
   }
-  #precio-pendiente-lista li {
+  #precio-pendiente-lista :global(li) {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: end;
     gap: 8px;
+  }
+  #precio-pendiente-lista :global(li > label) {
+    flex: 1 1 110px;
   }
   #catalogo-sugerido-lista li {
     display: flex;
@@ -314,11 +331,11 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     align-items: center;
     gap: 8px;
   }
-  #stock-inicial-lista input {
-    width: 96px;
+  #stock-inicial-lista :global(input) {
+    width: 112px;
   }
-  #precio-pendiente-lista input {
-    width: 160px;
+  #precio-pendiente-lista :global(input) {
+    width: 100%;
   }
   .editor-ubicacion {
     display: flex;
@@ -351,7 +368,14 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   import { toast } from "sonner";
   import { derivarEstado, textoError, mensajeEstado as mensaje } from "../../../lib/panel-modulos.js";
   import { marcarCargaLista } from "../../../lib/panel-dashboard.js";
-  import { derivarProximaAccion, resumenPasosRestantes, textoAvisoMinimo } from "../../../modules/stock/proxima-accion.js";
+  import { conectarHojaModal } from "../../../lib/hoja-modal.js";
+  import { hidratarPillsKpi } from "../../../lib/panel/grilla-funciones.js";
+  import {
+    estadosKpiErrorProductos,
+    mapearResumenAEstadosKpi,
+    type ResumenProductosHttp,
+  } from "../../../lib/panel/productos-grilla.js";
+  import { derivarProximaAccion, textoAvisoMinimo } from "../../../modules/stock/proxima-accion.js";
   import { armarConteo, armarIngreso, clavesIdempotencia, mensajeResultadoConteo, type AccionCodigo } from "../../../modules/stock/operaciones-panel.js";
   import {
     actualizarCodigoEnCatalogo,
@@ -426,7 +450,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       if (seccion) seccion.hidden = clave !== accion;
     }
     const cta = $("cta-agregar-producto");
-    if (cta) cta.hidden = accion === "agregar" || estadoCola.tipoActual !== "todo_al_dia";
+    if (cta) cta.hidden = accion === "agregar" || estadoCola.sugerido;
   };
   $("accion-codigo")?.addEventListener("change", mostrarAccion);
   $("cta-agregar-producto")?.addEventListener("click", () => {
@@ -451,6 +475,77 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
   });
   mostrarAccion();
 
+  const dialogoPrecio = $("hoja-precio-pendiente") as HTMLDialogElement | null;
+  const hojaPrecio = dialogoPrecio ? conectarHojaModal(dialogoPrecio) : null;
+  const dialogoStockInicial = $("hoja-stock-inicial") as HTMLDialogElement | null;
+  const hojaStockInicial = dialogoStockInicial ? conectarHojaModal(dialogoStockInicial) : null;
+  const devolverFocoVisible = () => {
+    ($("kpi-ingreso-rapido") ?? $("kpi-alertas-stock") ?? $("cta-agregar-producto"))?.focus();
+  };
+
+  $("kpi-precios-pendientes")?.addEventListener("click", () => {
+    const lista = $("precio-pendiente-lista");
+    if (lista) lista.textContent = "";
+    const estado = $("estado-precio-pendiente");
+    if (estado) estado.textContent = "Cargando…";
+    hojaPrecio?.abrir();
+    cargarPreciosPendientes();
+  });
+  $("kpi-stock-inicial")?.addEventListener("click", () => {
+    const lista = $("stock-inicial-lista");
+    if (lista) lista.textContent = "";
+    const estado = $("estado-stock-inicial");
+    if (estado) estado.textContent = "Cargando…";
+    hojaStockInicial?.abrir();
+    cargarStockInicialPanel();
+  });
+  $("kpi-ingreso-rapido")?.addEventListener("click", () => {
+    elegirAccion("ingreso");
+    $("registro-codigo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    $("codigo-producto")?.focus();
+  });
+
+  let controladorResumenKpi: AbortController | null = null;
+  const cargarResumenKpi = async () => {
+    const grilla = $("productos-grilla-kpi");
+    if (!grilla) return;
+    const esDuenoActual = rolActual() === "dueno";
+    const harnessActual = document.querySelector<HTMLElement>("[data-harness]")?.dataset.harness;
+    if (harnessActual === "mil") {
+      const items = catalogoMil();
+      const bajoMinimo = items.filter((p) => p.min_stock !== null && p.stock_actual < p.min_stock).length;
+      hidratarPillsKpi(
+        grilla,
+        mapearResumenAEstadosKpi(
+          {
+            total_productos: items.length,
+            precios_pendientes: 0,
+            stock_inicial_pendiente: 0,
+            alertas_stock_bajo: bajoMinimo,
+          },
+          esDuenoActual,
+        ),
+      );
+      return;
+    }
+    controladorResumenKpi?.abort();
+    const controlador = new AbortController();
+    controladorResumenKpi = controlador;
+    try {
+      const r = await fetch("/api/products/resumen", { signal: controlador.signal });
+      if (!r.ok) throw new Error("http " + r.status);
+      const j = (await r.json()) as ResumenProductosHttp;
+      estadoCola.precio = Number.isFinite(j.precios_pendientes) ? Math.max(0, j.precios_pendientes) : 0;
+      estadoCola.stockInicial = Number.isFinite(j.stock_inicial_pendiente) ? Math.max(0, j.stock_inicial_pendiente) : 0;
+      hidratarPillsKpi(grilla, mapearResumenAEstadosKpi(j, esDuenoActual));
+      pintarCola();
+    } catch (error) {
+      if (controlador.signal.aborted) return;
+      console.warn("[panel/stock] resumen kpi", error);
+      hidratarPillsKpi(grilla, estadosKpiErrorProductos(esDuenoActual));
+    }
+  };
+
   const pintarCola = () => {
     const accion = derivarProximaAccion({
       totalPrecioPendiente: estadoCola.precio,
@@ -460,19 +555,10 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       avisoMinimo: estadoCola.avisoMinimo,
     });
     estadoCola.tipoActual = accion.tipo;
-    $("precio-pendiente").hidden = accion.tipo !== "precio";
-    $("stock-inicial").hidden = accion.tipo !== "stock_inicial";
-    $("catalogo-sugerido").hidden = accion.tipo !== "sugerido";
-    const cabecera = $("cola-cabecera");
-    if (cabecera) cabecera.hidden = accion.tipo === "todo_al_dia";
-    const quedan = $("cola-quedan");
-    if (quedan) quedan.textContent = accion.quedan > 0 ? `Quedan ${accion.quedan}.` : "Todo al día.";
-    const indicador = $("cola-indicador");
-    if (indicador) indicador.textContent = accion.mostrarIndicador ? `Paso ${accion.indice} de ${accion.pasos.length}.` : "";
-    pintarTextoOcultable("cola-restantes", resumenPasosRestantes(accion.pasos));
+    $("catalogo-sugerido").hidden = !estadoCola.sugerido;
     pintarTextoOcultable("aviso-minimo", textoAvisoMinimo(accion.avisoMinimo));
     const cta = $("cta-agregar-producto");
-    if (cta) cta.hidden = accion.tipo !== "todo_al_dia" || accionActual() === "agregar";
+    if (cta) cta.hidden = estadoCola.sugerido || accionActual() === "agregar";
   };
 
   const pintarCatalogo = (items, kpis?: KpisCatalogo) => {
@@ -532,7 +618,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       });
   };
 
-  const guardarStockInicial = async (item, input) => {
+  const guardarStockInicial = async (item, input, boton?: HTMLButtonElement) => {
     const estado = $("estado-stock-inicial");
     // Vacío no es 0: un clic sin cargar nada no saca el producto de pendientes.
     const cantidad = input.value.trim() === "" ? NaN : Number(input.value);
@@ -541,6 +627,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       input.focus();
       return;
     }
+    if (boton) boton.disabled = true;
     estado.textContent = "Guardando…";
     try {
       const r = await fetch("/api/stock/inicial", {
@@ -551,6 +638,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       if (r.status === 409) {
         estado.textContent = "Ese producto ya no está pendiente.";
         cargarStockInicialPanel();
+        cargarCatalogo();
+        void cargarResumenKpi();
         return;
       }
       if (!r.ok) {
@@ -561,9 +650,12 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       estado.textContent = "Cantidad guardada.";
       cargarStockInicialPanel();
       cargarCatalogo();
+      void cargarResumenKpi();
     } catch (error) {
       console.warn("[panel/stock] guardar stock inicial", error);
       estado.textContent = mensaje("error", "");
+    } finally {
+      if (boton) boton.disabled = false;
     }
   };
 
@@ -571,7 +663,13 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     estadoCola.stockInicial = total;
     pintarCola();
     const lista = $("stock-inicial-lista");
+    if (!lista) return;
     lista.textContent = "";
+    if (total === 0 && dialogoStockInicial?.open) {
+      hojaStockInicial?.cerrar("programatico");
+      devolverFocoVisible();
+      toast.success("Todo el stock inicial al día.");
+    }
     items.forEach((p) => {
       const li = document.createElement("li");
       const nombre = document.createElement("span");
@@ -589,7 +687,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       const boton = document.createElement("button");
       boton.type = "button";
       boton.textContent = "Guardar";
-      boton.addEventListener("click", () => guardarStockInicial(p, input));
+      boton.setAttribute("aria-label", "Guardar stock inicial de " + p.nombre);
+      boton.addEventListener("click", () => guardarStockInicial(p, input, boton));
       li.append(nombre, vendidas, input, boton);
       lista.appendChild(li);
     });
@@ -599,7 +698,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     fetch("/api/stock/inicial")
       .then((r) => {
         if (r.status === 403) {
-          $("stock-inicial").hidden = true;
+          hojaStockInicial?.cerrar("programatico");
+          devolverFocoVisible();
           return null;
         }
         if (!r.ok) throw new Error("http " + r.status);
@@ -663,6 +763,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     item,
     input,
     extra?: { costoInput: HTMLInputElement; modo: () => "markup_fijo" | "manual"; markupBp: () => number | null },
+    boton?: HTMLButtonElement,
   ) => {
     const estado = $("estado-precio-pendiente");
     const parseo = parsearPesos(input.value);
@@ -686,6 +787,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       }
       costoCentavos = pCosto.centavos;
     }
+    if (boton) boton.disabled = true;
     estado.textContent = "Guardando…";
     try {
       const modo = extra?.modo() ?? "manual";
@@ -703,6 +805,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       if (r.status === 409) {
         estado.textContent = "Ese producto ya tiene precio.";
         cargarPreciosPendientes();
+        cargarCatalogo();
+        void cargarResumenKpi();
         return;
       }
       if (!r.ok) {
@@ -713,9 +817,12 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       estado.textContent = "Precio guardado.";
       cargarPreciosPendientes();
       cargarCatalogo();
+      void cargarResumenKpi();
     } catch (error) {
       console.warn("[panel/stock] guardar precio", error);
       estado.textContent = mensaje("error", "");
+    } finally {
+      if (boton) boton.disabled = false;
     }
   };
 
@@ -723,7 +830,13 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     estadoCola.precio = total;
     pintarCola();
     const lista = $("precio-pendiente-lista");
+    if (!lista) return;
     lista.textContent = "";
+    if (total === 0 && dialogoPrecio?.open) {
+      hojaPrecio?.cerrar("programatico");
+      devolverFocoVisible();
+      toast.success("Todos los precios al día.");
+    }
     items.forEach((p) => {
       const li = document.createElement("li");
       const nombre = document.createElement("span");
@@ -784,12 +897,18 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       const boton = document.createElement("button");
       boton.type = "button";
       boton.textContent = "Guardar";
+      boton.setAttribute("aria-label", "Guardar precio de " + p.nombre);
       boton.addEventListener("click", () =>
-        guardarPrecio(p, input, {
-          costoInput,
-          modo: () => modoFila,
-          markupBp: () => markupBpFila,
-        }),
+        guardarPrecio(
+          p,
+          input,
+          {
+            costoInput,
+            modo: () => modoFila,
+            markupBp: () => markupBpFila,
+          },
+          boton,
+        ),
       );
       li.append(nombre, vendidas, etiqCosto, etiqPct, etiqueta, boton);
       lista.appendChild(li);
@@ -800,7 +919,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
     fetch("/api/stock/precio")
       .then((r) => {
         if (r.status === 403) {
-          $("precio-pendiente").hidden = true;
+          hojaPrecio?.cerrar("programatico");
+          devolverFocoVisible();
           return null;
         }
         if (!r.ok) throw new Error("http " + r.status);
@@ -890,6 +1010,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       estado.textContent = "Creados " + (j.cantidad ?? nombres.length) + " productos sin precio.";
       ocultarCatalogoSugerido();
       cargarCatalogo();
+      void cargarResumenKpi();
     } catch (error) {
       console.warn("[panel/stock] sembrar catálogo sugerido", error);
       estado.textContent = mensaje("error", "");
@@ -1509,6 +1630,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
           if (resultado.ok) {
             toast.success("Stock inicial cargado.");
             cargarCatalogo();
+            void cargarResumenKpi();
           } else {
             estado.textContent = "No se pudo cargar el stock inicial. Reintentá.";
             reintentar.hidden = false;
@@ -1528,6 +1650,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       pintarChipsAlta(0, 0);
       ocultarDuplicadoAlta();
       cargarCatalogo();
+      void cargarResumenKpi();
       marcarSkuSeleccionado(skuCreado);
     } catch (error) {
       console.warn("[panel/stock] alta producto", error);
@@ -1717,6 +1840,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
       }
       estado.textContent = "Lote ingresado: " + (j.id || sku) + ".";
       cargarCatalogo();
+      void cargarResumenKpi();
     } catch (error) {
       console.warn("[panel/stock] ingreso", error);
       estado.textContent = mensaje("error", "");
@@ -1792,6 +1916,7 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
         : "confirmado";
       estado.textContent = mensajeResultadoConteo(creado.id, estadoConteo);
       cargarCatalogo();
+      void cargarResumenKpi();
     } catch (error) {
       console.warn("[panel/stock] conteo", error);
       estado.textContent = mensaje("error", "");
@@ -1800,9 +1925,8 @@ const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
 
   void Promise.all([
     cargarConfigPrecios().then(() => actualizarSugerenciaIngreso(true)),
+    cargarResumenKpi(),
     cargarCatalogo(),
     cargarCatalogoSugerido(),
-    cargarStockInicialPanel(),
-    cargarPreciosPendientes(),
   ]);
 </script>

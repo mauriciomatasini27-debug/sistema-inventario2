@@ -40,16 +40,20 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
     expect(stock).toContain("@media (min-width: 900px)");
   });
 
-  it("solo el bloque de acción ganadora queda visible", () => {
+  it("usa grilla KPI L2 y mueve colas de precio y stock inicial a HojaModal large (ADR-0154)", () => {
     const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
-    expect(stock).toContain('id="cola-cabecera"');
+    expect(stock).toContain("<GrillaFunciones");
+    expect(stock).toContain('id="productos-grilla-kpi"');
+    expect(stock).toContain('etiquetaAria="Accesos rápidos de productos"');
+    expect(stock).toContain("esDueno={esDueno}");
+    expect(stock).toContain('fetch("/api/products/resumen"');
+    expect(stock).toContain("hidratarPillsKpi");
+    expect(stock).toContain("conectarHojaModal");
+    expect(stock).toContain('<HojaModal id="hoja-precio-pendiente" detent="large"');
+    expect(stock).toContain('<HojaModal id="hoja-stock-inicial" detent="large"');
+    expect(stock).not.toContain('id="cola-cabecera"');
     expect(stock).toContain("derivarProximaAccion");
-    expect(stock).toContain('$("precio-pendiente").hidden = accion.tipo !== "precio"');
-    expect(stock).toContain('$("stock-inicial").hidden = accion.tipo !== "stock_inicial"');
-    expect(stock).toContain('$("catalogo-sugerido").hidden = accion.tipo !== "sugerido"');
-    expect(stock).toContain("resumenPasosRestantes");
     expect(stock).toContain('id="aviso-minimo"');
-    expect(stock).toContain('cta.hidden = accion.tipo !== "todo_al_dia"');
   });
 
   it("muestra aviso de costo en 0 y oculta motivo de conteo al Empleado", () => {

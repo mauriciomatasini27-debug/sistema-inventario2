@@ -13,6 +13,7 @@ interface Props {
   accionModalId?: string | undefined;
   accionModalDetent?: "medium" | "large" | undefined;
   esToggle?: boolean | undefined;
+  esAccion?: boolean | undefined;
   bloqueadoPlan?: boolean | undefined;
   cargando?: boolean | undefined;
   ocultoInicial?: boolean | undefined;
@@ -30,6 +31,7 @@ const {
   accionModalId,
   accionModalDetent,
   esToggle = false,
+  esAccion = false,
   bloqueadoPlan = false,
   cargando = false,
   ocultoInicial = false,
@@ -38,7 +40,7 @@ const {
 
 const hrefSeguro = sanitizarHrefSeguro(href);
 const accionLimpia = accionModalId?.trim() || undefined;
-const esBoton = !hrefSeguro && (Boolean(accionLimpia) || esToggle);
+const esBoton = !hrefSeguro && (Boolean(accionLimpia) || esToggle || esAccion);
 const iconoFinal = bloqueadoPlan ? "lock" : icono;
 ---
 
@@ -77,6 +79,7 @@ const iconoFinal = bloqueadoPlan ? "lock" : icono;
     data-hoja-detent={accionLimpia ? accionModalDetent : undefined}
     data-activo={activo ? "true" : undefined}
     aria-haspopup={accionLimpia ? "dialog" : undefined}
+    aria-controls={accionLimpia}
     aria-pressed={esToggle && !accionLimpia ? (activo ? "true" : "false") : undefined}
     aria-busy={cargando ? "true" : undefined}
     hidden={ocultoInicial}

@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { products } from "../../db/schema.js";
 import { pricingAuditLog } from "../../db/schema-precios.js";
 import { dbVivaTenant, intentarLeer, type TenantDb } from "../server-db.js";
-import { filaConTenant } from "../tenant-scope.js";
+import { dondeTenant, filaConTenant } from "../tenant-scope.js";
 import { listarAltasAlVender } from "../ticket-memoria.js";
 import {
   crearAlmacenPrecios,
@@ -62,7 +62,7 @@ function listarPendientesMemoria(limite: number): PendientesPrecio {
   const vendidas = ventasPorProductoMemoria();
   const altas = new Set(listarAltasAlVender());
   const pendientes = [...crearAlmacenProductos().comoMapaSoloLectura().values()]
-    .filter((p) => p.precioCentavos === 0 && esOrigenPendiente(p, altas))
+    .filter((p) => !p.archivado && p.precioCentavos === 0 && esOrigenPendiente(p, altas))
     .map((p) => ({
       sku: p.sku,
       nombre: p.nombre,
@@ -80,17 +80,19 @@ async function listarPendientesDb(
   const ventas30d = subconsultaVentas30d(db, desde);
   const vendidas = sql<number>`coalesce(${ventas30d.vendidas}, 0)`.mapWith(Number);
   const pendiente = and(
+    eq(products.archivado, false),
     eq(products.precioCentavos, 0n),
     inArray(products.origen, [...ORIGENES_PENDIENTES]),
   );
+  const wPend = dondeTenant(products.tenantId, pendiente) ?? pendiente;
   const filas = await db
     .select({ sku: products.sku, nombre: products.nombre, vendidas30d: vendidas })
     .from(products)
     .leftJoin(ventas30d, eq(ventas30d.productId, products.id))
-    .where(pendiente)
+    .where(wPend)
     .orderBy(desc(vendidas), asc(products.nombre))
     .limit(limite);
-  const totales = await db.select({ total: count() }).from(products).where(pendiente);
+  const totales = await db.select({ total: count() }).from(products).where(wPend);
   return {
     items: filas.map((f) => ({ sku: f.sku, nombre: f.nombre, vendidas30d: f.vendidas30d })),
     total: Number(totales[0]?.total ?? 0),
@@ -135,7 +137,7 @@ async function guardarPrecioMemoria(
 ): Promise<GuardarPrecioResultado> {
   const ficha = crearAlmacenProductos().obtener(sku);
   const altas = new Set(listarAltasAlVender());
-  if (!ficha || !esOrigenPendiente(ficha, altas) || ficha.precioCentavos !== 0) {
+  if (!ficha || ficha.archivado || !esOrigenPendiente(ficha, altas) || ficha.precioCentavos !== 0) {
     return { ok: false, codigo: "NO_PENDIENTE" };
   }
   const actualizado = await actualizarProducto(sku, { precioCentavos });
@@ -178,16 +180,17 @@ export async function guardarPrecioPendiente(
   if (!db) return guardarPrecioMemoria(sku, precioCentavos, actor, extra);
   try {
     const resultado = await db.transaction(async (tx): Promise<GuardarPrecioResultado> => {
+      const condPendiente = and(
+        eq(products.sku, sku),
+        eq(products.archivado, false),
+        eq(products.precioCentavos, 0n),
+        inArray(products.origen, [...ORIGENES_PENDIENTES]),
+      );
+      const wPendiente = dondeTenant(products.tenantId, condPendiente) ?? condPendiente;
       const actualizados = await tx
         .update(products)
         .set({ precioCentavos: BigInt(precioCentavos) })
-        .where(
-          and(
-            eq(products.sku, sku),
-            eq(products.precioCentavos, 0n),
-            inArray(products.origen, [...ORIGENES_PENDIENTES]),
-          ),
-        )
+        .where(wPendiente)
         .returning({ sku: products.sku });
       if (actualizados.length === 0) return { ok: false, codigo: "NO_PENDIENTE" };
       const ahora = new Date();
