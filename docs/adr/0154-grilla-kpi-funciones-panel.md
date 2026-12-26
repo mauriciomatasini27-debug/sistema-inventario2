@@ -1,7 +1,7 @@
 ---
 id: ADR-0154
 tipo: adr
-estado: en curso
+estado: aceptado
 modulos: [inventario, panel, ui]
 depende_de: [ADR-0008, ADR-0064, ADR-0106, ADR-0107, ADR-0131]
 reemplaza: []
@@ -14,7 +14,7 @@ resumen: |
 ---
 # ADR-0154 - Grilla KPI de funciones en rutas pesadas del panel
 
-Estado: en curso. Fecha: 2026-12-26. Fuentes: `src/pages/panel.astro`, `src/pages/panel/productos.astro`, `src/pages/panel/_secciones/ProductosCatalogo.astro`, `src/pages/panel/caja.astro`, `src/styles/tema.css`, `src/components/ui/HojaModal.astro`, ADR-0008, ADR-0107, ADR-0131.
+Estado: aceptado. Fecha: 2026-12-26. Fuentes: `src/pages/panel.astro`, `src/pages/panel/productos.astro`, `src/pages/panel/_secciones/ProductosCatalogo.astro`, `src/pages/panel/caja.astro`, `src/styles/tema.css`, `src/components/ui/HojaModal.astro`, ADR-0008, ADR-0107, ADR-0131.
 
 ## Decisión
 
@@ -34,7 +34,7 @@ En `/panel/productos`, el bloque de onboarding y la lista de precios pendientes 
 
 ## Qué cambia
 
-- Nuevos: `src/lib/panel/grilla-funciones.ts`, `src/components/ui/GrillaFunciones.astro`, `src/components/ui/TarjetaKpi.astro`, `src/pages/api/products/resumen.ts`, `src/lib/repos/productos-resumen.ts`.
+- Nuevos: `src/lib/panel/grilla-funciones.ts`, `src/lib/panel/productos-grilla.ts`, `src/lib/panel/caja-grilla.ts`, `src/components/ui/GrillaFunciones.astro`, `src/components/ui/TarjetaKpi.astro`, `src/pages/api/products/resumen.ts`, `src/lib/repos/productos-resumen.ts`.
 - Modificados en fases incrementales: `src/pages/panel/_secciones/ProductosCatalogo.astro` (PR 1–2) y `src/pages/panel/caja.astro` (PR 3).
 - Complementa ADR-0131 sumando endpoints de resumen agregados `< 1 KB` para hidratar grillas KPI sin esperar listas completas.
 
@@ -42,9 +42,10 @@ En `/panel/productos`, el bloque de onboarding y la lista de precios pendientes 
 
 Reemplazar toda la vista `/panel/productos` por una grilla plana de 8–10 tarjetas estilo `/panel` Inicio (ocultando `TablaCatalogo` detrás de una tarjeta): añade +1 a +4 toques a las operaciones más frecuentes, fuerza scroll en 360 px sobre el menú y rompe `TableVirtuoso` si se intenta montar el catálogo dentro de `HojaModal`.
 
-## Pendientes
+## Implementación
 
-- PR 0: crear contrato `grilla-funciones.ts` + componentes UI (`GrillaFunciones.astro`, `TarjetaKpi.astro`) y tests unitarios puros.
-- PR 1: implementar `GET /api/products/resumen`, migrar `#cola-cabecera` / `#precio-pendiente` a `GrillaFunciones` + `HojaModal` stepper en `/panel/productos`, y alinear `tests/stock-panel-ui.test.ts`.
-- PR 2: extraer `hoja-productos-acciones` fuera de `ProductosCatalogo.astro`.
-- PR 3: replicar `GrillaFunciones` en `/panel/caja`.
+- PR 0 (`PANEL-KPI-00`): contrato `grilla-funciones.ts`, componentes UI (`GrillaFunciones.astro`, `TarjetaKpi.astro`) y tests unitarios puros.
+- PR 1 (`PANEL-KPI-01`, #751): `GET /api/products/resumen`, `productos-grilla.ts`, migración de `/panel/productos` a `GrillaFunciones` + `HojaModal` stepper y actualización de `tests/stock-panel-ui.test.ts`.
+- PR 2 (`PANEL-KPI-02`, #752): hardening RBAC `esDueno` en SSR/UI y backend de `/panel/productos`.
+- PR 3 (`PANEL-KPI-03`): helper `caja-grilla.ts`, integración de `GrillaFunciones` en `/panel/caja` y cobertura unitaria en `tests/caja-grilla.test.ts`.
+- Opcional futuro: extensión a `/panel/reportes` (`Resumen`) o `/panel/ajustes`, y endpoint agregado `GET /api/cash/resumen`.
