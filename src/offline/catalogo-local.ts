@@ -361,6 +361,7 @@ export function agregarProvisorio(
   tenantId: string | null,
   sku: string,
   precioCentavos: number,
+  porPeso?: boolean,
 ): SnapshotCatalogoLocal {
   const clave = claveCatalogo(tenantId);
   if (!clave) return snapshotVacio();
@@ -376,9 +377,13 @@ export function agregarProvisorio(
   const snapshot: SnapshotCatalogoLocal = {
     version: VERSION_CATALOGO,
     descargadoEl: previo.descargadoEl,
-    productos: { ...previo.productos, [skuLimpio]: { stock: 0, precioCentavos } },
+    productos: {
+      ...previo.productos,
+      [skuLimpio]: { stock: 0, precioCentavos, ...(porPeso === true ? { porPeso: true } : {}) },
+    },
     codigos: { ...previo.codigos },
     ...(previo.config ? { config: previo.config } : {}),
+    ...(previo.recomendacion ? { recomendacion: previo.recomendacion } : {}),
   };
   try {
     storage.setItem(clave, JSON.stringify(snapshot));

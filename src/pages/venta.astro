@@ -584,7 +584,15 @@ const mostrarReceptorArca =
       if (tenant) descartarCatalogoLegado(storage, tenant);
       let catalogo = leerCatalogoLocal(storage, tenant);
       let configCalculadora = configCalculadoraLocal(catalogo);
-      const porPesoActual = () => esPorPesoLocal(catalogo, $("sku").value.trim());
+      const porPesoRemoto = new Map();
+      const porPesoActual = () => {
+        const sku = $("sku").value.trim();
+        const clave = sku.toUpperCase();
+        if (clave && porPesoRemoto.has(clave)) return porPesoRemoto.get(clave) === true;
+        if (esPorPesoLocal(catalogo, sku)) return true;
+        if (pedirNombre && sugerenciaAltaActual?.por_peso === true) return true;
+        return false;
+      };
       const limpiarErrorPeso = () => {
         const aviso = $("peso-error");
         if (!aviso) return;
@@ -1359,6 +1367,7 @@ const mostrarReceptorArca =
         let desconocido = false;
         if (res.estado === "encontrado") {
           if (res.nombre && res.nombre !== res.sku) nombresLinea.set(res.sku, res.nombre);
+          if (typeof res.porPeso === "boolean") porPesoRemoto.set(res.sku.trim().toUpperCase(), res.porPeso);
           aplicarSkuEncontrado(res.sku, precioPrevioManual);
           const precioCatalogo = precioLocal(catalogo, res.sku) ?? res.precioCentavos ?? null;
           if (!precioPrevioManual && precioCatalogo !== null && precioCatalogo > 0 && $("precio").value.trim() === "") {
@@ -1407,6 +1416,7 @@ const mostrarReceptorArca =
           } else {
             limpiarSugerenciaAlta();
           }
+          pintarUnidad();
           mostrarAlta();
           // TB-160: fusionarLinea acepta la línea sin alta. Sin nombre, el código no entra al ticket.
           if ($("alta-nombre-label").hidden || $("alta-nombre").value.trim() === "") {
@@ -1525,6 +1535,7 @@ const mostrarReceptorArca =
             const conservarManual = precioEditado && $("precio").value.trim() !== "";
             $("sku").value = hit.sku;
             skuElegido = hit.sku;
+            if (typeof hit.porPeso === "boolean") porPesoRemoto.set(hit.sku.trim().toUpperCase(), hit.porPeso);
             limpiarErrorPeso();
             limpiarErrorPrecio();
             pintarUnidad();
@@ -2372,7 +2383,7 @@ const mostrarReceptorArca =
                 if (tenant) {
                   for (const linea of vuelo.payload.lineas) {
                     if (!linea.alta) continue;
-                    catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos);
+                    catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos, Boolean(linea.alta.por_peso || linea.por_peso));
                   }
                   mostrarCatalogo();
                 }
@@ -2450,7 +2461,7 @@ const mostrarReceptorArca =
               if (tenant) {
                 for (const linea of vuelo.payload.lineas) {
                   if (!linea.alta) continue;
-                  catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos);
+                  catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos, Boolean(linea.alta.por_peso || linea.por_peso));
                 }
                 mostrarCatalogo();
               }
@@ -2537,7 +2548,7 @@ const mostrarReceptorArca =
             if (tenant) {
               for (const linea of vuelo.payload.lineas) {
                 if (!linea.alta) continue;
-                catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos);
+                catalogo = agregarProvisorio(storage, tenant, linea.product_id, linea.precio_centavos, Boolean(linea.alta.por_peso || linea.por_peso));
               }
               mostrarCatalogo();
             }

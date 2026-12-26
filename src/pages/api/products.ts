@@ -6,7 +6,7 @@ import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
 import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
 import { intentarExtenderTrialComercioSeguro } from "../../lib/trial-extension-comercio.js";
-import { leerCostosReferenciaPorSkus, leerPriceSettings } from "../../lib/repos/precios.js";
+import { guardarProductMarkup, leerCostosReferenciaPorSkus, leerPriceSettings } from "../../lib/repos/precios.js";
 import { fichaProducto, MARKUP_MAX_BP, MARKUP_MIN_BP } from "../../modules/pricing/precios.js";
 import {
   actualizarProducto,
@@ -200,6 +200,13 @@ export const POST: APIRoute = async ({ request }) => {
   if (rolEfectivo.estado === "sin_permiso") {
     return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });
   }
+  if (
+    rolEfectivo.estado === "sesion" &&
+    rolEfectivo.rol === "empleado" &&
+    (b.costo_centavos !== undefined || b.markup_bp !== undefined || b.modo_precio !== undefined)
+  ) {
+    return Response.json({ error: "Solo el dueño puede cargar costo o recargo." }, { status: 403 });
+  }
   const ses = resolverSesion(request);
   const idemKey = request.headers.get("Idempotency-Key")?.trim() || null;
   const skuDerivadoPorIdem = Boolean(!b.sku?.trim() && !b.codigo?.trim() && idemKey);
@@ -279,8 +286,11 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   } catch {
     return Response.json({ error: "json invalido" }, { status: 422 });
   }
-  const parsed = z.object({ nombre: z.string().min(1).max(200).optional(), precio_centavos: z.number().int().min(0).optional(), por_peso: z.boolean().optional(), sector: z.string().max(64).optional(), location_id: z.string().uuid().nullable().optional(), archivado: z.boolean().optional(), min_stock: z.number().int().min(0).nullable().optional(), reorder_qty: z.number().int().min(1).nullable().optional(), codigo: z.string().max(64).optional() }).safeParse(body);
+  const parsed = z.object({ nombre: z.string().min(1).max(200).optional(), precio_centavos: z.number().int().min(0).optional(), por_peso: z.boolean().optional(), sector: z.string().max(64).optional(), location_id: z.string().uuid().nullable().optional(), archivado: z.boolean().optional(), min_stock: z.number().int().min(0).nullable().optional(), reorder_qty: z.number().int().min(1).nullable().optional(), codigo: z.string().max(64).optional(), modo_precio: z.enum(["markup_fijo", "manual"]).optional(), markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional() }).safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
+  if (parsed.data.modo_precio === "markup_fijo" && parsed.data.markup_bp === undefined) {
+    return Response.json({ error: "markup_fijo requiere markup_bp" }, { status: 422 });
+  }
   const errorCodigo = respuestaSiCodigoInvalido(parsed.data.codigo);
   if (errorCodigo) return errorCodigo;
   const rolEfectivo = resolverRolEfectivo(request);
@@ -292,7 +302,8 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   if (tocaUmbrales && !puedeEditarUmbrales(rol)) {
     return Response.json({ error: "solo dueno o encargado editan umbrales" }, { status: 403 });
   }
-  if (parsed.data.precio_centavos !== undefined && rol !== "dueno") {
+  const tocaPrecio = parsed.data.precio_centavos !== undefined || parsed.data.modo_precio !== undefined || parsed.data.markup_bp !== undefined;
+  if (tocaPrecio && rol !== "dueno") {
     return Response.json({ error: "solo el dueño puede cambiar precios" }, { status: 403 });
   }
   const ses = resolverSesion(request);
@@ -321,6 +332,21 @@ export const PATCH: APIRoute = async ({ request, url }) => {
     if (r.codigo === "FLAG_IRREVERSIBLE") return Response.json({ error: r.error }, { status: 422 });
     if (r.codigo === "CODIGO_DUPLICADO") return Response.json({ error: "codigo duplicado" }, { status: 409 });
     return Response.json({ error: "desconocido" }, { status: 404 });
+  }
+  if (parsed.data.modo_precio !== undefined || parsed.data.markup_bp !== undefined) {
+    const modo = parsed.data.modo_precio ?? "markup_fijo";
+    try {
+      await guardarProductMarkup({
+        sku,
+        modo,
+        markupBp: modo === "markup_fijo" ? (parsed.data.markup_bp ?? null) : null,
+        precioManualCentavos: modo === "manual" ? BigInt(r.ficha.precioCentavos) : null,
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      throw e;
+    }
+    return Response.json({ ...conCamposHttp(r.ficha), modo_precio: modo });
   }
   return Response.json(conCamposHttp(r.ficha));
 };

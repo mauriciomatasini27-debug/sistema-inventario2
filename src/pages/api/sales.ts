@@ -18,7 +18,7 @@ import { BaseNoDisponible } from "../../lib/server-db.js";
 import { asegurarDoc, buscarDocPorKey, leerConfigFiscalVigente } from "../../lib/repos/fiscal.js";
 import { tenantDeRequest } from "../../lib/tenant-context.js";
 import { facturacionArcaHabilitada } from "../../lib/fiscal-gate.js";
-import { resolverSesion } from "../../lib/control.js";
+import { resolverRolEfectivo, resolverSesion } from "../../lib/control.js";
 import { fechaAR } from "../../lib/fecha-ar.js";
 import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { registrar_venta } from "../../modules/sales/registro_venta.js";
@@ -119,6 +119,10 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = postSalesSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   const b = parsed.data;
+  const rolEfectivo = resolverRolEfectivo(request);
+  if (rolEfectivo.estado === "sin_permiso") {
+    return Response.json({ error: "No tenés permiso en este comercio." }, { status: 403 });
+  }
   // ISO-S3: el doc fiscal se estampa con el tenant del contexto.
   const tenantResuelto = tenantDeRequest(request);
   const tenantId = tenantResuelto.ok ? tenantResuelto.tenantId : undefined;
