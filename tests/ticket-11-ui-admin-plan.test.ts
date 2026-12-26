@@ -100,7 +100,7 @@ describe("Ticket 11: cableado en src/pages/admin.astro", () => {
     expect(html).toContain("Próximo cobro");
     expect(html).toContain("Cambio programado");
     expect(html).toContain("Ref. proveedor");
-    expect(html).toContain(".neutro { background: var(--tema-linea); color: var(--tema-texto); }");
+    expect(html).toContain(":global(.neutro) { background: var(--tema-linea); color: var(--tema-texto); }");
     expect(html).toContain("overscroll-behavior: contain");
   });
 });

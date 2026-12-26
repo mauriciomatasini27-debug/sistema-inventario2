@@ -55,7 +55,7 @@ describe("ADMIN-HARDENING-MOVIL", () => {
     expect(idxDatos).toBeGreaterThan(idxPlan);
     expect(html).toContain("#card-comercios .tabla-scroll { overflow: visible;");
     expect(html).toContain("content-visibility: visible;");
-    expect(html).toContain("#tenants-tabla td:first-child { display: block;");
-    expect(html).toContain("#tenants-tabla td[colspan]");
+    expect(html).toContain("#tenants-tabla :global(td:first-child) { display: block;");
+    expect(html).toContain("#tenants-tabla :global(td[colspan])");
   });
 });

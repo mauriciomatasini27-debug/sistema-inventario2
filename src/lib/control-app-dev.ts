@@ -13,6 +13,7 @@ import { aplicarAceptacionInvitacion } from "../modules/tenants/aplicar-invitaci
 import { marcarFalloProvision } from "../modules/tenants/provision-admin.js";
 import { normalizarEmail } from "../modules/auth/oidc.js";
 import { fechaAR, sumarDiasAR } from "./fecha-ar.js";
+import { leerAllowlist } from "../modules/admin/guard.js";
 
 export const TENANT_CONTROL_APP = "control-app";
 const SUBS = {
@@ -201,7 +202,45 @@ export async function sembrarControlApp(
   });
 }
 
-export function iniciarSesionControlApp(rol: "duenio" | "empleado"): Response {
+export function iniciarSesionControlApp(rol: "duenio" | "empleado" | "admin"): Response {
+  if (rol === "admin") {
+    const allowlist = leerAllowlist();
+    if (allowlist.length !== 1 || !allowlist[0]) {
+      return Response.json(
+        {
+          error: "Falta ADMIN_ALLOWLIST_SUBS con exactamente 1 sub.",
+          hint: "Levantá dev con ADMIN_ALLOWLIST_SUBS=control-app-duenio.",
+        },
+        { status: 409 },
+      );
+    }
+    const adminSub = allowlist[0];
+    const creada = crearSesion({ googleSub: adminSub, tenantId: null });
+    const creadoEn = ahora();
+    control.sessions.set(creada.registro.idHash, {
+      idHash: creada.registro.idHash,
+      googleSub: adminSub,
+      tenantId: null,
+      expiraAt: creada.registro.expiraAt,
+      expiraAbsoluta: creada.registro.expiraAbsoluta,
+      lastSeenAt: creadoEn,
+      reauthAt: creadoEn,
+      agente: "control-app",
+    });
+    const cookie = cookieSesion(creada.idPlano, creada.registro.expiraAt);
+    return Response.json(
+      {
+        ok: true,
+        accion: "login",
+        rol: "admin",
+        tenant_id: null,
+        nombre: "Admin Control App",
+        cookie,
+        siguiente: "control-app ir /admin",
+      },
+      { status: 200, headers: { "Set-Cookie": cookie } },
+    );
+  }
   if (!control.tenants.has(TENANT_CONTROL_APP)) {
     return Response.json(
       {
