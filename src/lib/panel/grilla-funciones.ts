@@ -21,6 +21,7 @@ export interface FuncionKpiCard {
   readonly accionModalId?: string | undefined;
   readonly accionModalDetent?: "medium" | "large" | undefined;
   readonly esToggle?: boolean | undefined;
+  readonly esAccion?: boolean | undefined;
   readonly bloqueadoPlan?: boolean | undefined;
   readonly cargando?: boolean | undefined;
   readonly ocultoInicial?: boolean | undefined;
@@ -59,7 +60,7 @@ export function escaparSelectorKpi(id: string): string {
   if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
     return CSS.escape(id);
   }
-  return id.replace(/["\\]]/g, "\$&");
+  return id.replace(/["\\\]]/g, "\\$&");
 }
 
 export function sanitizarHrefSeguro(href: string | undefined): string | undefined {
