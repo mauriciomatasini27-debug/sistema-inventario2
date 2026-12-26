@@ -1,4 +1,4 @@
-const PREFIJOS_PERMITIDOS = ["/panel", "/venta"] as const;
+const PREFIJOS_PERMITIDOS = ["/panel", "/venta", "/admin"] as const;
 
 export function continuarReauthSeguro(valor: string | null | undefined): string | undefined {
   if (!valor || typeof valor !== "string") return undefined;

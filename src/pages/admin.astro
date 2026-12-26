@@ -226,6 +226,17 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         .cajon { padding: 16px 16px max(40px, env(safe-area-inset-bottom)); }
         .cajon select,
         .cajon input { max-width: 100%; min-width: 0; }
+        #card-comercios .tabla-scroll { overflow: visible; background: transparent; mask-image: none; }
+        #tenants-tabla { display: block; }
+        #tenants-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        #tenants-tabla tbody { display: grid; gap: 10px; }
+        #tenants-tabla tbody tr { content-visibility: visible; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px; border: 1px solid var(--tema-linea); border-radius: 12px; background: var(--card); }
+        #tenants-tabla td { display: inline-flex; align-items: center; padding: 0; border-bottom: 0; }
+        #tenants-tabla td:first-child { display: block; flex: 1 1 calc(100% - 56px); min-width: 0; max-width: none; font-size: 15px; }
+        #tenants-tabla td:last-child { margin-left: auto; }
+        #tenants-tabla td[colspan] { display: block; flex: 1 1 100%; width: 100%; margin-left: 0; }
+        #tenants-tabla td:nth-child(6) { font-size: 12px; color: var(--muted); }
+        #tenants-tabla td:nth-child(n+7):not(:last-child) { display: none; }
       }
       @media (max-width: 420px) {
         .dato { grid-template-columns: 1fr; gap: 2px; }
@@ -529,7 +540,6 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <h2 id="detalle-nombre">Comercio</h2>
         <button type="button" class="cerrar" id="cerrar-detalle" aria-label="Cerrar detalle del comercio">✕</button>
       </header>
-      <dl class="dato" id="detalle-datos"></dl>
       <form class="confirm" id="form-plan" style="margin-top:0">
         <label>Plan
           <select name="plan">
@@ -557,6 +567,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <div class="mini" id="plan-aviso" role="status" aria-live="polite" hidden></div>
         <div class="mini" id="plan-mp-link" role="status" aria-live="polite" hidden></div>
       </form>
+      <dl class="dato" id="detalle-datos"></dl>
       <div class="acciones">
         <button type="button" class="btn" data-abrir="suspender">Suspender por mora</button>
         <button type="button" class="btn" data-abrir="suspender_abuso">Suspender por abuso</button>
