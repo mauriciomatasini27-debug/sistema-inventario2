@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import {
   aplicarOverrideManualSuscripcion,
+  leerEnPruebaAdmin,
   registrarPreapprovalAdmin,
   tieneSuscripcionMercadopagoActiva,
 } from "../../../../lib/admin-db.js";
@@ -71,10 +72,12 @@ export const POST: APIRoute = async ({ request }) => {
   const excede_cupo = cupoEmpleadosNuevo !== null && empleadosActivos > cupoEmpleadosNuevo;
 
   const tieneConfigCustom = plan === "pro" && (precioCustom !== null || cupoCustom !== null || origen === "mercadopago");
+  const estabaEnPrueba = await leerEnPruebaAdmin(t.id);
   if (
     planCatalogoDe(t.plan) === plan &&
     !tieneConfigCustom &&
-    !(await tieneSuscripcionMercadopagoActiva(t.id))
+    !(await tieneSuscripcionMercadopagoActiva(t.id)) &&
+    !estabaEnPrueba
   ) {
     return Response.json({ tenant_id: t.id, plan, ya: true, usuarios, excede_cupo }, { status: 200 });
   }
@@ -121,6 +124,10 @@ export const POST: APIRoute = async ({ request }) => {
     teniaMercadopagoActivo = resSub.teniaMercadopagoActivo;
   } catch (e) {
     console.warn("no se pudo sincronizar la suscripción al cambiar el plan", e instanceof Error ? e.message : e);
+    if (estabaEnPrueba && leerVarEntorno("CONTROL_DATABASE_URL")) {
+      t.plan = de;
+      return Response.json({ error: "No se pudo activar el abono en la suscripción. Probá de nuevo." }, { status: 503 });
+    }
   }
 
   const motivo = parsed.data.motivo?.trim();
