@@ -48,9 +48,9 @@ export const POST: APIRoute = async ({ request }) => {
   }
   if (accion === "login") {
     const rol = (cuerpo as { rol?: unknown }).rol;
-    if (rol !== "duenio" && rol !== "empleado") {
+    if (rol !== "duenio" && rol !== "empleado" && rol !== "admin") {
       return Response.json(
-        { error: "Rol inválido.", hint: "Usá `control-app login --rol duenio` o `--rol empleado`." },
+        { error: "Rol inválido.", hint: "Usá `control-app login --rol duenio`, `--rol empleado` o `--rol admin`." },
         { status: 422 },
       );
     }
