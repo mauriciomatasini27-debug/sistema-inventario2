@@ -1,0 +1,70 @@
+---
+import TarjetaKpi from "./TarjetaKpi.astro";
+import { filtrarFuncionesPorRol, type FuncionKpiCard } from "../../lib/panel/grilla-funciones.js";
+
+interface Props {
+  id?: string | undefined;
+  etiquetaAria: string;
+  funciones: readonly FuncionKpiCard[];
+  esDueno: boolean;
+}
+
+const {
+  id,
+  etiquetaAria,
+  funciones,
+  esDueno,
+} = Astro.props;
+
+const ariaLabel = etiquetaAria.trim() || undefined;
+const funcionesVisibles = filtrarFuncionesPorRol(funciones, esDueno);
+---
+
+<section id={id} class="grilla-funciones-bloque" aria-label={ariaLabel}>
+  <slot name="cabecera" />
+  <div class="grilla-funciones">
+    {funcionesVisibles.map((f) => (
+      <TarjetaKpi
+        id={f.id}
+        domId={f.domId}
+        titulo={f.titulo}
+        valorInicial={f.valorInicial}
+        tonoInicial={f.tonoInicial}
+        icono={f.icono}
+        href={f.href}
+        accionModalId={f.accionModalId}
+        accionModalDetent={f.accionModalDetent}
+        esToggle={f.esToggle}
+        bloqueadoPlan={f.bloqueadoPlan}
+        cargando={f.cargando}
+        ocultoInicial={f.ocultoInicial}
+        activo={f.activo}
+      />
+    ))}
+  </div>
+  <slot name="pie" />
+</section>
+
+<style is:global>
+  .grilla-funciones-bloque {
+    margin-bottom: 14px;
+  }
+
+  .grilla-funciones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (max-width: 899.98px) {
+    .grilla-funciones > :nth-last-child(1 of :not([hidden])):nth-child(odd of :not([hidden])) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .grilla-funciones {
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    }
+  }
+</style>

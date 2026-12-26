@@ -1,0 +1,255 @@
+---
+import Icono from "./Icono.astro";
+import { sanitizarHrefSeguro, type TonoKpi } from "../../lib/panel/grilla-funciones.js";
+
+interface Props {
+  id: string;
+  domId?: string | undefined;
+  titulo: string;
+  valorInicial: string | number;
+  tonoInicial?: TonoKpi | undefined;
+  icono?: string | undefined;
+  href?: string | undefined;
+  accionModalId?: string | undefined;
+  accionModalDetent?: "medium" | "large" | undefined;
+  esToggle?: boolean | undefined;
+  bloqueadoPlan?: boolean | undefined;
+  cargando?: boolean | undefined;
+  ocultoInicial?: boolean | undefined;
+  activo?: boolean | undefined;
+}
+
+const {
+  id,
+  domId,
+  titulo,
+  valorInicial,
+  tonoInicial = "neutro",
+  icono,
+  href,
+  accionModalId,
+  accionModalDetent,
+  esToggle = false,
+  bloqueadoPlan = false,
+  cargando = false,
+  ocultoInicial = false,
+  activo = false,
+} = Astro.props;
+
+const hrefSeguro = sanitizarHrefSeguro(href);
+const accionLimpia = accionModalId?.trim() || undefined;
+const esBoton = !hrefSeguro && (Boolean(accionLimpia) || esToggle);
+const iconoFinal = bloqueadoPlan ? "lock" : icono;
+---
+
+{hrefSeguro ? (
+  <a
+    id={domId}
+    class:list={["tarjeta-kpi", bloqueadoPlan && "tarjeta-kpi--dashed"]}
+    href={hrefSeguro}
+    data-kpi-pill={id}
+    data-kpi-tono={tonoInicial}
+    data-kpi-bloqueado={bloqueadoPlan ? "true" : undefined}
+    data-activo={activo ? "true" : undefined}
+    aria-current={activo ? "page" : undefined}
+    aria-busy={cargando ? "true" : undefined}
+    hidden={ocultoInicial}
+  >
+    <span class="tarjeta-kpi__encabezado">
+      <span class="tarjeta-kpi__valor tnum" data-kpi-valor hidden={cargando}>
+        {valorInicial}
+      </span>
+      <span class="skel tarjeta-kpi__skel" data-kpi-skel hidden={!cargando} aria-hidden="true"></span>
+      <span class="sr-only" data-kpi-cargando hidden={!cargando}>Cargando</span>
+      {iconoFinal && <Icono nombre={iconoFinal} tamano={16} clase="tarjeta-kpi__icono" />}
+    </span>
+    <span class="tarjeta-kpi__titulo">{titulo}</span>
+  </a>
+) : esBoton ? (
+  <button
+    id={domId}
+    type="button"
+    class:list={["tarjeta-kpi", bloqueadoPlan && "tarjeta-kpi--dashed"]}
+    data-kpi-pill={id}
+    data-kpi-tono={tonoInicial}
+    data-kpi-bloqueado={bloqueadoPlan ? "true" : undefined}
+    data-abrir-hoja={accionLimpia}
+    data-hoja-detent={accionLimpia ? accionModalDetent : undefined}
+    data-activo={activo ? "true" : undefined}
+    aria-haspopup={accionLimpia ? "dialog" : undefined}
+    aria-pressed={esToggle && !accionLimpia ? (activo ? "true" : "false") : undefined}
+    aria-busy={cargando ? "true" : undefined}
+    hidden={ocultoInicial}
+  >
+    <span class="tarjeta-kpi__encabezado">
+      <span class="tarjeta-kpi__valor tnum" data-kpi-valor hidden={cargando}>
+        {valorInicial}
+      </span>
+      <span class="skel tarjeta-kpi__skel" data-kpi-skel hidden={!cargando} aria-hidden="true"></span>
+      <span class="sr-only" data-kpi-cargando hidden={!cargando}>Cargando</span>
+      {iconoFinal && <Icono nombre={iconoFinal} tamano={16} clase="tarjeta-kpi__icono" />}
+    </span>
+    <span class="tarjeta-kpi__titulo">{titulo}</span>
+  </button>
+) : (
+  <div
+    id={domId}
+    class:list={["tarjeta-kpi", "tarjeta-kpi--estatica", bloqueadoPlan && "tarjeta-kpi--dashed"]}
+    data-kpi-pill={id}
+    data-kpi-tono={tonoInicial}
+    data-kpi-bloqueado={bloqueadoPlan ? "true" : undefined}
+    aria-busy={cargando ? "true" : undefined}
+    hidden={ocultoInicial}
+  >
+    <span class="tarjeta-kpi__encabezado">
+      <span class="tarjeta-kpi__valor tnum" data-kpi-valor hidden={cargando}>
+        {valorInicial}
+      </span>
+      <span class="skel tarjeta-kpi__skel" data-kpi-skel hidden={!cargando} aria-hidden="true"></span>
+      <span class="sr-only" data-kpi-cargando hidden={!cargando}>Cargando</span>
+      {iconoFinal && <Icono nombre={iconoFinal} tamano={16} clase="tarjeta-kpi__icono" />}
+    </span>
+    <span class="tarjeta-kpi__titulo">{titulo}</span>
+  </div>
+)}
+
+<style is:global>
+  .panel-shell .tarjeta-kpi,
+  .tarjeta-kpi {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    min-height: 76px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-superficie);
+    color: var(--tema-texto);
+    text-align: left;
+    text-decoration: none;
+    font: inherit;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .panel-shell .tarjeta-kpi--estatica,
+  .tarjeta-kpi--estatica {
+    cursor: default;
+  }
+
+  .panel-shell .tarjeta-kpi--dashed,
+  .tarjeta-kpi--dashed {
+    border-style: dashed;
+  }
+
+  .panel-shell .tarjeta-kpi[hidden],
+  .tarjeta-kpi[hidden],
+  .tarjeta-kpi__valor[hidden],
+  .tarjeta-kpi__skel[hidden] {
+    display: none !important;
+  }
+
+  .panel-shell .tarjeta-kpi:not(.tarjeta-kpi--estatica):active,
+  .tarjeta-kpi:not(.tarjeta-kpi--estatica):active {
+    transform: scale(0.985);
+  }
+
+  .panel-shell .tarjeta-kpi:focus-visible,
+  .tarjeta-kpi:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+  }
+
+  .panel-shell .tarjeta-kpi[data-activo="true"],
+  .tarjeta-kpi[data-activo="true"] {
+    border-color: var(--tema-acento);
+    background: color-mix(in srgb, var(--tema-acento) 12%, var(--tema-superficie));
+  }
+
+  .tarjeta-kpi__encabezado {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .tarjeta-kpi__valor {
+    display: inline-block;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 2px 8px;
+    border-radius: 999px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+  }
+
+  .tarjeta-kpi[data-kpi-tono="pendiente"] .tarjeta-kpi__valor {
+    border-color: transparent;
+    background: var(--estado-pendiente-tint);
+    color: var(--estado-pendiente);
+  }
+
+  .tarjeta-kpi[data-kpi-tono="aviso"] .tarjeta-kpi__valor {
+    border-color: transparent;
+    background: var(--estado-aviso-tint);
+    color: var(--estado-aviso);
+  }
+
+  .tarjeta-kpi[data-kpi-tono="peligro"] .tarjeta-kpi__valor {
+    border-color: transparent;
+    background: var(--estado-peligro-tint);
+    color: var(--estado-peligro);
+  }
+
+  .tarjeta-kpi[data-kpi-tono="ok"] .tarjeta-kpi__valor {
+    border-color: transparent;
+    background: var(--estado-ok-tint);
+    color: var(--estado-ok);
+  }
+
+  .tarjeta-kpi__skel {
+    display: inline-block;
+    width: 68px;
+    height: 22px;
+    border-radius: 999px;
+  }
+
+  .tarjeta-kpi__icono {
+    color: var(--tema-texto-suave);
+  }
+
+  .tarjeta-kpi__titulo {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--tema-texto);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: break-word;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel-shell .tarjeta-kpi,
+    .tarjeta-kpi {
+      transition: none;
+    }
+
+    .panel-shell .tarjeta-kpi:active,
+    .tarjeta-kpi:active {
+      transform: none;
+    }
+  }
+</style>
