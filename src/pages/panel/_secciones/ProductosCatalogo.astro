@@ -6,13 +6,15 @@ import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
 import { crearFuncionesProductos } from "../../../lib/panel/productos-grilla.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
 import { resolverRolEfectivo } from "../../../lib/control.js";
+import { rolParaNav } from "../../../lib/panel-modulos.js";
 
 const harness = modoHarnessCatalogo(Astro.url, import.meta.env.DEV);
 const tenant = tenantDeRequest(Astro.request);
 const tenantId = tenant.ok ? tenant.tenantId : null;
 const rolEfectivo = resolverRolEfectivo(Astro.request);
-const rol = rolEfectivo.estado === "sesion" ? rolEfectivo.rol : "dueno";
-const permisos = rolEfectivo.estado === "sesion" ? rolEfectivo.permisos : [];
+const navRol = rolParaNav(rolEfectivo);
+const rol = navRol.rol;
+const permisos = navRol.permisos;
 const esDueno = rol === "dueno";
 const funcionesKpi = crearFuncionesProductos();
 ---
@@ -92,19 +94,23 @@ const funcionesKpi = crearFuncionesProductos();
           <input id="alta-cantidad" data-campo="cantidad" type="number" min="0" max="99999" step="1" inputmode="numeric" />
         </label>
       </div>
-      <div class="fila">
-        <label>Costo (pesos, opcional)
-          <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" value="0" placeholder="Ej. 1.000,00" />
-        </label>
-        <label>Recargo (%)
-          <input id="alta-markup" data-campo="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="30" />
-        </label>
-      </div>
-      <p class="estado" id="alta-aviso-costo-cero"></p>
-      <div class="fila alta-chips" id="alta-chips-precio" aria-live="polite">
-        <span class="estado alta-chip tnum" id="alta-chip-recargo">Recargo: —</span>
-        <span class="estado alta-chip tnum" id="alta-chip-ganancia">Ganancia: —</span>
-      </div>
+      {esDueno && (
+        <>
+          <div class="fila">
+            <label>Costo (pesos, opcional)
+              <input id="alta-costo" data-campo="costo" type="text" inputmode="decimal" autocomplete="off" value="0" placeholder="Ej. 1.000,00" />
+            </label>
+            <label>Recargo (%)
+              <input id="alta-markup" data-campo="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="30" />
+            </label>
+          </div>
+          <p class="estado" id="alta-aviso-costo-cero"></p>
+          <div class="fila alta-chips" id="alta-chips-precio" aria-live="polite">
+            <span class="estado alta-chip tnum" id="alta-chip-recargo">Recargo: —</span>
+            <span class="estado alta-chip tnum" id="alta-chip-ganancia">Ganancia: —</span>
+          </div>
+        </>
+      )}
       <div class="fila">
         <label>Ubicación (opcional)
           <select id="alta-ubicacion" data-campo="location_id">
@@ -171,23 +177,29 @@ const funcionesKpi = crearFuncionesProductos();
           <label>Cantidad
             <input id="ingreso-cantidad" data-campo="cantidad" type="number" min="1" step="1" inputmode="numeric" value="1" />
           </label>
-          <label>Costo (pesos)
-            <input id="ingreso-costo" data-campo="costo_centavos" type="text" inputmode="decimal" placeholder="Ej. 1.234,50" autocomplete="off" value="0" />
-          </label>
+          {esDueno && (
+            <label>Costo (pesos)
+              <input id="ingreso-costo" data-campo="costo_centavos" type="text" inputmode="decimal" placeholder="Ej. 1.234,50" autocomplete="off" value="0" />
+            </label>
+          )}
         </div>
         <div class="fila">
           <label>Vence el (opcional)
             <input id="ingreso-vence" data-campo="vence_el" type="datetime-local" />
           </label>
         </div>
-        <p class="estado" id="ingreso-aviso-costo-cero"></p>
-        <p class="estado" id="ingreso-precio-sugerido" aria-live="polite"></p>
-        <div class="fila">
-          <label class="check-campo">
-            <input id="ingreso-actualizar-precio" type="checkbox" />
-            <span>Actualizar precio de venta al sugerido</span>
-          </label>
-        </div>
+        {esDueno && (
+          <>
+            <p class="estado" id="ingreso-aviso-costo-cero"></p>
+            <p class="estado" id="ingreso-precio-sugerido" aria-live="polite"></p>
+            <div class="fila">
+              <label class="check-campo">
+                <input id="ingreso-actualizar-precio" type="checkbox" />
+                <span>Actualizar precio de venta al sugerido</span>
+              </label>
+            </div>
+          </>
+        )}
         <button id="ingreso-enviar" type="submit">Ingresar</button>
         <div class="estado" id="estado-ingreso" role="status">Completá el código de producto y la cantidad.</div>
       </form>
@@ -203,9 +215,11 @@ const funcionesKpi = crearFuncionesProductos();
         <label>Contado por
           <input id="conteo-por" data-campo="contado_por" type="text" value="panel" autocomplete="off" />
         </label>
-        <label id="conteo-motivo-wrap">Motivo (Dueño)
-          <input id="conteo-motivo" data-campo="motivo" type="text" maxlength="280" placeholder="Ajuste por conteo" autocomplete="off" />
-        </label>
+        {esDueno && (
+          <label id="conteo-motivo-wrap">Motivo (Dueño)
+            <input id="conteo-motivo" data-campo="motivo" type="text" maxlength="280" placeholder="Ajuste por conteo" autocomplete="off" />
+          </label>
+        )}
         <button id="conteo-enviar" type="submit">Crear y confirmar conteo</button>
         <div class="estado" id="estado-conteo" role="status">Completá código de producto y cantidad física.</div>
       </form>
@@ -545,6 +559,11 @@ const funcionesKpi = crearFuncionesProductos();
       hidratarPillsKpi(grilla, estadosKpiErrorProductos(esDuenoActual));
     }
   };
+  window.addEventListener("pagehide", () => {
+    controladorResumenKpi?.abort();
+    hojaPrecio?.destruir();
+    hojaStockInicial?.destruir();
+  }, { once: true });
 
   const pintarCola = () => {
     const accion = derivarProximaAccion({
@@ -722,6 +741,7 @@ const funcionesKpi = crearFuncionesProductos();
     (Number(centavos) / 100).toFixed(2).replace(".", ",");
 
   const cargarConfigPrecios = async () => {
+    if (rolActual() !== "dueno") return;
     try {
       const r = await fetch("/api/prices/settings");
       if (r.ok) {
@@ -1504,8 +1524,9 @@ const funcionesKpi = crearFuncionesProductos();
     const errores: Record<string, string> = {};
     if (!nombre) errores.nombre = mensajeCampo("nombre", REQUERIDO);
     const precio = parsearPesos($("alta-precio").value);
-    const costoRaw = $("alta-costo").value.trim();
-    const costoAlta = costoRaw === "" ? { ok: true as const, centavos: 0 } : parsearPesos($("alta-costo").value);
+    const costoInput = $("alta-costo") as HTMLInputElement | null;
+    const costoRaw = costoInput ? costoInput.value.trim() : "";
+    const costoAlta = costoRaw === "" ? { ok: true as const, centavos: 0 } : parsearPesos(costoRaw);
     if ($("alta-precio").value.trim() !== "" && !precio.ok) errores.precio = mensajePesos(precio.motivo);
     if (costoRaw !== "" && !costoAlta.ok) errores.costo = mensajePesos(costoAlta.motivo);
     const cantidadRaw = $("alta-cantidad").value.trim();
@@ -1530,8 +1551,7 @@ const funcionesKpi = crearFuncionesProductos();
       porPeso: porPesoCheck?.checked ?? false,
       entropiaSku: entropia,
       ...(locationId ? { locationId } : {}),
-      costoCentavos: costoParaAlta,
-      modoPrecio: costoParaAlta !== null ? altaModoPrecio : "manual",
+      ...(costoParaAlta !== null ? { costoCentavos: costoParaAlta, modoPrecio: altaModoPrecio } : {}),
       ...(costoParaAlta !== null && altaModoPrecio === "markup_fijo" && altaMarkupBp !== null
         ? { markupBp: altaMarkupBp }
         : {}),
@@ -1798,7 +1818,8 @@ const funcionesKpi = crearFuncionesProductos();
     const form = $("ingreso-form");
     const sku = codigoActual();
     const cantidad = Number($("ingreso-cantidad").value);
-    const costo = parsearPesos($("ingreso-costo").value);
+    const costoInput = $("ingreso-costo") as HTMLInputElement | null;
+    const costo = costoInput ? parsearPesos(costoInput.value) : { ok: true as const, centavos: 0 };
     const errores = {};
     if (!sku) errores.sku = mensajeCampo("sku", REQUERIDO);
     if (!Number.isInteger(cantidad) || cantidad < 1) errores.cantidad = mensajeCampo("cantidad", enteroMin(1));
@@ -1859,7 +1880,8 @@ const funcionesKpi = crearFuncionesProductos();
     const sku = codigoActual();
     const fisico = Number($("conteo-fisico").value);
     const contadoPor = $("conteo-por").value.trim() || "panel";
-    const motivo = $("conteo-motivo").value.trim() || "Ajuste por conteo";
+    const motivoInput = $("conteo-motivo") as HTMLInputElement | null;
+    const motivo = motivoInput?.value.trim() || "Ajuste por conteo";
     const rol = rolActual();
     const operacion = armarConteo({
       sku,

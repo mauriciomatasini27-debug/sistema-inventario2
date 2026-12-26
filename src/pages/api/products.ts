@@ -115,7 +115,9 @@ export const GET: APIRoute = async ({ request, url }) => {
     if (url.searchParams.get("panel") !== "1") return Response.json({ productos, fuente });
 
     const rolEfectivo = resolverRolEfectivo(request);
-    const ocultaCosto = rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado";
+    const ocultaCosto =
+      rolEfectivo.estado === "sin_permiso" ||
+      (rolEfectivo.estado === "sesion" && rolEfectivo.rol === "empleado");
     const skus = fichas.map((f) => f.sku);
     const [stocks, historialPorSku, restantePorSku, costosRef, codigosDetallePorSku, settingsPrecios] = await Promise.all([
       leerStockActualPorSkus(skus),
