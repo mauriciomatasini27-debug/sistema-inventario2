@@ -10,6 +10,8 @@ export function texto_castellano(codigo: string): string {
       return "Rechazada: dato inválido. Completá y reenviá.";
     case "10016":
       return "Rechazada: período o número. Resync hecho, reenviá.";
+    case "10069":
+      return "No podés emitir una factura a tu propio CUIT.";
     case "iva-receptor":
     case "10242":
     case "10243":
@@ -29,7 +31,7 @@ export function texto_castellano(codigo: string): string {
 
 export function accion_para(codigo: string): AccionBandeja {
   const c = codigo;
-  if (c === "10015" || c === "iva-receptor" || c === "10242" || c === "10243" || c === "10246") return "completar";
+  if (c === "10015" || c === "10069" || c === "iva-receptor" || c === "10242" || c === "10243" || c === "10246") return "completar";
   if (c === "10016") return "reenviar";
   if (c === "600" || c === "601" || c === "10005" || c === "cert.expired") return "esperar";
   if (c === "timeout" || c === "5xx" || c === "fedummy-caido") return "reenviar";

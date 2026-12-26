@@ -1,10 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { eq, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { products, sales, ticketLines, tickets } from "../../db/schema.js";
-import { dondeTenant } from "../tenant-scope.js";
+import { fiscalDocuments } from "../../db/schema-fiscal.js";
+import { dondeTenant, UUID_TENANT } from "../tenant-scope.js";
 import { ticketDiscounts, ticketLinkRevocations, ticketLinks } from "../../db/schema-tickets.js";
 import { listarDescuentosTicket, listarLineasTicket, listarTicketsFiado } from "../ticket-memoria.js";
-import { dbVivaTenant, type TenantDb } from "../server-db.js";
+import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { infoDevolucionPorSku } from "./ventas.js";
 import {
   crearAlmacenIdempotenciaVentas,
@@ -36,6 +37,15 @@ export interface TicketResumen {
   total_centavos: string;
   medio: string;
   sobreventa: boolean;
+}
+
+export interface TicketRecienteResumen extends TicketResumen {
+  created_at: string;
+  fiscal_estado: string | null;
+  cae: string | null;
+  cbte_tipo: string | null;
+  pto_vta: string | null;
+  cbte_nro: number | null;
 }
 
 export interface TicketLineaResumen {
@@ -201,11 +211,166 @@ function espejoLink(
   vistos.guardar(link.idempotencyKey, link);
 }
 
+function dbActual(): TenantDb | null {
+  try {
+    return dbVivaTenant();
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return null;
+    throw e;
+  }
+}
+
+function esFacturaTipo(tipo: string): boolean {
+  return tipo === "1" || tipo === "6" || tipo === "11" || tipo === "19" || tipo === "51";
+}
+
+function puntajeDocFiscal(d: { cbteTipo: string; cae: string | null }): number {
+  return (esFacturaTipo(d.cbteTipo) ? 2 : 0) + (d.cae ? 1 : 0);
+}
+
+export function parsearComprobanteBusqueda(numero: string): { ptoVta: string; cbteNro: number } | null {
+  const m = /^(\d{1,5})-(\d{1,8})$/.exec(numero.trim());
+  if (!m) return null;
+  const pto = String(Number(m[1]));
+  const nro = Number(m[2]);
+  if (!Number.isInteger(nro) || nro <= 0) return null;
+  return { ptoVta: pto, cbteNro: nro };
+}
+
+export async function mapaTicketsPorVenta(
+  saleIds: readonly (string | null | undefined)[],
+): Promise<Map<string, string>> {
+  const mapa = new Map<string, string>();
+  const unicos = [...new Set(saleIds.filter((id): id is string => typeof id === "string" && id.trim() !== ""))];
+  if (unicos.length === 0) return mapa;
+  const db = dbActual();
+  if (!db) {
+    for (const t of listarTicketsFiado()) {
+      const nro = t.ticket_definitivo ?? t.ticket_provisorio;
+      if (nro && unicos.includes(t.sale_id)) mapa.set(t.sale_id, nro);
+    }
+    for (const t of crearAlmacenIdempotenciaVentas().comoMapaSoloLectura().values()) {
+      const nro = t.ticket_definitivo ?? t.ticket_provisorio;
+      if (nro && unicos.includes(t.sale_id) && !mapa.has(t.sale_id)) mapa.set(t.sale_id, nro);
+    }
+    return mapa;
+  }
+  const unicosUuid = unicos.filter((id) => UUID_TENANT.test(id));
+  if (unicosUuid.length === 0) return mapa;
+  try {
+    const filas = await db
+      .select({ saleId: tickets.saleId, definitivo: tickets.definitivo, provisorio: tickets.provisorio })
+      .from(tickets)
+      .where(dondeTenant(tickets.tenantId, inArray(tickets.saleId, unicosUuid)));
+    for (const f of filas) {
+      const nro = f.definitivo ?? f.provisorio;
+      if (nro) mapa.set(f.saleId, nro);
+    }
+  } catch (e) {
+    console.warn("[repos/tickets] mapaTicketsPorVenta", e);
+  }
+  return mapa;
+}
+
+function listarTicketsRecientesMemoria(tope: number): TicketRecienteResumen[] {
+  const vistos = new Map<string, TicketResumen>();
+  for (const t of listarTicketsFiado()) vistos.set(t.sale_id, t);
+  for (const t of crearAlmacenIdempotenciaVentas().comoMapaSoloLectura().values()) {
+    if (!vistos.has(t.sale_id)) vistos.set(t.sale_id, t);
+  }
+  return [...vistos.values()]
+    .reverse()
+    .slice(0, tope)
+    .map((t) => ({
+      ...t,
+      created_at: new Date().toISOString(),
+      fiscal_estado: null,
+      cae: null,
+      cbte_tipo: null,
+      pto_vta: null,
+      cbte_nro: null,
+    }));
+}
+
+export async function listarTicketsRecientes(limite = 15): Promise<TicketRecienteResumen[]> {
+  const tope = Math.max(1, Math.min(30, Math.trunc(limite)));
+  const db = dbActual();
+  if (!db) return listarTicketsRecientesMemoria(tope);
+  try {
+    const filas = await db
+      .select({
+        saleId: sales.id,
+        definitivo: tickets.definitivo,
+        provisorio: tickets.provisorio,
+        total: sales.totalCentavos,
+        medio: sales.medio,
+        sobreventa: sales.sobreventa,
+        createdAt: sales.createdAt,
+      })
+      .from(tickets)
+      .innerJoin(sales, eq(tickets.saleId, sales.id))
+      .where(dondeTenant(sales.tenantId))
+      .orderBy(desc(sales.createdAt))
+      .limit(tope);
+    const saleIds = filas.map((f) => f.saleId);
+    const docsPorVenta = new Map<
+      string,
+      { estado: string; cae: string | null; cbteTipo: string; ptoVta: string; cbteNro: number | null }
+    >();
+    if (saleIds.length > 0) {
+      const docs = await db
+        .select({
+          saleId: fiscalDocuments.saleId,
+          estado: fiscalDocuments.estado,
+          cae: fiscalDocuments.cae,
+          cbteTipo: fiscalDocuments.cbteTipo,
+          ptoVta: fiscalDocuments.ptoVta,
+          cbteNro: fiscalDocuments.cbteNro,
+        })
+        .from(fiscalDocuments)
+        .where(dondeTenant(fiscalDocuments.tenantId, inArray(fiscalDocuments.saleId, saleIds)));
+      for (const d of docs) {
+        if (!d.saleId) continue;
+        const previo = docsPorVenta.get(d.saleId);
+        if (!previo || puntajeDocFiscal(d) > puntajeDocFiscal(previo)) {
+          docsPorVenta.set(d.saleId, {
+            estado: d.estado,
+            cae: d.cae,
+            cbteTipo: d.cbteTipo,
+            ptoVta: d.ptoVta,
+            cbteNro: d.cbteNro,
+          });
+        }
+      }
+    }
+    return filas.map((f) => {
+      const doc = docsPorVenta.get(f.saleId);
+      return {
+        sale_id: f.saleId,
+        ticket_definitivo: f.definitivo,
+        ticket_provisorio: f.provisorio,
+        total_centavos: BigInt(f.total).toString(),
+        medio: f.medio,
+        sobreventa: f.sobreventa,
+        created_at: f.createdAt instanceof Date ? f.createdAt.toISOString() : String(f.createdAt),
+        fiscal_estado: doc?.estado ?? null,
+        cae: doc?.cae ?? null,
+        cbte_tipo: doc?.cbteTipo ?? null,
+        pto_vta: doc?.ptoVta ?? null,
+        cbte_nro: doc?.cbteNro ?? null,
+      };
+    });
+  } catch (e) {
+    console.warn("[repos/tickets] listarTicketsRecientes", e);
+    return [];
+  }
+}
+
 export async function buscarTicketPorNumero(
   numero: string,
 ): Promise<{ ticket: TicketResumen; fuente: "db" | "memoria" } | null> {
   const idempotencia = crearAlmacenIdempotenciaVentas();
-  const db = dbVivaTenant();
+  const db = dbActual();
   if (!db) return buscarTicketEnMemoria(numero, idempotencia);
   try {
     const filas = await db
@@ -221,7 +386,34 @@ export async function buscarTicketPorNumero(
       .innerJoin(sales, eq(tickets.saleId, sales.id))
       .where(dondeTenant(sales.tenantId, or(eq(tickets.definitivo, numero), eq(tickets.provisorio, numero))))
       .limit(1);
-    const f = filas[0];
+    let f = filas[0];
+    if (!f) {
+      const limpio = numero.trim();
+      const cbte = parsearComprobanteBusqueda(limpio);
+      const condFiscal = cbte
+        ? and(
+            or(eq(fiscalDocuments.ptoVta, cbte.ptoVta), eq(fiscalDocuments.ptoVta, cbte.ptoVta.padStart(5, "0"))),
+            eq(fiscalDocuments.cbteNro, cbte.cbteNro),
+          )
+        : eq(fiscalDocuments.cae, limpio);
+      const filtroFiscal = dondeTenant(fiscalDocuments.tenantId, condFiscal);
+      const porFiscal = await db
+        .select({
+          saleId: sales.id,
+          definitivo: tickets.definitivo,
+          provisorio: tickets.provisorio,
+          total: sales.totalCentavos,
+          medio: sales.medio,
+          sobreventa: sales.sobreventa,
+          cbteTipo: fiscalDocuments.cbteTipo,
+        })
+        .from(fiscalDocuments)
+        .innerJoin(sales, eq(fiscalDocuments.saleId, sales.id))
+        .innerJoin(tickets, eq(tickets.saleId, sales.id))
+        .where(dondeTenant(sales.tenantId, filtroFiscal))
+        .limit(5);
+      f = porFiscal.find((r) => esFacturaTipo(r.cbteTipo)) ?? porFiscal[0];
+    }
     if (!f) return null;
     return {
       ticket: {

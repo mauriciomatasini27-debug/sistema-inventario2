@@ -1,5 +1,10 @@
 import type { APIRoute } from "astro";
-import { buscarTicketPorNumero, leerLineasTicket, leerLineasTicketParaDevolucion } from "../../lib/repos/tickets.js";
+import {
+  buscarTicketPorNumero,
+  leerLineasTicket,
+  leerLineasTicketParaDevolucion,
+  listarTicketsRecientes,
+} from "../../lib/repos/tickets.js";
 
 export const prerender = false;
 
@@ -33,6 +38,12 @@ function forma(t: {
 // PERS2-S5: el repo de tickets lee DB-first; sin DB cae a memoria.
 export const GET: APIRoute = async ({ request }) => {
   const params = new URL(request.url).searchParams;
+  if (params.get("recientes") === "1") {
+    const limiteRaw = Number(params.get("limite") ?? "15");
+    const limite = Number.isFinite(limiteRaw) ? limiteRaw : 15;
+    const recientes = await listarTicketsRecientes(limite);
+    return Response.json({ tickets: recientes }, { status: 200 });
+  }
   const numero = params.get("numero")?.trim() ?? "";
   if (!numero) return Response.json({ error: "falta numero" }, { status: 422 });
   const hallado = await buscarTicketPorNumero(numero);
