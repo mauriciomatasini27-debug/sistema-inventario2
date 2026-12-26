@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { guardarWizardEstado, leerWizard } from "../../../lib/repos/fiscal.js";
-import { esModoMulti, tenantActual, tenantPorDefecto } from "../../../lib/tenant-mode.js";
+import { esModoAisladoPorTenant, tenantActual, tenantPorDefecto } from "../../../lib/tenant-mode.js";
 import {
   elegir_modo_primera_factura,
   enriquecer_vista_wizard,
@@ -47,7 +47,7 @@ export const POST: APIRoute = async ({ request }) => {
   const parsed = wizardBodySchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   let tenantId: string;
-  if (esModoMulti()) {
+  if (esModoAisladoPorTenant()) {
     const t = tenantFiscal(parsed.data.tenant_id);
     if (!t.ok) return t.respuesta;
     tenantId = t.tenantId;
@@ -77,7 +77,7 @@ export const GET: APIRoute = async ({ url }) => {
   const sinPlan = await exigirFacturacionArca();
   if (sinPlan) return sinPlan;
   const pedido = url.searchParams.get("tenant_id");
-  if (!esModoMulti()) {
+  if (!esModoAisladoPorTenant()) {
     const tenantId = pedido ?? tenantActual() ?? tenantPorDefecto();
     const w = await leerWizard(tenantId);
     return Response.json(enriquecer_vista_wizard(tenantId, w), { status: 200 });

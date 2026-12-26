@@ -63,7 +63,7 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
       <h3>Autorizá a ModoOps en ARCA</h3>
     </div>
     <p class="nota">
-      Lo podés hacer vos en 2 minutos con tu Clave Fiscal desde <strong>arca.gob.ar</strong> autorizando el servicio
+      Lo podés hacer vos en 2 minutos con tu Clave Fiscal desde <strong>arca.gob.ar</strong> autorizando el servicio{" "}
       <strong>Facturación Electrónica (wsfe)</strong> al CUIT de ModoOps.
     </p>
 
@@ -532,8 +532,9 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
     const data = await res.json();
     if (!res.ok) {
       input.setAttribute("aria-invalid", "true");
-      if (error) error.textContent = data.error ?? "No se pudo confirmar el CUIT.";
-      toast.error(data.error ?? "No se pudo confirmar");
+      const msg = typeof data.error === "string" ? data.error : "No se pudo confirmar el CUIT.";
+      if (error) error.textContent = msg;
+      toast.error(msg);
       return;
     }
     cuitGuardado = cuit;
@@ -591,7 +592,12 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
         await cargar();
         return;
       }
-      const motivo = data.prueba?.motivo ?? data.error ?? "Todavía no pudimos verificar la delegación en ARCA.";
+      const motivo =
+        typeof data.prueba?.motivo === "string"
+          ? data.prueba.motivo
+          : typeof data.error === "string"
+            ? data.error
+            : "Todavía no pudimos verificar la delegación en ARCA.";
       if (salida) salida.textContent = `No se pudo verificar todavía: ${motivo}`;
       toast.error(motivo);
       await cargar();
@@ -681,7 +687,7 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
       const data = await res.json();
       if (res.status === 401 && data.codigo === "reauth_requerida" && typeof data.reauth_url === "string") {
         toast.info("Confirmá tu identidad con Google para guardar tus datos fiscales.");
-        window.location.href = `${data.reauth_url}?next=${encodeURIComponent("/panel/ajustes?seccion=arca")}`;
+        window.location.href = `${data.reauth_url}?continuar=${encodeURIComponent("/panel/ajustes?seccion=arca")}`;
         return;
       }
       if (!res.ok) {
