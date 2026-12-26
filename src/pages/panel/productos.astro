@@ -33,9 +33,11 @@ const segmentos = [
 ];
 
 const pillsAlertas = [
-  { valor: "umbrales", etiqueta: "Umbrales", href: "/panel/productos?seccion=alertas&sub=umbrales", activa: subAlertas !== "destinatarios" && subAlertas !== "historial" },
+  { valor: "umbrales", etiqueta: "Umbrales", href: "/panel/productos?seccion=alertas&sub=umbrales", activa: subAlertas !== "destinatarios" && !(esDueno && subAlertas === "historial") },
   { valor: "destinatarios", etiqueta: "Destinatarios", href: "/panel/productos?seccion=alertas&sub=destinatarios", activa: subAlertas === "destinatarios" },
-  { valor: "historial", etiqueta: "Historial", href: "/panel/productos?seccion=alertas&sub=historial", activa: subAlertas === "historial" },
+  ...(esDueno
+    ? [{ valor: "historial", etiqueta: "Historial", href: "/panel/productos?seccion=alertas&sub=historial", activa: subAlertas === "historial" }]
+    : []),
 ];
 const pillsPrecios = [
   { valor: "lista", etiqueta: "Lista y ajustes", href: "/panel/productos?seccion=precios&sub=lista", activa: subPrecios !== "reglas" },
@@ -71,8 +73,8 @@ const subtitulo =
 
     {seccion === "alertas" ? (
       <>
-        <TiraPills etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" || subAlertas === "historial" ? subAlertas : "umbrales"} />
-        {subAlertas === "destinatarios" ? <AlertasDestinatarios /> : subAlertas === "historial" ? <AlertasHistorial /> : <AlertasUmbrales />}
+        <TiraPills etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" ? "destinatarios" : esDueno && subAlertas === "historial" ? "historial" : "umbrales"} />
+        {subAlertas === "destinatarios" ? <AlertasDestinatarios /> : esDueno && subAlertas === "historial" ? <AlertasHistorial /> : <AlertasUmbrales />}
       </>
     ) : seccion === "precios" ? (
       <>
@@ -91,7 +93,7 @@ const subtitulo =
       <a class="hoja-accion" href="/panel/productos?accion=importar">Importar stock</a>
       <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=umbrales">Umbrales de alerta</a>
       <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=destinatarios">Destinatarios de alertas</a>
-      <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=historial">Historial de alertas</a>
+      {esDueno && <a class="hoja-accion" href="/panel/productos?seccion=alertas&sub=historial">Historial de alertas</a>}
       {esDueno && <a class="hoja-accion" href="/panel/productos?seccion=precios&sub=reglas">Reglas y recálculo</a>}
     </nav>
   </HojaModal>
@@ -104,6 +106,7 @@ const subtitulo =
   if (dialogo) {
     const hoja = conectarHojaModal(dialogo);
     document.getElementById("productos-abrir-acciones")?.addEventListener("click", () => hoja.abrir());
+    window.addEventListener("pagehide", () => hoja.destruir(), { once: true });
   }
 </script>
 
