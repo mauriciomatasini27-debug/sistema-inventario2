@@ -66,10 +66,10 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .buscar { border: 1px solid var(--tema-linea); border-radius: 999px; padding: 8px 14px; font-size: 14px; background: var(--card); color: var(--tema-texto); min-height: 44px; min-width: min(280px, 100%); flex: 1; }
       .top-right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
       .badge { position: relative; border: 1px solid var(--tema-linea); border-radius: 999px; padding: 8px 14px; min-height: 44px; background: var(--card); color: inherit; font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out), background-color 150ms ease; }
-      .badge b { display: inline-flex; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: var(--llama); color: var(--color-void); font-size: 12px; align-items: center; justify-content: center; }
-      .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
-      .bignum { text-align: left; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 14px 16px; min-width: 0; }
-      .bignum b { font-size: clamp(24px, 3.5vw, 36px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; display: block; margin-bottom: 4px; }
+      .badge b { display: inline-flex; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: var(--llama); color: var(--color-void); font-size: 12px; font-variant-numeric: tabular-nums; align-items: center; justify-content: center; }
+      .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); gap: 12px; margin: 16px 0; }
+      .bignum { text-align: left; background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 14px 16px; min-width: 0; overflow-wrap: anywhere; }
+      .bignum b { font-size: clamp(24px, 3.5vw, 36px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; font-variant-numeric: tabular-nums; display: block; margin-bottom: 4px; }
       .bignum small { color: var(--muted); font-size: 12px; display: block; }
       .card { background: var(--card); border: 1px solid var(--tema-linea); border-radius: var(--radio); padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); min-width: 0; }
       .card h2 { font-size: 18px; line-height: 1.25; text-wrap: balance; margin: 0 0 8px; }
@@ -130,6 +130,38 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .btn-copiar { border: 1px solid var(--tema-linea); background: var(--card); color: var(--tema-texto); border-radius: 8px; padding: 6px 12px; min-height: 36px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 150ms var(--ease-out); }
       .aviso-warn { padding: 10px 12px; border-radius: 12px; background: var(--estado-aviso-tint); color: var(--estado-aviso); border: 1px solid color-mix(in srgb, var(--estado-aviso) 25%, transparent); font-size: 13px; line-height: 1.4; }
       .aviso-warn[hidden] { display: none; }
+      .aviso-plan { padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; border-inline-start-width: 4px; font-size: 13px; line-height: 1.45; font-weight: 500; text-wrap: pretty; }
+      .aviso-plan[hidden] { display: none; }
+      .aviso-plan.info { background: var(--estado-pendiente-tint); color: var(--tema-texto); border-color: var(--estado-pendiente); }
+      .aviso-plan.ok { background: var(--estado-ok-tint); color: var(--estado-ok); border-color: var(--estado-ok); }
+      .aviso-plan.warn { background: var(--estado-aviso-tint); color: var(--estado-aviso); border-color: var(--estado-aviso); }
+      .aviso-plan.peligro { background: var(--estado-peligro-tint); color: var(--estado-peligro); border-color: var(--estado-peligro); }
+      :is(button, a, summary, input, select, textarea):focus-visible { outline: 2px solid var(--tema-acento); outline-offset: 2px; }
+      :is(.btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar):not(:disabled):active { transform: scale(0.97); }
+      .cajon { scroll-padding-block-start: 68px; }
+      .cajon header { position: sticky; top: 0; z-index: 2; background: var(--papel); padding-block: 10px; border-bottom: 1px solid var(--tema-linea); }
+      #detalle-nombre { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.25; }
+      #cerrar-detalle { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+      #detalle-datos { background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
+      #detalle-datos dd { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+      #form-plan { background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 14px; margin: 16px 0; display: grid; gap: 10px; }
+      #detalle-audit { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+      #detalle-estado { overflow-wrap: anywhere; text-wrap: pretty; }
+      .acciones [data-abrir="suspender"],
+      .acciones [data-abrir="suspender_abuso"] { background: var(--estado-peligro-tint); color: var(--estado-peligro); border-color: var(--estado-peligro); font-weight: 600; }
+      #reportes { transition: transform 180ms var(--ease-out), opacity 150ms var(--ease-out); max-width: calc(100vw - 24px); }
+      @starting-style { #reportes:not([hidden]) { opacity: 0; transform: scale(0.96); } }
+      .menu[open] ul { transform-origin: top right; transition: transform 160ms var(--ease-out), opacity 140ms var(--ease-out); }
+      @starting-style { .menu[open] ul { opacity: 0; transform: scale(0.96); } }
+      #tenants-tabla tbody tr { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+      #tenants-tabla td,
+      #tenants-tabla th { font-variant-numeric: tabular-nums; }
+      #tenants-tabla td:first-child { max-width: 240px; overflow-wrap: anywhere; }
+      #tenants-tabla .pill,
+      #tenants-tabla .menu { flex-shrink: 0; white-space: nowrap; }
+      .tabs-admin.scroll-der, .tabla-scroll.scroll-der { mask-image: linear-gradient(to right, currentColor calc(100% - 24px), transparent 100%); }
+      .tabs-admin.scroll-izq, .tabla-scroll.scroll-izq { mask-image: linear-gradient(to right, transparent 0, currentColor 18px, currentColor 100%); }
+      .tabs-admin.scroll-izq.scroll-der, .tabla-scroll.scroll-izq.scroll-der { mask-image: linear-gradient(to right, transparent 0, currentColor 18px, currentColor calc(100% - 24px), transparent 100%); }
       .pro-custom-wrap { display: grid; gap: 8px; margin-top: 6px; }
       .pro-custom-wrap[hidden] { display: none; }
       .acciones { display: grid; gap: 8px; margin-bottom: 16px; }
@@ -148,6 +180,12 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       .form-alta { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; padding: 16px; border-radius: 12px; background: var(--papel); border: 1px solid var(--tema-linea); margin-bottom: 16px; }
       .form-alta .form-nota, .form-alta .form-acciones, .form-alta [role="status"] { grid-column: 1 / -1; }
       .form-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      .seccion-colapsable { background: var(--card); border: 1px solid var(--tema-linea); border-radius: 12px; padding: 8px 14px; margin: 16px 0; }
+      .seccion-colapsable > summary { cursor: pointer; font-size: 15px; font-weight: 600; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; }
+      :global(.seccion-colapsable > summary::-webkit-details-marker),
+      :global(.seccion-colapsable > summary::marker) { display: none; content: none; }
+      .seccion-colapsable > summary::after { content: "▾"; font-size: 14px; color: var(--muted); transition: transform 150ms var(--ease-out); }
+      .seccion-colapsable[open] > summary::after { transform: rotate(180deg); }
       .flags { display: grid; gap: 8px; margin: 0 0 16px; }
       .flag { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
       .flag input { width: 20px; height: 20px; accent-color: var(--tema-acento); }
@@ -160,7 +198,7 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       #reportes li { border-bottom: 1px solid var(--canvas); padding: 10px 0; display: grid; gap: 6px; }
       :global(:root[data-tema="oscuro"]) .cajon { border-left: 1px solid var(--color-mid); }
       @media (prefers-reduced-motion: reduce) {
-        .fondo, .cajon, .btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar { transition: none; }
+        .fondo, .cajon, #reportes, .menu[open] ul, .btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar, .seccion-colapsable > summary::after { transition: none; }
         :is(.btn, .btn-secundario, .tab-btn, .badge, .cerrar, .btn-copiar):not(:disabled):active { transform: none; }
       }
       @media (hover: none) and (pointer: coarse), (max-width: 700px) {
@@ -168,7 +206,31 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         .btn-copiar { min-height: 44px; }
       }
       @media (max-width: 700px) {
-        .buscar { min-width: 100%; order: 3; }
+        .wrap { padding: 12px max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+        .topbar { gap: 8px; }
+        .top-right { gap: 6px; min-width: 0; max-width: 100%; }
+        .logo { padding: 6px 12px; font-size: 14px; }
+        .badge { padding: 6px 12px; font-size: 14px; }
+        .buscar { flex: 1 0 100%; width: 100%; min-width: 0; order: 3; }
+        .tabs-admin { flex-wrap: nowrap; max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding-inline-end: 24px; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 8px; margin: 12px 0; }
+        .tabs-admin::-webkit-scrollbar { display: none; }
+        .tab-btn { flex: 0 0 auto; white-space: nowrap; scroll-snap-align: start; padding: 8px 14px; font-size: 14px; }
+        .kpis { gap: 8px; margin: 12px 0; }
+        .bignum { padding: 12px; overflow-wrap: anywhere; }
+        .card { padding: 14px 12px; }
+        .card-acciones { width: 100%; }
+        .card-acciones > .btn { flex: 1 1 140px; min-width: 0; }
+        .filtros-embudo > select,
+        .filtros-embudo > input,
+        .filtros-embudo > button { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+        .cajon { padding: 16px 16px max(40px, env(safe-area-inset-bottom)); }
+        .cajon select,
+        .cajon input { max-width: 100%; min-width: 0; }
+      }
+      @media (max-width: 420px) {
+        .dato { grid-template-columns: 1fr; gap: 2px; }
+        .dato dt { margin-top: 8px; font-size: 12px; }
+        .dato dt:first-child { margin-top: 0; }
       }
     </style>
   </head>
@@ -530,12 +592,15 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         <button type="submit" class="btn llama">Extender prueba</button>
         <button type="button" class="btn" data-cancelar>Cancelar</button>
       </form>
-      <h2>Módulos</h2>
-      <div class="flags" id="flags-lista" aria-live="polite"></div>
-      <form class="confirm" id="form-flag" style="margin-top:0">
-        <label>Agregar módulo <input name="flag" placeholder="Ej. bot_whatsapp" autocomplete="off" /></label>
-        <button type="submit" class="btn">Agregar y activar</button>
-      </form>
+      <details class="seccion-colapsable" id="bloque-modulos">
+        <summary>Módulos avanzados (flags)</summary>
+        <p class="mini" style="margin:0 0 10px">Solo para activar o apagar funciones puntuales por fuera del plan.</p>
+        <div class="flags" id="flags-lista" aria-live="polite"></div>
+        <form class="confirm" id="form-flag" style="margin-top:0">
+          <label>Agregar módulo <input name="flag" placeholder="Ej. bot_whatsapp" autocomplete="off" /></label>
+          <button type="submit" class="btn">Agregar y activar</button>
+        </form>
+      </details>
       <h2>Auditoría</h2>
       <ul class="audit" id="detalle-audit"></ul>
       <div class="mini" id="detalle-estado" role="status" aria-live="polite"></div>
@@ -595,6 +660,19 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       let abierto = null;
       /** @type {"suspender"|"suspender_abuso"|"reactivar"|"reabrir"|"reintentar_provision"|null} */
       let accionPendiente = null;
+      let planSubmitSeq = 0;
+      let guardandoPlan = false;
+
+      function actualizarPistasScroll(el) {
+        const max = el.scrollWidth - el.clientWidth;
+        el.classList.toggle("scroll-izq", el.scrollLeft > 4);
+        el.classList.toggle("scroll-der", max - el.scrollLeft > 4);
+      }
+      for (const el of document.querySelectorAll(".tabs-admin, .tabla-scroll")) {
+        el.addEventListener("scroll", () => actualizarPistasScroll(el), { passive: true });
+        if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => actualizarPistasScroll(el)).observe(el);
+        actualizarPistasScroll(el);
+      }
 
       const $ = (id) => document.getElementById(id);
       const buscar = /** @type {HTMLInputElement} */ ($("buscar"));
@@ -829,6 +907,8 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           ultimoFoco = document.activeElement;
         }
         abierto = t;
+        const bloqueModulos = $("bloque-modulos");
+        if (bloqueModulos) bloqueModulos.open = false;
         cajon.hidden = false;
         fondo.hidden = false;
         if (wrapPrincipal) wrapPrincipal.inert = true;
@@ -984,6 +1064,32 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         return plan === "plus" ? 10 : 2;
       }
 
+      function etiquetaBotonPlan(suscripcion, planNuevo, origenNuevo) {
+        if (tieneMercadopagoActivo(suscripcion)) return "Aplicar override manual";
+        if (planNuevo === "pro" && origenNuevo === "mercadopago") return "Generar link Mercado Pago";
+        if (suscripcion?.estado_cobro === "prueba") return "Activar abono manual";
+        return "Guardar plan";
+      }
+
+      function mostrarLinkMp(mpLinkBox, url) {
+        if (!mpLinkBox || !url) return;
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol !== "https:") return;
+          mpLinkBox.replaceChildren();
+          mpLinkBox.append("Link MP generado: ");
+          const link = document.createElement("a");
+          link.href = parsed.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = parsed.href;
+          mpLinkBox.append(link);
+          mpLinkBox.hidden = false;
+        } catch (e) {
+          console.warn("link MP inválido", e);
+        }
+      }
+
       function pintarAvisoPlan() {
         const aviso = $("plan-aviso");
         const mpAviso = $("plan-mp-aviso");
@@ -991,8 +1097,10 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
         const proWrap = $("pro-custom-wrap");
         if (!abierto || !aviso) return;
         const planNuevo = $("form-plan").querySelector('[name="plan"]').value;
+        const origenNuevo = $("form-plan").querySelector('[name="origen"]')?.value ?? "manual";
         if (proWrap) proWrap.hidden = planNuevo !== "pro";
         const mpActivo = tieneMercadopagoActivo(abierto.suscripcion);
+        const enPrueba = abierto.suscripcion?.estado_cobro === "prueba";
         if (mpAviso) {
           mpAviso.hidden = !mpActivo;
           mpAviso.textContent = mpActivo
@@ -1000,16 +1108,24 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
             : "";
         }
         if (btnPlan) {
-          btnPlan.textContent = mpActivo ? "Aplicar override manual" : "Guardar plan";
+          btnPlan.textContent = etiquetaBotonPlan(abierto.suscripcion, planNuevo, origenNuevo);
         }
         const empAct = abierto.empleados?.activos ?? 0;
         const cupoNuevo = planNuevo === "basico" ? 0 : planNuevo === "plus" ? 2 : null;
         if (cupoNuevo !== null && empAct > cupoNuevo) {
           aviso.hidden = false;
+          aviso.className = "aviso-plan warn";
           aviso.textContent = `Este comercio tiene ${empAct} empleados activos y el plan ${planNuevo} admite ${cupoNuevo}. Se cambia igual; no se podrán invitar más hasta bajar del cupo.`;
           return;
         }
+        if (enPrueba && !(planNuevo === "pro" && origenNuevo === "mercadopago")) {
+          aviso.hidden = false;
+          aviso.className = "aviso-plan info";
+          aviso.textContent = "En prueba gratis: guardar este plan activa el abono manual y habilita sus funciones pagas.";
+          return;
+        }
         aviso.hidden = true;
+        aviso.className = "mini";
         aviso.textContent = "";
       }
 
@@ -1325,10 +1441,16 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
       }
 
       $("form-plan").querySelector('[name="plan"]').addEventListener("change", pintarAvisoPlan);
+      $("form-plan").querySelector('[name="origen"]')?.addEventListener("change", pintarAvisoPlan);
       $("form-plan").addEventListener("submit", async (ev) => {
         ev.preventDefault();
-        if (!abierto) return;
-        const fd = new FormData(ev.currentTarget);
+        if (!abierto || guardandoPlan) return;
+        const formPlan = ev.currentTarget;
+        const btnPlan = $("btn-cambiar-plan");
+        const avisoPlan = $("plan-aviso");
+        const tenantIdObjetivo = abierto.id;
+        const reqId = ++planSubmitSeq;
+        const fd = new FormData(formPlan);
         const plan = String(fd.get("plan") ?? "basico");
         const payload = { tenant_id: abierto.id, plan };
         if (plan === "pro") {
@@ -1338,24 +1460,90 @@ if (!sesionAdmin || !esAdminAllowlist(sesionAdmin.googleSub, leerAllowlist())) {
           payload.cupo_empleados_custom = cRaw === "" ? null : Number(cRaw);
           payload.origen = String(fd.get("origen") ?? "manual");
         }
-        const r = await fetch("/api/admin/tenants/plan", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!r.ok) {
-          $("detalle-estado").textContent = await errorDe(r, "No se pudo cambiar el plan.");
-          return;
+        guardandoPlan = true;
+        formPlan.setAttribute("aria-busy", "true");
+        if (btnPlan) {
+          btnPlan.disabled = true;
+          btnPlan.textContent = "Guardando…";
         }
-        const data = await r.json();
-        $("detalle-estado").textContent = data.ya ? "Ya estaba en ese plan." : "Plan actualizado.";
-        const mpLinkBox = $("plan-mp-link");
-        if (mpLinkBox && data.mp_init_point) {
-          mpLinkBox.hidden = false;
-          mpLinkBox.innerHTML = `Link MP generado: <a href="${esc(data.mp_init_point)}" target="_blank" rel="noopener">${esc(data.mp_init_point)}</a>`;
+        const mismoContexto = () => reqId === planSubmitSeq && abierto?.id === tenantIdObjetivo;
+        try {
+          const r = await fetch("/api/admin/tenants/plan", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (r.status === 401) {
+            let esReauth = false;
+            try {
+              const body401 = await r.clone().json();
+              esReauth = Boolean(body401 && body401.codigo === "reauth_requerida" && body401.reauth_url);
+            } catch (e) {
+              console.warn("401 sin JSON de reauth", e);
+            }
+            if (esReauth) return;
+            if (mismoContexto()) {
+              const msg401 = "Sesión expirada o no autorizada. Volvé a iniciar sesión.";
+              $("detalle-estado").textContent = msg401;
+              if (avisoPlan) {
+                avisoPlan.hidden = false;
+                avisoPlan.className = "aviso-plan peligro";
+                avisoPlan.textContent = msg401;
+              }
+            }
+            return;
+          }
+          if (!r.ok) {
+            const msgError = await errorDe(r, "No se pudo cambiar el plan.");
+            if (mismoContexto()) {
+              $("detalle-estado").textContent = msgError;
+              if (avisoPlan) {
+                avisoPlan.hidden = false;
+                avisoPlan.className = "aviso-plan peligro";
+                avisoPlan.textContent = msgError;
+              }
+            }
+            return;
+          }
+          const data = await r.json();
+          const msgOk = data.ya ? "Ya estaba en ese plan." : "Plan actualizado.";
+          await cargarTenants();
+          if (!mismoContexto()) return;
+          $("detalle-estado").textContent = msgOk;
+          mostrarLinkMp($("plan-mp-link"), data.mp_init_point);
+          if (avisoPlan) {
+            avisoPlan.hidden = false;
+            if (data.excede_cupo) {
+              avisoPlan.className = "aviso-plan warn";
+              avisoPlan.textContent = `${msgOk} ${avisoPlan.textContent || "El comercio supera el cupo de empleados del plan."}`.trim();
+            } else {
+              avisoPlan.className = data.ya ? "aviso-plan info" : "aviso-plan ok";
+              avisoPlan.textContent = msgOk;
+            }
+          }
+        } catch (e) {
+          console.warn("error al cambiar plan", e);
+          if (mismoContexto()) {
+            const msgRed = "No se pudo confirmar el cambio de plan. Revisá tu conexión y recargá.";
+            $("detalle-estado").textContent = msgRed;
+            if (avisoPlan) {
+              avisoPlan.hidden = false;
+              avisoPlan.className = "aviso-plan peligro";
+              avisoPlan.textContent = msgRed;
+            }
+          }
+        } finally {
+          if (reqId === planSubmitSeq) {
+            guardandoPlan = false;
+            formPlan.removeAttribute("aria-busy");
+            if (btnPlan) {
+              btnPlan.disabled = false;
+              const planSel = formPlan.querySelector('[name="plan"]')?.value ?? "basico";
+              const origenSel = formPlan.querySelector('[name="origen"]')?.value ?? "manual";
+              btnPlan.textContent = etiquetaBotonPlan(abierto?.suscripcion, planSel, origenSel);
+            }
+          }
         }
-        await cargarTenants();
-        await cargarAudit();
       });
 
       const formAlta = $("form-alta");
