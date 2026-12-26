@@ -3,10 +3,13 @@ import { medioSchema } from "../../lib/validation.js";
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
 import HojaModal from "../../components/ui/HojaModal.astro";
+import GrillaFunciones from "../../components/ui/GrillaFunciones.astro";
 import { resolverRolEfectivo } from "../../lib/control.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../../lib/panel-modulos.js";
+import { FUNCIONES_CAJA } from "../../lib/panel/caja-grilla.js";
 const medios = medioSchema.options;
 const navRol = rolParaNav(resolverRolEfectivo(Astro.request));
+const esDueno = navRol.rol === "dueno";
 const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 ---
 <PanelShell titulo="Caja" ocultarTitulo activo="caja">
@@ -15,6 +18,12 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       <button slot="acciones" type="button" id="caja-abrir-acciones" class="btn-secundario" aria-label="Más acciones" aria-haspopup="dialog" aria-controls="hoja-caja-acciones">···</button>
     )}
   </TituloColapsable>
+  <GrillaFunciones
+    id="caja-grilla-funciones"
+    etiquetaAria="Accesos y estado de caja"
+    esDueno={esDueno}
+    funciones={FUNCIONES_CAJA}
+  />
   <div class="grid dos">
     <section class="card" id="saldo-caja" hidden={!verSaldo} aria-busy="true">
       <h2>Saldo de caja</h2>
@@ -89,7 +98,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       </form>
     </section>
 
-    <section class="card">
+    <section class="card" id="card-registrar-mov">
       <h2>Registrar movimiento</h2>
       <form id="mov-form">
         <div class="fila">
@@ -348,9 +357,58 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   import { fechaAR } from "../../lib/fecha-ar.js";
   import { marcarCargaLista } from "../../lib/panel-dashboard.js";
   import { conectarHojaModal } from "../../lib/hoja-modal.js";
+  import { hidratarPillsKpi } from "../../lib/panel/grilla-funciones.js";
+  import {
+    construirEstadosPillsCaja,
+    resumirQrCaja,
+    resumirVencimientosCaja,
+    type ResumenCajaGrilla,
+  } from "../../lib/panel/caja-grilla.js";
 
   const $ = (id) => document.getElementById(id);
   const esDueno = $("hoja-caja-acciones") !== null;
+  const grillaCaja = $("caja-grilla-funciones");
+  const resumenGrilla: {
+    movimientos: ResumenCajaGrilla["movimientos"];
+    vencimientos: ResumenCajaGrilla["vencimientos"];
+    qr: ResumenCajaGrilla["qr"];
+    cierre: ResumenCajaGrilla["cierre"];
+  } = {
+    movimientos: null,
+    vencimientos: null,
+    qr: null,
+    cierre: null,
+  };
+  const actualizarGrillaCaja = () => {
+    if (!grillaCaja) return;
+    hidratarPillsKpi(grillaCaja, Object.values(construirEstadosPillsCaja(resumenGrilla)));
+  };
+  const irASeccion = (seccionId: string, focoId: string) => {
+    const seccion = $(seccionId);
+    if (!seccion || seccion.hidden) return;
+    const prefiereReducido =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    seccion.scrollIntoView({
+      behavior: prefiereReducido ? "auto" : "smooth",
+      block: "start",
+    });
+    const campo = $(focoId);
+    if (!campo || campo.hidden) return;
+    if (
+      campo instanceof HTMLInputElement ||
+      campo instanceof HTMLButtonElement ||
+      campo instanceof HTMLSelectElement
+    ) {
+      if (campo.disabled) return;
+    }
+    try {
+      campo.focus({ preventScroll: true });
+    } catch {
+      campo.focus();
+    }
+  };
   const ETIQUETAS_CATEGORIA: Record<string, string> = {
     alquiler: "Alquiler",
     luz: "Luz",
@@ -443,12 +501,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           derivarEstado({ cargando: false, error: false, items: items.length }),
           "Sin movimientos registrados.",
         );
+        resumenGrilla.movimientos = { cantidad: items.length };
+        actualizarGrillaCaja();
         marcarCargaLista("card-movimientos");
       })
       .catch((error) => {
         console.warn("[panel/caja] movimientos", error);
         limpiar("mov-body");
         $("estado-movs").textContent = mensaje("error", "");
+        resumenGrilla.movimientos = { error: true };
+        actualizarGrillaCaja();
         marcarCargaLista("card-movimientos");
       });
 
@@ -490,12 +552,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           derivarEstado({ cargando: false, error: false, items: items.length }),
           "Sin vencimientos de caja.",
         );
+        resumenGrilla.vencimientos = resumirVencimientosCaja(items);
+        actualizarGrillaCaja();
         marcarCargaLista("card-venc");
       })
       .catch((error) => {
         console.warn("[panel/caja] vencimientos", error);
         limpiar("venc-lista");
         $("estado-venc").textContent = mensaje("error", "");
+        resumenGrilla.vencimientos = { error: true };
+        actualizarGrillaCaja();
         marcarCargaLista("card-venc");
       });
 
@@ -695,12 +761,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     boton.hidden = false;
     boton.disabled = false;
     $("estado-cierre").textContent = "La jornada del " + fechaJornada + " sigue abierta.";
+    resumenGrilla.cierre = { estado: "abierta" };
+    actualizarGrillaCaja();
     marcarCargaLista("card-cierre");
   };
 
   const pintarCierreCerrado = (total) => {
     $("cierre-enviar").hidden = true;
     $("estado-cierre").textContent = "Jornada cerrada. Total " + formatearCentavos(total) + ".";
+    resumenGrilla.cierre = { estado: "cerrada" };
+    actualizarGrillaCaja();
     marcarCargaLista("card-cierre");
   };
 
@@ -720,6 +790,8 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
         console.warn("[panel/caja] cierre", error);
         $("cierre-enviar").hidden = true;
         $("estado-cierre").textContent = mensaje("error", "");
+        resumenGrilla.cierre = { error: true };
+        actualizarGrillaCaja();
         marcarCargaLista("card-cierre");
       });
   };
@@ -1141,12 +1213,16 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
           derivarEstado({ cargando: false, error: false, items: items.length }),
           "Sin comprobantes QR.",
         );
+        resumenGrilla.qr = resumirQrCaja(items);
+        actualizarGrillaCaja();
         marcarCargaLista("card-qr");
       })
       .catch((error) => {
         console.warn("[panel/caja] qr", error);
         limpiar("qr-body");
         $("estado-qr-lista").textContent = mensaje("error", "");
+        resumenGrilla.qr = { error: true };
+        actualizarGrillaCaja();
         marcarCargaLista("card-qr");
       });
 
@@ -1242,17 +1318,19 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     $("caja-abrir-acciones")?.addEventListener("click", () => hojaAcciones.abrir());
   }
 
-  const hojasCaja = [
+  const mapaHojas = new Map<string, ReturnType<typeof conectarHojaModal>>();
+  const hojasCaja = ([
     ["abrir-retiro", "hoja-retiro"],
     ["abrir-revertir", "hoja-revertir"],
     ["abrir-cierre", "hoja-cierre"],
     ["abrir-turno", "hoja-turno"],
     ["abrir-conciliar", "hoja-conciliar"],
     ["abrir-resolver", "hoja-resolver"],
-  ].flatMap(([botonId, dialogoId]) => {
+  ] as const).flatMap(([botonId, dialogoId]) => {
     const dialogo = $(dialogoId);
     if (!dialogo) return [];
     const control = conectarHojaModal(dialogo as HTMLDialogElement);
+    mapaHojas.set(dialogoId, control);
     $(botonId)?.addEventListener("click", () => {
       hojaAcciones?.cerrar("programatico");
       control.abrir($("caja-abrir-acciones"));
@@ -1262,6 +1340,7 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   window.addEventListener("pagehide", () => {
     hojaAcciones?.destruir();
     hojasCaja.forEach((h) => h.destruir());
+    mapaHojas.clear();
   }, { once: true });
 
   void Promise.all([
@@ -1271,4 +1350,27 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     cargarCierre(),
     cargarQr(),
   ]);
+
+  const alClickGrilla = (evento: Event) => {
+    const destino = evento.target instanceof Element ? evento.target : null;
+    const boton = destino?.closest<HTMLButtonElement>("button.tarjeta-kpi");
+    if (!boton) return;
+    const hojaId = boton.dataset.abrirHoja;
+    if (hojaId) {
+      mapaHojas.get(hojaId)?.abrir(boton);
+      return;
+    }
+    const pillId = boton.dataset.kpiPill;
+    if (pillId === "movimientos") {
+      irASeccion("card-registrar-mov", "mov-monto");
+    } else if (pillId === "vencimientos") {
+      irASeccion("card-venc", "venc-concepto");
+    } else if (pillId === "qr") {
+      irASeccion("card-qr", "qr-numero");
+    }
+  };
+  grillaCaja?.addEventListener("click", alClickGrilla);
+  window.addEventListener("pagehide", () => {
+    grillaCaja?.removeEventListener("click", alClickGrilla);
+  }, { once: true });
 </script>
