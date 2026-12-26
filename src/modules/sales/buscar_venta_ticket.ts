@@ -8,10 +8,11 @@ export type HitTicket = {
   readonly nombre: string;
   readonly precioCentavos: number;
   readonly stock: number | null;
+  readonly porPeso?: boolean | undefined;
 };
 
 export type SnapshotBusqueda = {
-  readonly productos: Readonly<Record<string, { readonly stock: number; readonly precioCentavos: number }>>;
+  readonly productos: Readonly<Record<string, { readonly stock: number; readonly precioCentavos: number; readonly porPeso?: boolean | undefined }>>;
   readonly codigos: Readonly<Record<string, string>>;
 };
 
@@ -19,6 +20,8 @@ export type FichaBusqueda = {
   readonly sku?: unknown;
   readonly nombre?: unknown;
   readonly precioCentavos?: unknown;
+  readonly porPeso?: unknown;
+  readonly por_peso?: unknown;
 };
 
 function texto(valor: string): string {
@@ -40,7 +43,13 @@ export function hitsCatalogoLocal(snapshot: SnapshotBusqueda | null, consulta: s
     const prod = snapshot.productos[sku];
     if (!prod) return;
     vistos.add(sku);
-    out.push({ sku, nombre: sku, precioCentavos: prod.precioCentavos, stock: prod.stock });
+    out.push({
+      sku,
+      nombre: sku,
+      precioCentavos: prod.precioCentavos,
+      stock: prod.stock,
+      ...(typeof prod.porPeso === "boolean" ? { porPeso: prod.porPeso } : {}),
+    });
   };
   for (const sku of Object.keys(snapshot.productos)) {
     if (texto(sku).includes(q)) sumar(sku);
@@ -71,11 +80,19 @@ export function unirHits(
     if (!coincideDifuso([sku, nombre], consulta)) continue;
     const prev = porSku.get(sku);
     const precio = precioEntero(ficha.precioCentavos);
+    const porPesoFicha =
+      typeof ficha.porPeso === "boolean"
+        ? ficha.porPeso
+        : typeof ficha.por_peso === "boolean"
+          ? ficha.por_peso
+          : undefined;
+    const porPeso = porPesoFicha ?? prev?.porPeso;
     porSku.set(sku, {
       sku,
       nombre: nombre || prev?.nombre || sku,
       precioCentavos: prev ? prev.precioCentavos : (precio ?? 0),
       stock: prev?.stock ?? null,
+      ...(porPeso !== undefined ? { porPeso } : {}),
     });
   }
   return [...porSku.values()];
