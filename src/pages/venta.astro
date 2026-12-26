@@ -171,11 +171,11 @@ const mostrarReceptorArca =
       #camara-video { display: block; width: 100%; max-height: 240px; object-fit: cover; background: var(--tema-fondo); }
       #visor-camara-cancelar { width: 100%; min-height: 44px; margin: 0; }
       #catalogo-estado { margin: 4px 0 10px; font-size: 13px; color: var(--tema-texto-suave); text-align: start; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-      #balance, h1, .producto, .producto .nombre, .provisorio { overflow-wrap: anywhere; text-align: start; }
+      #balance, h1, :global(.producto), :global(.producto .nombre), .provisorio { overflow-wrap: anywhere; text-align: start; }
       #balance { font-variant-numeric: tabular-nums; }
-      .producto { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; min-width: 0; }
-      .producto .nombre { min-width: 0; flex: 1 1 auto; }
-      .producto .monto { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
+      :global(.producto) { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; min-width: 0; }
+      :global(.producto .nombre) { min-width: 0; flex: 1 1 auto; }
+      :global(.producto .monto) { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
       ul { list-style: none; margin: 0; padding-inline: 0; }
       li { padding-block: 4px; }
       :root[data-tema="oscuro"] input, :root[data-tema="oscuro"] select { background: var(--tema-fondo); color: var(--tema-texto); border: 1px solid var(--color-ash); }

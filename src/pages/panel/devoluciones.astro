@@ -11,11 +11,15 @@ const medios = medioSchema.options;
   <GrupoInset clase="dev-grupo" titulo="Devolución de venta">
     <div class="fila dev-busqueda">
       <label>Número
-        <input id="dev-numero" class="tnum" type="search" placeholder="Ej: T-0001" autocomplete="off" aria-invalid="false" />
+        <input id="dev-numero" class="tnum" type="search" placeholder="Ej: T-000001, 00004-00000001 o CAE" autocomplete="off" aria-invalid="false" />
       </label>
       <button id="dev-buscar" class="btn-secundario" type="button">Buscar</button>
     </div>
     <p id="dev-estado" class="estado dev-estado" role="status">Escribí el número del ticket.</p>
+    <div id="dev-recientes-wrap" class="dev-recientes-wrap" hidden>
+      <p class="dev-recientes-titulo">Últimas ventas</p>
+      <div id="dev-recientes" class="dev-recientes" aria-label="Últimas ventas"></div>
+    </div>
     <ul id="dev-lineas" class="lista" aria-label="Líneas del ticket" hidden></ul>
     <p id="dev-total" class="dev-total tnum" hidden></p>
     <p id="dev-fiado" class="dev-fiado" hidden></p>
@@ -56,6 +60,32 @@ const medios = medioSchema.options;
   .panel-shell .dev-busqueda { align-items: flex-end; gap: 10px; }
   .panel-shell .dev-busqueda > label { flex: 1 1 200px; }
   .panel-shell .dev-estado { margin-top: 0; }
+  .panel-shell .dev-estado--error { color: var(--estado-peligro); font-weight: 600; }
+  .panel-shell .dev-recientes-wrap { display: grid; gap: 6px; }
+  .panel-shell .dev-recientes-titulo { margin: 0; font-size: 12px; color: var(--tema-texto-suave); font-weight: 600; }
+  .panel-shell .dev-recientes { display: grid; gap: 6px; }
+  .panel-shell .dev-reciente-btn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    width: 100%;
+    text-align: left;
+    border-radius: 10px;
+    padding: 8px 12px;
+  }
+  .panel-shell .dev-reciente-meta { font-size: 12px; color: var(--tema-texto-suave); font-weight: 400; }
+  .panel-shell .dev-reciente-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--estado-ok-tint);
+    color: var(--estado-ok);
+  }
   .panel-shell .dev-total { margin: 0; font-size: 16px; font-weight: 600; color: var(--tema-texto); }
   .panel-shell .dev-fiado { margin: 0; font-size: 13px; color: var(--tema-texto-suave); }
   .panel-shell .dev-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
@@ -171,7 +201,12 @@ const medios = medioSchema.options;
 
   function pintar(): void {
     const vista = vistaDe(estado, formatearCentavos);
-    porId("dev-estado").textContent = vista.status;
+    const estadoEl = porId("dev-estado");
+    estadoEl.textContent = vista.status;
+    estadoEl.classList.toggle("dev-estado--error", campo("dev-numero").getAttribute("aria-invalid") === "true" && !vista.mostrarLineas);
+    const recientesWrap = porId("dev-recientes-wrap");
+    const recientesCont = porId("dev-recientes");
+    recientesWrap.hidden = vista.mostrarLineas || vista.mostrarOtra || recientesCont.childElementCount === 0;
     const totalEl = porId("dev-total");
     totalEl.hidden = vista.total === "";
     totalEl.textContent = vista.total === "" ? "" : `Total ${vista.total}`;
@@ -284,6 +319,66 @@ const medios = medioSchema.options;
     }
   }
 
+  interface TicketRecienteItem {
+    ticket_definitivo: string | null;
+    ticket_provisorio: string;
+    total_centavos: string;
+    medio: string;
+    created_at: string;
+    fiscal_estado: string | null;
+    cae: string | null;
+  }
+
+  function formatearFechaCorta(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function cargarRecientes(): Promise<void> {
+    const wrap = porId("dev-recientes-wrap");
+    const cont = porId("dev-recientes");
+    try {
+      const r = await fetch("/api/tickets?recientes=1&limite=8", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const j = (await r.json()) as { tickets?: TicketRecienteItem[] };
+      const lista = Array.isArray(j.tickets) ? j.tickets : [];
+      if (lista.length === 0) {
+        wrap.hidden = true;
+        return;
+      }
+      cont.replaceChildren();
+      for (const t of lista) {
+        const nro = t.ticket_definitivo || t.ticket_provisorio;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-secundario dev-reciente-btn tnum";
+        const izq = document.createElement("span");
+        izq.textContent = `${nro} · ${formatearCentavos(Number(t.total_centavos))}`;
+        const der = document.createElement("span");
+        der.className = "dev-reciente-meta";
+        der.textContent = `${formatearFechaCorta(t.created_at)} · ${t.medio}`;
+        btn.append(izq, der);
+        if (t.cae) {
+          const badge = document.createElement("span");
+          badge.className = "dev-reciente-badge";
+          badge.textContent = "CAE";
+          btn.append(badge);
+        }
+        btn.addEventListener("click", () => {
+          campo("dev-numero").value = nro;
+          campo("dev-numero").setAttribute("aria-invalid", "false");
+          void buscar();
+        });
+        cont.append(btn);
+      }
+      const vistaActual = vistaDe(estado, formatearCentavos);
+      wrap.hidden = vistaActual.mostrarLineas || vistaActual.mostrarOtra;
+    } catch (error) {
+      console.warn("[panel/devoluciones] recientes", error);
+    }
+  }
+
   async function buscar(): Promise<void> {
     const paso = reducir(estado, { tipo: "buscar", numero: campo("dev-numero").value });
     estado = paso.estado;
@@ -357,6 +452,10 @@ const medios = medioSchema.options;
     evento.preventDefault();
     void buscar();
   });
+  campo("dev-numero").addEventListener("input", () => {
+    campo("dev-numero").setAttribute("aria-invalid", "false");
+    porId("dev-estado").classList.remove("dev-estado--error");
+  });
   campo("dev-motivo").addEventListener("input", () => {
     estado = reducir(estado, { tipo: "motivo", texto: campo("dev-motivo").value }).estado;
     pintar();
@@ -391,4 +490,10 @@ const medios = medioSchema.options;
   });
 
   pintar();
+  void cargarRecientes();
+  const ticketInicial = new URLSearchParams(window.location.search).get("ticket")?.trim();
+  if (ticketInicial) {
+    campo("dev-numero").value = ticketInicial;
+    void buscar();
+  }
 </script>

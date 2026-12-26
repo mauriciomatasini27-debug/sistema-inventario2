@@ -247,6 +247,7 @@ const { esDueno = false } = Astro.props;
     imp_total_centavos?: string | null;
     motivo_castellano?: string | null;
     no_facturar?: { motivo: string } | null;
+    ticket_definitivo?: string | null;
   }
 
   const raiz = document.getElementById("panel-comprobantes");
@@ -430,6 +431,7 @@ const { esDueno = false } = Astro.props;
       `Fecha: ${formatearFechaFiscal(doc.cbte_fch)}`,
       `Receptor: ${docTexto}`,
       `Total: ${formatearImporteCentavos(doc.imp_total_centavos)}`,
+      ...(doc.ticket_definitivo ? [`Ticket: ${doc.ticket_definitivo}`] : []),
       ...(doc.cae ? [`CAE: ${doc.cae}`] : []),
     ];
     for (const texto of itemsMeta) {
@@ -463,6 +465,15 @@ const { esDueno = false } = Astro.props;
     linkPdf.href = `/api/fiscal/comprobante?id=${encodeURIComponent(doc.id)}&formato=pdf&descargar=1`;
     linkPdf.textContent = "PDF A4";
     acciones.appendChild(linkPdf);
+
+    const esFactura = doc.cbte_tipo === "1" || doc.cbte_tipo === "6" || doc.cbte_tipo === "11" || doc.cbte_tipo === "19" || doc.cbte_tipo === "51";
+    if (esFactura && doc.ticket_definitivo) {
+      const linkDev = document.createElement("a");
+      linkDev.className = "btn-secundario fc-link-btn";
+      linkDev.href = `/panel/devoluciones?ticket=${encodeURIComponent(doc.ticket_definitivo)}`;
+      linkDev.textContent = doc.estado === "autorizado" ? "Devolver / NC" : "Devolver";
+      acciones.appendChild(linkDev);
+    }
 
     if (!doc.no_facturar && doc.estado === "pendiente") {
       const btnEmitir = document.createElement("button");

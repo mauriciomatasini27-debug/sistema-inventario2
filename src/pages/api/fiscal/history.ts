@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { listarFiscalDocs } from "../../../lib/repos/fiscal.js";
+import { mapaTicketsPorVenta } from "../../../lib/repos/tickets.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
 import { filtrar_historial } from "../../../modules/fiscal/historial.js";
 
@@ -17,5 +18,10 @@ export const GET: APIRoute = async ({ request, url }) => {
     estado: url.searchParams.get("estado") ?? undefined,
     receptor: url.searchParams.get("receptor") ?? undefined,
   });
-  return Response.json({ docs }, { status: 200 });
+  const ticketsPorVenta = await mapaTicketsPorVenta(docs.map((d) => d.sale_id));
+  const docsConTicket = docs.map((d) => ({
+    ...d,
+    ticket_definitivo: d.sale_id ? (ticketsPorVenta.get(d.sale_id) ?? null) : null,
+  }));
+  return Response.json({ docs: docsConTicket }, { status: 200 });
 };

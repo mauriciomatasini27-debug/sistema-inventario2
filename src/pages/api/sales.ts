@@ -19,6 +19,7 @@ import { asegurarDoc, buscarDocPorKey, leerConfigFiscalVigente } from "../../lib
 import { tenantDeRequest } from "../../lib/tenant-context.js";
 import { facturacionArcaHabilitada } from "../../lib/fiscal-gate.js";
 import { resolverSesion } from "../../lib/control.js";
+import { fechaAR } from "../../lib/fecha-ar.js";
 import { actualizarTelemetriaRetencion } from "../../lib/admin-db.js";
 import { registrar_venta } from "../../modules/sales/registro_venta.js";
 import { descuentoSpecDesdePayload } from "../../modules/sales/descuentos.js";
@@ -299,8 +300,7 @@ export const POST: APIRoute = async ({ request }) => {
   let fiscal_document_id: string | null = null;
   let fiscal_cbte_tipo: string | null = null;
   let fiscal_pto_vta: string | null = null;
-  const now = new Date();
-  const fch = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const fch = fechaAR().replace(/-/g, "");
   function camposFiscales(total: bigint): {
     imp_iva_centavos: string | null;
     alic_iva_id: string | null;
@@ -329,9 +329,6 @@ export const POST: APIRoute = async ({ request }) => {
       venta_leyenda: null,
     };
   }
-  // PERS2-S26: fiscal doc idempotente por idempotency_key en el repo fiscal
-  // (pre-check + onConflictDoNothing, carrera → existente). Espejo memoria
-  // tras el insert; sin DB queda en memoria como antes.
   if (!emitirFiscal) {
     // P10-110 [fiscal]: comercio fuera de Plan Pro, sin documento fiscal ni espera de datos.
   } else if (!receptor.ok || claseNullOffline) {
