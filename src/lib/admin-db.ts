@@ -756,18 +756,20 @@ export function resumenSuscripcionTenant(
 
 async function buscarSuscripcionActivaAdmin(tenantId: string): Promise<SuscripcionPlanes | undefined> {
   const mapa = crearAlmacenSuscripciones();
-  for (const s of mapa.comoMapaSoloLectura().values()) {
-    if (s.tenantId === tenantId && s.estado === "activa") return s;
-  }
+  const limpiarEspejoTenant = () => {
+    const vivo = mapa.mapaVivo();
+    for (const [k, s] of vivo.entries()) {
+      if (s.tenantId === tenantId) vivo.delete(k);
+    }
+  };
   try {
     const filas = await getControlDb()
       .select()
       .from(subscriptions)
-      .where(and(eq(subscriptions.tenantId, tenantId), eq(subscriptions.estado, "activa")))
-      .limit(1);
-    const f = filas[0];
+      .where(eq(subscriptions.tenantId, tenantId));
+    const f = filas.find((row) => row.estado === "activa");
     if (f && typeof f.planId === "string") {
-      return {
+      const fresca: SuscripcionPlanes = {
         id: f.id,
         tenantId: f.tenantId,
         planId: f.planId,
@@ -785,9 +787,21 @@ async function buscarSuscripcionActivaAdmin(tenantId: string): Promise<Suscripci
         cupoEmpleadosCustom: f.cupoEmpleadosCustom ?? null,
         mpInitPointPendiente: f.mpInitPointPendiente ?? null,
       };
+      limpiarEspejoTenant();
+      mapa.guardar(fresca.id, fresca);
+      return fresca;
     }
-  } catch {
-    // Fallback al espejo en memoria.
+    if (filas.length > 0) {
+      limpiarEspejoTenant();
+      return undefined;
+    }
+  } catch (e) {
+    if (e instanceof Error && !e.message.includes("CONTROL_DATABASE_URL")) {
+      console.warn("[admin-db] buscarSuscripcionActivaAdmin", e);
+    }
+  }
+  for (const s of mapa.comoMapaSoloLectura().values()) {
+    if (s.tenantId === tenantId && s.estado === "activa") return s;
   }
   return undefined;
 }
