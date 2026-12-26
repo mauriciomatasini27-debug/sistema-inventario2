@@ -67,7 +67,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   if (decision.decision === "esperar-cae") {
     const doc = {
-      id: crypto.randomUUID(),
+      id: ndId,
       idempotency_key: fkey,
       sale_id: b.factura_sale_id,
       cbte_tipo: "12",

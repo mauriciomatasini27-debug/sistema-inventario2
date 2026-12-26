@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 import { guardarWizardEstado, leerWizard } from "../../../lib/repos/fiscal.js";
-import { esModoMulti, tenantActual } from "../../../lib/tenant-mode.js";
+import { esModoAisladoPorTenant, tenantActual } from "../../../lib/tenant-mode.js";
 import { confirmar_delegacion, enriquecer_vista_wizard, wizard_inicial } from "../../../modules/fiscal/wizard.js";
 import { exigirFacturacionArca } from "../../../lib/fiscal-gate.js";
 
@@ -24,10 +24,10 @@ export const POST: APIRoute = async ({ request }) => {
   } catch {
     return Response.json({ error: "json invalido" }, { status: 422 });
   }
-  const parsed = (esModoMulti() ? flexible.safeParse(body) : schema.safeParse(body));
+  const parsed = (esModoAisladoPorTenant() ? flexible.safeParse(body) : schema.safeParse(body));
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   let tenantId: string;
-  if (esModoMulti()) {
+  if (esModoAisladoPorTenant()) {
     const pedido = (parsed.data as { tenant_id?: string }).tenant_id;
     const ctx = tenantActual();
     if (!ctx || (pedido !== undefined && pedido !== ctx)) {

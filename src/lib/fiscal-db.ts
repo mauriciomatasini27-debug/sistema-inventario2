@@ -1,7 +1,7 @@
 import { eq, like, sql } from "drizzle-orm";
 import { BaseNoDisponible, intentarLeer, intentarPersistir } from "./server-db.js";
 import { getTenantDb } from "./db.js";
-import { esModoMulti, esModoShared, tenantActual } from "./tenant-mode.js";
+import { esModoAisladoPorTenant, esModoShared, tenantActual } from "./tenant-mode.js";
 import { dondeTenant, tenantIdShared } from "./tenant-scope.js";
 import { fiscalDocuments, fiscalWizard } from "../db/schema-fiscal.js";
 import type { StoredFiscalDoc } from "./store.js";
@@ -89,7 +89,7 @@ export function soloDelTenant(docs: Iterable<StoredFiscalDoc>, tenantId: string)
   const out: StoredFiscalDoc[] = [];
   for (const d of docs) {
     if (d.tenant_id === tenantId) out.push(d);
-    else if (!esModoMulti() && (d.tenant_id === undefined || d.tenant_id === null)) out.push(d);
+    else if (!esModoAisladoPorTenant() && (d.tenant_id === undefined || d.tenant_id === null)) out.push(d);
   }
   return out;
 }
@@ -339,7 +339,7 @@ export async function asegurarFiscalDoc(
   // Por qué el contexto como dueño: dentro de una ruta de datos el tenant lo
   // fijó el middleware (ADR-0051); sin dueño en multi no se escribe nada.
   const dueno = tenantId ?? d.tenant_id ?? tenantActual() ?? null;
-  if (esModoMulti() && !dueno) {
+  if (esModoAisladoPorTenant() && !dueno) {
     throw new Error("Falta tenant: doc fiscal sin dueño en modo multi");
   }
   const asoc = columnasCbtesAsoc(d);

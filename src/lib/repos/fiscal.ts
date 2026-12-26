@@ -90,7 +90,10 @@ export async function buscarFiscalDocPorId(docId: string, tenantId?: string): Pr
 export async function buscarNdPrevio(headerKey: string): Promise<StoredFiscalDoc | null> {
   const prefijo = `nd:${headerKey}:`;
   const fiscalDocs = crearAlmacenFiscalDocs();
-  const memPrevio = [...fiscalDocs.comoMapaSoloLectura().values()].find((d) => d.idempotency_key.startsWith(prefijo)) ?? null;
+  const memPrevio =
+    [...fiscalDocs.comoMapaSoloLectura().values()].find(
+      (d) => d.idempotency_key.startsWith(prefijo) && perteneceAlTenant(d),
+    ) ?? null;
   if (memPrevio) return memPrevio;
   const db = dbActual();
   if (!db) return null;
@@ -108,7 +111,9 @@ export async function buscarFacturaParaNd(saleId: string, tenantId?: string): Pr
   const esFactura = (d: StoredFiscalDoc) =>
     d.sale_id === saleId && (d.cbte_tipo === "11" || d.cbte_tipo === "6" || d.cbte_tipo === "1");
   const fiscalDocs = crearAlmacenFiscalDocs();
-  const memDocs = [...fiscalDocs.comoMapaSoloLectura().values()];
+  const memDocs = [...fiscalDocs.comoMapaSoloLectura().values()].filter((d) =>
+    perteneceAlTenant(d, tenantId),
+  );
   const enMemoria = memDocs.find(esFactura) ?? null;
   if (enMemoria) return enMemoria;
   const db = dbActual();
@@ -126,7 +131,7 @@ export async function buscarFacturaParaNd(saleId: string, tenantId?: string): Pr
 export async function buscarDocPorKey(key: string): Promise<StoredFiscalDoc | null> {
   const fiscalDocs = crearAlmacenFiscalDocs();
   const mem = fiscalDocs.obtener(key);
-  if (mem) return mem;
+  if (mem && perteneceAlTenant(mem)) return mem;
   const db = dbActual();
   if (!db) return null;
   try {
@@ -141,7 +146,9 @@ export async function buscarDocPorKey(key: string): Promise<StoredFiscalDoc | nu
 /** NC acumuladas (13/8/3) por sale_id en union (memoria del tenant + DB). Para el tope de decidir_nc. */
 export async function acumuladoNcParaVenta(saleId: string, tenantId?: string): Promise<bigint> {
   const fiscalDocs = crearAlmacenFiscalDocs();
-  const memBase = tenantId ? memoriaDelTenant(tenantId) : [...fiscalDocs.comoMapaSoloLectura().values()];
+  const memBase = tenantId
+    ? memoriaDelTenant(tenantId)
+    : [...fiscalDocs.comoMapaSoloLectura().values()].filter((d) => perteneceAlTenant(d));
   let docs = memBase;
   const db = dbActual();
   if (db) {
