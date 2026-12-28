@@ -1,0 +1,157 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const RAIZ = process.cwd();
+const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
+
+describe("P10-129: anti-scroll en /panel/proveedores y /panel/reportes", () => {
+  it("proveedores.astro expone --barra-busqueda-top para barras sticky", () => {
+    const pagina = leer("src/pages/panel/proveedores.astro");
+    expect(pagina).toContain("--barra-busqueda-top: 52px;");
+  });
+
+  it("ProveedoresListado acota buscador y contactos con eventos reales, AbortController y pagehide bfcache-safe", () => {
+    const src = leer("src/pages/panel/_secciones/ProveedoresListado.astro");
+    expect(src).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(src).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="cta-opciones-marco"');
+    expect(src).toContain("#cta-opciones-marco:has(> :empty)");
+    expect(src).toContain('id="prov-contactos-barra"');
+    expect(src).toContain('id="prov-contactos-marco"');
+    expect(src).toContain("#prov-contactos-marco:has(> :empty)");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain('"busqueda:cambio"');
+    expect(src).toContain('"pills:seleccion"');
+    expect(src).not.toContain('"ds:buscar"');
+    expect(src).not.toContain('"ds:filtro"');
+    expect(src).toContain('normalize("NFD")');
+    expect(src).toContain("/[\\u0300-\\u036f]/g");
+    expect(src).toContain("buscadorSeq");
+    expect(src).toContain("contactosSeq");
+    expect(src).toContain("acBuscar?.abort()");
+    expect(src).toContain("acContactos?.abort()");
+    expect(src).toContain("if (contactosCargando || contactosError) return;");
+    expect(src).toContain("clearTimeout(temporizador)");
+    expect(src).toContain("if (ev.persisted) return;");
+    expect(src).not.toMatch(/addEventListener\("pagehide",[\s\S]*?once:\s*true/);
+    expect(src).toContain("removeEventListener(");
+    expect(src).toContain("Aprobar contacto ");
+    expect(src).toContain("Revocar contacto ");
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+
+  it("ProveedoresPagos integra filtro por estado/texto, scroll unificado con thead sticky y preserva RBAC y fetches", () => {
+    const src = leer("src/pages/panel/_secciones/ProveedoresPagos.astro");
+    expect(src).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(src).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="pagos-barra-filtros"');
+    expect(src).toContain('id="pagos-marco"');
+    expect(src).toContain("#pagos-marco:has(> [hidden])");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain("scroll-padding-top: 44px;");
+    expect(src).toContain(".panel-shell #pagos-marco .tabla-scroll");
+    expect(src).toContain("overflow: visible;");
+    expect(src).toContain(".panel-shell .pagos-tabla thead th");
+    expect(src).toContain("position: sticky;");
+    expect(src).toContain("border-collapse: separate;");
+    expect(src).toContain('"busqueda:cambio"');
+    expect(src).toContain('"pills:seleccion"');
+    expect(src).not.toContain('"ds:buscar"');
+    expect(src).not.toContain('"ds:filtro"');
+    expect(src).toContain('fetch("/api/payees")');
+    expect(src).toContain('fetch("/api/payment-orders")');
+    expect(src).toContain("if (previo && payees.has(previo)) select.value = previo;");
+    expect(src).toContain("if (pagosCargando || pagosError) return;");
+    expect(src).toContain('if (seq === pagosSeq && root) root.removeAttribute("aria-busy");');
+    expect(src).toContain('esDuenoActual && (o.estado === "preparada" || o.estado === "vencida")');
+    expect(src).toContain("Ya pagué la orden ");
+    expect(src).toContain("if (ev.persisted) return;");
+    expect(src).not.toMatch(/addEventListener\("pagehide",[\s\S]*?once:\s*true/);
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+
+  it("ReportesResumen acota rotación con :global(#rep-tablero-marco), thead sticky, scope=col y filtro NFD", () => {
+    const src = leer("src/pages/panel/_secciones/ReportesResumen.astro");
+    expect(src).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(src).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="rep-tablero-barra"');
+    expect(src).toContain('id="rep-tablero-marco"');
+    expect(src).toContain(":global(#rep-tablero-marco)");
+    expect(src).toContain(":global(#rep-tablero-marco:has(> [hidden]))");
+    expect(src).toContain(":global(#rep-tablero-marco) .tabla-scroll");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain("min-width: 0;");
+    expect(src).toContain("overflow: auto;");
+    expect(src).toContain("overflow: visible;");
+    expect(src).toContain("scroll-padding-top: 44px;");
+    expect(src).toContain(".rep-tabla thead th");
+    expect(src).toContain("position: sticky;");
+    expect(src).toContain("border-collapse: separate;");
+    expect(src).toContain("border-bottom: 1px solid var(--tema-linea);");
+    expect(src).toContain('<th scope="col">SKU</th>');
+    expect(src).toContain("--barra-busqueda-top: 52px;");
+    expect(src).toContain('"busqueda:cambio"');
+    expect(src).toContain('"pills:seleccion"');
+    expect(src).not.toContain('"ds:buscar"');
+    expect(src).not.toContain('"ds:filtro"');
+    expect(src).toContain('normalize("NFD")');
+    expect(src).toContain("parseRotacion");
+    expect(src).toContain("tableroSeq");
+    expect(src).toContain("acTablero?.abort()");
+    expect(src).toContain("if (tableroCargando || tableroError) return;");
+    expect(src).toContain("if (ev.persisted) return;");
+    expect(src).not.toMatch(/addEventListener\("pagehide",[\s\S]*?once:\s*true/);
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+
+  it("ReportesComprobantes acota #fc-lista con :global(#fc-lista-marco), cargaSeq, AbortController y WCAG 2.5.3", () => {
+    const src = leer("src/pages/panel/_secciones/ReportesComprobantes.astro");
+    expect(src).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="fc-lista-marco"');
+    expect(src).toContain(":global(#fc-lista-marco)");
+    expect(src).toContain(":global(#fc-lista-marco:has(> :empty))");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain("if (seq !== cargaSeq) return;");
+    expect(src).toContain("acCarga?.abort()");
+    expect(src).toContain("if (ev.persisted) return;");
+    expect(src).toContain("Emitir ahora ${tituloTexto}");
+    expect(src).toContain("Corregir y reintentar ${tituloTexto}");
+    expect(src).toContain("aria-expanded");
+    expect(src).toContain("aria-controls");
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+
+  it("ReportesPendientes acota #lista-ventas preservando ediciones activas al filtrar, con eventos reales y pagehide", () => {
+    const src = leer("src/pages/panel/_secciones/ReportesPendientes.astro");
+    expect(src).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(src).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="pendientes-barra-filtros"');
+    expect(src).toContain('id="pendientes-marco"');
+    expect(src).toContain(":global(#pendientes-marco)");
+    expect(src).toContain(":global(#pendientes-marco[hidden])");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain("--barra-busqueda-top: 52px;");
+    expect(src).toContain('"busqueda:cambio"');
+    expect(src).not.toContain('"ds:buscar"');
+    expect(src).toContain('normalize("NFD")');
+    expect(src).toContain("articulosPorClave");
+    expect(src).toContain("function aplicarFiltro()");
+    expect(src).toContain("ventasSeq");
+    expect(src).toContain("acVentas?.abort()");
+    expect(src).toContain("if (ventasCargando || ventasError) return;");
+    expect(src).toContain("if (ev.persisted) return;");
+    expect(src).not.toMatch(/addEventListener\("pagehide",[\s\S]*?once:\s*true/);
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+});

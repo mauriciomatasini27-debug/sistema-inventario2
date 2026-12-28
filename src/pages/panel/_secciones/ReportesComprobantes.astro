@@ -1,4 +1,6 @@
 ---
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
+
 interface Props {
   esDueno?: boolean;
 }
@@ -60,7 +62,9 @@ const { esDueno = false } = Astro.props;
 
   <div class="fc-resumen" id="fc-resumen" aria-live="polite"></div>
   <p class="estado" id="fc-estado-texto" role="status">Cargando comprobantes…</p>
-  <div id="fc-lista" class="fc-lista"></div>
+  <MarcoListaAcotada id="fc-lista-marco" sinBorde etiquetaAria="Listado de comprobantes">
+    <div id="fc-lista" class="fc-lista"></div>
+  </MarcoListaAcotada>
 </section>
 
 <style>
@@ -118,6 +122,14 @@ const { esDueno = false } = Astro.props;
     border: 1px solid var(--tema-linea);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+  }
+  :global(#fc-lista-marco) {
+    height: auto;
+    min-height: 0;
+    max-height: min(480px, 58dvh);
+  }
+  :global(#fc-lista-marco:has(> :empty)) {
+    display: none;
   }
   .fc-lista {
     display: grid;
@@ -411,9 +423,10 @@ const { esDueno = false } = Astro.props;
     head.className = "fc-item-head";
 
     const tipo = etiquetaTipoComprobante(doc.cbte_tipo);
+    const tituloTexto = `${tipo.nombre} ${formatearNumeroComprobante(doc.pto_vta, doc.cbte_nro)}`;
     const titulo = document.createElement("span");
     titulo.className = "fc-item-titulo";
-    titulo.textContent = `${tipo.nombre} ${formatearNumeroComprobante(doc.pto_vta, doc.cbte_nro)}`;
+    titulo.textContent = tituloTexto;
 
     const pill = document.createElement("span");
     pill.className = claseEstado(doc.estado);
@@ -480,6 +493,7 @@ const { esDueno = false } = Astro.props;
       btnEmitir.type = "button";
       btnEmitir.className = "btn-primario";
       btnEmitir.textContent = "Emitir ahora";
+      btnEmitir.setAttribute("aria-label", `Emitir ahora ${tituloTexto}`);
       btnEmitir.addEventListener("click", () => {
         void emitirDoc(doc.id, btnEmitir);
       });
@@ -496,6 +510,7 @@ const { esDueno = false } = Astro.props;
       btnAbrirRetry.type = "button";
       btnAbrirRetry.className = "btn-primario";
       btnAbrirRetry.textContent = "Corregir y reintentar";
+      btnAbrirRetry.setAttribute("aria-label", `Corregir y reintentar ${tituloTexto}`);
       acciones.appendChild(btnAbrirRetry);
 
       retryPanel = document.createElement("div");
@@ -555,19 +570,32 @@ const { esDueno = false } = Astro.props;
     return card;
   }
 
+  let cargaSeq = 0;
+  let acCarga: AbortController | null = null;
+
   async function cargar(): Promise<void> {
+    if (acCarga) acCarga.abort();
+    acCarga = new AbortController();
+    const seq = ++cargaSeq;
     const lista = $("fc-lista");
+    const marco = $("fc-lista-marco");
     const query = construirQueryFiltros().toString();
     const url = query ? `/api/fiscal/history?${query}` : "/api/fiscal/history";
+    marco?.setAttribute("aria-busy", "true");
     try {
-      const r = await fetch(url, { credentials: "same-origin" });
+      const r = await fetch(url, { credentials: "same-origin", signal: acCarga.signal });
+      if (seq !== cargaSeq) return;
       let cuerpo: Record<string, unknown> = {};
       try {
         cuerpo = (await r.json()) as Record<string, unknown>;
       } catch (err) {
+        if (seq !== cargaSeq) return;
         console.warn("[panel/comprobantes] respuesta history sin JSON", r.status, err);
       }
+      if (seq !== cargaSeq) return;
       if (!r.ok) {
+        lista?.replaceChildren();
+        pintarResumen([]);
         setEstado(`No se pudieron cargar los comprobantes: ${textoError(cuerpo["error"], r.status)}.`);
         return;
       }
@@ -586,10 +614,22 @@ const { esDueno = false } = Astro.props;
       }
       setEstado(ordenados.length === 0 ? "No hay comprobantes para los filtros elegidos." : "");
     } catch (err) {
+      if ((err instanceof Error && err.name === "AbortError") || seq !== cargaSeq) return;
       console.warn("[panel/comprobantes] error history", err);
+      lista?.replaceChildren();
+      pintarResumen([]);
       setEstado("No hay conexión con el servidor.");
+    } finally {
+      if (seq === cargaSeq) marco?.removeAttribute("aria-busy");
     }
   }
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    cargaSeq++;
+    acCarga?.abort();
+    acCarga = null;
+  });
 
   async function exportarCsv(): Promise<void> {
     const params = construirQueryFiltros();

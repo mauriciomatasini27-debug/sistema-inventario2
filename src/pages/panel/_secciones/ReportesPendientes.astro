@@ -1,13 +1,28 @@
 ---
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 ---
 
-  <section class="card">
+  <section class="card rep-pendientes-card">
     <h2>Pendientes de revisar</h2>
-    <div id="lista-ventas"></div>
+    <BarraBusquedaFiltros
+      id="pendientes-barra-filtros"
+      inputId="pendientes-filtro-q"
+      placeholder="Filtrar por caja, operación o motivo"
+      etiquetaBusqueda="Filtrar ventas pendientes"
+      contadorId="pendientes-filtro-contador"
+    />
+    <MarcoListaAcotada id="pendientes-marco" sinBorde etiquetaAria="Ventas pendientes de revisar">
+      <div id="lista-ventas"></div>
+    </MarcoListaAcotada>
     <div class="estado" id="estado-ventas" role="status">Cargando…</div>
   </section>
 
 <style>
+  .rep-pendientes-card { --barra-busqueda-top: 52px; }
+  :global(#pendientes-marco) { height: auto; min-height: 0; max-height: min(520px, 60dvh); }
+  :global(#pendientes-marco[hidden]),
+  :global(#pendientes-marco:has(> :empty)) { display: none; }
   .venta-pendiente { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--tema-linea); }
   .venta-pendiente:last-child { border-bottom: 0; }
   .venta-pendiente .resumen { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; font-size: 13px; }
@@ -569,36 +584,134 @@
     return contenedor;
   }
 
-  function render(items: VentaPendiente[]): void {
-    const contenedor = $("lista-ventas");
+  const normalizarTexto = (v: unknown): string =>
+    String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  const barraPendientes = $("pendientes-barra-filtros");
+  const inputPendientesQ = $("pendientes-filtro-q") as HTMLInputElement | null;
+  let ventasCache: VentaPendiente[] = [];
+  let articulosPorClave = new Map<string, HTMLElement>();
+  let ventasCargando = true;
+  let ventasError = false;
+  let ventasSeq = 0;
+  let acVentas: AbortController | null = null;
+  let filtroVentasQ = inputPendientesQ?.value ?? "";
+
+  const claveVenta = (v: VentaPendiente): string =>
+    `${v.device_code ?? ""}:${v.device_seq ?? ""}:${v.op_id ?? ""}`;
+
+  function aplicarFiltro(): void {
+    if (ventasCargando || ventasError) return;
+    const marco = $("pendientes-marco");
     const estado = $("estado-ventas");
-    if (!contenedor || !estado) return;
-    contenedor.textContent = "";
-    if (items.length === 0) {
-      estado.textContent = "No hay ventas pendientes de revisar";
-      return;
+    const contador = $("pendientes-filtro-contador");
+    if (!estado) return;
+    const q = normalizarTexto(filtroVentasQ);
+    let visibles = 0;
+    for (const venta of ventasCache) {
+      const el = articulosPorClave.get(claveVenta(venta));
+      if (!el) continue;
+      const texto = normalizarTexto(
+        [
+          `${venta.device_code ?? ""}-${venta.device_seq ?? ""}`,
+          venta.op_id,
+          venta.motivo,
+          textoMotivo(venta.motivo),
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      const coincide = !q || texto.includes(q);
+      el.hidden = !coincide;
+      if (coincide) visibles++;
     }
-    estado.textContent = "";
-    for (const venta of items) {
+    if (marco) marco.hidden = visibles === 0;
+    if (contador) {
+      if (ventasCache.length === 0) contador.textContent = "";
+      else if (q) contador.textContent = `${visibles} de ${ventasCache.length}`;
+      else contador.textContent = ventasCache.length === 1 ? "1 pendiente" : `${ventasCache.length} pendientes`;
+    }
+    if (ventasCache.length === 0) estado.textContent = "No hay ventas pendientes de revisar";
+    else if (visibles === 0) estado.textContent = "Ninguna venta coincide con el filtro.";
+    else estado.textContent = "";
+  }
+
+  function render(): void {
+    if (ventasCargando || ventasError) return;
+    const contenedor = $("lista-ventas");
+    if (!contenedor) return;
+    articulosPorClave = new Map();
+    contenedor.textContent = "";
+    for (const venta of ventasCache) {
       const articulo = document.createElement("article");
       articulo.className = "venta-pendiente";
       articulo.appendChild(editor(venta));
+      articulosPorClave.set(claveVenta(venta), articulo);
       contenedor.appendChild(articulo);
     }
+    aplicarFiltro();
   }
 
   async function cargar() {
+    if (acVentas) acVentas.abort();
+    acVentas = new AbortController();
+    const seq = ++ventasSeq;
+    ventasCargando = true;
+    ventasError = false;
     const estado = $("estado-ventas");
+    const contador = $("pendientes-filtro-contador");
+    const marco = $("pendientes-marco");
+    marco?.setAttribute("aria-busy", "true");
     try {
-      const r = await fetch("/api/sync/no-aplicables");
+      const r = await fetch("/api/sync/no-aplicables", { signal: acVentas.signal });
+      if (seq !== ventasSeq) return;
       if (!r.ok) throw new Error("http " + r.status);
       const cuerpo = (await r.json()) as { items?: VentaPendiente[] };
-      render(cuerpo.items ?? []);
+      if (seq !== ventasSeq) return;
+      ventasCache = cuerpo.items ?? [];
+      ventasCargando = false;
+      render();
     } catch (error) {
+      if ((error instanceof Error && error.name === "AbortError") || seq !== ventasSeq) return;
       console.warn("[panel/ventas-pendientes] listar", error);
+      ventasCargando = false;
+      ventasError = true;
+      ventasCache = [];
+      articulosPorClave.clear();
+      const contenedor = $("lista-ventas");
+      if (contenedor) contenedor.textContent = "";
+      if (marco) marco.hidden = true;
+      if (contador) contador.textContent = "";
       if (estado) estado.textContent = "No hay conexión con el servidor.";
+    } finally {
+      if (seq === ventasSeq) marco?.removeAttribute("aria-busy");
     }
   }
+
+  const alBuscarPendientes = (ev: Event) => {
+    const detalle = (ev as CustomEvent<{ valor?: string }>).detail;
+    const siguiente = typeof detalle?.valor === "string" ? detalle.valor : (inputPendientesQ?.value ?? "");
+    if (siguiente === filtroVentasQ) return;
+    filtroVentasQ = siguiente;
+    aplicarFiltro();
+  };
+  const alInputPendientes = () => {
+    const siguiente = inputPendientesQ?.value ?? "";
+    if (siguiente === filtroVentasQ) return;
+    filtroVentasQ = siguiente;
+    aplicarFiltro();
+  };
+  barraPendientes?.addEventListener("busqueda:cambio", alBuscarPendientes);
+  inputPendientesQ?.addEventListener("input", alInputPendientes);
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ventasSeq++;
+    acVentas?.abort();
+    acVentas = null;
+    barraPendientes?.removeEventListener("busqueda:cambio", alBuscarPendientes);
+    inputPendientesQ?.removeEventListener("input", alInputPendientes);
+  });
 
   cargar();
 </script>

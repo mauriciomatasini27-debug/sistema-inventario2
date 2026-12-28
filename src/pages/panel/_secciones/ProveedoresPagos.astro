@@ -1,5 +1,7 @@
 ---
 import { medioSchema } from "../../../lib/validation.js";
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 interface Props { esDueno: boolean }
 const { esDueno } = Astro.props;
 const medios = medioSchema.options;
@@ -13,22 +15,39 @@ const dueno = esDueno ? "si" : "no";
       <a href="/panel/proveedores">Proveedores</a>. Acá se operan órdenes de pago a
       beneficiarios (pagos sueltos y servicios), que también generan su egreso en caja.
     </p>
-    <div class="tabla-scroll" id="pagos-tabla-wrap" hidden>
-      <table class="pagos-tabla">
-        <thead>
-          <tr>
-            <th scope="col">Número</th>
-            <th scope="col">Beneficiario</th>
-            <th scope="col">Concepto</th>
-            <th scope="col" class="num">Importe</th>
-            <th scope="col">Vence</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Acciones</th>
-          </tr>
-        </thead>
-        <tbody id="pagos-body"></tbody>
-      </table>
-    </div>
+    <BarraBusquedaFiltros
+      id="pagos-barra-filtros"
+      inputId="pagos-filtro-q"
+      placeholder="Filtrar por número, beneficiario o concepto"
+      etiquetaBusqueda="Filtrar órdenes de pago"
+      pills={[
+        { valor: "todos", etiqueta: "Todas", activa: true },
+        { valor: "preparada", etiqueta: "Preparadas" },
+        { valor: "vencida", etiqueta: "Vencidas" },
+        { valor: "pagada", etiqueta: "Pagadas" },
+        { valor: "cancelada", etiqueta: "Canceladas" },
+      ]}
+      valorPillActivo="todos"
+      contadorId="pagos-contador"
+    />
+    <MarcoListaAcotada id="pagos-marco" sinBorde etiquetaAria="Órdenes de pago">
+      <div class="tabla-scroll" id="pagos-tabla-wrap" hidden>
+        <table class="pagos-tabla">
+          <thead>
+            <tr>
+              <th scope="col">Número</th>
+              <th scope="col">Beneficiario</th>
+              <th scope="col">Concepto</th>
+              <th scope="col" class="num">Importe</th>
+              <th scope="col">Vence</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="pagos-body"></tbody>
+        </table>
+      </div>
+    </MarcoListaAcotada>
     <div class="pagos-estado-fila">
       <div class="estado pagos-estado" id="estado-pagos" role="status" aria-live="polite">Cargando…</div>
       <button id="pagos-reintentar" class="btn-secundario" type="button" hidden>Reintentar</button>
@@ -120,22 +139,26 @@ const dueno = esDueno ? "si" : "no";
   .panel-shell .pagos-estado-fila .pagos-estado { margin-top: 0; font-size: 13px; }
   .panel-shell .pagos-estado.es-error { color: var(--estado-peligro); font-weight: 600; }
   :root[data-tema="oscuro"] .tablero.panel-shell .pagos-estado.es-error { color: var(--color-peligro-oscuro); }
-  .panel-shell .pagos-card .tabla-scroll {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+  .panel-shell #pagos-marco {
+    height: auto;
+    min-height: 0;
     max-width: 100%;
+    max-height: min(380px, 48dvh);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-top: 44px;
     border: 1px solid var(--tema-linea);
     border-radius: 10px;
-    background:
-      linear-gradient(to right, var(--tema-superficie) 30%, transparent),
-      linear-gradient(to right, transparent, var(--tema-superficie) 70%) 100% 0,
-      radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--tema-texto) 16%, transparent), transparent),
-      radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--tema-texto) 16%, transparent), transparent) 100% 0;
-    background-repeat: no-repeat;
-    background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
-    background-attachment: local, local, scroll, scroll;
   }
-  .panel-shell .pagos-tabla { width: 100%; border-collapse: collapse; }
+  .panel-shell #pagos-marco:has(> [hidden]) { display: none; }
+  .panel-shell #pagos-marco .tabla-scroll {
+    overflow: visible;
+    max-width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .panel-shell .pagos-tabla { width: 100%; border-collapse: separate; border-spacing: 0; }
   .panel-shell .pagos-tabla th,
   .panel-shell .pagos-tabla td {
     text-align: left;
@@ -148,6 +171,13 @@ const dueno = esDueno ? "si" : "no";
     font-size: 12px;
     font-weight: 600;
     color: var(--tema-texto-suave);
+  }
+  .panel-shell .pagos-tabla thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--tema-superficie);
+    border-bottom: 1px solid var(--tema-linea);
   }
   .panel-shell .pagos-tabla tbody tr:last-child td { border-bottom: 0; }
   .panel-shell .pagos-tabla th.num,
@@ -234,8 +264,18 @@ const dueno = esDueno ? "si" : "no";
     cancelada: { clase: "pagos-badge--neutro", texto: "Cancelada" },
   };
 
+  const normalizarTexto = (v: unknown): string =>
+    String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  const barraPagos = $("pagos-barra-filtros");
+  const inputPagosQ = $("pagos-filtro-q") as HTMLInputElement | null;
   let ordenes = [];
   let payees = new Map();
+  let pagosSeq = 0;
+  let pagosCargando = true;
+  let pagosError = false;
+  let filtroPagoQ = inputPagosQ?.value ?? "";
+  let filtroPagoEstado = "todos";
 
   const textoError = (error, status) => {
     if (typeof error === "string") return error;
@@ -244,8 +284,9 @@ const dueno = esDueno ? "si" : "no";
   };
 
   function pintarPayees() {
-    const select = $("pago-payee");
+    const select = $("pago-payee") as HTMLSelectElement | null;
     if (!select) return;
+    const previo = select.value;
     select.textContent = "";
     const vacia = document.createElement("option");
     vacia.value = "";
@@ -253,23 +294,36 @@ const dueno = esDueno ? "si" : "no";
     select.appendChild(vacia);
     [...payees.values()].forEach((p) => {
       const option = document.createElement("option");
-      option.value = p.payee_id;
+      option.value = String(p.payee_id);
       option.textContent = p.nombre + (p.alias ? " · " + p.alias : "");
       select.appendChild(option);
     });
+    if (previo && payees.has(previo)) select.value = previo;
   }
 
   function pintarOrdenes() {
+    if (pagosCargando || pagosError) return;
     const tbody = $("pagos-body");
     const tablaWrap = $("pagos-tabla-wrap");
     const reintentar = $("pagos-reintentar");
+    const contador = $("pagos-contador");
+    const estadoPagos = $("estado-pagos");
+    if (!tbody || !estadoPagos) return;
     if (reintentar) reintentar.hidden = true;
+    const q = normalizarTexto(filtroPagoQ);
+    const visibles = ordenes.filter((o) => {
+      if (filtroPagoEstado !== "todos" && o.estado !== filtroPagoEstado) return false;
+      if (!q) return true;
+      const benef = payees.get(String(o.payee_id))?.nombre ?? o.payee_id ?? "";
+      const info = BADGE_ESTADO[o.estado]?.texto ?? o.estado ?? "";
+      return normalizarTexto([o.numero, benef, o.concepto, o.estado, info].filter(Boolean).join(" ")).includes(q);
+    });
     tbody.textContent = "";
-    for (const o of ordenes) {
+    for (const o of visibles) {
       const fila = document.createElement("tr");
       const celdas = [
         { texto: o.numero, clase: "tnum col-nowrap" },
-        { texto: payees.get(o.payee_id)?.nombre ?? o.payee_id, clase: "" },
+        { texto: payees.get(String(o.payee_id))?.nombre ?? o.payee_id, clase: "" },
         { texto: o.concepto, clase: "col-concepto" },
         { texto: centavos(o.monto_centavos), clase: "tnum num" },
         { texto: fecha(o.vence_el_ms), clase: "tnum col-nowrap" },
@@ -297,38 +351,61 @@ const dueno = esDueno ? "si" : "no";
         pagar.type = "button";
         pagar.className = "btn-secundario";
         pagar.textContent = "Ya pagué";
+        pagar.setAttribute("aria-label", "Ya pagué la orden " + o.numero);
         pagar.addEventListener("click", () => confirmarPago(o));
         const cancelar = document.createElement("button");
         cancelar.type = "button";
         cancelar.className = "btn-secundario btn-peligro";
         cancelar.textContent = "Cancelar";
+        cancelar.setAttribute("aria-label", "Cancelar orden " + o.numero);
         cancelar.addEventListener("click", () => cancelarOrden(o));
         acciones.append(pagar, cancelar);
       }
       fila.appendChild(acciones);
       tbody.appendChild(fila);
     }
-    if (tablaWrap) tablaWrap.hidden = ordenes.length === 0;
-    const estadoPagos = $("estado-pagos");
+    if (tablaWrap) tablaWrap.hidden = visibles.length === 0;
+    if (contador) {
+      if (ordenes.length === 0) contador.textContent = "";
+      else if (q || filtroPagoEstado !== "todos") contador.textContent = visibles.length + " de " + ordenes.length;
+      else contador.textContent = ordenes.length === 1 ? "1 orden" : ordenes.length + " órdenes";
+    }
     estadoPagos.classList.remove("es-error");
-    estadoPagos.textContent = ordenes.length === 0 ? "Todavía no hay órdenes de pago." : "";
+    if (ordenes.length === 0) estadoPagos.textContent = "Todavía no hay órdenes de pago.";
+    else if (visibles.length === 0) estadoPagos.textContent = "Ninguna orden coincide con el filtro.";
+    else estadoPagos.textContent = "";
   }
 
   async function cargar() {
+    const seq = ++pagosSeq;
+    pagosCargando = true;
+    pagosError = false;
     const root = $("pagos-root");
     const tablaWrap = $("pagos-tabla-wrap");
+    const tbody = $("pagos-body");
     const estadoPagos = $("estado-pagos");
     const reintentar = $("pagos-reintentar");
+    const contador = $("pagos-contador");
     if (root) root.setAttribute("aria-busy", "true");
     if (reintentar) reintentar.hidden = true;
-    estadoPagos.classList.remove("es-error");
-    estadoPagos.textContent = "Cargando…";
+    if (estadoPagos) {
+      estadoPagos.classList.remove("es-error");
+      estadoPagos.textContent = "Cargando…";
+    }
     try {
       const [rp, ro] = await Promise.all([fetch("/api/payees"), fetch("/api/payment-orders")]);
+      if (seq !== pagosSeq) return;
       if (!rp.ok || !ro.ok) {
+        pagosCargando = false;
+        pagosError = true;
+        ordenes = [];
+        if (tbody) tbody.textContent = "";
         if (tablaWrap) tablaWrap.hidden = true;
-        estadoPagos.classList.add("es-error");
-        estadoPagos.textContent = "No pudimos cargar los pagos.";
+        if (contador) contador.textContent = "";
+        if (estadoPagos) {
+          estadoPagos.classList.add("es-error");
+          estadoPagos.textContent = "No pudimos cargar los pagos.";
+        }
         if (reintentar) reintentar.hidden = false;
         if (!rp.ok) toast.error("No pudimos cargar los beneficiarios.");
         if (!ro.ok) toast.error("No pudimos cargar las órdenes.");
@@ -336,22 +413,65 @@ const dueno = esDueno ? "si" : "no";
       }
       const jp = await rp.json();
       const jo = await ro.json();
-      payees = new Map((jp.items ?? []).map((p) => [p.payee_id, p]));
+      if (seq !== pagosSeq) return;
+      payees = new Map((jp.items ?? []).map((p) => [String(p.payee_id), p]));
       ordenes = jo.items ?? [];
+      pagosCargando = false;
       pintarPayees();
       pintarOrdenes();
     } catch {
+      if (seq !== pagosSeq) return;
+      pagosCargando = false;
+      pagosError = true;
+      ordenes = [];
+      if (tbody) tbody.textContent = "";
       if (tablaWrap) tablaWrap.hidden = true;
-      estadoPagos.classList.add("es-error");
-      estadoPagos.textContent = "No pudimos conectarnos para cargar los pagos.";
+      if (contador) contador.textContent = "";
+      if (estadoPagos) {
+        estadoPagos.classList.add("es-error");
+        estadoPagos.textContent = "No pudimos conectarnos para cargar los pagos.";
+      }
       if (reintentar) reintentar.hidden = false;
     } finally {
-      if (root) root.removeAttribute("aria-busy");
+      if (seq === pagosSeq && root) root.removeAttribute("aria-busy");
     }
   }
 
-  $("pagos-reintentar")?.addEventListener("click", () => {
+  const alBuscarPagos = (ev: Event) => {
+    const detalle = (ev as CustomEvent<{ valor?: string }>).detail;
+    const siguiente = typeof detalle?.valor === "string" ? detalle.valor : (inputPagosQ?.value ?? "");
+    if (siguiente === filtroPagoQ) return;
+    filtroPagoQ = siguiente;
+    pintarOrdenes();
+  };
+  const alFiltrarPagos = (ev: Event) => {
+    const detalle = (ev as CustomEvent<{ valor?: string }>).detail;
+    const siguiente = typeof detalle?.valor === "string" ? detalle.valor : "todos";
+    if (siguiente === filtroPagoEstado) return;
+    filtroPagoEstado = siguiente;
+    pintarOrdenes();
+  };
+  const alInputPagos = () => {
+    const siguiente = inputPagosQ?.value ?? "";
+    if (siguiente === filtroPagoQ) return;
+    filtroPagoQ = siguiente;
+    pintarOrdenes();
+  };
+  const alReintentarPagos = () => {
     void cargar();
+  };
+  barraPagos?.addEventListener("busqueda:cambio", alBuscarPagos);
+  barraPagos?.addEventListener("pills:seleccion", alFiltrarPagos);
+  inputPagosQ?.addEventListener("input", alInputPagos);
+  $("pagos-reintentar")?.addEventListener("click", alReintentarPagos);
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    pagosSeq++;
+    barraPagos?.removeEventListener("busqueda:cambio", alBuscarPagos);
+    barraPagos?.removeEventListener("pills:seleccion", alFiltrarPagos);
+    inputPagosQ?.removeEventListener("input", alInputPagos);
+    $("pagos-reintentar")?.removeEventListener("click", alReintentarPagos);
   });
 
   async function confirmarPago(orden) {
