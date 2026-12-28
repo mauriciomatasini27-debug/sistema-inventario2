@@ -1,4 +1,6 @@
 ---
+import BarraBusquedaFiltros from "../ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../ui/MarcoListaAcotada.astro";
 import {
   listarRemitentesIngesta,
   type RemitenteIngestaPanel,
@@ -27,6 +29,12 @@ if (autorizado) {
     errorCarga = true;
   }
 }
+const pillsRemitentes = [
+  { valor: "todos", etiqueta: "Todos" },
+  { valor: "activo", etiqueta: "Activos" },
+  { valor: "pausado", etiqueta: "Pausados" },
+];
+const textoContadorInicial = `${remitentes.length} ${remitentes.length === 1 ? "remitente" : "remitentes"}`;
 ---
 
 {!autorizado ? null : errorCarga ? (
@@ -47,41 +55,72 @@ if (autorizado) {
 ) : (
   <section class="card">
     <h2>Remitentes configurados</h2>
-    <ul class="lista-remitentes">
-      {remitentes.map((r) => (
-        <li>
-          <div class="info">
-            <strong>{r.remitente}</strong>
-            {r.servicio ? <span class="meta"> · {r.servicio}</span> : null}
-            {r.proveedor ? <span class="meta"> ({r.proveedor})</span> : null}
-            <span class={`estado ${r.activo ? "activo" : "pausado"}`}>
-              {r.activo ? "Activo" : "Pausado"}
-            </span>
-          </div>
-          {dueno ? (
-            <button
-              type="button"
-              class="remitente-switch"
-              role="switch"
-              aria-checked={r.activo ? "true" : "false"}
-              data-filtro-id={r.id}
-            >
-              <span class="remitente-switch-texto">{r.activo ? "Activo" : "Pausado"}</span>
-            </button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+    <BarraBusquedaFiltros
+      id="remitentes-barra"
+      inputId="remitentes-q"
+      placeholder="Buscar remitente, servicio o proveedor…"
+      etiquetaBusqueda="Buscar remitentes configurados"
+      pills={pillsRemitentes}
+      etiquetaPills="Filtrar remitentes por estado"
+      valorPillActivo="todos"
+      contadorId="remitentes-contador"
+      contadorTexto={textoContadorInicial}
+    />
+    <MarcoListaAcotada id="remitentes-marco" sinBorde etiquetaAria="Remitentes configurados">
+      <ul class="lista-remitentes" id="lista-remitentes">
+        {remitentes.map((r) => (
+          <li
+            data-remitente-busqueda={[r.remitente, r.servicio, r.proveedor].filter(Boolean).join(" ")}
+            data-remitente-estado={r.activo ? "activo" : "pausado"}
+          >
+            <div class="info">
+              <strong>{r.remitente}</strong>
+              {r.servicio ? <span class="meta"> · {r.servicio}</span> : null}
+              {r.proveedor ? <span class="meta"> ({r.proveedor})</span> : null}
+              <span class={`estado ${r.activo ? "activo" : "pausado"}`}>
+                {r.activo ? "Activo" : "Pausado"}
+              </span>
+            </div>
+            {dueno ? (
+              <button
+                type="button"
+                class="remitente-switch"
+                role="switch"
+                aria-checked={r.activo ? "true" : "false"}
+                aria-label={`${r.activo ? "Activo" : "Pausado"} · ${r.remitente}`}
+                data-filtro-id={r.id}
+                data-remitente-nombre={r.remitente}
+              >
+                <span class="remitente-switch-texto">{r.activo ? "Activo" : "Pausado"}</span>
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </MarcoListaAcotada>
+    <p id="remitentes-vacio-filtro" class="aviso-filtro" role="status" hidden>Ningún remitente coincide con el filtro.</p>
   </section>
 )}
   </>
 )}
 
 <style>
-  .card { margin-top: 16px; }
+  .card { margin-top: 16px; --barra-busqueda-top: 52px; }
   .aviso { color: var(--tema-texto-suave); margin-top: 16px; }
+  .aviso-filtro { color: var(--tema-texto-suave); font-size: 0.9rem; margin: 10px 0 0; }
+  :global(#remitentes-marco) {
+    height: auto;
+    min-height: 0;
+    max-height: min(360px, 46dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+    margin-top: 10px;
+  }
+  :global(#remitentes-marco[hidden]) { display: none; }
   .lista-remitentes { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
   .lista-remitentes li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .lista-remitentes li[hidden] { display: none; }
   .info { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
   .meta { color: var(--tema-texto-suave); font-size: 0.95rem; }
   .estado { margin-left: 8px; font-size: 0.9rem; }
@@ -93,17 +132,79 @@ if (autorizado) {
 </style>
 
 <script>
+  const normalizar = (valor: string): string =>
+    valor
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+  let filtroQ = "";
+  let filtroEstado = "todos";
+
+  function aplicarFiltroRemitentes(origenFoco?: HTMLButtonElement): void {
+    const lista = document.getElementById("lista-remitentes");
+    if (!lista) return;
+    const items = Array.from(lista.querySelectorAll<HTMLLIElement>("li[data-remitente-estado]"));
+    const q = normalizar(filtroQ);
+    let visibles = 0;
+    const switchesVisibles: HTMLButtonElement[] = [];
+    let indiceOrigen = -1;
+    for (let i = 0; i < items.length; i += 1) {
+      const li = items[i];
+      if (!li) continue;
+      const estado = li.dataset.remitenteEstado ?? "";
+      const texto = normalizar(li.dataset.remitenteBusqueda ?? "");
+      const okEstado = filtroEstado === "todos" || estado === filtroEstado;
+      const okTexto = !q || texto.includes(q);
+      const visible = okEstado && okTexto;
+      const sw = li.querySelector<HTMLButtonElement>(".remitente-switch");
+      if (origenFoco && sw === origenFoco) indiceOrigen = switchesVisibles.length;
+      li.hidden = !visible;
+      if (visible) {
+        visibles += 1;
+        if (sw) switchesVisibles.push(sw);
+      }
+    }
+    const marco = document.getElementById("remitentes-marco");
+    if (marco) marco.hidden = visibles === 0;
+    const vacio = document.getElementById("remitentes-vacio-filtro");
+    if (vacio) vacio.hidden = visibles > 0;
+    const contador = document.getElementById("remitentes-contador");
+    if (contador) {
+      const hayFiltro = Boolean(q) || filtroEstado !== "todos";
+      contador.textContent = hayFiltro
+        ? `${visibles} de ${items.length}`
+        : `${items.length} ${items.length === 1 ? "remitente" : "remitentes"}`;
+    }
+    if (origenFoco && document.activeElement === origenFoco && origenFoco.closest("li")?.hidden) {
+      const destino = switchesVisibles[indiceOrigen] ?? switchesVisibles[indiceOrigen - 1] ?? document.getElementById("remitentes-q");
+      if (destino instanceof HTMLElement) destino.focus();
+    }
+  }
+
   async function alternarRemitente(boton: HTMLButtonElement): Promise<void> {
     const filtroId = boton.dataset.filtroId;
     if (!filtroId || boton.getAttribute("aria-busy") === "true") return;
     const antes = boton.getAttribute("aria-checked") === "true";
     const texto = boton.querySelector(".remitente-switch-texto");
+    const li = boton.closest("li");
+    const badge = li?.querySelector(".estado");
+    const nombre = boton.dataset.remitenteNombre ?? "";
     const aplicar = (activo: boolean) => {
+      const etiqueta = activo ? "Activo" : "Pausado";
       boton.setAttribute("aria-checked", activo ? "true" : "false");
-      if (texto) texto.textContent = activo ? "Activo" : "Pausado";
+      boton.setAttribute("aria-label", nombre ? `${etiqueta} · ${nombre}` : etiqueta);
+      if (texto) texto.textContent = etiqueta;
+      if (li) li.dataset.remitenteEstado = activo ? "activo" : "pausado";
+      if (badge) {
+        badge.textContent = etiqueta;
+        badge.className = `estado ${activo ? "activo" : "pausado"}`;
+      }
     };
     aplicar(!antes);
     boton.setAttribute("aria-busy", "true");
+    let ok = false;
     try {
       const res = await fetch("/api/integrations/remitentes", {
         method: "PATCH",
@@ -112,14 +213,37 @@ if (autorizado) {
         body: JSON.stringify({ filtro_id: filtroId, activo: !antes }),
       });
       if (!res.ok) throw new Error(`http ${res.status}`);
+      ok = true;
     } catch {
       aplicar(antes);
     } finally {
       boton.removeAttribute("aria-busy");
+      if (ok) aplicarFiltroRemitentes(boton);
     }
   }
 
   document.querySelectorAll<HTMLButtonElement>(".remitente-switch").forEach((boton) => {
     boton.addEventListener("click", () => void alternarRemitente(boton));
+  });
+
+  const remitentesBarra = document.getElementById("remitentes-barra");
+  const remitentesQ = document.getElementById("remitentes-q");
+  remitentesBarra?.addEventListener("busqueda:cambio", (ev) => {
+    const siguiente = String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "");
+    if (siguiente === filtroQ) return;
+    filtroQ = siguiente;
+    aplicarFiltroRemitentes();
+  });
+  remitentesBarra?.addEventListener("pills:seleccion", (ev) => {
+    const siguiente = String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos");
+    if (siguiente === filtroEstado) return;
+    filtroEstado = siguiente;
+    aplicarFiltroRemitentes();
+  });
+  remitentesQ?.addEventListener("input", () => {
+    const siguiente = remitentesQ instanceof HTMLInputElement ? remitentesQ.value : "";
+    if (siguiente === filtroQ) return;
+    filtroQ = siguiente;
+    aplicarFiltroRemitentes();
   });
 </script>

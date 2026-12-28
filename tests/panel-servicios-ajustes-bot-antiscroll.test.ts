@@ -1,0 +1,162 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const RAIZ = process.cwd();
+const leer = (p: string): string => readFileSync(join(RAIZ, p), "utf8");
+
+describe("P10-130: anti-scroll en /panel/servicios, /panel/ajustes y /panel/bot", () => {
+  it("servicios, ajustes y bot exponen --barra-busqueda-top para barras sticky", () => {
+    expect(leer("src/pages/panel/servicios.astro")).toContain("--barra-busqueda-top: 52px;");
+    expect(leer("src/pages/panel/ajustes.astro")).toContain("--barra-busqueda-top: 52px;");
+    expect(leer("src/pages/panel/bot/index.astro")).toContain("--barra-busqueda-top: 52px;");
+  });
+
+  it("ServiciosFacturas acota las cuatro listas con scroll móvil, filtra cuentas con eventos reales y limpia en pagehide", () => {
+    const src = leer("src/pages/panel/_secciones/ServiciosFacturas.astro");
+    expect(src).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(src).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="consumos-cuentas-barra"');
+    expect(src).toContain('id="consumos-cuentas-marco"');
+    expect(src).toContain('id="consumos-proximas-marco"');
+    expect(src).toContain('id="consumos-vencidas-marco"');
+    expect(src).toContain('id="consumos-borradores-marco"');
+    expect(src).toContain(":global(#consumos-cuentas-marco)");
+    expect(src).toContain(":global(#consumos-cuentas-marco:has(> :empty))");
+    expect(src).toContain(":global(#consumos-proximas-marco:has(> :empty))");
+    expect(src).toContain(":global(#consumos-vencidas-marco:has(> :empty))");
+    expect(src).toContain(":global(#consumos-borradores-marco:has(> :empty))");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain("overflow-y: auto;");
+    expect(src).toContain("overscroll-behavior: contain;");
+    expect(src).toContain("padding-bottom: 0;");
+    expect(src).toContain('"busqueda:cambio"');
+    expect(src).toContain('"pills:seleccion"');
+    expect(src).not.toContain('"ds:buscar"');
+    expect(src).not.toContain('"ds:filtro"');
+    expect(src).toContain('normalize("NFD")');
+    expect(src).toContain("/[\\u0300-\\u036f]/g");
+    expect(src).toContain("if (cuentasCargando || cuentasError) return;");
+    expect(src).toContain("acCuentas?.abort()");
+    expect(src).toContain("acVencimientos?.abort()");
+    expect(src).toContain("acBorradores?.abort()");
+    expect(src).toContain("acFicha?.abort()");
+    expect(src).toContain("acPhotos?.abort()");
+    expect(src).toContain('addEventListener("pagehide",');
+    expect(src).toContain("if (ev.persisted) return;");
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+
+  it("RemitentesGmail acota la lista con filtro no destructivo, manejo de foco y aria-label contextual en switches", () => {
+    const src = leer("src/components/panel/RemitentesGmail.astro");
+    expect(src).toContain('import BarraBusquedaFiltros from "../ui/BarraBusquedaFiltros.astro";');
+    expect(src).toContain('import MarcoListaAcotada from "../ui/MarcoListaAcotada.astro";');
+    expect(src).toContain('id="remitentes-barra"');
+    expect(src).toContain('id="remitentes-marco"');
+    expect(src).toContain('id="remitentes-vacio-filtro"');
+    expect(src).toContain(":global(#remitentes-marco)");
+    expect(src).toContain(":global(#remitentes-marco[hidden])");
+    expect(src).toContain("min-height: 0;");
+    expect(src).toContain("overflow-y: auto;");
+    expect(src).toContain("overscroll-behavior: contain;");
+    expect(src).toContain("padding-bottom: 0;");
+    expect(src).toContain("data-remitente-busqueda=");
+    expect(src).toContain("data-remitente-estado=");
+    expect(src).toContain("aria-label={`${r.activo ? ");
+    expect(src).toContain('boton.setAttribute("aria-label",');
+    expect(src).toContain("li.hidden = !visible;");
+    expect(src).toContain("if (ok) aplicarFiltroRemitentes(boton);");
+    expect(src).toContain('"busqueda:cambio"');
+    expect(src).toContain('"pills:seleccion"');
+    expect(src).not.toContain('"ds:buscar"');
+    expect(src).not.toContain('"ds:filtro"');
+    expect(src).toContain('normalize("NFD")');
+    expect(src).toContain("/[\\u0300-\\u036f]/g");
+    expect(src).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/\brgba?\s*\(/);
+  });
+
+  it("AjustesUsuarios, AjustesPlan y AjustesArca acotan listas, aplican WCAG 2.5.3 y limpian en pagehide", () => {
+    const usuarios = leer("src/pages/panel/_secciones/AjustesUsuarios.astro");
+    expect(usuarios).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(usuarios).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(usuarios).toContain('id="miembros-barra"');
+    expect(usuarios).toContain('id="miembros-marco"');
+    expect(usuarios).toContain('id="pendientes-inv-marco"');
+    expect(usuarios).toContain('id="vacio-miembros-filtro"');
+    expect(usuarios).toContain(":global(#miembros-marco)");
+    expect(usuarios).toContain(":global(#pendientes-inv-marco)");
+    expect(usuarios).toContain(":global(#miembros-marco:has(> :empty))");
+    expect(usuarios).toContain(":global(#pendientes-inv-marco:has(> :empty))");
+    expect(usuarios).toContain("min-height: 0;");
+    expect(usuarios).toContain("overflow-y: auto;");
+    expect(usuarios).toContain("overscroll-behavior: contain;");
+    expect(usuarios).toContain('"busqueda:cambio"');
+    expect(usuarios).toContain('"pills:seleccion"');
+    expect(usuarios).not.toContain('"ds:buscar"');
+    expect(usuarios).not.toContain('"ds:filtro"');
+    expect(usuarios).toContain('normalize("NFD")');
+    expect(usuarios).toContain("/[\\u0300-\\u036f]/g");
+    expect(usuarios).toContain("if (usuariosCargando || usuariosError || !vistaActual || !miembros) return;");
+    expect(usuarios).toContain("Quitar del comercio a ${label}");
+    expect(usuarios).toContain("Reenviar invitación a ${inv.email}");
+    expect(usuarios).toContain("Cancelar invitación de ");
+    expect(usuarios).toContain("acCarga?.abort()");
+    expect(usuarios).toContain("hojaInvitar.destruir()");
+    expect(usuarios).toContain('addEventListener("pagehide",');
+    expect(usuarios).toContain("if (ev.persisted) return;");
+
+    const plan = leer("src/pages/panel/_secciones/AjustesPlan.astro");
+    expect(plan).toContain("acResumen?.abort()");
+    expect(plan).toContain("hojaCambio.destruir()");
+    expect(plan).toContain("hojaIncluye.destruir()");
+    expect(plan).toContain("hojaCierre.destruir()");
+    expect(plan).toContain('addEventListener("pagehide",');
+    expect(plan).toContain("if (ev.persisted) return;");
+
+    const arca = leer("src/pages/panel/_secciones/AjustesArca.astro");
+    expect(arca).toContain("wizardSeq");
+    expect(arca).toContain("settingsSeq");
+    expect(arca).toContain("acWizard?.abort()");
+    expect(arca).toContain("acSettings?.abort()");
+    expect(arca).toContain("hojaCuit.destruir()");
+    expect(arca).toContain('addEventListener("pagehide",');
+    expect(arca).toContain("if (ev.persisted) return;");
+  });
+
+  it("BotConfig y BotHistorial acotan listas, filtran historial virtualizado y limpian timers/fetches en pagehide", () => {
+    const config = leer("src/pages/panel/_secciones/BotConfig.astro");
+    expect(config).toContain('import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";');
+    expect(config).toContain('id="vinc-lista-marco"');
+    expect(config).toContain("#vinc-lista-marco");
+    expect(config).toContain("overflow-y: auto;");
+    expect(config).toContain("overscroll-behavior: contain;");
+    expect(config).toContain("detenerCuenta();");
+    expect(config).toContain("acVinculos?.abort()");
+    expect(config).toContain('addEventListener("pagehide",');
+    expect(config).toContain("if (ev.persisted) return;");
+
+    const hist = leer("src/pages/panel/_secciones/BotHistorial.astro");
+    expect(hist).toContain('import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";');
+    expect(hist).toContain('id="hist-barra-filtros"');
+    expect(hist).toContain('role="region"');
+    expect(hist).toContain('aria-label="Historial de consultas del bot"');
+    expect(hist).toContain("overscroll-behavior: contain;");
+    expect(hist).toContain("max-height: min(62dvh, 560px);");
+    expect(hist).toContain('"busqueda:cambio"');
+    expect(hist).not.toContain('"ds:buscar"');
+    expect(hist).toContain('normalize("NFD")');
+    expect(hist).toContain("/[\\u0300-\\u036f]/g");
+    expect(hist).toContain("if (histCargando || histError) return;");
+    expect(hist).toContain("acHistorial?.abort()");
+    expect(hist).toContain('window.removeEventListener("resize", onResize)');
+    expect(hist).toContain('addEventListener("pagehide",');
+    expect(hist).toContain("if (ev.persisted) return;");
+    expect(hist).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
+    expect(hist).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(hist).not.toMatch(/\brgba?\s*\(/);
+  });
+});
