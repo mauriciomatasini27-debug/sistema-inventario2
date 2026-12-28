@@ -1,4 +1,6 @@
 ---
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 ---
   <section class="card" id="reportes-segbar-card">
     <h2>Ventas del mes por medio</h2>
@@ -7,25 +9,40 @@
   </section>
 
   <div class="grid dos">
-    <section class="card">
+    <section class="card rep-tablero-card">
       <h2>Rotación de productos</h2>
-      <div class="tabla-scroll">
-        <table class="rep-tabla">
-          <thead>
-            <tr>
-              <th>SKU</th>
-              <th>Nombre</th>
-              <th class="num">Neto</th>
-              <th class="num">Rotación</th>
-            </tr>
-          </thead>
-          <tbody id="tablero-body">
-            {[0, 1, 2].map(() => (
-              <tr aria-hidden="true"><td colspan="4"><i class="skel skel-linea"></i></td></tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <BarraBusquedaFiltros
+        id="rep-tablero-barra"
+        inputId="rep-tablero-q"
+        placeholder="Filtrar por SKU o nombre"
+        etiquetaBusqueda="Filtrar productos en rotación"
+        pills={[
+          { valor: "todos", etiqueta: "Todos", activa: true },
+          { valor: "con_rotacion", etiqueta: "Con rotación" },
+          { valor: "sin_rotacion", etiqueta: "Sin rotación" },
+        ]}
+        valorPillActivo="todos"
+        contadorId="rep-tablero-contador"
+      />
+      <MarcoListaAcotada id="rep-tablero-marco" sinBorde etiquetaAria="Tabla de rotación de productos">
+        <div class="tabla-scroll" id="rep-tablero-wrap">
+          <table class="rep-tabla">
+            <thead>
+              <tr>
+                <th scope="col">SKU</th>
+                <th scope="col">Nombre</th>
+                <th scope="col" class="num">Neto</th>
+                <th scope="col" class="num">Rotación</th>
+              </tr>
+            </thead>
+            <tbody id="tablero-body">
+              {[0, 1, 2].map(() => (
+                <tr aria-hidden="true"><td colspan="4"><i class="skel skel-linea"></i></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </MarcoListaAcotada>
       <div class="estado" id="estado-tablero" role="status">Cargando…</div>
     </section>
 
@@ -38,9 +55,42 @@
   </div>
 
 <style>
+  .rep-tablero-card {
+    --barra-busqueda-top: 52px;
+    min-width: 0;
+  }
+  :global(#rep-tablero-marco) {
+    height: auto;
+    min-height: 0;
+    max-width: 100%;
+    max-height: min(380px, 48dvh);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-top: 44px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 10px;
+  }
+  :global(#rep-tablero-marco:has(> [hidden])) {
+    display: none;
+  }
+  :global(#rep-tablero-marco) .tabla-scroll {
+    overflow: visible;
+  }
   .tabla-scroll {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+  .rep-tabla {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .rep-tabla thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--tema-superficie);
+    border-bottom: 1px solid var(--tema-linea);
   }
   .rep-tabla th.num,
   .rep-tabla :global(td.num) {
@@ -108,30 +158,148 @@
   const hasta = fechaAR(ahora);
   const desde = fechaAR(ahora - 27 * 24 * 60 * 60 * 1000);
 
-  const cargarTablero = () =>
-    fetch("/api/analytics/tablero?desde=" + desde + "&hasta=" + hasta)
+  interface FilaTablero {
+    sku?: string;
+    nombre?: string;
+    neto?: number | string;
+    rotacion?: number | string | null;
+  }
+
+  const normalizarTexto = (v: unknown): string =>
+    String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  const parseRotacion = (v: unknown): number | null => {
+    if (v === null || v === undefined) return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const barraTablero = $("rep-tablero-barra");
+  const inputTableroQ = $("rep-tablero-q") as HTMLInputElement | null;
+  let tableroCache: FilaTablero[] = [];
+  let tableroCargando = true;
+  let tableroError = false;
+  let tableroSeq = 0;
+  let acTablero: AbortController | null = null;
+  let filtroTableroQ = inputTableroQ?.value ?? "";
+  let filtroTableroEstado = "todos";
+
+  const pintarTablero = () => {
+    if (tableroCargando || tableroError) return;
+    const tb = $("tablero-body");
+    const tablaWrap = $("rep-tablero-wrap");
+    const estado = $("estado-tablero");
+    const contador = $("rep-tablero-contador");
+    if (!tb || !estado) return;
+    const q = normalizarTexto(filtroTableroQ);
+    const visibles = tableroCache.filter((f) => {
+      const rotNum = parseRotacion(f.rotacion);
+      const tieneRot = rotNum !== null && rotNum > 0;
+      if (filtroTableroEstado === "con_rotacion" && !tieneRot) return false;
+      if (filtroTableroEstado === "sin_rotacion" && tieneRot) return false;
+      if (!q) return true;
+      return normalizarTexto([f.sku, f.nombre].filter(Boolean).join(" ")).includes(q);
+    });
+    tb.textContent = "";
+    visibles.forEach((f) => {
+      const rotNum = parseRotacion(f.rotacion);
+      const rot = rotNum === null ? "—" : rotNum.toFixed(2);
+      tb.appendChild(celdas([f.sku ?? "", f.nombre ?? "", String(f.neto ?? ""), rot]));
+    });
+    if (tablaWrap) tablaWrap.hidden = visibles.length === 0;
+    if (contador) {
+      if (tableroCache.length === 0) contador.textContent = "";
+      else if (q || filtroTableroEstado !== "todos") contador.textContent = visibles.length + " de " + tableroCache.length;
+      else contador.textContent = tableroCache.length === 1 ? "1 producto" : tableroCache.length + " productos";
+    }
+    if (tableroCache.length === 0) {
+      estado.textContent = mensaje(
+        derivarEstado({ cargando: false, error: false, items: 0 }),
+        "Sin movimientos en el rango.",
+      );
+    } else if (visibles.length === 0) {
+      estado.textContent = "Ningún producto coincide con el filtro.";
+    } else {
+      estado.textContent = "";
+    }
+  };
+
+  const cargarTablero = () => {
+    if (acTablero) acTablero.abort();
+    acTablero = new AbortController();
+    const seq = ++tableroSeq;
+    const marco = $("rep-tablero-marco");
+    tableroCargando = true;
+    tableroError = false;
+    marco?.setAttribute("aria-busy", "true");
+    return fetch(
+      "/api/analytics/tablero?desde=" + encodeURIComponent(desde) + "&hasta=" + encodeURIComponent(hasta),
+      { signal: acTablero.signal },
+    )
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       })
       .then((j) => {
-        const items = j.items || [];
-        const tb = $("tablero-body");
-        tb.textContent = "";
-        items.forEach((f) => {
-          const rot = f.rotacion === null || f.rotacion === undefined ? "—" : Number(f.rotacion).toFixed(2);
-          tb.appendChild(celdas([f.sku, f.nombre, String(f.neto), rot]));
-        });
-        $("estado-tablero").textContent = mensaje(
-          derivarEstado({ cargando: false, error: false, items: items.length }),
-          "Sin movimientos en el rango.",
-        );
+        if (seq !== tableroSeq) return;
+        tableroCache = j.items || [];
+        tableroCargando = false;
+        pintarTablero();
       })
       .catch((error) => {
+        if ((error instanceof Error && error.name === "AbortError") || seq !== tableroSeq) return;
         console.warn("[panel/reportes] tablero", error);
-        $("tablero-body").textContent = "";
-        $("estado-tablero").textContent = mensaje("error", "");
+        tableroCargando = false;
+        tableroError = true;
+        tableroCache = [];
+        const tb = $("tablero-body");
+        if (tb) tb.textContent = "";
+        const tablaWrap = $("rep-tablero-wrap");
+        if (tablaWrap) tablaWrap.hidden = true;
+        const contador = $("rep-tablero-contador");
+        if (contador) contador.textContent = "";
+        const estado = $("estado-tablero");
+        if (estado) estado.textContent = mensaje("error", "");
+      })
+      .finally(() => {
+        if (seq === tableroSeq) marco?.removeAttribute("aria-busy");
       });
+  };
+
+  const alBuscarTablero = (ev: Event) => {
+    const detalle = (ev as CustomEvent<{ valor?: string }>).detail;
+    const siguiente = typeof detalle?.valor === "string" ? detalle.valor : (inputTableroQ?.value ?? "");
+    if (siguiente === filtroTableroQ) return;
+    filtroTableroQ = siguiente;
+    pintarTablero();
+  };
+  const alFiltrarTablero = (ev: Event) => {
+    const detalle = (ev as CustomEvent<{ valor?: string }>).detail;
+    const siguiente = typeof detalle?.valor === "string" ? detalle.valor : "todos";
+    if (siguiente === filtroTableroEstado) return;
+    filtroTableroEstado = siguiente;
+    pintarTablero();
+  };
+  const alInputTablero = () => {
+    const siguiente = inputTableroQ?.value ?? "";
+    if (siguiente === filtroTableroQ) return;
+    filtroTableroQ = siguiente;
+    pintarTablero();
+  };
+  barraTablero?.addEventListener("busqueda:cambio", alBuscarTablero);
+  barraTablero?.addEventListener("pills:seleccion", alFiltrarTablero);
+  inputTableroQ?.addEventListener("input", alInputTablero);
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    tableroSeq++;
+    acTablero?.abort();
+    acTablero = null;
+    barraTablero?.removeEventListener("busqueda:cambio", alBuscarTablero);
+    barraTablero?.removeEventListener("pills:seleccion", alFiltrarTablero);
+    inputTableroQ?.removeEventListener("input", alInputTablero);
+  });
 
   const cargarSnapshot = () =>
     fetch("/api/analytics/snapshots?desde=" + desde + "&hasta=" + hasta + "&origen=manual")
