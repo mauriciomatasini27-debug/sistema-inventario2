@@ -38,4 +38,34 @@ describe("panel-primitivas: guardrails de CSS, tokens y accesibilidad", () => {
     expect(css).toContain("overflow-x: auto");
     expect(css).toContain("overflow-wrap: anywhere");
   });
+
+  it("tema.css define --tema-sobre-acento en claro y oscuro para mantener contraste AA", () => {
+    const tema = leer("src/styles/tema.css");
+    expect(tema).toContain("--tema-sobre-acento: var(--color-star-white);");
+    expect(tema).toContain("--tema-sobre-acento: var(--color-void);");
+  });
+
+  it("PanelShell excluye .barra-busqueda-input, .barra-busqueda-btn y .kpi-item en claro y oscuro", () => {
+    const shell = leer("src/components/panel/PanelShell.astro");
+    expect(shell).toContain(".panel-shell input:not(.barra-busqueda-input)");
+    expect(shell).toContain(":not(.barra-busqueda-btn):not(.kpi-item)");
+    expect(shell).toContain(":not(.fila-inset):not(.kpi-item)");
+  });
+
+  it("las cinco primitivas anti-scroll nuevas existen en src/components/ui/ y helpers en src/lib/", () => {
+    for (const rel of [
+      "src/components/ui/BarraBusquedaFiltros.astro",
+      "src/components/ui/FilaEntidad.astro",
+      "src/components/ui/FilaEntidad.tsx",
+      "src/components/ui/BarraKpiInteractiva.astro",
+      "src/components/ui/BarraKpiInteractiva.tsx",
+      "src/components/ui/HojaFlujoConfirmar.astro",
+      "src/components/ui/MarcoListaAcotada.astro",
+      "src/lib/barra-busqueda.ts",
+      "src/lib/barra-kpi.ts",
+      "src/lib/fila-entidad.ts",
+    ]) {
+      expect(leer(rel).length, rel).toBeGreaterThan(0);
+    }
+  });
 });

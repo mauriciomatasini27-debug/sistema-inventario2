@@ -1,0 +1,83 @@
+---
+import "../../styles/panel-primitivas.css";
+import HojaModal from "./HojaModal.astro";
+
+interface Props {
+  id: string;
+  titulo: string;
+  detent?: "medium" | "large";
+  tituloId?: string;
+  ariaLabelledBy?: string;
+  descripcionId?: string;
+  etiquetaConfirmar?: string;
+  etiquetaCancelar?: string;
+  confirmarId?: string;
+  cancelarId?: string;
+  formId?: string;
+  tipoConfirmar?: "button" | "submit";
+  confirmarDeshabilitado?: boolean;
+  estadoId?: string;
+  clase?: string;
+}
+
+const {
+  id,
+  titulo,
+  detent = "large",
+  tituloId,
+  ariaLabelledBy,
+  descripcionId,
+  etiquetaConfirmar = "Confirmar",
+  etiquetaCancelar = "Cancelar",
+  confirmarId,
+  cancelarId,
+  formId,
+  tipoConfirmar = formId ? "submit" : "button",
+  confirmarDeshabilitado = false,
+  estadoId,
+  clase,
+} = Astro.props;
+
+const tieneEstado = Astro.slots.has("pie-estado") || Boolean(estadoId);
+---
+
+<HojaModal
+  id={id}
+  detent={detent}
+  titulo={titulo}
+  {...(tituloId !== undefined ? { tituloId } : {})}
+  {...(ariaLabelledBy !== undefined ? { ariaLabelledBy } : {})}
+  {...(descripcionId !== undefined ? { descripcionId } : {})}
+  {...(clase !== undefined ? { clase } : {})}
+>
+  <div class="hoja-flujo-contenido">
+    <slot />
+  </div>
+  <footer class="hoja-flujo-pie">
+    {
+      tieneEstado && (
+        <span id={estadoId} class="hoja-flujo-pie-estado" role="status" aria-live="polite">
+          <slot name="pie-estado" />
+        </span>
+      )
+    }
+    <button
+      id={cancelarId}
+      type="button"
+      class="btn-secundario"
+      data-hoja-cerrar
+      data-flujo-cancelar
+    >
+      {etiquetaCancelar}
+    </button>
+    <button
+      id={confirmarId}
+      type={tipoConfirmar}
+      form={tipoConfirmar === "submit" ? formId : undefined}
+      data-flujo-confirmar
+      disabled={confirmarDeshabilitado}
+    >
+      {etiquetaConfirmar}
+    </button>
+  </footer>
+</HojaModal>

@@ -1,0 +1,20 @@
+---
+import "../../styles/panel-primitivas.css";
+
+interface Props {
+  id?: string;
+  sinBorde?: boolean;
+  etiquetaAria?: string;
+  clase?: string;
+}
+
+const { id, sinBorde = false, etiquetaAria, clase } = Astro.props;
+---
+
+<div
+  id={id}
+  class:list={["marco-lista-acotada", { "marco-lista-acotada--sin-borde": sinBorde }, clase]}
+  aria-label={etiquetaAria}
+>
+  <slot />
+</div>

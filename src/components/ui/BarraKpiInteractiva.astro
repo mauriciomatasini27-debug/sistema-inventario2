@@ -1,0 +1,84 @@
+---
+import "../../styles/panel-primitivas.css";
+import type { KpiInteractivoItem } from "../../lib/barra-kpi.js";
+
+interface Props {
+  id?: string;
+  etiquetaAria: string;
+  items: KpiInteractivoItem[];
+  valorActivo?: string;
+  permitirDeseleccion?: boolean;
+  clase?: string;
+}
+
+const {
+  id,
+  etiquetaAria,
+  items,
+  valorActivo,
+  permitirDeseleccion = false,
+  clase,
+} = Astro.props;
+const activoResuelto = valorActivo ?? items.find((i) => i.activo)?.valor;
+---
+
+<div
+  id={id}
+  class:list={["barra-kpi", clase]}
+  role="group"
+  aria-label={etiquetaAria}
+  data-barra-kpi
+  data-kpi-deseleccion={permitirDeseleccion ? "true" : undefined}
+>
+  {
+    items.map((item) => {
+      const activo = item.activo ?? (activoResuelto !== undefined && item.valor === activoResuelto);
+      if (item.href) {
+        return (
+          <a
+            href={item.href}
+            class="kpi-item"
+            data-kpi-valor={item.valor}
+            data-tono={item.tono}
+            aria-current={activo ? "true" : undefined}
+          >
+            <span id={item.cifraId} class="kpi-item-valor tnum" data-kpi-cifra>
+              {item.cifra}
+            </span>
+            <span class="kpi-item-etiqueta" data-kpi-etiqueta>
+              {item.etiqueta}
+            </span>
+          </a>
+        );
+      }
+      return (
+        <button
+          type="button"
+          class="kpi-item"
+          data-kpi-valor={item.valor}
+          data-tono={item.tono}
+          aria-pressed={activo ? "true" : "false"}
+        >
+          <span id={item.cifraId} class="kpi-item-valor tnum" data-kpi-cifra>
+            {item.cifra}
+          </span>
+          <span class="kpi-item-etiqueta" data-kpi-etiqueta>
+            {item.etiqueta}
+          </span>
+        </button>
+      );
+    })
+  }
+</div>
+
+<script>
+  import { conectarBarraKpi } from "../../lib/barra-kpi.js";
+
+  const barras = document.querySelectorAll<HTMLElement>("[data-barra-kpi]");
+  for (const barra of barras) {
+    if (barra.dataset.kpiConectada === "1") continue;
+    barra.dataset.kpiConectada = "1";
+    const ctrl = conectarBarraKpi(barra);
+    window.addEventListener("pagehide", () => ctrl.destruir(), { once: true });
+  }
+</script>

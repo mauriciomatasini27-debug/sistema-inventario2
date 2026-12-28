@@ -1,0 +1,132 @@
+---
+import "../../styles/panel-primitivas.css";
+import Icono from "./Icono.astro";
+import TiraPills, { type PillFiltroItem } from "./TiraPills.astro";
+
+interface Props {
+  id: string;
+  inputId?: string;
+  placeholder?: string;
+  etiquetaBusqueda?: string;
+  valorInicial?: string;
+  mostrarEscaner?: boolean;
+  etiquetaEscaner?: string;
+  pills?: PillFiltroItem[];
+  etiquetaPills?: string;
+  valorPillActivo?: string;
+  contadorTexto?: string;
+  contadorId?: string;
+  clase?: string;
+}
+
+const {
+  id,
+  inputId = `${id}-input`,
+  placeholder = "Buscar por nombre o código",
+  etiquetaBusqueda = "Buscar",
+  valorInicial = "",
+  mostrarEscaner = false,
+  etiquetaEscaner = "Escanear código de barras",
+  pills = [],
+  etiquetaPills = "Filtros",
+  valorPillActivo,
+  contadorTexto,
+  contadorId,
+  clase,
+} = Astro.props;
+
+const tieneAccion = Astro.slots.has("accion");
+const tienePie = pills.length > 0 || contadorTexto !== undefined || Boolean(contadorId);
+---
+
+<div
+  id={id}
+  class:list={["barra-busqueda-filtros", clase]}
+  role="search"
+  aria-label={etiquetaBusqueda}
+  data-barra-busqueda
+>
+  <div class="barra-busqueda-fila">
+    <div class:list={["barra-busqueda-campo", { "barra-busqueda-campo--con-escaner": mostrarEscaner }]}>
+      <span class="barra-busqueda-icono" aria-hidden="true">
+        <Icono nombre="magnifying-glass" tamano={18} />
+      </span>
+      <input
+        id={inputId}
+        type="search"
+        class="barra-busqueda-input"
+        placeholder={placeholder}
+        aria-label={etiquetaBusqueda}
+        value={valorInicial}
+        autocomplete="off"
+        enterkeyhint="search"
+        data-busqueda-input
+      />
+      <div class="barra-busqueda-acciones-input">
+        <button
+          type="button"
+          class="barra-busqueda-btn"
+          data-busqueda-limpiar
+          aria-label="Limpiar búsqueda"
+          hidden={valorInicial.length === 0}
+        >
+          <Icono nombre="x" tamano={18} />
+        </button>
+        {
+          mostrarEscaner && (
+            <button
+              type="button"
+              class="barra-busqueda-btn"
+              data-busqueda-escanear
+              aria-label={etiquetaEscaner}
+            >
+              <Icono nombre="barcode" tamano={20} />
+            </button>
+          )
+        }
+      </div>
+    </div>
+    {tieneAccion && <slot name="accion" />}
+  </div>
+  {
+    tienePie && (
+      <div class="barra-busqueda-pie">
+        {
+          pills.length > 0 && (
+            <TiraPills
+              id={`${id}-pills`}
+              etiquetaAria={etiquetaPills}
+              items={pills}
+              {...(valorPillActivo !== undefined ? { valorActivo: valorPillActivo } : {})}
+            />
+          )
+        }
+        {
+          (contadorTexto !== undefined || contadorId) && (
+            <span
+              id={contadorId}
+              class="barra-busqueda-contador"
+              data-busqueda-contador
+              role="status"
+              aria-live="polite"
+            >
+              {contadorTexto ?? ""}
+            </span>
+          )
+        }
+      </div>
+    )
+  }
+</div>
+
+<script>
+  import { conectarBarraBusqueda } from "../../lib/barra-busqueda.js";
+
+  const barras = document.querySelectorAll<HTMLElement>("[data-barra-busqueda]");
+  for (const barra of barras) {
+    if (barra.dataset.busquedaConectada === "1") continue;
+    barra.dataset.busquedaConectada = "1";
+    const ctrl = conectarBarraBusqueda(barra);
+    window.addEventListener("pagehide", () => ctrl.destruir(), { once: true });
+  }
+</script>
