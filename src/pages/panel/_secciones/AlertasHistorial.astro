@@ -1,32 +1,59 @@
 ---
 import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
   <section class="card hist-card">
     <h2>Alertas enviadas</h2>
     <p class="hist-ayuda">Avisos de stock bajo enviados por WhatsApp o email. Podés armar un borrador de pedido desde cada alerta.</p>
-    <div class="tabla-scroll" id="hist-tabla-wrap" hidden>
-      <table class="hist-tabla">
-        <thead>
-          <tr>
-            <th scope="col">Fecha</th>
-            <th scope="col">Producto</th>
-            <th scope="col" class="num">Stock</th>
-            <th scope="col" class="num">Mínimo</th>
-            <th scope="col">Urgente</th>
-            <th scope="col">Canal</th>
-            <th scope="col">Estado</th>
-            <th scope="col"><span class="sr-only">Acción</span></th>
-          </tr>
-        </thead>
-        <tbody id="hist-body"></tbody>
-      </table>
-    </div>
+    <BarraBusquedaFiltros
+      id="hist-barra-filtros"
+      inputId="hist-filtro-q"
+      placeholder="Filtrar por producto o código"
+      etiquetaBusqueda="Filtrar historial de alertas"
+      pills={[
+        { valor: "todas", etiqueta: "Todas", activa: true },
+        { valor: "urgentes", etiqueta: "Urgentes" },
+        { valor: "whatsapp", etiqueta: "WhatsApp" },
+        { valor: "email", etiqueta: "Email" },
+      ]}
+      valorPillActivo="todas"
+      contadorId="hist-contador"
+    />
+    <MarcoListaAcotada id="hist-marco" sinBorde etiquetaAria="Historial de alertas enviadas">
+      <div class="tabla-scroll" id="hist-tabla-wrap" hidden>
+        <table class="hist-tabla">
+          <thead>
+            <tr>
+              <th scope="col">Fecha</th>
+              <th scope="col">Producto</th>
+              <th scope="col" class="num">Stock</th>
+              <th scope="col" class="num">Mínimo</th>
+              <th scope="col">Urgente</th>
+              <th scope="col">Canal</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="sr-only">Acción</span></th>
+            </tr>
+          </thead>
+          <tbody id="hist-body"></tbody>
+        </table>
+      </div>
+    </MarcoListaAcotada>
     <div class="estado hist-estado" id="estado-hist" role="status" aria-live="polite">Cargando…</div>
   </section>
 
   <style is:global>
     .hist-card { margin-top: 1rem; }
+    #hist-marco {
+      --marco-lista-alto: min(440px, 52dvh);
+      height: auto;
+      min-height: 0;
+      max-height: var(--marco-lista-alto);
+    }
+    #hist-marco:has(> [hidden]) {
+      display: none;
+    }
     .hist-ayuda { margin: 0 0 12px; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; max-width: 60ch; }
     .hist-card .tabla-scroll {
       overflow-x: auto;
@@ -123,24 +150,37 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
   const tablaWrap = document.getElementById("hist-tabla-wrap");
   const body = document.getElementById("hist-body");
   const estado = document.getElementById("estado-hist");
+  let alertasCargadas: Fila[] = [];
+  let filtroHistTexto = "";
+  let filtroHistModo = "todas";
 
-  async function cargar(): Promise<void> {
+  function pintarHistorial(): void {
     if (!body || !estado || !tablaWrap) return;
-    tablaWrap.hidden = true;
-    try {
-      const r = await fetch("/api/alertas/historial", { credentials: "same-origin" });
-      const j = (await r.json()) as { alertas?: Fila[]; error?: string };
-      if (!r.ok) {
-        estado.textContent = j.error ?? "No se pudo cargar el historial.";
-        return;
-      }
-      const filas = j.alertas ?? [];
-      if (filas.length === 0) {
-        body.replaceChildren();
-        estado.textContent = "Todavía no salió ninguna alerta.";
-        return;
-      }
-      body.replaceChildren(...filas.map((f) => {
+    const q = filtroHistTexto.trim().toLowerCase();
+    const filas = alertasCargadas.filter((f) => {
+      if (filtroHistModo === "urgentes" && !f.urgente) return false;
+      if (filtroHistModo === "whatsapp" && textoCanal(f.canal) !== "WhatsApp") return false;
+      if (filtroHistModo === "email" && textoCanal(f.canal) !== "Email") return false;
+      if (!q) return true;
+      return f.nombre.toLowerCase().includes(q) || f.sku.toLowerCase().includes(q);
+    });
+    const contador = document.getElementById("hist-contador");
+    if (contador) {
+      contador.textContent =
+        q || filtroHistModo !== "todas"
+          ? `${filas.length} de ${alertasCargadas.length}`
+          : String(alertasCargadas.length);
+    }
+    if (filas.length === 0) {
+      body.replaceChildren();
+      tablaWrap.hidden = true;
+      estado.textContent =
+        alertasCargadas.length === 0
+          ? "Todavía no salió ninguna alerta."
+          : "Ninguna alerta coincide con ese filtro.";
+      return;
+    }
+    body.replaceChildren(...filas.map((f) => {
         const tr = document.createElement("tr");
 
         const tdFecha = document.createElement("td");
@@ -235,13 +275,51 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 
         tr.append(tdFecha, tdProd, tdStock, tdUmbral, tdUrgente, tdCanal, tdEstado, tdAcc);
         return tr;
-      }));
-      tablaWrap.hidden = false;
-      estado.textContent = "";
+    }));
+    tablaWrap.hidden = false;
+    estado.textContent = "";
+  }
+
+  async function cargar(): Promise<void> {
+    if (!body || !estado || !tablaWrap) return;
+    tablaWrap.hidden = true;
+    try {
+      const r = await fetch("/api/alertas/historial", { credentials: "same-origin" });
+      const j = (await r.json()) as { alertas?: Fila[]; error?: string };
+      if (!r.ok) {
+        estado.textContent = j.error ?? "No se pudo cargar el historial.";
+        return;
+      }
+      alertasCargadas = j.alertas ?? [];
+      pintarHistorial();
     } catch (e) {
       console.warn("[historial] no se pudo cargar", e);
       estado.textContent = "No se pudo cargar el historial.";
     }
   }
+
+  const acHist = new AbortController();
+  const barraHist = document.getElementById("hist-barra-filtros");
+  barraHist?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      filtroHistTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      pintarHistorial();
+    },
+    { signal: acHist.signal },
+  );
+  barraHist?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      filtroHistModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todas";
+      pintarHistorial();
+    },
+    { signal: acHist.signal },
+  );
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acHist.abort();
+  });
+
   void cargar();
 </script>

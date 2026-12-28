@@ -1,16 +1,25 @@
 ---
 import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
   <section class="card dest-card">
     <h2>Destinatarios de alertas</h2>
     <p class="dest-ayuda">Elegí por qué canal y a qué hora recibís los avisos de stock bajo.</p>
-    <div id="dest-lista" class="dest-lista"></div>
+    <MarcoListaAcotada id="dest-marco" sinBorde etiquetaAria="Destinatarios de alertas">
+      <div id="dest-lista" class="dest-lista"></div>
+    </MarcoListaAcotada>
     <div class="estado dest-estado" id="dest-estado" role="status">Cargando…</div>
   </section>
 
   <style is:global>
     .dest-card { margin-top: 1rem; }
+    #dest-marco {
+      --marco-lista-alto: min(420px, 52dvh);
+      height: auto;
+      min-height: 0;
+      max-height: var(--marco-lista-alto);
+    }
     .dest-ayuda { margin: 0 0 12px; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; }
     .dest-lista { display: grid; gap: 0; }
     .dest-fila { padding: 14px 0; border-bottom: 1px solid var(--tema-linea); }

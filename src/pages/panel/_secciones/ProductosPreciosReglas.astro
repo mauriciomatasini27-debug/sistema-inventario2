@@ -6,7 +6,9 @@ import { conTenant } from "../../../lib/tenant-mode.js";
 import { leerPriceSettings } from "../../../lib/repos/precios.js";
 import { SETTINGS_DEFECTO } from "../../../modules/pricing/precios.js";
 import { PASOS_PERMITIDOS } from "../../../modules/pricing/redondeo.js";
+import BarraKpiInteractiva from "../../../components/ui/BarraKpiInteractiva.astro";
 import HojaModal from "../../../components/ui/HojaModal.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 
 // PRECIOS-01-T2 [rol]: esconder la entrada de Más no alcanza; el Empleado que escribe la URL recibe 403 y no ve el formulario.
 
@@ -134,15 +136,27 @@ const comisionesPct = settings.comisionesBp / 100;
     </div>
     <p class="estado" id="estado-recalculo" role="status"></p>
     <HojaModal id="hoja-recalculo" detent="large" titulo="Vista previa del recálculo">
-    <div id="recalcular-resultado">
-      <div class="tabla-scroll">
-        <table>
-          <thead>
-            <tr><th>Producto</th><th>Actual</th><th>Sugerido</th><th>Modo</th></tr>
-          </thead>
-          <tbody id="recalcular-filas"></tbody>
-        </table>
-      </div>
+    <div id="recalcular-resultado" class="recalculo-resultado">
+      <BarraKpiInteractiva
+        id="recalculo-kpis"
+        etiquetaAria="Filtrar vista previa del recálculo"
+        valorActivo="todos"
+        items={[
+          { valor: "todos", etiqueta: "Todos", cifra: "0", cifraId: "recalculo-kpi-todos", activo: true },
+          { valor: "incluidos", etiqueta: "Se recalculan", cifra: "0", cifraId: "recalculo-kpi-incluidos", tono: "ok" },
+          { valor: "omitidos", etiqueta: "Manuales", cifra: "0", cifraId: "recalculo-kpi-omitidos", tono: "aviso" },
+        ]}
+      />
+      <MarcoListaAcotada id="recalculo-marco" sinBorde etiquetaAria="Detalle de productos a recalcular">
+        <div class="tabla-scroll">
+          <table>
+            <thead>
+              <tr><th>Producto</th><th>Actual</th><th>Sugerido</th><th>Modo</th></tr>
+            </thead>
+            <tbody id="recalcular-filas"></tbody>
+          </table>
+        </div>
+      </MarcoListaAcotada>
       <p class="estado" id="recalcular-resumen" role="status"></p>
       <button type="button" id="recalcular-aplicar">Aplicar recálculo</button>
     </div>
@@ -220,13 +234,20 @@ const comisionesPct = settings.comisionesBp / 100;
   .resultado b { font-size: 26px; font-variant-numeric: tabular-nums; }
   .ayuda { color: var(--tema-texto-suave); font-size: 13px; }
   .recalculo-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .recalculo-resultado { display: flex; flex-direction: column; gap: 12px; }
+  #recalculo-marco {
+    --marco-lista-alto: min(360px, 46dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
   .tabla-scroll { overflow-x: auto; max-width: 100%; }
   .tnum { font-variant-numeric: tabular-nums; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th,
-  td { padding: 8px; border-bottom: 1px solid var(--tema-linea); text-align: left; }
-  td.tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .chip {
+  #recalcular-filas :global(td) { padding: 8px; border-bottom: 1px solid var(--tema-linea); text-align: left; }
+  #recalcular-filas :global(td.tnum) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #recalcular-filas :global(.chip) {
     display: inline-block;
     padding: 2px 8px;
     border-radius: 999px;
@@ -235,8 +256,8 @@ const comisionesPct = settings.comisionesBp / 100;
     font-size: 11px;
     font-weight: 700;
   }
-  .chip.manual { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
-  .sku { display: block; color: var(--tema-texto-suave); font-size: 11px; }
+  #recalcular-filas :global(.chip.manual) { background: var(--estado-aviso-tint); color: var(--estado-aviso); }
+  #recalcular-filas :global(.sku) { display: block; color: var(--tema-texto-suave); font-size: 11px; }
   .estado { margin: 0; color: var(--tema-texto-suave); font-size: 13px; }
   [hidden] { display: none !important; }
 </style>
@@ -266,6 +287,8 @@ const comisionesPct = settings.comisionesBp / 100;
   const markup = $("config-markup");
   const topeSuba = $("config-tope-suba");
   const topeBaja = $("config-tope-baja");
+  const impuestos = $("config-impuestos");
+  const comisiones = $("config-comisiones");
   const motivo = $("config-motivo");
   const guardar = $("config-guardar");
   const avisoOffline = document.getElementById("aviso-offline");
@@ -280,6 +303,7 @@ const comisionesPct = settings.comisionesBp / 100;
   const filas = document.getElementById("recalcular-filas");
   const resumen = document.getElementById("recalcular-resumen");
   let previa: LineaRecalculo[] = [];
+  let filtroRecalculo = "todos";
   let hayCambios = false;
   let previaPendiente = false;
   const hojaRecalculo = conectarHojaModal(document.getElementById("hoja-recalculo") as HTMLDialogElement);
@@ -331,6 +355,8 @@ const comisionesPct = settings.comisionesBp / 100;
     if (markup) markup.disabled = offline;
     if (topeSuba) topeSuba.disabled = offline;
     if (topeBaja) topeBaja.disabled = offline;
+    if (impuestos) impuestos.disabled = offline;
+    if (comisiones) comisiones.disabled = offline;
     if (motivo) motivo.disabled = offline;
     radiosPaso().forEach((r) => {
       r.disabled = offline;
@@ -346,11 +372,31 @@ const comisionesPct = settings.comisionesBp / 100;
       return {};
     });
 
-  const pintarPrevia = (lineas: LineaRecalculo[], incluidos: number, omitidos: number) => {
-    previa = lineas;
+  const sincronizarKpiRecalculo = (valor: string) => {
+    const botones = document.querySelectorAll<HTMLButtonElement>("#recalculo-kpis button[data-kpi-valor]");
+    for (const btn of botones) {
+      btn.setAttribute("aria-pressed", btn.dataset.kpiValor === valor ? "true" : "false");
+    }
+  };
+
+  const renderFilasPrevia = () => {
     if (!filas) return;
     filas.replaceChildren();
-    for (const linea of lineas) {
+    const filtradas = previa.filter((linea) => {
+      if (filtroRecalculo === "incluidos") return linea.incluido;
+      if (filtroRecalculo === "omitidos") return !linea.incluido;
+      return true;
+    });
+    if (filtradas.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.textContent = "No hay productos con ese filtro.";
+      tr.append(td);
+      filas.append(tr);
+      return;
+    }
+    for (const linea of filtradas) {
       const tr = document.createElement("tr");
       const producto = document.createElement("td");
       producto.textContent = linea.nombre;
@@ -383,6 +429,19 @@ const comisionesPct = settings.comisionesBp / 100;
       tr.append(producto, actual, sugerido, modo);
       filas.append(tr);
     }
+  };
+
+  const pintarPrevia = (lineas: LineaRecalculo[], incluidos: number, omitidos: number) => {
+    previa = lineas;
+    filtroRecalculo = "todos";
+    sincronizarKpiRecalculo("todos");
+    const kpiTodos = document.getElementById("recalculo-kpi-todos");
+    const kpiInc = document.getElementById("recalculo-kpi-incluidos");
+    const kpiOm = document.getElementById("recalculo-kpi-omitidos");
+    if (kpiTodos) kpiTodos.textContent = String(lineas.length);
+    if (kpiInc) kpiInc.textContent = String(incluidos);
+    if (kpiOm) kpiOm.textContent = String(omitidos);
+    renderFilasPrevia();
     if (resultado) resultado.hidden = false;
     hojaRecalculo.abrir();
     estado(
@@ -390,9 +449,14 @@ const comisionesPct = settings.comisionesBp / 100;
       incluidos +
         " producto(s) se recalculan y " +
         omitidos +
-        " manual(es) quedan omitidos. Nada cambió todavía.",
+        " manual(es) quedan omitidos. Al aplicar se actualizan los " +
+        incluidos +
+        " incluidos.",
     );
-    if (aplicarBtn) aplicarBtn.hidden = incluidos === 0;
+    if (aplicarBtn) {
+      aplicarBtn.hidden = incluidos === 0;
+      aplicarBtn.textContent = "Aplicar recálculo (" + incluidos + ")";
+    }
   };
 
   const verImpacto = async () => {
@@ -563,8 +627,23 @@ const comisionesPct = settings.comisionesBp / 100;
     }
   });
 
-  window.addEventListener("online", aplicarModoOffline);
-  window.addEventListener("offline", aplicarModoOffline);
+  const acReglas = new AbortController();
+  document.getElementById("recalculo-kpis")?.addEventListener(
+    "kpi:seleccion",
+    (ev) => {
+      const detalle = (ev as CustomEvent<{ valor?: string }>).detail;
+      filtroRecalculo = detalle?.valor || "todos";
+      renderFilasPrevia();
+    },
+    { signal: acReglas.signal },
+  );
+  window.addEventListener("online", aplicarModoOffline, { signal: acReglas.signal });
+  window.addEventListener("offline", aplicarModoOffline, { signal: acReglas.signal });
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acReglas.abort();
+    hojaRecalculo.destruir();
+  });
   aplicarModoOffline();
   calcularEjemplo();
 </script>

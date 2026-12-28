@@ -1,5 +1,7 @@
 ---
 import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
 import { resolverRolEfectivo } from "../../../lib/control.js";
 import { rolParaNav } from "../../../lib/panel-modulos.js";
@@ -19,6 +21,18 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
   <div class="grid dos" data-tenant={tenantId}>
     <section class="card" data-harness={harness}>
       <h2>Precios vigentes</h2>
+      <BarraBusquedaFiltros
+        id="precios-barra-filtros"
+        inputId="precios-filtro-q"
+        placeholder="Filtrar por nombre o código"
+        etiquetaBusqueda="Filtrar precios vigentes"
+        pills={[
+          { valor: "todos", etiqueta: "Todos", activa: true },
+          { valor: "alerta", etiqueta: "Margen ≤ 0" },
+        ]}
+        valorPillActivo="todos"
+        contadorId="precios-contador"
+      />
       <TablaCatalogo client:visible columnas="precios" etiqueta="Precios vigentes" rol={nav.rol} />
       <div class="alerta-margen-neto" id="alerta-margen-neto" role="alert" hidden></div>
       <div class="estado" id="estado-precios" role="status">Cargando…</div>
@@ -55,22 +69,24 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
       <div class="estado tnum" id="rec-resumen-carga" role="status">Cargando recomendaciones…</div>
       <div class="estado tnum" id="rec-estado-accion" role="status" hidden></div>
       <ul class="rec-advertencias" id="rec-advertencias" hidden></ul>
-      <div class="rec-tabla-wrap">
-        <table class="rec-tabla" aria-label="Precios recomendados con y sin retiro">
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th>Vigente</th>
-              <th>Sugerido sin retiro</th>
-              <th>Sugerido con retiro</th>
-              <th>Carga sobre precio</th>
-              <th>Confianza</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="rec-tbody"></tbody>
-        </table>
-      </div>
+      <MarcoListaAcotada id="rec-marco" sinBorde etiquetaAria="Precios recomendados">
+        <div class="rec-tabla-wrap">
+          <table class="rec-tabla" aria-label="Precios recomendados con y sin retiro">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Vigente</th>
+                <th>Sugerido sin retiro</th>
+                <th>Sugerido con retiro</th>
+                <th>Carga sobre precio</th>
+                <th>Confianza</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="rec-tbody"></tbody>
+          </table>
+        </div>
+      </MarcoListaAcotada>
     </section>
   )}
 
@@ -91,18 +107,25 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
     margin-top: 10px;
     padding: 10px 12px;
     border-radius: 8px;
-    background: var(--alerta-bg, #fef2f2);
-    color: var(--alerta-fg, #991b1b);
+    background: var(--estado-peligro-tint);
+    color: var(--estado-peligro);
     font-size: 13px;
     font-weight: 500;
   }
-  .aviso-manual { margin: 0 0 8px; font-size: 13px; color: var(--texto-sec, #475569); }
-  .rec-advertencias { margin: 8px 0; padding-left: 18px; font-size: 13px; color: var(--aviso-fg, #92400e); }
+  .aviso-manual { margin: 0 0 8px; font-size: 13px; color: var(--tema-texto-suave); }
+  .rec-advertencias { margin: 8px 0; padding-left: 18px; font-size: 13px; color: var(--estado-aviso); }
+  #rec-marco {
+    --marco-lista-alto: min(380px, 48dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
   .rec-tabla-wrap { overflow-x: auto; margin-top: 10px; }
   .rec-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .rec-tabla th, .rec-tabla td { padding: 8px; text-align: left; border-bottom: 1px solid var(--borde, #e2e8f0); }
-  .rec-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
-  .rec-aplicar { min-height: 44px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  .rec-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--tema-superficie); }
+  .rec-tabla th, .rec-tabla td { padding: 8px; text-align: left; border-bottom: 1px solid var(--tema-linea); }
+  #rec-tbody :global(.rec-acciones) { display: flex; flex-wrap: wrap; gap: 6px; }
+  #rec-tbody :global(.rec-aplicar) { min-height: 44px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
 </style>
 
 <script>
@@ -116,14 +139,47 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
 
   const $ = (id) => document.getElementById(id);
   let vigentes = [];
+  let filtroPreciosTexto = "";
+  let filtroPreciosModo = "todos";
   // P1-40 [plataforma]: guarda el último preview listo para POST /api/prices/adjustments.
   let pendienteAjuste = null;
   const tenantId = document.querySelector("[data-tenant]")?.dataset.tenant ?? "";
 
+  const aplicarFiltroPrecios = () => {
+    const q = filtroPreciosTexto.trim().toLowerCase();
+    const filtrados = vigentes.filter((p) => {
+      if (filtroPreciosModo === "alerta") {
+        const alerta = p.alerta_margen_neto === true || (typeof p.margen_neto_bp === "number" && p.margen_neto_bp <= 0);
+        if (!alerta) return false;
+      }
+      if (!q) return true;
+      const nombre = String(p.nombre ?? "").toLowerCase();
+      const sku = String(p.sku ?? "").toLowerCase();
+      const codigo = String(p.codigo ?? "").toLowerCase();
+      return nombre.includes(q) || sku.includes(q) || codigo.includes(q);
+    });
+    publicarCatalogo(filtrados);
+    const contador = $("precios-contador");
+    if (contador) {
+      contador.textContent =
+        q || filtroPreciosModo !== "todos"
+          ? `${filtrados.length} de ${vigentes.length}`
+          : String(vigentes.length);
+    }
+    const estadoEl = $("estado-precios");
+    if (estadoEl && vigentes.length > 0) {
+      estadoEl.textContent =
+        filtrados.length === 0
+          ? "Ningún producto coincide con ese filtro."
+          : mensaje(derivarEstado({ cargando: false, error: false, items: vigentes.length }), "Todavía no hay productos cargados.");
+    }
+  };
+
   const pintarCatalogo = (items) => {
     vigentes = items;
-    publicarCatalogo(items);
+    aplicarFiltroPrecios();
     const select = $("preview-sku");
+    const previoSku = select.value;
     select.textContent = "";
     items.forEach((p) => {
       const option = document.createElement("option");
@@ -131,6 +187,9 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
       option.textContent = p.sku + " · " + p.nombre;
       select.appendChild(option);
     });
+    if (previoSku && items.some((p) => p.sku === previoSku)) {
+      select.value = previoSku;
+    }
     const conAlerta = items.filter(
       (p) => p.alerta_margen_neto === true || (typeof p.margen_neto_bp === "number" && p.margen_neto_bp <= 0),
     );
@@ -450,6 +509,29 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
       if (resumenEl) resumenEl.textContent = "No se pudieron cargar las recomendaciones.";
     }
   };
+
+  const acPrecios = new AbortController();
+  const barraPrecios = $("precios-barra-filtros");
+  barraPrecios?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      filtroPreciosTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      aplicarFiltroPrecios();
+    },
+    { signal: acPrecios.signal },
+  );
+  barraPrecios?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      filtroPreciosModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      aplicarFiltroPrecios();
+    },
+    { signal: acPrecios.signal },
+  );
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acPrecios.abort();
+  });
 
   cargarPrecios();
   void cargarRecomendaciones();

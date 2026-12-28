@@ -1,5 +1,7 @@
 ---
 import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 // P1-45: desde umbrales el dueño abre el historial sin tipear la URL.
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
@@ -23,12 +25,27 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 
   <section class="card">
     <h2>Productos</h2>
-    <div class="umb-scroll">
-      <table class="umb-tabla">
-        <thead><tr><th>SKU</th><th>Producto</th><th>Stock mínimo</th><th>A reponer</th></tr></thead>
-        <tbody id="umb-body"></tbody>
-      </table>
-    </div>
+    <BarraBusquedaFiltros
+      id="umb-barra-filtros"
+      inputId="umb-filtro-q"
+      placeholder="Filtrar por nombre, código o categoría"
+      etiquetaBusqueda="Filtrar productos en umbrales"
+      pills={[
+        { valor: "todos", etiqueta: "Todos", activa: true },
+        { valor: "con_minimo", etiqueta: "Con mínimo" },
+        { valor: "sin_minimo", etiqueta: "Sin mínimo" },
+      ]}
+      valorPillActivo="todos"
+      contadorId="umb-contador"
+    />
+    <MarcoListaAcotada id="umb-marco" sinBorde etiquetaAria="Tabla de umbrales de stock">
+      <div class="umb-scroll">
+        <table class="umb-tabla">
+          <thead><tr><th>SKU</th><th>Producto</th><th>Stock mínimo</th><th>A reponer</th></tr></thead>
+          <tbody id="umb-body"></tbody>
+        </table>
+      </div>
+    </MarcoListaAcotada>
     <div class="umb-acciones">
       <button id="umb-guardar" type="button">Guardar cambios</button>
     </div>
@@ -61,6 +78,12 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
       }
     }
     .umb-masivo-fila input, .umb-masivo-fila select, .umb-masivo-fila button, .umb-acciones button { min-height: 44px; }
+    #umb-marco {
+      --marco-lista-alto: min(440px, 52dvh);
+      height: auto;
+      min-height: 0;
+      max-height: var(--marco-lista-alto);
+    }
     .umb-scroll { overflow-x: auto; max-width: 100%; }
     .umb-tabla th { white-space: nowrap; }
     .umb-tabla td { vertical-align: top; }
@@ -148,6 +171,8 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
   let borradores = new Map<string, BorradorUmbral>();
   let sugerencias = new Map<string, number | null>();
   let deshacerPendiente: CambioUmbral[] | null = null;
+  let filtroUmbTexto = "";
+  let filtroUmbModo = "todos";
 
   const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
   const filaDe = (sku: string): HTMLElement | null =>
@@ -232,10 +257,34 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     return td;
   };
 
+  const productosVisibles = (): FilaUmbral[] => {
+    const q = filtroUmbTexto.trim().toLowerCase();
+    return productos.filter((p) => {
+      const b = borradores.get(p.sku);
+      const tieneMin = b ? b.min.trim() !== "" : p.minStock !== null;
+      if (filtroUmbModo === "con_minimo" && !tieneMin) return false;
+      if (filtroUmbModo === "sin_minimo" && tieneMin) return false;
+      if (!q) return true;
+      return (
+        p.nombre.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.sector.toLowerCase().includes(q)
+      );
+    });
+  };
+
   const renderTabla = (): void => {
     const tb = $("umb-body");
     tb.textContent = "";
-    for (const p of productos) {
+    const visibles = productosVisibles();
+    const contador = document.getElementById("umb-contador");
+    if (contador) {
+      contador.textContent =
+        filtroUmbTexto.trim() || filtroUmbModo !== "todos"
+          ? `${visibles.length} de ${productos.length}`
+          : String(productos.length);
+    }
+    for (const p of visibles) {
       const tr = document.createElement("tr");
       tr.dataset.sku = p.sku;
       const tdSku = document.createElement("td");
@@ -335,10 +384,25 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     toast("Umbrales restaurados");
   };
 
+  const limpiarFiltrosUmbrales = (): void => {
+    filtroUmbTexto = "";
+    filtroUmbModo = "todos";
+    const input = document.getElementById("umb-filtro-q") as HTMLInputElement | null;
+    if (input) input.value = "";
+    const pills = document.querySelectorAll<HTMLButtonElement>("#umb-barra-filtros button[data-pill-valor]");
+    for (const pill of pills) {
+      pill.setAttribute("aria-pressed", pill.dataset.pillValor === "todos" ? "true" : "false");
+    }
+    renderTabla();
+    pintarSugerencias();
+  };
+
   const guardar = async (): Promise<void> => {
     limpiarErrores();
     const { errores, cambios } = analizarGuardado(productos, borradores);
     if (errores.size > 0) {
+      const hayOculto = Array.from(errores.keys()).some((sku) => !filaDe(sku));
+      if (hayOculto) limpiarFiltrosUmbrales();
       mostrarErrores(errores);
       setEstado("Revisá los valores marcados.");
       return;
@@ -456,6 +520,31 @@ import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
     bloquearMasivo(false);
     void cargarRotacion();
   };
+
+  const acUmbrales = new AbortController();
+  const barraUmb = document.getElementById("umb-barra-filtros");
+  barraUmb?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      filtroUmbTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      renderTabla();
+      pintarSugerencias();
+    },
+    { signal: acUmbrales.signal },
+  );
+  barraUmb?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      filtroUmbModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      renderTabla();
+      pintarSugerencias();
+    },
+    { signal: acUmbrales.signal },
+  );
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acUmbrales.abort();
+  });
 
   $("umb-guardar").addEventListener("click", () => void guardar());
   $("umb-aplicar").addEventListener("click", () => void aplicarSector());

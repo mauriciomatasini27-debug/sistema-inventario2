@@ -1,4 +1,6 @@
 ---
+import BarraKpiInteractiva from "../../../components/ui/BarraKpiInteractiva.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 ---
   <section class="card imp-card">
     <div class="imp-cabecera">
@@ -28,10 +30,23 @@
     <div id="resumen-importar" class="imp-preview" hidden>
       <h3>Vista previa</h3>
       <p class="imp-aviso imp-aviso--aviso" id="advertencia-importar" hidden></p>
-      <ul class="imp-kpis tnum" id="contadores-importar"></ul>
+      <BarraKpiInteractiva
+        id="contadores-importar"
+        etiquetaAria="Resumen de filas a importar"
+        valorActivo="todas"
+        items={[
+          { valor: "todas", etiqueta: "Filas leídas", cifra: "0", cifraId: "imp-kpi-total", activo: true },
+          { valor: "validas", etiqueta: "Válidas", cifra: "0", cifraId: "imp-kpi-validas" },
+          { valor: "nueva", etiqueta: "Nuevas", cifra: "0", cifraId: "imp-kpi-nuevas", tono: "ok" },
+          { valor: "existente", etiqueta: "Existentes", cifra: "0", cifraId: "imp-kpi-existentes", tono: "pendiente" },
+          { valor: "error", etiqueta: "Con error", cifra: "0", cifraId: "imp-kpi-error", tono: "peligro" },
+        ]}
+      />
     </div>
 
-    <div id="tabla-importar" class="tabla-scroll" hidden></div>
+    <MarcoListaAcotada id="importar-marco" sinBorde etiquetaAria="Vista previa de filas a importar">
+      <div id="tabla-importar" class="tabla-scroll" hidden></div>
+    </MarcoListaAcotada>
 
     <div class="imp-acciones-pie">
       <button id="confirmar-importar" type="button" hidden disabled>Confirmar y aplicar</button>
@@ -175,54 +190,14 @@
     color: var(--estado-peligro);
     border-inline-start: 3px solid var(--estado-peligro);
   }
-  .imp-kpis {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-    gap: 8px;
-    list-style: none;
-    margin: 12px 0 0;
-    padding: 0;
+  #importar-marco {
+    --marco-lista-alto: min(420px, 50dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
   }
-  .imp-kpis :global(.imp-kpi) {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 10px 12px;
-    border: 1px solid var(--tema-linea);
-    border-radius: 10px;
-    background: var(--tema-fondo);
-  }
-  .imp-kpis :global(.imp-kpi--ok) {
-    border-color: color-mix(in srgb, var(--estado-ok) 35%, var(--tema-linea));
-  }
-  .imp-kpis :global(.imp-kpi--pendiente) {
-    border-color: color-mix(in srgb, var(--estado-pendiente) 35%, var(--tema-linea));
-  }
-  .imp-kpis :global(.imp-kpi--peligro) {
-    background: var(--estado-peligro-tint);
-    border-color: color-mix(in srgb, var(--estado-peligro) 40%, var(--tema-linea));
-  }
-  .imp-kpis :global(.imp-kpi-etiqueta) {
-    font-size: 12px;
-    color: var(--tema-texto-suave);
-  }
-  .imp-kpis :global(.imp-kpi--peligro .imp-kpi-etiqueta) {
-    color: var(--estado-peligro);
-  }
-  .imp-kpis :global(.imp-kpi-valor) {
-    font-size: 18px;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--tema-texto);
-  }
-  .imp-kpis :global(.imp-kpi--ok .imp-kpi-valor) {
-    color: var(--estado-ok);
-  }
-  .imp-kpis :global(.imp-kpi--pendiente .imp-kpi-valor) {
-    color: var(--estado-pendiente);
-  }
-  .imp-kpis :global(.imp-kpi--peligro .imp-kpi-valor) {
-    color: var(--estado-peligro);
+  #importar-marco:has(> [hidden]) {
+    display: none;
   }
   .tabla-scroll {
     overflow-x: auto;
@@ -381,6 +356,8 @@
 
   let archivoActual: File | null = null;
   let shaActual: string | null = null;
+  let filasPreviewActuales: FilaPreview[] = [];
+  let filtroImportar = "todas";
   // P10-24 [plataforma]: la key nace en la vista previa y sobrevive reintentos porque una confirmación fallida pudo aplicarse.
   let keyPendiente: string | null = null;
 
@@ -409,36 +386,46 @@
     el.className = tono === "neutro" ? "estado" : `imp-aviso imp-aviso--${tono}`;
   };
 
+  const sincronizarKpiImportar = (valor: string) => {
+    const botones = document.querySelectorAll<HTMLButtonElement>("#contadores-importar button[data-kpi-valor]");
+    for (const btn of botones) {
+      btn.setAttribute("aria-pressed", btn.dataset.kpiValor === valor ? "true" : "false");
+    }
+  };
+
   const limpiarPreview = () => {
     $("resumen-importar").hidden = true;
     $("tabla-importar").hidden = true;
-    $("contadores-importar").textContent = "";
     $("tabla-importar").textContent = "";
+    filasPreviewActuales = [];
+    filtroImportar = "todas";
+    sincronizarKpiImportar("todas");
     previewBoton.classList.remove("btn-secundario");
   };
 
   const pintarContadores = (resumen: Resumen) => {
-    const lista = $("contadores-importar");
-    lista.textContent = "";
-    const kpis: Array<{ etiqueta: string; valor: number; tono?: "ok" | "pendiente" | "peligro" }> = [
-      { etiqueta: "Filas leídas", valor: resumen.total },
-      { etiqueta: "Válidas", valor: resumen.validas },
-      { etiqueta: "Nuevas", valor: resumen.nuevas, tono: resumen.nuevas > 0 ? "ok" : undefined },
-      { etiqueta: "Existentes", valor: resumen.existentes, tono: resumen.existentes > 0 ? "pendiente" : undefined },
-      { etiqueta: "Con error", valor: resumen.con_error, tono: resumen.con_error > 0 ? "peligro" : undefined },
-    ];
-    kpis.forEach(({ etiqueta, valor, tono }) => {
-      const li = document.createElement("li");
-      li.className = tono ? `imp-kpi imp-kpi--${tono}` : "imp-kpi";
-      const span = document.createElement("span");
-      span.className = "imp-kpi-etiqueta";
-      span.textContent = etiqueta;
-      const strong = document.createElement("strong");
-      strong.className = "imp-kpi-valor tnum";
-      strong.textContent = String(valor);
-      li.append(span, strong);
-      lista.appendChild(li);
+    const valores: Record<string, number> = {
+      "imp-kpi-total": resumen.total,
+      "imp-kpi-validas": resumen.validas,
+      "imp-kpi-nuevas": resumen.nuevas,
+      "imp-kpi-existentes": resumen.existentes,
+      "imp-kpi-error": resumen.con_error,
+    };
+    for (const [id, valor] of Object.entries(valores)) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(valor);
+    }
+  };
+
+  const aplicarFiltroImportar = () => {
+    const filtradas = filasPreviewActuales.filter((f) => {
+      if (filtroImportar === "validas") return f.estado !== "error";
+      if (filtroImportar === "nueva" || filtroImportar === "existente" || filtroImportar === "error") {
+        return f.estado === filtroImportar;
+      }
+      return true;
     });
+    pintarTabla(filtradas);
   };
 
   const BADGE_ESTADO: Record<FilaPreview["estado"], { texto: string; clase: string }> = {
@@ -450,6 +437,14 @@
   const pintarTabla = (filas: FilaPreview[]) => {
     const contenedor = $("tabla-importar");
     contenedor.textContent = "";
+    if (filas.length === 0) {
+      const vacio = document.createElement("p");
+      vacio.className = "imp-nota-tabla";
+      vacio.textContent = "No hay filas con ese filtro.";
+      contenedor.appendChild(vacio);
+      contenedor.hidden = false;
+      return;
+    }
     const tabla = document.createElement("table");
     const thead = document.createElement("thead");
     const filaTitulo = document.createElement("tr");
@@ -529,8 +524,11 @@
   };
 
   const pintarPreview = (preview: Preview) => {
+    filasPreviewActuales = preview.filas;
+    filtroImportar = "todas";
+    sincronizarKpiImportar("todas");
     pintarContadores(preview.resumen);
-    pintarTabla(preview.filas);
+    aplicarFiltroImportar();
     $("resumen-importar").hidden = false;
     const advertencia = $("advertencia-importar");
     advertencia.hidden = !preview.advertencia_codificacion;
@@ -627,5 +625,19 @@
       fijarEstado(resultado, "Sin conexión con el servidor.", "peligro");
       confirmarBoton.disabled = false;
     }
+  });
+
+  const acImportar = new AbortController();
+  document.getElementById("contadores-importar")?.addEventListener(
+    "kpi:seleccion",
+    (ev) => {
+      filtroImportar = (ev as CustomEvent<{ valor?: string }>).detail?.valor || "todas";
+      if (filasPreviewActuales.length > 0) aplicarFiltroImportar();
+    },
+    { signal: acImportar.signal },
+  );
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acImportar.abort();
   });
 </script>
