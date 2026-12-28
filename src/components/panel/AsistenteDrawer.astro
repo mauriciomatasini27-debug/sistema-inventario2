@@ -31,13 +31,19 @@ const { ocultarTrigger = false } = Astro.props;
   <div class="asistente-drawer-panel">
     <header class="asistente-drawer-head">
       <div class="asistente-drawer-titulo-fila">
-        <h2 id="asistente-titulo">Asistente IA</h2>
+        <div class="asistente-marca">
+          <span class="asistente-marca-icono" aria-hidden="true">
+            <Icono nombre="sparkle" peso="fill" tamano={16} />
+          </span>
+          <h2 id="asistente-titulo">Asistente IA</h2>
+        </div>
         <div class="asistente-drawer-acciones">
-          <button type="button" id="asistente-nueva" class="asistente-nueva">
-            Nueva
+          <button type="button" id="asistente-nueva" class="asistente-nueva" hidden>
+            <Icono nombre="plus" tamano={15} />
+            <span>Nueva</span>
           </button>
-          <button type="button" id="asistente-cerrar" class="asistente-cerrar">
-            Cerrar
+          <button type="button" id="asistente-cerrar" class="asistente-cerrar" aria-label="Cerrar">
+            <Icono nombre="x" tamano={18} />
           </button>
         </div>
       </div>
@@ -48,44 +54,69 @@ const { ocultarTrigger = false } = Astro.props;
         hidden
       ></select>
     </header>
-    <div class="asistente-drawer-body" id="asistente-chat">
-      <p class="mini asistente-intro">Probá con una de estas preguntas o escribí la tuya.</p>
-      <div class="asistente-chips" id="asistente-chips" role="group" aria-label="Preguntas sugeridas" hidden></div>
-      <p class="asistente-chips-aviso" id="asistente-chips-aviso" hidden>Probá con una de estas.</p>
-      <div class="asistente-medidor" id="asistente-medidor" hidden>
-        <p class="asistente-medidor-texto" id="asistente-medidor-texto"></p>
-        <div
-          class="asistente-medidor-barra"
-          id="asistente-medidor-barra"
-          role="progressbar"
-          aria-label="Consultas del asistente usadas este mes"
-          aria-valuemin="0"
-          aria-valuemax="0"
-          aria-valuenow="0"
-        >
-          <span class="asistente-medidor-relleno" id="asistente-medidor-relleno"></span>
+    <div class="asistente-chat-shell" id="asistente-chat">
+      <div class="asistente-scroll" id="asistente-scroll">
+        <div class="asistente-vacio-encabezado" id="asistente-vacio-encabezado">
+          <p class="asistente-saludo">¿Qué querés revisar hoy?</p>
+          <p class="mini asistente-intro">Elegí una consulta rápida o escribí la tuya.</p>
         </div>
+        <div class="asistente-sugerencias" id="asistente-sugerencias" hidden>
+          <p class="asistente-chips-aviso" id="asistente-chips-aviso" hidden>Esa no la tengo. Probá con una de estas.</p>
+          <div class="asistente-chips" id="asistente-chips" role="group" aria-label="Preguntas sugeridas" hidden></div>
+        </div>
+        <div class="asistente-hilo" id="asistente-hilo" aria-live="polite" hidden></div>
+        <p class="mini asistente-estado" id="asistente-estado"></p>
+        <p class="asistente-label-sr" id="asistente-live-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="asistente-label-sr" id="asistente-live-alerta" role="alert" aria-live="assertive" aria-atomic="true"></p>
+        <button type="button" id="asistente-reintentar" class="asistente-reintentar" hidden>
+          Reintentar
+        </button>
       </div>
-      <div class="asistente-hilo" id="asistente-hilo" aria-live="polite" hidden></div>
-      <p class="mini" id="asistente-estado" role="status"></p>
-      <button type="button" id="asistente-reintentar" class="asistente-reintentar" hidden>
-        Reintentar
-      </button>
-      <form id="asistente-form" class="asistente-form">
-        <label class="asistente-label" for="asistente-pregunta">Tu pregunta</label>
-        <div class="asistente-fila">
-          <input
-            id="asistente-pregunta"
-            name="pregunta"
-            type="text"
-            maxlength="500"
-            required
-            autocomplete="off"
-            placeholder="¿Cuánto vendí este mes?"
-          />
-          <button type="submit" id="asistente-enviar">Preguntar</button>
+      <footer class="asistente-pie">
+        <div class="asistente-pie-meta" id="asistente-pie-meta" hidden>
+          <div class="asistente-medidor" id="asistente-medidor" hidden>
+            <p class="asistente-medidor-texto" id="asistente-medidor-texto"></p>
+            <div
+              class="asistente-medidor-barra"
+              id="asistente-medidor-barra"
+              role="progressbar"
+              aria-label="Consultas del asistente usadas este mes"
+              aria-valuemin="0"
+              aria-valuemax="0"
+              aria-valuenow="0"
+            >
+              <span class="asistente-medidor-relleno" id="asistente-medidor-relleno"></span>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="asistente-sugerencias-toggle"
+            class="asistente-sugerencias-toggle"
+            aria-controls="asistente-sugerencias"
+            aria-expanded="false"
+            hidden
+          >
+            Sugerencias
+          </button>
         </div>
-      </form>
+        <form id="asistente-form" class="asistente-form">
+          <label class="asistente-label-sr" for="asistente-pregunta">Tu pregunta</label>
+          <div class="asistente-fila">
+            <input
+              id="asistente-pregunta"
+              name="pregunta"
+              type="text"
+              maxlength="500"
+              required
+              autocomplete="off"
+              placeholder="Preguntá sobre ventas o caja…"
+            />
+            <button type="submit" id="asistente-enviar" class="asistente-enviar" aria-label="Preguntar">
+              <Icono nombre="arrow-up" tamano={18} />
+            </button>
+          </div>
+        </form>
+      </footer>
     </div>
     <div class="asistente-drawer-body" id="asistente-upsell" hidden>
       <h3 id="asistente-upsell-titulo" data-asistente-upsell-titulo></h3>
@@ -104,14 +135,19 @@ const { ocultarTrigger = false } = Astro.props;
   }
   .asistente-trigger,
   .asistente-drawer {
+    --fondo-drawer: var(--tema-fondo);
     --card: var(--tema-superficie);
+    --card-hover: color-mix(in srgb, var(--tema-texto) 5%, var(--card));
     --borde: var(--tema-linea);
+    --borde-suave: color-mix(in srgb, var(--borde) 65%, transparent);
     --texto: var(--tema-texto);
     --muted: var(--tema-texto-suave);
     --llama: var(--color-star-glow);
+    --enfasis: var(--tema-enfasis);
     --tinta: var(--color-star-white);
-    --sombra: color-mix(in srgb, var(--tema-texto) 16%, transparent);
-    --radio: 12px;
+    --acento-suave: color-mix(in srgb, var(--llama) 14%, var(--card));
+    --sombra: color-mix(in srgb, var(--color-void) 24%, transparent);
+    --radio: 14px;
   }
   .asistente-trigger {
     display: flex;
@@ -180,7 +216,8 @@ const { ocultarTrigger = false } = Astro.props;
   .asistente-cerrar:focus-visible,
   .asistente-nueva:focus-visible,
   .asistente-conversaciones:focus-visible,
-  .asistente-fila button:focus-visible,
+  .asistente-sugerencias-toggle:focus-visible,
+  .asistente-enviar:focus-visible,
   .asistente-reintentar:focus-visible,
   :global(.asistente-reporte:focus-visible),
   :global(.asistente-copiar:focus-visible),
@@ -195,33 +232,38 @@ const { ocultarTrigger = false } = Astro.props;
   }
   .asistente-drawer {
     position: fixed;
-    inset: 0 0 0 auto;
-    width: min(420px, 100vw);
-    height: 100dvh;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(420px, 100%);
+    height: var(--asistente-vh, 100dvh);
     max-width: none;
     max-height: none;
     margin: 0;
     padding: 0;
     border: 0;
-    background: var(--card);
+    background: var(--fondo-drawer);
     color: var(--texto);
     box-shadow: 0 0 0 1px var(--borde), 0 12px 40px var(--sombra);
   }
   .asistente-drawer::backdrop {
-    background: color-mix(in srgb, var(--tinta) 45%, transparent);
+    background: color-mix(in srgb, var(--color-void) 56%, transparent);
   }
   .asistente-drawer-panel {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    min-width: 0;
+    overflow: hidden;
   }
   .asistente-drawer-head {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--borde);
+    padding: 12px 16px;
+    background: var(--card);
+    border-block-end: 1px solid var(--borde);
   }
   .asistente-drawer-titulo-fila {
     display: flex;
@@ -229,124 +271,278 @@ const { ocultarTrigger = false } = Astro.props;
     justify-content: space-between;
     gap: 8px;
   }
+  .asistente-marca {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .asistente-marca-icono {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--acento-suave);
+    color: var(--enfasis);
+    border: 1px solid color-mix(in srgb, var(--llama) 28%, var(--borde));
+  }
   .asistente-drawer-head h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 1rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: normal;
+    text-wrap: balance;
     color: var(--texto);
   }
   .asistente-drawer-acciones {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
-  .asistente-cerrar,
   .asistente-nueva {
     min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     border: 1px solid var(--borde);
     border-radius: 999px;
-    padding: 8px 14px;
-    background: var(--card);
+    padding: 6px 14px;
+    background: var(--fondo-drawer);
     color: var(--texto);
     font: inherit;
-    font-size: 14px;
+    font-size: 0.875rem;
+    font-weight: 600;
     cursor: pointer;
   }
-  .asistente-nueva {
-    font-weight: 600;
+  .asistente-cerrar {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--borde);
+    border-radius: 999px;
+    padding: 0;
+    background: var(--fondo-drawer);
+    color: var(--texto);
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .asistente-nueva:hover,
+    .asistente-cerrar:hover {
+      background: var(--card-hover);
+      border-color: color-mix(in srgb, var(--texto) 28%, var(--borde));
+    }
   }
   .asistente-conversaciones {
     width: 100%;
-    min-height: 40px;
+    min-height: 44px;
     border: 1px solid var(--borde);
-    border-radius: var(--radio);
-    padding: 6px 10px;
-    background: var(--card);
+    border-radius: 10px;
+    padding: 8px 12px;
+    background: var(--fondo-drawer);
     color: var(--texto);
     font: inherit;
-    font-size: 14px;
+    font-size: 1rem;
+  }
+  .asistente-chat-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .asistente-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
   .asistente-drawer-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
+  .asistente-vacio-encabezado {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .asistente-saludo {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: normal;
+    line-height: 1.2;
+    text-wrap: balance;
+    color: var(--texto);
+  }
   .asistente-intro {
     margin: 0;
+    font-size: 0.875rem;
+    color: var(--muted);
+    line-height: 1.45;
+    text-wrap: pretty;
+    max-width: 65ch;
+  }
+  .asistente-sugerencias {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
   }
   .asistente-chips {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  :global(.asistente-grid-2x2) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    min-width: 0;
   }
   :global(.asistente-chip) {
     min-height: 44px;
     border: 1px solid var(--borde);
-    border-radius: 999px;
-    padding: 8px 14px;
     background: var(--card);
     color: var(--texto);
     font: inherit;
-    font-size: 14px;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
+    box-sizing: border-box;
   }
-  :global(.asistente-chip.chip-resaltado) {
-    border-color: var(--llama);
-    background: color-mix(in srgb, var(--llama) 22%, var(--card));
+  :global(.asistente-chip--tarjeta) {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 12px;
+    border-radius: var(--radio);
+    min-height: 5.25rem;
+    min-width: 0;
+  }
+  :global(.asistente-grid-2x2 > .asistente-chip--tarjeta:only-child),
+  :global(.asistente-grid-2x2 > .asistente-chip--tarjeta:nth-child(3):last-child) {
+    grid-column: span 2;
+  }
+  :global(.asistente-chip-etiqueta) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
     font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
-  :global(.asistente-chip:disabled) {
-    opacity: 0.55;
-    cursor: default;
+  :global(.asistente-chip-etiqueta::before) {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--llama);
+    flex-shrink: 0;
   }
-  .asistente-medidor {
+  :global(.asistente-chip-texto) {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--texto);
+    overflow-wrap: anywhere;
+  }
+  :global(.asistente-mas-wrap) {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
   }
-  .asistente-medidor-texto {
+  :global(.asistente-mas-titulo) {
     margin: 0;
-    font-size: 14px;
-    color: var(--texto);
-    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
   }
-  .asistente-medidor-barra {
-    height: 8px;
-    border-radius: 999px;
-    background: var(--borde);
+  :global(.asistente-strip) {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    max-width: 100%;
+    min-width: 0;
+    padding-block-end: 4px;
+    padding-inline-end: 20px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, var(--texto) 0, var(--texto) calc(100% - 24px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, var(--texto) 0, var(--texto) calc(100% - 24px), transparent 100%);
+  }
+  :global(.asistente-strip::-webkit-scrollbar) {
+    display: none;
+  }
+  :global(.asistente-chip--pildora) {
+    flex: 0 0 auto;
+    max-width: 82%;
     overflow: hidden;
-  }
-  .asistente-medidor-relleno {
-    display: block;
-    width: 0;
-    height: 100%;
+    text-overflow: ellipsis;
+    scroll-snap-align: start;
     border-radius: 999px;
-    background: var(--llama);
+    padding: 8px 14px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(.asistente-chip:not(:disabled):hover) {
+      background: var(--card-hover);
+      border-color: color-mix(in srgb, var(--llama) 55%, var(--borde));
+    }
+  }
+  :global(.asistente-chip.chip-resaltado) {
+    border-color: var(--llama);
+    background: color-mix(in srgb, var(--llama) 18%, var(--card));
+    font-weight: 700;
+  }
+  :global(.asistente-chip:disabled) {
+    opacity: 0.5;
+    cursor: default;
   }
   .asistente-chips-aviso {
     margin: 0;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 700;
-    color: var(--texto);
+    color: var(--enfasis);
   }
   .asistente-hilo {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding-right: 2px;
+    gap: 14px;
+    min-width: 0;
   }
   :global(.asistente-turno) {
     display: flex;
     flex-direction: column;
     gap: 8px;
     max-width: 100%;
+    min-width: 0;
   }
   :global(.asistente-turno--usuario) {
     align-items: flex-end;
@@ -359,19 +555,25 @@ const { ocultarTrigger = false } = Astro.props;
     max-width: 88%;
     padding: 10px 14px;
     border-radius: 16px 16px 4px 16px;
-    background: color-mix(in srgb, var(--llama) 20%, var(--card));
-    border: 1px solid color-mix(in srgb, var(--llama) 45%, var(--borde));
+    background: var(--acento-suave);
+    border: 1px solid color-mix(in srgb, var(--llama) 38%, var(--borde));
     color: var(--texto);
-    font-size: 15px;
+    min-width: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: anywhere;
   }
   :global(.asistente-paso) {
     margin: 0;
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 14px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--card);
+    border: 1px solid var(--borde-suave);
+    font-size: 13px;
     color: var(--muted);
   }
   :global(.asistente-paso-punto) {
@@ -379,7 +581,6 @@ const { ocultarTrigger = false } = Astro.props;
     height: 8px;
     border-radius: 999px;
     background: var(--llama);
-    animation: asistentePulso 1.2s ease-in-out infinite;
   }
   @keyframes asistentePulso {
     0%,
@@ -392,51 +593,201 @@ const { ocultarTrigger = false } = Astro.props;
       transform: scale(1.15);
     }
   }
-  .asistente-form {
-    margin-top: auto;
-    padding-top: 8px;
-    border-top: 1px solid var(--borde);
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.asistente-paso-punto) {
+      animation: asistentePulso 1.2s ease-in-out infinite;
+    }
+    .asistente-nueva,
+    .asistente-cerrar,
+    :global(.asistente-chip),
+    .asistente-enviar,
+    .asistente-sugerencias-toggle,
+    .asistente-reintentar,
+    :global(.asistente-copiar) {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .asistente-nueva:not(:disabled):active,
+    .asistente-cerrar:not(:disabled):active,
+    :global(.asistente-chip:not(:disabled):active),
+    .asistente-enviar:not(:disabled):active,
+    .asistente-sugerencias-toggle:not(:disabled):active,
+    .asistente-reintentar:not(:disabled):active,
+    :global(.asistente-copiar:not(:disabled):active) {
+      transform: scale(0.97);
+    }
+    .asistente-drawer[open] {
+      opacity: 1;
+      transform: translateX(0);
+      transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+      @starting-style {
+        opacity: 0;
+        transform: translateX(16px);
+      }
+    }
   }
-  .asistente-label {
-    display: block;
+  .asistente-estado {
+    margin: 0;
     font-size: 13px;
     color: var(--muted);
-    margin-bottom: 4px;
   }
-  .asistente-fila {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+  .asistente-estado:empty {
+    display: none;
   }
-  .asistente-fila input {
-    flex: 1 1 180px;
-    min-width: 0;
-    min-height: 44px;
-    border: 1px solid var(--borde);
-    border-radius: 999px;
-    padding: 8px 14px;
-    background: var(--card);
-    color: var(--texto);
-    font: inherit;
-    font-size: 16px;
-  }
-  .asistente-fila input:disabled {
-    opacity: 0.6;
-  }
-  .asistente-fila button,
   .asistente-reintentar {
+    align-self: flex-start;
     min-height: 44px;
     border: 0;
     border-radius: 999px;
-    padding: 10px 22px;
+    padding: 10px 20px;
     font: inherit;
+    font-size: 14px;
     font-weight: 700;
     background: var(--llama);
     color: var(--tinta);
     cursor: pointer;
   }
-  .asistente-reintentar {
-    align-self: flex-start;
+  .asistente-reintentar:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .asistente-pie {
+    flex: 0 0 auto;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--card);
+    border-block-start: 1px solid var(--borde);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .asistente-pie-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 10px;
+    row-gap: 6px;
+    min-width: 0;
+  }
+  .asistente-medidor {
+    flex: 1 1 160px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .asistente-medidor-texto {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .asistente-medidor-barra {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--borde);
+    overflow: hidden;
+  }
+  .asistente-medidor-relleno {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--llama);
+  }
+  .asistente-sugerencias-toggle {
+    flex: 0 0 auto;
+    min-height: 44px;
+    border: 1px solid var(--borde);
+    border-radius: 999px;
+    padding: 6px 14px;
+    background: var(--fondo-drawer);
+    color: var(--texto);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .asistente-sugerencias-toggle[aria-expanded="true"] {
+    border-color: var(--llama);
+    background: var(--acento-suave);
+  }
+  .asistente-form {
+    margin: 0;
+  }
+  .asistente-label-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .asistente-fila {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-block: 4px;
+    padding-inline: 14px 4px;
+    border: 1px solid var(--borde);
+    border-radius: 999px;
+    background: var(--fondo-drawer);
+  }
+  .asistente-fila:focus-within {
+    border-color: var(--llama);
+  }
+  .asistente-fila:has(input:focus-visible) {
+    outline: 2px solid var(--texto);
+    outline-offset: 2px;
+  }
+  .asistente-fila input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    border: 0;
+    padding: 6px 4px;
+    background: transparent;
+    color: var(--texto);
+    font: inherit;
+    font-size: 1rem;
+    outline: 2px solid transparent;
+  }
+  .asistente-fila input::placeholder {
+    color: var(--muted);
+  }
+  .asistente-fila input:disabled {
+    opacity: 0.6;
+  }
+  .asistente-enviar {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 999px;
+    padding: 0;
+    background: var(--llama);
+    color: var(--tinta);
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .asistente-enviar:not(:disabled):hover,
+    .asistente-reintentar:not(:disabled):hover {
+      filter: brightness(0.92);
+    }
+    .asistente-sugerencias-toggle:hover {
+      background: var(--card-hover);
+    }
+  }
+  .asistente-enviar:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .asistente-upsell-ver {
     display: inline-flex;
@@ -454,17 +805,14 @@ const { ocultarTrigger = false } = Astro.props;
   .asistente-upsell-empleado {
     color: var(--muted);
   }
-  .asistente-fila button:disabled,
-  .asistente-reintentar:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
   :global(.asistente-respuesta) {
-    font-size: 15px;
-    line-height: 1.45;
+    font-size: 0.9375rem;
+    line-height: 1.55;
     margin: 0;
-    word-break: break-word;
-    max-width: 100%;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+    max-width: min(100%, 65ch);
+    color: var(--texto);
   }
   :global(.asistente-respuesta.rechazada) {
     color: var(--muted);
@@ -474,6 +822,14 @@ const { ocultarTrigger = false } = Astro.props;
   }
   :global(.asistente-respuesta p:last-child) {
     margin-bottom: 0;
+  }
+  :global(.asistente-md-subtitulo) {
+    margin: 10px 0 4px;
+    font-size: 1rem;
+    line-height: 1.3;
+    font-weight: 700;
+    text-wrap: balance;
+    color: var(--texto);
   }
   :global(.asistente-respuesta ul),
   :global(.asistente-respuesta ol) {
@@ -485,7 +841,7 @@ const { ocultarTrigger = false } = Astro.props;
     margin-bottom: 0;
   }
   :global(.asistente-respuesta li + li) {
-    margin-top: 2px;
+    margin-top: 3px;
   }
   :global(.asistente-respuesta code) {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -500,7 +856,8 @@ const { ocultarTrigger = false } = Astro.props;
     margin: 6px 0;
     border: 1px solid var(--borde);
     border-radius: var(--radio);
-    box-shadow: inset -12px 0 10px -10px color-mix(in srgb, var(--tinta) 14%, transparent);
+    background: var(--card);
+    box-shadow: inset -14px 0 12px -10px color-mix(in srgb, var(--texto) 16%, transparent);
   }
   :global(.asistente-tabla-wrap table) {
     width: 100%;
@@ -510,7 +867,7 @@ const { ocultarTrigger = false } = Astro.props;
   }
   :global(.asistente-tabla-wrap th),
   :global(.asistente-tabla-wrap td) {
-    padding: 6px 10px;
+    padding: 7px 10px;
     text-align: left;
     border-bottom: 1px solid var(--borde);
     white-space: nowrap;
@@ -530,9 +887,10 @@ const { ocultarTrigger = false } = Astro.props;
   }
   :global(.asistente-cifras) {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
     gap: 8px;
     width: 100%;
+    min-width: 0;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -546,7 +904,7 @@ const { ocultarTrigger = false } = Astro.props;
     padding: 10px 12px;
     border: 1px solid var(--borde);
     border-radius: var(--radio);
-    background: color-mix(in srgb, var(--borde) 14%, var(--card));
+    background: var(--card);
   }
   :global(.asistente-cifras li span) {
     font-size: 12px;
@@ -554,10 +912,10 @@ const { ocultarTrigger = false } = Astro.props;
     line-height: 1.3;
   }
   :global(.asistente-cifras li b) {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     color: var(--texto);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   :global(.asistente-turno-acciones) {
     display: flex;
@@ -566,24 +924,25 @@ const { ocultarTrigger = false } = Astro.props;
     gap: 10px;
   }
   :global(.asistente-copiar) {
-    min-height: 36px;
+    min-height: 44px;
+    min-width: 44px;
     border: 1px solid var(--borde);
     border-radius: 999px;
-    padding: 6px 12px;
+    padding: 6px 14px;
     background: var(--card);
     color: var(--texto);
     font: inherit;
-    font-size: 13px;
+    font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
   }
   :global(.asistente-copiar[data-copiado="true"]) {
     border-color: var(--llama);
-    background: color-mix(in srgb, var(--llama) 18%, var(--card));
+    background: var(--acento-suave);
   }
   @media (hover: hover) and (pointer: fine) {
     :global(.asistente-copiar:hover) {
-      background: var(--tema-fila-hover, color-mix(in srgb, var(--borde) 20%, var(--card)));
+      background: var(--card-hover);
     }
   }
   :global(.asistente-reporte) {
@@ -600,7 +959,7 @@ const { ocultarTrigger = false } = Astro.props;
     .asistente-drawer {
       inset: 0;
       width: 100%;
-      height: 100dvh;
+      height: var(--asistente-vh, 100dvh);
     }
   }
 </style>
@@ -673,6 +1032,21 @@ const { ocultarTrigger = false } = Astro.props;
     reporte?: Reporte;
   }
 
+  const ETIQUETA_HERRAMIENTA: Record<string, string> = {
+    top_productos: "Más vendidos",
+    ventas_periodo: "Ventas",
+    comparar_ventas: "Comparativa",
+    compras_proveedores: "Proveedores",
+    servicios_gastos: "Servicios",
+    por_vencer: "Vencimientos",
+    deudores: "Fiado",
+    stock_bajo: "Stock",
+    recomendar_precio_producto: "Precios",
+    margen_producto: "Margen",
+    caja_dia: "Caja",
+    rotacion_lenta: "Rotación",
+  };
+
   const abrir = document.getElementById("asistente-abrir");
   const drawer = document.getElementById("asistente-drawer");
   const cerrar = document.getElementById("asistente-cerrar");
@@ -682,10 +1056,17 @@ const { ocultarTrigger = false } = Astro.props;
   const form = document.getElementById("asistente-form");
   const input = document.getElementById("asistente-pregunta");
   const enviar = document.getElementById("asistente-enviar");
+  const scrollEl = document.getElementById("asistente-scroll");
+  const vacioEncabezado = document.getElementById("asistente-vacio-encabezado");
+  const sugerenciasWrap = document.getElementById("asistente-sugerencias");
+  const sugerenciasToggle = document.getElementById("asistente-sugerencias-toggle");
+  const pieMeta = document.getElementById("asistente-pie-meta");
   const chips = document.getElementById("asistente-chips");
   const avisoChips = document.getElementById("asistente-chips-aviso");
   const hiloEl = document.getElementById("asistente-hilo");
   const estado = document.getElementById("asistente-estado");
+  const liveStatus = document.getElementById("asistente-live-status");
+  const liveAlerta = document.getElementById("asistente-live-alerta");
   const medidor = document.getElementById("asistente-medidor");
   const medidorTexto = document.getElementById("asistente-medidor-texto");
   const medidorBarra = document.getElementById("asistente-medidor-barra");
@@ -710,10 +1091,17 @@ const { ocultarTrigger = false } = Astro.props;
     !(form instanceof HTMLFormElement) ||
     !(input instanceof HTMLInputElement) ||
     !(enviar instanceof HTMLButtonElement) ||
+    !(scrollEl instanceof HTMLElement) ||
+    !(vacioEncabezado instanceof HTMLElement) ||
+    !(sugerenciasWrap instanceof HTMLElement) ||
+    !(sugerenciasToggle instanceof HTMLButtonElement) ||
+    !(pieMeta instanceof HTMLElement) ||
     !(chips instanceof HTMLElement) ||
     !(avisoChips instanceof HTMLElement) ||
     !(hiloEl instanceof HTMLElement) ||
     !(estado instanceof HTMLElement) ||
+    !(liveStatus instanceof HTMLElement) ||
+    !(liveAlerta instanceof HTMLElement) ||
     !(medidor instanceof HTMLElement) ||
     !(medidorTexto instanceof HTMLElement) ||
     !(medidorBarra instanceof HTMLElement) ||
@@ -737,7 +1125,56 @@ const { ocultarTrigger = false } = Astro.props;
   let modoUpsell = false;
   let cargaEstado: EstadoCargaAsistente = "pendiente";
   let consultaActivaAbort: AbortController | null = null;
+  let cargaConvAbort: AbortController | null = null;
+  let cargaConvSeq = 0;
+  let sugerenciasAbiertas = false;
+  let totalChips = 0;
+  let scrollPrevioSugerencias: number | null = null;
+  let volverAlFondoSugerencias = false;
+  const timersCopiar = new Set<ReturnType<typeof setTimeout>>();
   const TIMEOUT_MS = 20_000;
+
+  function anunciarEstado(mensaje: string, esError: boolean): void {
+    estado.textContent = mensaje;
+    if (esError) {
+      liveStatus.textContent = "";
+      liveAlerta.textContent = mensaje;
+    } else {
+      liveAlerta.textContent = "";
+      liveStatus.textContent = mensaje;
+    }
+  }
+
+  function limpiarTimersCopiar(): void {
+    for (const id of timersCopiar) clearTimeout(id);
+    timersCopiar.clear();
+  }
+
+  function sincronizarAlturaViewport(): void {
+    const vv = window.visualViewport;
+    if (!drawer.open || !vv) {
+      drawer.style.removeProperty("--asistente-vh");
+      return;
+    }
+    drawer.style.setProperty("--asistente-vh", `${Math.round(vv.height)}px`);
+  }
+
+  function estaCercaDelFondo(contenedor: HTMLElement): boolean {
+    if (contenedor.clientHeight === 0) return false;
+    return contenedor.scrollHeight - contenedor.scrollTop - contenedor.clientHeight < 64;
+  }
+
+  function actualizarVisibilidadPieMeta(): void {
+    pieMeta.hidden = medidor.hidden && sugerenciasToggle.hidden;
+  }
+
+  function sincronizarVisibilidadSugerencias(hayMensajes: boolean, esFueraDeCatalogo: boolean): void {
+    const mostrarSugerencias = !hayMensajes || esFueraDeCatalogo || sugerenciasAbiertas;
+    sugerenciasWrap.hidden = !mostrarSugerencias || totalChips === 0;
+    sugerenciasToggle.hidden = !hayMensajes || totalChips === 0;
+    sugerenciasToggle.setAttribute("aria-expanded", String(mostrarSugerencias && totalChips > 0));
+    actualizarVisibilidadPieMeta();
+  }
 
   async function leerJson(r: Response): Promise<RespuestaAPI> {
     const crudo = await r.text();
@@ -877,6 +1314,7 @@ const { ocultarTrigger = false } = Astro.props;
     cupoActual = cupo;
     if (cupo === null || !Number.isFinite(cupo.cupo) || cupo.cupo <= 0) {
       medidor.hidden = true;
+      actualizarVisibilidadPieMeta();
       return;
     }
     const usado = Math.max(0, cupo.usado);
@@ -886,6 +1324,7 @@ const { ocultarTrigger = false } = Astro.props;
     medidorBarra.setAttribute("aria-valuenow", String(Math.min(usado, cupo.cupo)));
     medidorRelleno.style.width = `${Math.min(100, Math.round((usado / cupo.cupo) * 100))}%`;
     medidor.hidden = false;
+    actualizarVisibilidadPieMeta();
   }
 
   function bajarMedidor(): void {
@@ -911,23 +1350,65 @@ const { ocultarTrigger = false } = Astro.props;
     }
   }
 
+  function crearBotonChip(pregunta: Pregunta, esTarjeta: boolean): HTMLButtonElement {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = esTarjeta ? "asistente-chip asistente-chip--tarjeta" : "asistente-chip asistente-chip--pildora";
+    boton.dataset.asistenteChip = "";
+    boton.setAttribute("aria-label", pregunta.texto);
+    if (esTarjeta) {
+      const etiqueta = document.createElement("span");
+      etiqueta.className = "asistente-chip-etiqueta";
+      etiqueta.setAttribute("aria-hidden", "true");
+      etiqueta.textContent =
+        (typeof pregunta.herramienta === "string" && ETIQUETA_HERRAMIENTA[pregunta.herramienta]) || "Consulta";
+      const texto = document.createElement("span");
+      texto.className = "asistente-chip-texto";
+      texto.textContent = pregunta.texto;
+      boton.append(etiqueta, texto);
+    } else {
+      boton.textContent = pregunta.texto;
+    }
+    boton.disabled = !vistaChat(hilo.chat).puedeEnviar;
+    boton.addEventListener("click", () => {
+      sugerenciasAbiertas = false;
+      input.value = pregunta.texto;
+      void enviarPregunta(pregunta.texto);
+    });
+    return boton;
+  }
+
   function pintarChips(preguntas: Pregunta[]): void {
     chips.textContent = "";
-    for (const pregunta of preguntas) {
-      if (typeof pregunta.texto !== "string" || pregunta.texto.trim() === "") continue;
-      const boton = document.createElement("button");
-      boton.type = "button";
-      boton.className = "asistente-chip";
-      boton.dataset.asistenteChip = "";
-      boton.textContent = pregunta.texto;
-      boton.disabled = !vistaChat(hilo.chat).puedeEnviar;
-      boton.addEventListener("click", () => {
-        input.value = pregunta.texto;
-        void enviarPregunta(pregunta.texto);
-      });
-      chips.appendChild(boton);
+    const validas = preguntas.filter((p) => typeof p.texto === "string" && p.texto.trim() !== "");
+    totalChips = validas.length;
+    if (validas.length === 0) {
+      chips.hidden = true;
+      return;
     }
-    chips.hidden = chips.children.length === 0;
+    const principales = validas.slice(0, 4);
+    const resto = validas.slice(4);
+    const grid = document.createElement("div");
+    grid.className = "asistente-grid-2x2";
+    for (const pregunta of principales) {
+      grid.appendChild(crearBotonChip(pregunta, true));
+    }
+    chips.appendChild(grid);
+    if (resto.length > 0) {
+      const masWrap = document.createElement("div");
+      masWrap.className = "asistente-mas-wrap";
+      const masTitulo = document.createElement("p");
+      masTitulo.className = "asistente-mas-titulo";
+      masTitulo.textContent = "Más consultas";
+      const strip = document.createElement("div");
+      strip.className = "asistente-strip";
+      for (const pregunta of resto) {
+        strip.appendChild(crearBotonChip(pregunta, false));
+      }
+      masWrap.append(masTitulo, strip);
+      chips.appendChild(masWrap);
+    }
+    chips.hidden = false;
   }
 
   function pintarSelectorConversaciones(): void {
@@ -943,7 +1424,9 @@ const { ocultarTrigger = false } = Astro.props;
     for (const conv of hilo.conversaciones) {
       const opcion = document.createElement("option");
       opcion.value = conv.id;
-      opcion.textContent = conv.titulo.length > 48 ? `${conv.titulo.slice(0, 45)}…` : conv.titulo;
+      const chars = Array.from(conv.titulo);
+      opcion.textContent = chars.length > 48 ? `${chars.slice(0, 47).join("")}…` : conv.titulo;
+      opcion.title = conv.titulo;
       selectorConv.appendChild(opcion);
     }
     selectorConv.value = hilo.conversacionId ?? "";
@@ -960,7 +1443,9 @@ const { ocultarTrigger = false } = Astro.props;
       const etiqueta = document.createElement("span");
       etiqueta.textContent = cifra.etiqueta;
       const valor = document.createElement("b");
-      valor.textContent = cifra.valor;
+      const bdi = document.createElement("bdi");
+      bdi.textContent = cifra.valor;
+      valor.appendChild(bdi);
       item.append(etiqueta, valor);
       ul.appendChild(item);
     }
@@ -995,12 +1480,17 @@ const { ocultarTrigger = false } = Astro.props;
         console.warn("[asistente] no pudimos copiar la respuesta", error);
         boton.textContent = "No se pudo copiar";
       }
-      if (timerId !== null) clearTimeout(timerId);
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timersCopiar.delete(timerId);
+      }
       timerId = setTimeout(() => {
+        if (timerId !== null) timersCopiar.delete(timerId);
         boton.textContent = "Copiar";
         delete boton.dataset.copiado;
         boton.setAttribute("aria-label", "Copiar respuesta");
       }, 2000);
+      timersCopiar.add(timerId);
     });
     return boton;
   }
@@ -1045,6 +1535,7 @@ const { ocultarTrigger = false } = Astro.props;
   }
 
   function pintarHilo(): void {
+    const seguirFondo = estaCercaDelFondo(scrollEl);
     const turnoVivoExistente = document.getElementById("asistente-turno-vivo");
     if (
       hilo.chat.tipo === "enviando" &&
@@ -1052,7 +1543,7 @@ const { ocultarTrigger = false } = Astro.props;
       Number(turnoVivoExistente.dataset.totalMensajes) === hilo.mensajes.length
     ) {
       actualizarTurnoVivo(turnoVivoExistente);
-      hiloEl.scrollTop = hiloEl.scrollHeight;
+      if (seguirFondo) scrollEl.scrollTop = scrollEl.scrollHeight;
       return;
     }
 
@@ -1072,6 +1563,7 @@ const { ocultarTrigger = false } = Astro.props;
       if (msg.rol === "usuario") {
         const burbuja = document.createElement("p");
         burbuja.className = "asistente-burbuja asistente-burbuja--usuario";
+        burbuja.setAttribute("dir", "auto");
         burbuja.textContent = msg.contenido;
         turno.appendChild(burbuja);
       } else {
@@ -1106,19 +1598,26 @@ const { ocultarTrigger = false } = Astro.props;
       hiloEl.appendChild(turnoVivo);
     }
 
-    hiloEl.hidden = hiloEl.children.length === 0;
-    if (!hiloEl.hidden) {
-      hiloEl.scrollTop = hiloEl.scrollHeight;
-    }
+    const hayMensajes = hiloEl.children.length > 0;
+    hiloEl.hidden = !hayMensajes;
+    nuevaBtn.hidden = !hayMensajes;
+    vacioEncabezado.hidden = hayMensajes;
 
     const ultimoMsg = ultimoAsistenteIdx >= 0 ? mensajes[ultimoAsistenteIdx] : undefined;
-    if (ultimoMsg?.fueraDeCatalogo === true) {
+    const esFueraDeCatalogo = ultimoMsg?.fueraDeCatalogo === true;
+    sincronizarVisibilidadSugerencias(hayMensajes, esFueraDeCatalogo);
+
+    if (esFueraDeCatalogo) {
       avisoChips.hidden = false;
       for (const chip of chips.querySelectorAll<HTMLButtonElement>("[data-asistente-chip]")) {
         chip.classList.add("chip-resaltado");
       }
     } else {
       limpiarResaltadoChips();
+    }
+
+    if (hayMensajes && (seguirFondo || hilo.chat.tipo === "enviando")) {
+      scrollEl.scrollTop = scrollEl.scrollHeight;
     }
   }
 
@@ -1131,8 +1630,7 @@ const { ocultarTrigger = false } = Astro.props;
     }
     pintarSelectorConversaciones();
     pintarHilo();
-    estado.setAttribute("role", hilo.chat.tipo === "error" ? "alert" : "status");
-    estado.textContent = vista.mensaje;
+    anunciarEstado(vista.mensaje, hilo.chat.tipo === "error");
     reintentar.hidden = !vista.mostrarReintentar;
   }
 
@@ -1183,7 +1681,7 @@ const { ocultarTrigger = false } = Astro.props;
   }
 
   async function cargarPreguntas(): Promise<void> {
-    if (hilo.chat.tipo === "inactivo") estado.textContent = "Cargando…";
+    if (hilo.chat.tipo === "inactivo") anunciarEstado("Cargando…", false);
     try {
       const r = await fetch("/api/asistente");
       if (!r.ok) throw new Error("http " + r.status);
@@ -1199,8 +1697,7 @@ const { ocultarTrigger = false } = Astro.props;
         }
         const explicacion = j.explicacion || "Tu plan no incluye el asistente IA.";
         ocultarBoton(explicacion);
-        estado.setAttribute("role", "status");
-        estado.textContent = explicacion;
+        anunciarEstado(explicacion, false);
         input.disabled = true;
         enviar.disabled = true;
         return;
@@ -1218,13 +1715,17 @@ const { ocultarTrigger = false } = Astro.props;
         });
       } else if (hilo.chat.tipo === "inactivo") {
         render();
+      } else {
+        const hayMensajes = hiloEl.children.length > 0;
+        sincronizarVisibilidadSugerencias(hayMensajes, false);
       }
     } catch (error) {
       cargaEstado = "error";
       console.warn("[asistente] no pudimos verificar el plan", error);
       if (hilo.chat.tipo === "inactivo") {
-        estado.textContent = "No pudimos cargar las sugerencias. Igual podés escribir tu pregunta.";
+        anunciarEstado("No pudimos cargar las sugerencias. Igual podés escribir tu pregunta.", false);
       }
+      sincronizarVisibilidadSugerencias(hiloEl.children.length > 0, false);
       mostrarBoton();
     }
   }
@@ -1235,7 +1736,19 @@ const { ocultarTrigger = false } = Astro.props;
     if (paso.debeCargar) void cargarPreguntas();
   }
 
+  function abortarCargaConversacion(): void {
+    cargaConvSeq += 1;
+    if (cargaConvAbort) {
+      cargaConvAbort.abort();
+      cargaConvAbort = null;
+    }
+    if (estado.textContent === "Cargando conversación…") {
+      anunciarEstado("", false);
+    }
+  }
+
   function abortarConsultaActiva(): void {
+    abortarCargaConversacion();
     if (!consultaActivaAbort) return;
     consultaActivaAbort.abort();
     consultaActivaAbort = null;
@@ -1246,25 +1759,35 @@ const { ocultarTrigger = false } = Astro.props;
 
   async function cargarConversacion(conversacionId: string): Promise<void> {
     abortarConsultaActiva();
+    sugerenciasAbiertas = false;
     if (conversacionId === "") {
       aplicar({ tipo: "nueva_conversacion" });
       enfocarInputEnEscritorio();
       return;
     }
-    estado.textContent = "Cargando conversación…";
+    const seq = ++cargaConvSeq;
+    const controlador = new AbortController();
+    cargaConvAbort = controlador;
+    anunciarEstado("Cargando conversación…", false);
     try {
-      const r = await fetch(`/api/asistente?conversacionId=${encodeURIComponent(conversacionId)}`);
+      const r = await fetch(`/api/asistente?conversacionId=${encodeURIComponent(conversacionId)}`, {
+        signal: controlador.signal,
+      });
+      if (seq !== cargaConvSeq || controlador.signal.aborted) return;
       if (!r.ok) throw new Error("http " + r.status);
       const j = await leerJson(r);
+      if (seq !== cargaConvSeq || controlador.signal.aborted) return;
       hidratarConversaciones(j.conversaciones);
       const mensajes = leerMensajesAPI(j.conversacion?.mensajes);
       aplicar({ tipo: "seleccionar_conversacion", conversacionId, mensajes });
       enfocarInputEnEscritorio();
     } catch (error) {
+      if (controlador.signal.aborted || seq !== cargaConvSeq) return;
       console.warn("[asistente] no pudimos cargar la conversación", error);
-      estado.setAttribute("role", "alert");
-      estado.textContent = "No pudimos cargar esa conversación.";
+      anunciarEstado("No pudimos cargar esa conversación.", true);
       pintarSelectorConversaciones();
+    } finally {
+      if (cargaConvAbort === controlador) cargaConvAbort = null;
     }
   }
 
@@ -1388,7 +1911,7 @@ const { ocultarTrigger = false } = Astro.props;
       }
 
       const j = await leerJson(r);
-      if (r.status === 429 && j.codigo === "sin_cupo") {
+      if ((r.status === 429 || r.status === 403) && j.codigo === "sin_cupo") {
         marcarMedidorAgotado();
         const reinicia = typeof j.reinicia_el === "string" ? j.reinicia_el : null;
         aplicar({
@@ -1434,6 +1957,7 @@ const { ocultarTrigger = false } = Astro.props;
   async function enviarPregunta(pregunta: string): Promise<void> {
     const siguiente = transicionHilo(hilo, { tipo: "enviar", pregunta });
     if (siguiente === hilo) return;
+    sugerenciasAbiertas = false;
     hilo = siguiente;
     render();
     if (hilo.chat.tipo === "enviando") await lanzarConsulta(hilo.chat.pregunta);
@@ -1443,6 +1967,7 @@ const { ocultarTrigger = false } = Astro.props;
     if (!drawer.open) {
       disparador = origen ?? (document.activeElement instanceof HTMLElement ? document.activeElement : abrir);
       drawer.showModal();
+      sincronizarAlturaViewport();
     }
     asegurarCarga();
     if (modoUpsell) {
@@ -1458,8 +1983,26 @@ const { ocultarTrigger = false } = Astro.props;
 
   nuevaBtn.addEventListener("click", () => {
     abortarConsultaActiva();
+    sugerenciasAbiertas = false;
     aplicar({ tipo: "nueva_conversacion" });
     enfocarInputEnEscritorio();
+  });
+
+  sugerenciasToggle.addEventListener("click", () => {
+    const abriendo = !sugerenciasAbiertas;
+    if (abriendo) {
+      volverAlFondoSugerencias = estaCercaDelFondo(scrollEl);
+      scrollPrevioSugerencias = scrollEl.scrollTop;
+    }
+    sugerenciasAbiertas = abriendo;
+    pintarHilo();
+    if (abriendo) {
+      scrollEl.scrollTop = 0;
+    } else if (volverAlFondoSugerencias) {
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    } else if (scrollPrevioSugerencias !== null) {
+      scrollEl.scrollTop = scrollPrevioSugerencias;
+    }
   });
 
   selectorConv.addEventListener("change", () => {
@@ -1474,10 +2017,20 @@ const { ocultarTrigger = false } = Astro.props;
   });
 
   drawer.addEventListener("close", () => {
+    abortarConsultaActiva();
+    limpiarTimersCopiar();
+    sincronizarAlturaViewport();
     if (esHashAsistente(window.location.hash)) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
     }
     disparador.focus({ preventScroll: true });
+  });
+
+  window.visualViewport?.addEventListener("resize", sincronizarAlturaViewport);
+
+  window.addEventListener("pagehide", () => {
+    abortarConsultaActiva();
+    limpiarTimersCopiar();
   });
 
   window.addEventListener("hashchange", () => {
