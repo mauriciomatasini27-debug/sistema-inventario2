@@ -2,8 +2,10 @@
 import { medioSchema } from "../../lib/validation.js";
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import BarraBusquedaFiltros from "../../components/ui/BarraBusquedaFiltros.astro";
 import HojaModal from "../../components/ui/HojaModal.astro";
 import GrillaFunciones from "../../components/ui/GrillaFunciones.astro";
+import MarcoListaAcotada from "../../components/ui/MarcoListaAcotada.astro";
 import { resolverRolEfectivo } from "../../lib/control.js";
 import { puedeVerSaldoCaja, rolParaNav } from "../../lib/panel-modulos.js";
 import { FUNCIONES_CAJA } from "../../lib/panel/caja-grilla.js";
@@ -36,16 +38,31 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 
     <section class="card" id="card-movimientos" aria-busy="true">
       <h2>Últimos movimientos</h2>
-      <div class="caja-tabla-scroll">
-        <table>
-          <thead><tr><th>Id</th><th>Tipo</th><th>Medio</th><th class="caja-num">Importe</th><th>Origen</th><th>Nota</th></tr></thead>
-          <tbody id="mov-body">
-            {[0, 1, 2].map(() => (
-              <tr aria-hidden="true"><td colspan="6"><i class="skel skel-linea"></i></td></tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <BarraBusquedaFiltros
+        id="mov-barra-filtros"
+        inputId="mov-filtro-q"
+        placeholder="Filtrar últimos 10 por id, origen, medio o nota"
+        etiquetaBusqueda="Filtrar últimos 10 movimientos de caja"
+        pills={[
+          { valor: "todos", etiqueta: "Todos", activa: true },
+          { valor: "ingreso", etiqueta: "Ingresos" },
+          { valor: "egreso", etiqueta: "Egresos" },
+        ]}
+        valorPillActivo="todos"
+        contadorId="mov-contador"
+      />
+      <MarcoListaAcotada id="mov-marco" sinBorde>
+        <div class="caja-tabla-scroll">
+          <table aria-label="Últimos movimientos de caja">
+            <thead><tr><th>Id</th><th>Tipo</th><th>Medio</th><th class="caja-num">Importe</th><th>Origen</th><th>Nota</th></tr></thead>
+            <tbody id="mov-body">
+              {[0, 1, 2].map(() => (
+                <tr aria-hidden="true"><td colspan="6"><i class="skel skel-linea"></i></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </MarcoListaAcotada>
       <div class="estado" id="estado-movs" role="status">Cargando…</div>
       <button id="export-enviar" type="button" class="btn-secundario">Exportar CSV</button>
       <div class="estado" id="estado-export" role="status">Descargá el historial de caja.</div>
@@ -55,11 +72,13 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   <div class="grid dos">
     <section class="card" id="card-venc" aria-busy="true">
       <h2>Vencimientos de caja</h2>
-      <ul class="lista" id="venc-lista">
-        {[0, 1].map(() => (
-          <li aria-hidden="true"><i class="skel skel-linea"></i></li>
-        ))}
-      </ul>
+      <MarcoListaAcotada id="venc-marco" sinBorde etiquetaAria="Vencimientos de caja">
+        <ul class="lista" id="venc-lista">
+          {[0, 1].map(() => (
+            <li aria-hidden="true"><i class="skel skel-linea"></i></li>
+          ))}
+        </ul>
+      </MarcoListaAcotada>
       <div class="estado" id="estado-venc" role="status">Cargando…</div>
       <form id="venc-form">
         <label>Concepto
@@ -155,16 +174,31 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 
   <section class="card" id="card-qr" aria-busy="true">
     <h2>Comprobantes QR</h2>
-    <div class="caja-tabla-scroll">
-      <table>
-        <thead><tr><th>Operación</th><th class="caja-num">Importe</th><th>Estado</th><th>Origen</th><th>Acción</th></tr></thead>
-        <tbody id="qr-body">
-          {[0, 1].map(() => (
-            <tr aria-hidden="true"><td colspan="5"><i class="skel skel-linea"></i></td></tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <BarraBusquedaFiltros
+      id="qr-barra-filtros"
+      inputId="qr-filtro-q"
+      placeholder="Filtrar por operación, origen o estado"
+      etiquetaBusqueda="Filtrar comprobantes QR"
+      pills={[
+        { valor: "todos", etiqueta: "Todos", activa: true },
+        { valor: "pendiente", etiqueta: "Pendientes" },
+        { valor: "conciliado", etiqueta: "Conciliados" },
+      ]}
+      valorPillActivo="todos"
+      contadorId="qr-contador"
+    />
+    <MarcoListaAcotada id="qr-marco" sinBorde>
+      <div class="caja-tabla-scroll">
+        <table aria-label="Comprobantes QR">
+          <thead><tr><th>Operación</th><th class="caja-num">Importe</th><th>Estado</th><th>Origen</th><th>Acción</th></tr></thead>
+          <tbody id="qr-body">
+            {[0, 1].map(() => (
+              <tr aria-hidden="true"><td colspan="5"><i class="skel skel-linea"></i></td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </MarcoListaAcotada>
     <div class="estado" id="estado-qr-lista" role="status">Cargando…</div>
     <form id="qr-form">
       <div class="fila">
@@ -315,15 +349,53 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
 </PanelShell>
 
 <style>
+  #card-movimientos,
+  #card-qr { --barra-busqueda-top: 52px; }
   #card-qr { margin-top: 16px; }
+  :global(#mov-marco) {
+    --marco-lista-alto: min(360px, 46dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  :global(#venc-marco) {
+    --marco-lista-alto: min(280px, 38dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
+  :global(#venc-marco:has(> :empty)) { display: none; }
+  :global(#qr-marco) {
+    --marco-lista-alto: min(340px, 44dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   .caja-tabla-scroll {
     overflow-x: auto;
     max-width: 100%;
     -webkit-overflow-scrolling: touch;
   }
-  .caja-tabla-scroll table { min-width: 26rem; }
+  :global(#mov-marco) .caja-tabla-scroll,
+  :global(#qr-marco) .caja-tabla-scroll {
+    overflow: visible;
+  }
+  .caja-tabla-scroll table { min-width: 26rem; border-collapse: separate; border-spacing: 0; }
   .caja-tabla-scroll th { white-space: nowrap; }
-  .caja-num, #mov-body td:nth-child(4), #qr-body td:nth-child(2) {
+  .caja-tabla-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--tema-superficie);
+    border-bottom: 1px solid var(--tema-linea);
+  }
+  .caja-num,
+  #mov-body :global(td:nth-child(4)),
+  #qr-body :global(td:nth-child(2)) {
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
@@ -336,10 +408,11 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     cursor: pointer;
   }
   #drop-sorpresa { width: 22px; height: 22px; min-height: 22px; margin: 0; flex: 0 0 auto; }
-  #mov-body td:first-child, #qr-body td:first-child { overflow-wrap: anywhere; min-width: 7rem; }
+  #mov-body :global(td:first-child),
+  #qr-body :global(td:first-child) { overflow-wrap: anywhere; min-width: 7rem; }
   #export-enviar { margin-top: 8px; justify-self: start; }
   #venc-form { margin-top: 12px; }
-  #venc-lista li {
+  #venc-lista :global(li) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -485,34 +558,84 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       });
   };
 
-  const cargarMovimientos = () =>
-    fetch("/api/cash/history?limit=10")
+  const normalizarFiltro = (v) =>
+    String(v ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+
+  let movimientosCargados = [];
+  let filtroMovTexto = "";
+  let filtroMovTipo = "todos";
+  let errorMovs = false;
+  let seqMovs = 0;
+  let acMovs = null;
+
+  const cargarMovimientos = () => {
+    const seq = ++seqMovs;
+    acMovs?.abort();
+    acMovs = new AbortController();
+    return fetch("/api/cash/history?limit=10", { signal: acMovs.signal })
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       })
       .then((j) => {
-        const items = j.items || [];
-        const tb = $("mov-body");
-        tb.textContent = "";
-        // P1-50: el id queda en la fila para copiarlo en revierte_a.
-        items.forEach((m) => tb.appendChild(celdas([m.id, m.tipo, m.metodo, formatearCentavos(m.monto_centavos), m.origen, m.nota ?? ""])));
-        $("estado-movs").textContent = mensaje(
-          derivarEstado({ cargando: false, error: false, items: items.length }),
-          "Sin movimientos registrados.",
-        );
-        resumenGrilla.movimientos = { cantidad: items.length };
+        if (seq !== seqMovs) return;
+        movimientosCargados = Array.isArray(j.items) ? j.items : [];
+        errorMovs = false;
+        renderMovimientos();
+        resumenGrilla.movimientos = { cantidad: movimientosCargados.length };
         actualizarGrillaCaja();
         marcarCargaLista("card-movimientos");
       })
       .catch((error) => {
+        if (seq !== seqMovs || error?.name === "AbortError") return;
         console.warn("[panel/caja] movimientos", error);
+        movimientosCargados = [];
+        errorMovs = true;
+        const contador = $("mov-contador");
+        if (contador) contador.textContent = "";
         limpiar("mov-body");
         $("estado-movs").textContent = mensaje("error", "");
         resumenGrilla.movimientos = { error: true };
         actualizarGrillaCaja();
         marcarCargaLista("card-movimientos");
       });
+  };
+
+  const renderMovimientos = () => {
+    if (errorMovs) return;
+    const q = normalizarFiltro(filtroMovTexto);
+    const filtrados = movimientosCargados.filter((m) => {
+      if (filtroMovTipo !== "todos" && normalizarFiltro(m.tipo) !== filtroMovTipo) return false;
+      if (!q) return true;
+      return (
+        normalizarFiltro(m.id).includes(q) ||
+        normalizarFiltro(m.metodo).includes(q) ||
+        normalizarFiltro(m.origen).includes(q) ||
+        normalizarFiltro(m.nota).includes(q)
+      );
+    });
+    const tb = $("mov-body");
+    tb.textContent = "";
+    filtrados.forEach((m) => tb.appendChild(celdas([m.id, m.tipo, m.metodo, formatearCentavos(m.monto_centavos), m.origen, m.nota ?? ""])));
+    const contador = $("mov-contador");
+    if (contador) {
+      contador.textContent =
+        movimientosCargados.length > 0 && (q || filtroMovTipo !== "todos")
+          ? `${filtrados.length} de ${movimientosCargados.length}`
+          : String(movimientosCargados.length);
+    }
+    $("estado-movs").textContent =
+      movimientosCargados.length > 0 && filtrados.length === 0
+        ? "Ningún movimiento de los últimos 10 coincide con ese filtro."
+        : mensaje(
+            derivarEstado({ cargando: false, error: false, items: movimientosCargados.length }),
+            "Sin movimientos registrados.",
+          );
+  };
 
   // P1-53: el pago no hace GET ?id=. El ítem ya está en la lista y el PATCH sin metodo usa Efectivo.
   const isoDesdeLocal = (valor) => {
@@ -1187,52 +1310,101 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
   });
 
   // P1-52: el esquema acepta bot y gmail. Esta pantalla la usa una persona, así que el POST manda origen manual.
-  const cargarQr = () =>
-    fetch("/api/cash/qr")
+  let qrCargados = [];
+  let busqQrTexto = "";
+  let estadoQrSel = "todos";
+  let errorQr = false;
+  let seqQr = 0;
+  const qrDeshaciendo = new Set();
+
+  const cargarQr = () => {
+    const seq = ++seqQr;
+    return fetch("/api/cash/qr")
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       })
       .then((j) => {
-        const items = j.recibos || [];
-        const tb = $("qr-body");
-        tb.textContent = "";
-        items.forEach((q) => {
-          const tr = celdas([q.numeroOperacion, formatearCentavos(q.montoCentavos), q.estado, q.origen || ""]);
-          const td = document.createElement("td");
-          const boton = document.createElement("button");
-          boton.type = "button";
-          boton.className = "btn-secundario";
-          boton.textContent = "Deshacer";
-          boton.addEventListener("click", () => deshacerComprobante(q.numeroOperacion, boton));
-          td.appendChild(boton);
-          tr.appendChild(td);
-          tb.appendChild(tr);
-        });
-        $("estado-qr-lista").textContent = mensaje(
-          derivarEstado({ cargando: false, error: false, items: items.length }),
-          "Sin comprobantes QR.",
-        );
-        resumenGrilla.qr = resumirQrCaja(items);
+        if (seq !== seqQr) return;
+        qrCargados = Array.isArray(j.recibos) ? j.recibos : [];
+        errorQr = false;
+        renderQr();
+        resumenGrilla.qr = resumirQrCaja(qrCargados);
         actualizarGrillaCaja();
         marcarCargaLista("card-qr");
       })
       .catch((error) => {
+        if (seq !== seqQr) return;
         console.warn("[panel/caja] qr", error);
+        qrCargados = [];
+        errorQr = true;
+        const contador = $("qr-contador");
+        if (contador) contador.textContent = "";
         limpiar("qr-body");
         $("estado-qr-lista").textContent = mensaje("error", "");
         resumenGrilla.qr = { error: true };
         actualizarGrillaCaja();
         marcarCargaLista("card-qr");
       });
+  };
+
+  const renderQr = () => {
+    if (errorQr) return;
+    const qTexto = normalizarFiltro(busqQrTexto);
+    const visibles = qrCargados.filter((item) => {
+      const est = normalizarFiltro(item.estado);
+      if (estadoQrSel === "pendiente" && est !== "pendiente") return false;
+      if (estadoQrSel === "conciliado" && est !== "conciliado") return false;
+      if (!qTexto) return true;
+      return (
+        normalizarFiltro(item.numeroOperacion).includes(qTexto) ||
+        normalizarFiltro(item.origen).includes(qTexto) ||
+        est.includes(qTexto)
+      );
+    });
+    const tb = $("qr-body");
+    tb.textContent = "";
+    visibles.forEach((q) => {
+      const tr = celdas([q.numeroOperacion, formatearCentavos(q.montoCentavos), q.estado, q.origen || ""]);
+      const td = document.createElement("td");
+      const boton = document.createElement("button");
+      const numOp = String(q.numeroOperacion ?? "");
+      boton.type = "button";
+      boton.className = "btn-secundario";
+      boton.textContent = "Deshacer";
+      boton.dataset.operacion = numOp;
+      boton.setAttribute("aria-label", "Deshacer comprobante " + numOp);
+      boton.disabled = qrDeshaciendo.has(numOp);
+      td.appendChild(boton);
+      tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    const contador = $("qr-contador");
+    if (contador) {
+      contador.textContent =
+        qrCargados.length > 0 && (qTexto || estadoQrSel !== "todos")
+          ? `${visibles.length} de ${qrCargados.length}`
+          : String(qrCargados.length);
+    }
+    $("estado-qr-lista").textContent =
+      qrCargados.length > 0 && visibles.length === 0
+        ? "Ningún comprobante coincide con esa búsqueda."
+        : mensaje(
+            derivarEstado({ cargando: false, error: false, items: qrCargados.length }),
+            "Sin comprobantes QR.",
+          );
+  };
 
   const deshacerComprobante = async (numero, boton) => {
+    const clave = String(numero ?? "");
+    if (!clave || qrDeshaciendo.has(clave)) return;
     const confirmado = await confirmar({
       titulo: "Deshacer comprobante",
-      mensaje: "Vas a deshacer el comprobante " + numero + ".",
+      mensaje: "Vas a deshacer el comprobante " + clave + ".",
       accion: "Deshacer",
     });
     if (!confirmado) return;
+    qrDeshaciendo.add(clave);
     boton.disabled = true;
     const estado = $("estado-qr");
     estado.textContent = "Deshaciendo…";
@@ -1249,7 +1421,9 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       console.warn("[panel/caja] deshacer qr", error);
       estado.textContent = mensaje("error", "");
     } finally {
+      qrDeshaciendo.delete(clave);
       boton.disabled = false;
+      renderQr();
     }
   };
 
@@ -1337,11 +1511,6 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
     });
     return [control];
   });
-  window.addEventListener("pagehide", () => {
-    hojaAcciones?.destruir();
-    hojasCaja.forEach((h) => h.destruir());
-    mapaHojas.clear();
-  }, { once: true });
 
   void Promise.all([
     cargarBalance(),
@@ -1369,8 +1538,58 @@ const verSaldo = puedeVerSaldoCaja(navRol.rol, navRol.permisos);
       irASeccion("card-qr", "qr-numero");
     }
   };
+  const acCajaFiltros = new AbortController();
+  const barraMov = $("mov-barra-filtros");
+  barraMov?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      filtroMovTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      renderMovimientos();
+    },
+    { signal: acCajaFiltros.signal },
+  );
+  barraMov?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      filtroMovTipo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      renderMovimientos();
+    },
+    { signal: acCajaFiltros.signal },
+  );
+  const barraQr = $("qr-barra-filtros");
+  barraQr?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      busqQrTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      renderQr();
+    },
+    { signal: acCajaFiltros.signal },
+  );
+  barraQr?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      estadoQrSel = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      renderQr();
+    },
+    { signal: acCajaFiltros.signal },
+  );
+  $("qr-body")?.addEventListener(
+    "click",
+    (ev) => {
+      const boton = (ev.target as Element | null)?.closest<HTMLButtonElement>("button[data-operacion]");
+      if (!boton || !boton.dataset.operacion) return;
+      void deshacerComprobante(boton.dataset.operacion, boton);
+    },
+    { signal: acCajaFiltros.signal },
+  );
   grillaCaja?.addEventListener("click", alClickGrilla);
-  window.addEventListener("pagehide", () => {
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
     grillaCaja?.removeEventListener("click", alClickGrilla);
-  }, { once: true });
+    acCajaFiltros.abort();
+    acMovs?.abort();
+    hojaAcciones?.destruir();
+    hojasCaja.forEach((h) => h.destruir());
+    mapaHojas.clear();
+  });
 </script>

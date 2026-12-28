@@ -2,8 +2,10 @@
 import { medioSchema } from "../../lib/validation.js";
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
+import BarraBusquedaFiltros from "../../components/ui/BarraBusquedaFiltros.astro";
 import GrupoInset from "../../components/ui/GrupoInset.astro";
 import HojaModal from "../../components/ui/HojaModal.astro";
+import MarcoListaAcotada from "../../components/ui/MarcoListaAcotada.astro";
 const medios = medioSchema.options;
 ---
 <PanelShell titulo="Fiado" ocultarTitulo activo="fiado">
@@ -12,9 +14,27 @@ const medios = medioSchema.options;
     <label>Buscar cliente
       <input id="fiado-q" type="search" placeholder="Nombre o ID" autocomplete="off" />
     </label>
-    <ul class="opciones" id="fiado-opciones" aria-label="Clientes encontrados"></ul>
+    <MarcoListaAcotada id="fiado-opciones-marco" sinBorde>
+      <ul class="opciones" id="fiado-opciones" aria-label="Clientes encontrados"></ul>
+    </MarcoListaAcotada>
     <div class="estado" id="estado-fiado-q" role="status"></div>
-    <ul class="fiado-cartera" id="fiado-cartera" aria-label="Clientes con saldo"></ul>
+    <p class="fiado-subtitulo">Cartera con saldo</p>
+    <BarraBusquedaFiltros
+      id="fiado-barra-filtros"
+      inputId="fiado-cartera-q"
+      placeholder="Filtrar deudores listados por nombre o ID"
+      etiquetaBusqueda="Filtrar cartera de fiado"
+      pills={[
+        { valor: "todos", etiqueta: "Todos", activa: true },
+        { valor: "en_mora", etiqueta: "En mora" },
+        { valor: "al_dia", etiqueta: "Al día" },
+      ]}
+      valorPillActivo="todos"
+      contadorId="fiado-contador"
+    />
+    <MarcoListaAcotada id="fiado-cartera-marco" sinBorde>
+      <ul class="fiado-cartera" id="fiado-cartera" aria-label="Clientes con saldo"></ul>
+    </MarcoListaAcotada>
     <div class="estado" id="estado-fiado-cartera" role="status"></div>
     <details class="fiado-consulta-manual">
       <summary>Consultar por ID</summary>
@@ -53,7 +73,23 @@ const medios = medioSchema.options;
 </PanelShell>
 
 <style is:global>
+  .panel-shell .fiado-grupo { --barra-busqueda-top: 52px; }
   .panel-shell .fiado-grupo .grupo-inset-lista { padding: 16px; }
+  .panel-shell .fiado-subtitulo { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--tema-texto-suave); }
+  .panel-shell #fiado-opciones-marco {
+    --marco-lista-alto: min(220px, 30dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
+  .panel-shell #fiado-cartera-marco {
+    --marco-lista-alto: min(380px, 48dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
+  .panel-shell #fiado-opciones-marco:has(> :empty),
+  .panel-shell #fiado-cartera-marco:has(> :empty) { display: none; }
   .panel-shell .opciones { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
   .panel-shell .opciones button {
     width: 100%;
@@ -253,23 +289,78 @@ const medios = medioSchema.options;
     return li;
   };
 
+  const normalizarFiltro = (v) =>
+    String(v ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+
+  let carteraCargada = [];
+  let filtroFiadoTexto = "";
+  let filtroFiadoModo = "todos";
+  let errorCartera = false;
+  let seqCartera = 0;
+  let acCartera = null;
+
+  const renderCartera = () => {
+    if (errorCartera) return;
+    const ul = $("fiado-cartera");
+    const estado = $("estado-fiado-cartera");
+    if (!ul || !estado) return;
+    const q = normalizarFiltro(filtroFiadoTexto);
+    const filtrados = carteraCargada.filter((item) => {
+      const est = normalizarFiltro(item.estado);
+      if (filtroFiadoModo === "en_mora" && est !== "en_mora") return false;
+      if (filtroFiadoModo === "al_dia" && (est === "en_mora" || !est)) return false;
+      if (!q) return true;
+      return (
+        normalizarFiltro(item.nombre).includes(q) ||
+        normalizarFiltro(item.customer_id).includes(q)
+      );
+    });
+    ul.textContent = "";
+    filtrados.forEach((item) => ul.appendChild(pintarFilaCartera(item)));
+    const contador = $("fiado-contador");
+    if (contador) {
+      contador.textContent =
+        carteraCargada.length > 0 && (q || filtroFiadoModo !== "todos")
+          ? `${filtrados.length} de ${carteraCargada.length}`
+          : String(carteraCargada.length);
+    }
+    if (carteraCargada.length === 0) {
+      estado.textContent = mensaje(derivarEstado({ cargando: false, error: false, items: 0 }), "Nadie debe por ahora.");
+    } else if (filtrados.length === 0) {
+      estado.textContent = "Ningún cliente coincide con ese filtro.";
+    } else {
+      estado.textContent = "";
+    }
+  };
+
   const cargarCartera = () => {
     const ul = $("fiado-cartera");
     const estado = $("estado-fiado-cartera");
     if (!ul || !estado) return;
+    const seq = ++seqCartera;
+    acCartera?.abort();
+    acCartera = new AbortController();
+    const signal = acCartera.signal;
+    const contador = $("fiado-contador");
+    if (contador) contador.textContent = "";
     ul.textContent = "";
     estado.textContent = "Cargando clientes…";
-    fetch("/api/credit/customers?limit=30")
+    fetch("/api/credit/customers?limit=30", { signal })
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       })
       .then(async (j) => {
-        const items = j.items ?? [];
+        if (seq !== seqCartera) return;
+        const items = Array.isArray(j.items) ? j.items : [];
         const filas = await Promise.all(
           items.map(async (c) => {
             try {
-              const r = await fetch("/api/credit/balance?customer_id=" + encodeURIComponent(c.customer_id));
+              const r = await fetch("/api/credit/balance?customer_id=" + encodeURIComponent(c.customer_id), { signal });
               if (!r.ok) return null;
               const b = await r.json();
               if (!Number(b.saldo_centavos) || b.saldo_centavos <= 0) return null;
@@ -281,21 +372,25 @@ const medios = medioSchema.options;
                 estado: b.estado,
               };
             } catch (error) {
+              if (error?.name === "AbortError") return null;
               console.warn("[panel/fiado] balance cartera", c.customer_id, error);
               return null;
             }
           }),
         );
-        const conSaldo = filas.filter(Boolean).sort((a, b) => b.saldo_centavos - a.saldo_centavos);
-        ul.textContent = "";
-        conSaldo.forEach((item) => ul.appendChild(pintarFilaCartera(item)));
-        estado.textContent =
-          conSaldo.length > 0
-            ? ""
-            : mensaje(derivarEstado({ cargando: false, error: false, items: 0 }), "Nadie debe por ahora.");
+        if (seq !== seqCartera) return;
+        carteraCargada = filas.filter(Boolean).sort((a, b) => b.saldo_centavos - a.saldo_centavos);
+        errorCartera = false;
+        renderCartera();
       })
       .catch((error) => {
+        if (seq !== seqCartera || error?.name === "AbortError") return;
         console.warn("[panel/fiado] cartera", error);
+        carteraCargada = [];
+        errorCartera = true;
+        ul.textContent = "";
+        const cnt = $("fiado-contador");
+        if (cnt) cnt.textContent = "";
         estado.textContent = mensaje("error", "");
       });
   };
@@ -403,7 +498,35 @@ const medios = medioSchema.options;
   });
 
   const hojaCobro = conectarHojaModal(document.getElementById("hoja-cobro") as HTMLDialogElement);
-  document.getElementById("abrir-cobro")?.addEventListener("click", () => hojaCobro.abrir());
+  const acFiado = new AbortController();
+  document.getElementById("abrir-cobro")?.addEventListener("click", () => hojaCobro.abrir(), { signal: acFiado.signal });
+  const barraFiado = $("fiado-barra-filtros");
+  barraFiado?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      filtroFiadoTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      renderCartera();
+    },
+    { signal: acFiado.signal },
+  );
+  barraFiado?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      filtroFiadoModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      renderCartera();
+    },
+    { signal: acFiado.signal },
+  );
+  window.addEventListener("pagehide", (ev) => {
+    if (temporizador !== null) {
+      clearTimeout(temporizador);
+      temporizador = null;
+    }
+    if (ev.persisted) return;
+    acFiado.abort();
+    acCartera?.abort();
+    hojaCobro?.destruir();
+  });
 
   cargarCartera();
 </script>

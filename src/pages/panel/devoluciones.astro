@@ -2,6 +2,7 @@
 import PanelShell from "../../components/panel/PanelShell.astro";
 import TituloColapsable from "../../components/ui/TituloColapsable.astro";
 import GrupoInset from "../../components/ui/GrupoInset.astro";
+import MarcoListaAcotada from "../../components/ui/MarcoListaAcotada.astro";
 import { medioSchema } from "../../lib/validation.js";
 
 const medios = medioSchema.options;
@@ -18,9 +19,13 @@ const medios = medioSchema.options;
     <p id="dev-estado" class="estado dev-estado" role="status">Escribí el número del ticket.</p>
     <div id="dev-recientes-wrap" class="dev-recientes-wrap" hidden>
       <p class="dev-recientes-titulo">Últimas ventas</p>
-      <div id="dev-recientes" class="dev-recientes" aria-label="Últimas ventas"></div>
+      <MarcoListaAcotada id="dev-recientes-marco" sinBorde>
+        <div id="dev-recientes" class="dev-recientes" aria-label="Últimas ventas"></div>
+      </MarcoListaAcotada>
     </div>
-    <ul id="dev-lineas" class="lista" aria-label="Líneas del ticket" hidden></ul>
+    <MarcoListaAcotada id="dev-lineas-marco" sinBorde>
+      <ul id="dev-lineas" class="lista" aria-label="Líneas del ticket" hidden></ul>
+    </MarcoListaAcotada>
     <p id="dev-total" class="dev-total tnum" hidden></p>
     <p id="dev-fiado" class="dev-fiado" hidden></p>
     <div class="dev-campos">
@@ -62,6 +67,22 @@ const medios = medioSchema.options;
   .panel-shell .dev-estado { margin-top: 0; }
   .panel-shell .dev-estado--error { color: var(--estado-peligro); font-weight: 600; }
   .panel-shell .dev-recientes-wrap { display: grid; gap: 6px; }
+  .panel-shell .dev-recientes-wrap[hidden] { display: none; }
+  .panel-shell #dev-recientes-marco {
+    --marco-lista-alto: min(260px, 34dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
+  .panel-shell #dev-recientes-marco:has(> :empty) { display: none; }
+  .panel-shell #dev-lineas-marco {
+    --marco-lista-alto: min(300px, 40dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
+  .panel-shell #dev-lineas-marco:has(> [hidden]),
+  .panel-shell #dev-lineas-marco:has(> :empty) { display: none; }
   .panel-shell .dev-recientes-titulo { margin: 0; font-size: 12px; color: var(--tema-texto-suave); font-weight: 600; }
   .panel-shell .dev-recientes { display: grid; gap: 6px; }
   .panel-shell .dev-reciente-btn {
