@@ -1,0 +1,127 @@
+---
+import "../../styles/panel-primitivas.css";
+import Icono from "./Icono.astro";
+import type { TonoEstadoEntidad } from "../../lib/fila-entidad.js";
+
+interface Props {
+  titulo: string;
+  valor?: string;
+  codigo?: string;
+  subtitulo?: string;
+  estadoTexto?: string;
+  estadoTono?: TonoEstadoEntidad;
+  href?: string;
+  interactivo?: boolean;
+  mostrarChevron?: boolean;
+  id?: string;
+  clase?: string;
+  datos?: Record<string, string>;
+}
+
+const {
+  titulo,
+  valor,
+  codigo,
+  subtitulo,
+  estadoTexto,
+  estadoTono = "pendiente",
+  href,
+  interactivo = false,
+  mostrarChevron,
+  id,
+  clase,
+  datos,
+} = Astro.props;
+
+const tieneLinea2 = Boolean(codigo || subtitulo || estadoTexto);
+const conChevron = mostrarChevron ?? Boolean(href || interactivo);
+const badgeClase = `fila-entidad-badge estado-${estadoTono}`;
+const dataAttrs = datos
+  ? Object.fromEntries(Object.entries(datos).map(([k, v]) => [`data-${k}`, v]))
+  : {};
+---
+
+{
+  href ? (
+    <a id={id} href={href} class:list={["fila-inset", "fila-entidad", clase]} {...dataAttrs}>
+      <span class="fila-entidad-cuerpo">
+        <span class="fila-entidad-linea-1">
+          <span class="fila-entidad-titulo">{titulo}</span>
+          {valor && <span class="fila-entidad-valor tnum">{valor}</span>}
+        </span>
+        {
+          tieneLinea2 && (
+            <span class="fila-entidad-linea-2">
+              <span class="fila-entidad-meta">
+                {codigo && <span class="fila-entidad-codigo tnum">{codigo}</span>}
+                {subtitulo && <span class="fila-entidad-subtitulo">{subtitulo}</span>}
+              </span>
+              {estadoTexto && <span class={badgeClase}>{estadoTexto}</span>}
+            </span>
+          )
+        }
+      </span>
+      {
+        conChevron && (
+          <span class="fila-entidad-chevron" aria-hidden="true">
+            <Icono nombre="caret-right" tamano={16} />
+          </span>
+        )
+      }
+    </a>
+  ) : interactivo ? (
+    <button id={id} type="button" class:list={["fila-inset", "fila-entidad", clase]} {...dataAttrs}>
+      <span class="fila-entidad-cuerpo">
+        <span class="fila-entidad-linea-1">
+          <span class="fila-entidad-titulo">{titulo}</span>
+          {valor && <span class="fila-entidad-valor tnum">{valor}</span>}
+        </span>
+        {
+          tieneLinea2 && (
+            <span class="fila-entidad-linea-2">
+              <span class="fila-entidad-meta">
+                {codigo && <span class="fila-entidad-codigo tnum">{codigo}</span>}
+                {subtitulo && <span class="fila-entidad-subtitulo">{subtitulo}</span>}
+              </span>
+              {estadoTexto && <span class={badgeClase}>{estadoTexto}</span>}
+            </span>
+          )
+        }
+      </span>
+      {
+        conChevron && (
+          <span class="fila-entidad-chevron" aria-hidden="true">
+            <Icono nombre="caret-right" tamano={16} />
+          </span>
+        )
+      }
+    </button>
+  ) : (
+    <div id={id} class:list={["fila-inset", "fila-entidad", clase]} {...dataAttrs}>
+      <div class="fila-entidad-cuerpo">
+        <div class="fila-entidad-linea-1">
+          <span class="fila-entidad-titulo">{titulo}</span>
+          {valor && <span class="fila-entidad-valor tnum">{valor}</span>}
+        </div>
+        {
+          tieneLinea2 && (
+            <div class="fila-entidad-linea-2">
+              <span class="fila-entidad-meta">
+                {codigo && <span class="fila-entidad-codigo tnum">{codigo}</span>}
+                {subtitulo && <span class="fila-entidad-subtitulo">{subtitulo}</span>}
+              </span>
+              {estadoTexto && <span class={badgeClase}>{estadoTexto}</span>}
+            </div>
+          )
+        }
+      </div>
+      {
+        conChevron && (
+          <span class="fila-entidad-chevron" aria-hidden="true">
+            <Icono nombre="caret-right" tamano={16} />
+          </span>
+        )
+      }
+    </div>
+  )
+}

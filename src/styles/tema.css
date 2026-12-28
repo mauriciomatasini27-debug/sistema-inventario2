@@ -10,6 +10,7 @@
   --tema-texto: var(--color-void);
   --tema-texto-suave: var(--color-ash);
   --tema-acento: var(--color-trust);
+  --tema-sobre-acento: var(--color-star-white);
   --tema-barra: color-mix(in srgb, var(--color-canvas) 85%, transparent);
   --tema-vidrio: color-mix(in srgb, var(--color-star-white) 80%, transparent);
   --serie-ember: var(--color-ember-vino);
@@ -37,6 +38,7 @@
   --tema-texto: var(--color-star-white);
   --tema-texto-suave: var(--color-muted-dark);
   --tema-acento: var(--color-pendiente-oscuro);
+  --tema-sobre-acento: var(--color-void);
   --tema-barra: color-mix(in srgb, var(--color-void) 85%, transparent);
   --tema-vidrio: color-mix(in srgb, var(--color-charcoal) 80%, transparent);
   --serie-ember: var(--color-ember-ambar);
