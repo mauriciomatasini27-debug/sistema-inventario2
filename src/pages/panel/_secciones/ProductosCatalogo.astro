@@ -1,7 +1,9 @@
 ---
 import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
 import GrillaFunciones from "../../../components/ui/GrillaFunciones.astro";
 import HojaModal from "../../../components/ui/HojaModal.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
 import { crearFuncionesProductos } from "../../../lib/panel/productos-grilla.js";
 import { tenantDeRequest } from "../../../lib/tenant-context.js";
@@ -29,6 +31,19 @@ const funcionesKpi = crearFuncionesProductos();
             <div><b class="tnum" id="stock-productos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Productos</small></div>
             <div><b class="tnum" id="stock-umbral"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Bajo mínimo</small></div>
           </div>
+          <BarraBusquedaFiltros
+            id="catalogo-barra-filtros"
+            inputId="catalogo-filtro-q"
+            placeholder="Filtrar catálogo por nombre o código"
+            etiquetaBusqueda="Filtrar catálogo de productos"
+            pills={[
+              { valor: "todos", etiqueta: "Todos", activa: true },
+              { valor: "bajo", etiqueta: "Bajo mínimo" },
+              { valor: "sin_codigo", etiqueta: "Sin código" },
+            ]}
+            valorPillActivo="todos"
+            contadorId="catalogo-contador"
+          />
           <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} sinSkeleton />
           <div id="catalogo-skel" aria-hidden="true" class="skel-tabla">
             {[0, 1, 2].map(() => (
@@ -41,7 +56,9 @@ const funcionesKpi = crearFuncionesProductos();
           <h2>Lotes FEFO</h2>
           <p class="estado">Consulta de lotes: el ingreso de mercadería se hace desde «Registrar ingreso».</p>
           <button id="lote-buscar" type="button" class="btn-secundario">Buscar lotes</button>
-          <ul class="lista" id="lote-lista"></ul>
+          <MarcoListaAcotada id="lotes-marco" sinBorde etiquetaAria="Lotes FEFO">
+            <ul class="lista" id="lote-lista"></ul>
+          </MarcoListaAcotada>
           <div class="estado" id="estado-lotes" role="status">Cargando…</div>
         </section>
       </div>
@@ -79,7 +96,9 @@ const funcionesKpi = crearFuncionesProductos();
       <button id="maestro-buscar-btn" type="button" class="btn-secundario">Buscar</button>
     </div>
     <div class="estado" id="maestro-buscar-estado" role="status"></div>
-    <ul class="lista" id="maestro-buscar-lista" hidden></ul>
+    <MarcoListaAcotada id="maestro-marco" sinBorde etiquetaAria="Resultados del catálogo nacional">
+      <ul class="lista" id="maestro-buscar-lista" hidden></ul>
+    </MarcoListaAcotada>
     <form id="alta-producto-form">
       <div class="fila">
         <label>Nombre
@@ -138,7 +157,9 @@ const funcionesKpi = crearFuncionesProductos();
   <section class="card" id="catalogo-sugerido" data-tenant={tenantId ?? ""} hidden>
     <h2>Catálogo sugerido para tu rubro</h2>
     <p>Destildá lo que no vendés. Los creamos sin precio para que los completes.</p>
-    <ul class="lista" id="catalogo-sugerido-lista"></ul>
+    <MarcoListaAcotada id="sugerido-marco" sinBorde etiquetaAria="Catálogo sugerido para tu rubro">
+      <ul class="lista" id="catalogo-sugerido-lista"></ul>
+    </MarcoListaAcotada>
     <div class="fila">
       <button id="catalogo-sugerido-crear" type="button">Crear seleccionados</button>
       <button id="catalogo-sugerido-no" type="button" class="btn-secundario">Omitir sugerencias</button>
@@ -156,7 +177,9 @@ const funcionesKpi = crearFuncionesProductos();
         <p>Estas ubicaciones las armamos según tu rubro. Cambiales el nombre para que coincidan con tu local</p>
         <button id="aviso-ubicaciones-cerrar" type="button" class="btn-secundario">Entendido</button>
       </div>
-      <ul class="lista" id="ubicaciones-lista"></ul>
+      <MarcoListaAcotada id="ubicaciones-marco" sinBorde etiquetaAria="Ubicaciones del local">
+        <ul class="lista" id="ubicaciones-lista"></ul>
+      </MarcoListaAcotada>
       <form id="ubicacion-form">
         <div class="fila">
           <label>Nueva ubicación
@@ -233,7 +256,9 @@ const funcionesKpi = crearFuncionesProductos();
       <HojaModal id="hoja-precio-pendiente" detent="large" titulo="Completá el precio">
         <div id="precio-pendiente" class="hoja-cola">
           <p class="estado">Estos productos no tienen precio todavía. Cargalo para poder venderlos bien; primero los más vendidos.</p>
-          <ul class="lista" id="precio-pendiente-lista"></ul>
+          <MarcoListaAcotada sinBorde etiquetaAria="Productos con precio pendiente">
+            <ul class="lista" id="precio-pendiente-lista"></ul>
+          </MarcoListaAcotada>
           <div class="estado" id="estado-precio-pendiente" role="status"></div>
         </div>
       </HojaModal>
@@ -241,7 +266,9 @@ const funcionesKpi = crearFuncionesProductos();
       <HojaModal id="hoja-stock-inicial" detent="large" titulo="Cargá el stock inicial">
         <div id="stock-inicial" class="hoja-cola">
           <p class="estado">Estos productos los diste de alta al vender. Contá cuántos tenés y cargalos; te mostramos los más vendidos primero.</p>
-          <ul class="lista" id="stock-inicial-lista"></ul>
+          <MarcoListaAcotada sinBorde etiquetaAria="Productos con stock inicial pendiente">
+            <ul class="lista" id="stock-inicial-lista"></ul>
+          </MarcoListaAcotada>
           <div class="estado" id="estado-stock-inicial" role="status"></div>
         </div>
       </HojaModal>
@@ -255,7 +282,20 @@ const funcionesKpi = crearFuncionesProductos();
   .panel-stock-accion { display: flex; flex-direction: column; gap: 1rem; }
   .panel-stock-accion > p { margin: 0; }
   .panel-stock-accion > p:has(> button[hidden]) { display: none; }
-  #card-catalogo .kpi { margin-bottom: 12px; }
+  #card-catalogo .kpi { margin-bottom: 10px; }
+  #lotes-marco,
+  #maestro-marco,
+  #sugerido-marco,
+  #ubicaciones-marco,
+  .hoja-cola :global(.marco-lista-acotada) {
+    --marco-lista-alto: min(280px, 38dvh);
+    height: auto;
+    min-height: 0;
+    max-height: var(--marco-lista-alto);
+  }
+  #maestro-marco:has(> [hidden]) {
+    display: none;
+  }
   .panel-stock-accion .card > .estado,
   #lotes-card > p.estado { margin: 0 0 12px; line-height: 1.45; }
   .panel-stock-accion form { gap: 10px; }
@@ -559,11 +599,14 @@ const funcionesKpi = crearFuncionesProductos();
       hidratarPillsKpi(grilla, estadosKpiErrorProductos(esDuenoActual));
     }
   };
-  window.addEventListener("pagehide", () => {
+  const acCatalogoFiltros = new AbortController();
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acCatalogoFiltros.abort();
     controladorResumenKpi?.abort();
     hojaPrecio?.destruir();
     hojaStockInicial?.destruir();
-  }, { once: true });
+  });
 
   const pintarCola = () => {
     const accion = derivarProximaAccion({
@@ -580,10 +623,58 @@ const funcionesKpi = crearFuncionesProductos();
     if (cta) cta.hidden = estadoCola.sugerido || accionActual() === "agregar";
   };
 
+  let catalogoCompleto = [];
+  let filtroCatalogoTexto = "";
+  let filtroCatalogoModo = "todos";
+
+  const aplicarFiltroCatalogo = () => {
+    const q = filtroCatalogoTexto.trim().toLowerCase();
+    const filtrados = catalogoCompleto.filter((p) => {
+      if (filtroCatalogoModo === "bajo") {
+        const stock = typeof p.stock_disponible === "number" ? p.stock_disponible : Number(p.stock_actual ?? 0);
+        if (p.min_stock === null || p.min_stock === undefined || stock >= p.min_stock) return false;
+      } else if (filtroCatalogoModo === "sin_codigo") {
+        if (typeof p.codigo === "string" && p.codigo.trim() !== "") return false;
+      }
+      if (!q) return true;
+      const nombre = String(p.nombre ?? "").toLowerCase();
+      const sku = String(p.sku ?? "").toLowerCase();
+      const codigo = String(p.codigo ?? "").toLowerCase();
+      return nombre.includes(q) || sku.includes(q) || codigo.includes(q);
+    });
+    publicarCatalogo(filtrados);
+    const contador = $("catalogo-contador");
+    if (contador) {
+      contador.textContent =
+        q || filtroCatalogoModo !== "todos"
+          ? `${filtrados.length} de ${catalogoCompleto.length}`
+          : String(catalogoCompleto.length);
+    }
+  };
+
+  const barraCatalogo = $("catalogo-barra-filtros");
+  barraCatalogo?.addEventListener(
+    "busqueda:cambio",
+    (ev) => {
+      filtroCatalogoTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
+      aplicarFiltroCatalogo();
+    },
+    { signal: acCatalogoFiltros.signal },
+  );
+  barraCatalogo?.addEventListener(
+    "pills:seleccion",
+    (ev) => {
+      filtroCatalogoModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      aplicarFiltroCatalogo();
+    },
+    { signal: acCatalogoFiltros.signal },
+  );
+
   const pintarCatalogo = (items, kpis?: KpisCatalogo) => {
     limpiarCatalogoSkel();
     marcarCargaLista("card-catalogo");
-    publicarCatalogo(items);
+    catalogoCompleto = items;
+    aplicarFiltroCatalogo();
     $("stock-productos").textContent = String(kpis?.total ?? items.length);
     $("stock-umbral").textContent = String(kpis?.bajo_minimo ?? 0);
     estadoCola.avisoMinimo = (kpis?.bajo_minimo ?? 0) > 0;
@@ -618,6 +709,9 @@ const funcionesKpi = crearFuncionesProductos();
       alError: (error) => {
         console.warn("[panel/stock] catálogo", error);
         limpiarCatalogoSkel();
+        catalogoCompleto = [];
+        const contador = $("catalogo-contador");
+        if (contador) contador.textContent = "";
         publicarCatalogoError();
         marcarCargaLista("card-catalogo");
         $("stock-productos").textContent = "—";
@@ -1700,7 +1794,9 @@ const funcionesKpi = crearFuncionesProductos();
         },
       });
       if (!res.ok) return { ok: false, error: res.error };
+      catalogoCompleto = catalogoCompleto.map((p) => (p.sku === sku ? { ...p, codigo: res.codigo } : p));
       actualizarCodigoEnCatalogo(sku, res.codigo);
+      aplicarFiltroCatalogo();
       toast.success(res.codigo ? "Código de producto guardado." : "Código de producto quitado.");
       return { ok: true };
     } catch (error) {
