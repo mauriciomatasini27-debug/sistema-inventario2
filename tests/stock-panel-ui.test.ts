@@ -35,8 +35,9 @@ describe("STOCK-R8: contrato visual del catálogo simplificado", () => {
   it("el catálogo y la acción se acomodan por ancho de pantalla", () => {
     const stock = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(stock).toContain("panel-stock-layout");
-    expect(stock).toContain(".panel-stock-catalogo { order: 2; min-width: 0; }");
-    expect(stock).toContain(".panel-stock-accion { order: 1; min-width: 0; }");
+    expect(stock).toContain("acciones-stock-panel");
+    expect(stock).toContain("<CardScroll");
+    expect(stock).not.toMatch(/\border:\s*[12]\b/);
     expect(stock).toContain("@media (min-width: 900px)");
   });
 

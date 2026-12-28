@@ -1,9 +1,10 @@
-import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, forwardRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import NumberFlow from "@number-flow/react";
 import {
   TableVirtuoso,
   type ContextProp,
   type ItemProps,
+  type ScrollerProps,
   type TableComponents,
   type TableProps,
 } from "react-virtuoso";
@@ -38,6 +39,7 @@ interface Props {
   rol: RolCatalogo;
   /** `ProductosCatalogo` ya renderiza `#catalogo-skel` en SSR; omitir el skeleton interno evita duplicarlo. */
   sinSkeleton?: boolean;
+  enCardScroll?: boolean | undefined;
 }
 
 interface ContextoTabla {
@@ -297,9 +299,28 @@ function FilaCatalogo({ item, context, children, ...resto }: ItemProps<ProductoC
   );
 }
 
-const COMPONENTS: TableComponents<ProductoCatalogo, ContextoTabla> = { Table: TablaHtml, TableRow: FilaCatalogo };
+const ScrollerCatalogo = forwardRef<HTMLDivElement, ScrollerProps & ContextProp<ContextoTabla>>(
+  function ScrollerCatalogo({ context, ...resto }, ref) {
+    return (
+      <div
+        {...resto}
+        ref={ref}
+        role="group"
+        tabIndex={0}
+        aria-label={`${context.etiqueta}: deslizá si no entra la tabla`}
+      />
+    );
+  },
+);
 
-export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = false }: Props) {
+const COMPONENTS: TableComponents<ProductoCatalogo, ContextoTabla> = { Table: TablaHtml, TableRow: FilaCatalogo };
+const COMPONENTS_CARD: TableComponents<ProductoCatalogo, ContextoTabla> = {
+  Table: TablaHtml,
+  TableRow: FilaCatalogo,
+  Scroller: ScrollerCatalogo,
+};
+
+export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = false, enCardScroll = false }: Props) {
   const items = useSyncExternalStore(suscribirCatalogo, leerCatalogo, sinItemsEnServidor);
   const cargando = useSyncExternalStore(suscribirCargandoCatalogo, leerCargandoCatalogo, cargandoEnServidor);
   const skuSeleccionado = useSyncExternalStore(suscribirSkuSeleccionado, leerSkuSeleccionado, sinSeleccionEnServidor);
@@ -310,15 +331,19 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
   return (
     <>
       {/* TB-AUDIT-MOBILE: en 360px cinco columnas fijas rompían “A reponer”; scroll horizontal conserva lectura. */}
-      <div className="tabla-catalogo-scroll" tabIndex={0} aria-label={`${etiqueta}: deslizá si no entra la tabla`}>
+      <div
+        className={enCardScroll ? "tabla-catalogo-scroll tabla-catalogo-scroll--card" : "tabla-catalogo-scroll"}
+        {...(enCardScroll ? {} : { role: "group", tabIndex: 0, "aria-label": `${etiqueta}: deslizá si no entra la tabla` })}
+      >
       <TableVirtuoso
         data={items}
-        useWindowScroll
+        useWindowScroll={!enCardScroll}
+        {...(enCardScroll ? { style: { height: "100%" } } : {})}
         increaseViewportBy={200}
         defaultItemHeight={38}
         computeItemKey={(_, item) => item.sku}
         context={{ etiqueta, filas: items.length, columnas, rol, skuSeleccionado }}
-        components={COMPONENTS}
+        components={enCardScroll ? COMPONENTS_CARD : COMPONENTS}
         fixedHeaderContent={() => (
           <tr>
             {columnasVisibles.map((columna) => (
@@ -369,9 +394,9 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         .tabla-catalogo .codigo-valor, .tabla-catalogo .sku-interno { white-space: nowrap; }
         .tabla-catalogo .sku-interno { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-texto-suave); }
         .tabla-catalogo .codigo-inline-form { display: flex; flex-direction: column; gap: .25rem; min-width: 9rem; }
-        .tabla-catalogo .codigo-inline-input { width: 100%; min-width: 0; font: inherit; font-size: .8125rem; padding: .2rem .35rem; }
+        .tabla-catalogo .codigo-inline-input { width: 100%; min-width: 0; font: inherit; font-size: .8125rem; padding: .2rem .35rem; scroll-margin-top: 48px; scroll-margin-bottom: 76px; }
         .tabla-catalogo .codigo-inline-acciones { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .25rem; }
-        .tabla-catalogo .codigo-inline-btn { font: inherit; font-size: .75rem; font-weight: 600; padding: .2rem .6rem; min-height: 30px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-acento); white-space: nowrap; cursor: pointer; }
+        .tabla-catalogo .codigo-inline-btn { font: inherit; font-size: .75rem; font-weight: 600; padding: .2rem .6rem; min-height: 30px; border-radius: 999px; border: 1px solid var(--tema-linea); background: var(--tema-superficie); color: var(--tema-acento); white-space: nowrap; cursor: pointer; scroll-margin-top: 48px; scroll-margin-bottom: 76px; }
         .tabla-catalogo .codigo-inline-btn:focus-visible { outline: 2px solid var(--tema-acento); outline-offset: 2px; }
         @media (hover: hover) and (pointer: fine) {
           .tabla-catalogo .codigo-inline-btn:hover { border-color: var(--tema-acento); background: var(--tema-fila-hover); }
@@ -382,6 +407,9 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         @media (pointer: coarse) {
           .tabla-catalogo .codigo-inline-btn { min-height: 44px; padding: .35rem .75rem; }
         }
+        @media (pointer: coarse), (max-width: 899px) {
+          .tabla-catalogo .codigo-inline-input { font-size: 1rem; }
+        }
         .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-peligro); }
         .tabla-catalogo tbody tr { background: transparent; }
         @media (hover: hover) and (pointer: fine) {
@@ -389,6 +417,30 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         }
         .tabla-catalogo tbody tr[data-seleccionada="true"] { background: var(--tema-fila-seleccionada); }
         .tabla-catalogo--stock, .tabla-catalogo--precios { min-width: 48rem; }
+        .tabla-catalogo-scroll--card {
+          display: flex;
+          flex-direction: column;
+          flex: 1 1 auto;
+          min-height: 240px;
+          height: 100%;
+          overflow: hidden;
+          background: none;
+        }
+        .tabla-catalogo-scroll--card [data-virtuoso-scroller] {
+          height: 100% !important;
+          overflow: auto !important;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+          scroll-padding-top: 44px;
+          scroll-padding-bottom: 72px;
+        }
+        .tabla-catalogo-scroll--card [data-virtuoso-scroller]:focus-visible {
+          outline: 2px solid var(--tema-acento);
+          outline-offset: -2px;
+        }
+        .tabla-catalogo-scroll--card .tabla-catalogo {
+          margin-bottom: 84px;
+        }
         @media (max-width: 899px) {
           .tabla-catalogo--stock, .tabla-catalogo--precios { table-layout: auto; min-width: 22rem; width: max-content; max-width: none; }
           .tabla-catalogo--stock thead th, .tabla-catalogo--precios thead th { white-space: nowrap; }

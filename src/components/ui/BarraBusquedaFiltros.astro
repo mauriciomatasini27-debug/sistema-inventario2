@@ -16,6 +16,7 @@ interface Props {
   valorPillActivo?: string;
   contadorTexto?: string;
   contadorId?: string;
+  enCardScroll?: boolean | undefined;
   clase?: string;
 }
 
@@ -32,6 +33,7 @@ const {
   valorPillActivo,
   contadorTexto,
   contadorId,
+  enCardScroll = false,
   clase,
 } = Astro.props;
 
@@ -41,7 +43,7 @@ const tienePie = pills.length > 0 || contadorTexto !== undefined || Boolean(cont
 
 <div
   id={id}
-  class:list={["barra-busqueda-filtros", clase]}
+  class:list={["barra-busqueda-filtros", { "barra-busqueda-filtros--fija": enCardScroll }, clase]}
   role="search"
   aria-label={etiquetaBusqueda}
   data-barra-busqueda
@@ -105,10 +107,11 @@ const tienePie = pills.length > 0 || contadorTexto !== undefined || Boolean(cont
           (contadorTexto !== undefined || contadorId) && (
             <span
               id={contadorId}
-              class="barra-busqueda-contador"
+              class="barra-busqueda-contador tnum"
               data-busqueda-contador
               role="status"
               aria-live="polite"
+              aria-atomic="true"
             >
               {contadorTexto ?? ""}
             </span>

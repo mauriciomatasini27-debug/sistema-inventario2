@@ -30,7 +30,7 @@ describe("PANEL-591: /panel/productos Catálogo e Importar stock", () => {
     const catalogo = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(catalogo).toContain("<TablaCatalogo");
     expect(catalogo).toContain("modoHarnessCatalogo");
-    expect(catalogo).toContain("data-harness={harness}");
+    expect(catalogo).toContain("dataHarness={harness}");
     expect(catalogo).toContain('id="card-catalogo"');
     expect(catalogo).toContain('id="lote-buscar"');
   });
