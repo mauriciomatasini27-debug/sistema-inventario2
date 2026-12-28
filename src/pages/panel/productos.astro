@@ -23,6 +23,7 @@ const seccion = pedida === "alertas" ? "alertas" : esDueno && pedida === "precio
 const accion = Astro.url.searchParams.get("accion");
 const subAlertas = Astro.url.searchParams.get("sub");
 const subPrecios = Astro.url.searchParams.get("sub");
+const esCatalogoFijo = seccion === "catalogo" && accion !== "importar";
 
 const segmentos = [
   { valor: "catalogo", etiqueta: "Catálogo", href: "/panel/productos?seccion=catalogo", activo: seccion === "catalogo" },
@@ -56,7 +57,7 @@ const subtitulo =
     : SUBTITULO_POR_SECCION[seccion];
 ---
 
-<PanelShell titulo="Productos" ocultarTitulo activo="stock">
+<PanelShell titulo="Productos" ocultarTitulo activo="stock" rutaFija={esCatalogoFijo}>
   <TituloColapsable titulo="Productos" subtitulo={subtitulo} tituloCompacto="Productos">
     <button
       slot="acciones"
@@ -119,5 +120,19 @@ const subtitulo =
   }
   .productos-contenido :global(.grid.dos) {
     margin-top: 0;
+  }
+  :global(.ruta-fija) .productos-contenido {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 10px;
+    overflow: hidden;
+  }
+  :global(.ruta-fija) .productos-contenido > :global(.segmented-control) {
+    flex: 0 0 auto;
+  }
+  @media (max-height: 600px) {
+    :global(.ruta-fija) .productos-contenido {
+      overflow: visible;
+    }
   }
 </style>

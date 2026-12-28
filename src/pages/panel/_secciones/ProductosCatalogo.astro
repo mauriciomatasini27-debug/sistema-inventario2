@@ -1,6 +1,7 @@
 ---
 import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
 import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import CardScroll from "../../../components/ui/CardScroll.astro";
 import GrillaFunciones from "../../../components/ui/GrillaFunciones.astro";
 import HojaModal from "../../../components/ui/HojaModal.astro";
 import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
@@ -24,18 +25,27 @@ const funcionesKpi = crearFuncionesProductos();
   <GrillaFunciones id="productos-grilla-kpi" etiquetaAria="Accesos rápidos de productos" esDueno={esDueno} funciones={funcionesKpi} />
   <div class="panel-stock-layout">
     <div class="panel-stock-catalogo">
-      <div class="grid">
-        <section class="card" data-harness={harness} id="card-catalogo" aria-busy="true">
-          <h2>Catálogo</h2>
-          <div class="kpi">
-            <div><b class="tnum" id="stock-productos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Productos</small></div>
-            <div><b class="tnum" id="stock-umbral"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Bajo mínimo</small></div>
+      <CardScroll
+        id="card-catalogo"
+        labelledbyId="card-catalogo-titulo"
+        virtualizado
+        dataHarness={harness}
+        ariaBusy="true"
+      >
+        <div slot="cabecera" class="catalogo-cabecera">
+          <div class="catalogo-cabecera-top">
+            <h2 id="card-catalogo-titulo">Catálogo</h2>
+            <div class="kpi">
+              <div><b class="tnum" id="stock-productos"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Productos</small></div>
+              <div><b class="tnum" id="stock-umbral"><i class="skel skel-monto" aria-hidden="true"></i></b><small>Bajo mínimo</small></div>
+            </div>
           </div>
           <BarraBusquedaFiltros
             id="catalogo-barra-filtros"
             inputId="catalogo-filtro-q"
-            placeholder="Filtrar catálogo por nombre o código"
-            etiquetaBusqueda="Filtrar catálogo de productos"
+            placeholder="Buscar nombre o código"
+            etiquetaBusqueda="Filtrar catálogo de productos por nombre o código"
+            enCardScroll
             pills={[
               { valor: "todos", etiqueta: "Todos", activa: true },
               { valor: "bajo", etiqueta: "Bajo mínimo" },
@@ -44,26 +54,22 @@ const funcionesKpi = crearFuncionesProductos();
             valorPillActivo="todos"
             contadorId="catalogo-contador"
           />
-          <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} sinSkeleton />
-          <div id="catalogo-skel" aria-hidden="true" class="skel-tabla">
-            {[0, 1, 2].map(() => (
-              <div class="skel-tabla-fila"><i class="skel skel-linea"></i></div>
-            ))}
-          </div>
-          <div class="estado" id="estado-stock" role="status">Cargando…</div>
-        </section>
-        <section class="card" id="lotes-card">
-          <h2>Lotes FEFO</h2>
-          <p class="estado">Consulta de lotes: el ingreso de mercadería se hace desde «Registrar ingreso».</p>
-          <button id="lote-buscar" type="button" class="btn-secundario">Buscar lotes</button>
-          <MarcoListaAcotada id="lotes-marco" sinBorde etiquetaAria="Lotes FEFO">
-            <ul class="lista" id="lote-lista"></ul>
-          </MarcoListaAcotada>
-          <div class="estado" id="estado-lotes" role="status">Cargando…</div>
-        </section>
-      </div>
+        </div>
+        <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} sinSkeleton enCardScroll />
+        <div id="catalogo-skel" aria-hidden="true" class="skel-tabla">
+          {[0, 1, 2].map(() => (
+            <div class="skel-tabla-fila"><i class="skel skel-linea"></i></div>
+          ))}
+        </div>
+        <div slot="pie" class="estado" id="estado-stock" role="status">Cargando…</div>
+      </CardScroll>
     </div>
-    <div class="panel-stock-accion">
+    <details class="acciones-stock-panel" id="acciones-stock-panel">
+      <summary class="acciones-stock-resumen">
+        <span>Cargar o mover stock</span>
+        <span class="acciones-stock-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div class="panel-stock-accion">
   <section class="card" id="registro-codigo">
     <h2>Registrar movimiento</h2>
     <div class="registro-codigo-campos">
@@ -247,8 +253,25 @@ const funcionesKpi = crearFuncionesProductos();
         <div class="estado" id="estado-conteo" role="status">Completá código de producto y cantidad física.</div>
       </form>
     </section>
+
+    <section class="card" id="lotes-card">
+      <h2>Lotes por vencimiento</h2>
+      <p class="estado">Consulta de lotes: el ingreso de mercadería se hace desde «Registrar ingreso».</p>
+      <button id="lote-buscar" type="button" class="btn-secundario">Buscar lotes</button>
+      <MarcoListaAcotada id="lotes-marco" sinBorde etiquetaAria="Lotes por vencimiento">
+        <ul class="lista" id="lote-lista"></ul>
+      </MarcoListaAcotada>
+      <div class="estado" id="estado-lotes" role="status">Cargando…</div>
+    </section>
   </div>
-    </div>
+      </div>
+    </details>
+    <script is:inline>
+      if (window.matchMedia("(min-width: 900px)").matches) {
+        var el = document.getElementById("acciones-stock-panel");
+        if (el) el.setAttribute("open", "");
+      }
+    </script>
   </div>
 
   {esDueno && (
@@ -276,13 +299,163 @@ const funcionesKpi = crearFuncionesProductos();
   )}
 
 <style>
-  .panel-stock-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 0; }
-  .panel-stock-catalogo { order: 2; min-width: 0; }
-  .panel-stock-accion { order: 1; min-width: 0; }
-  .panel-stock-accion { display: flex; flex-direction: column; gap: 1rem; }
+  :global(.ruta-fija) :global(#productos-grilla-kpi.grilla-funciones-bloque) {
+    flex: 0 0 auto;
+    margin-bottom: 0;
+  }
+  @media (max-width: 899px) {
+    :global(.ruta-fija) :global(#productos-grilla-kpi .grilla-funciones) {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      grid-auto-columns: minmax(138px, auto);
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 8px;
+    }
+    :global(.ruta-fija) :global(#productos-grilla-kpi .grilla-funciones::-webkit-scrollbar) {
+      display: none;
+    }
+    :global(.ruta-fija) :global(#productos-grilla-kpi .grilla-funciones > :nth-last-child(1 of :not([hidden])):nth-child(odd of :not([hidden]))) {
+      grid-column: auto;
+    }
+    #card-catalogo .kpi {
+      display: none;
+    }
+  }
+  .panel-stock-layout {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    gap: 10px;
+    margin-top: 0;
+    overflow: hidden;
+  }
+  .panel-stock-catalogo {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+  }
+  .catalogo-cabecera {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .catalogo-cabecera-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+  .catalogo-cabecera-top h2 {
+    margin: 0;
+  }
+  #card-catalogo .kpi {
+    gap: 16px;
+    margin-bottom: 0;
+  }
+  #card-catalogo .kpi b {
+    font-size: clamp(18px, 2.2vw, 24px);
+    line-height: 1.1;
+  }
+  #card-catalogo .estado {
+    margin-top: 0;
+  }
+  #card-catalogo :global(.card-scroll__pie) {
+    padding-right: 64px;
+  }
+  .acciones-stock-panel {
+    flex: 0 0 auto;
+    min-width: 0;
+    border: 1px solid var(--tema-linea);
+    border-radius: 14px;
+    background: var(--tema-superficie);
+    box-sizing: border-box;
+  }
+  .acciones-stock-resumen {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 64px 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tema-texto);
+    list-style: none;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .acciones-stock-resumen::-webkit-details-marker {
+    display: none;
+  }
+  .acciones-stock-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    font-size: 14px;
+    color: var(--tema-texto-suave);
+    transition: transform 120ms ease;
+  }
+  .acciones-stock-panel[open] .acciones-stock-chevron {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .acciones-stock-chevron {
+      transition: none;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .acciones-stock-resumen:hover {
+      background: var(--tema-fila-hover);
+      border-radius: 14px;
+    }
+  }
+  .acciones-stock-resumen:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: -2px;
+    border-radius: 14px;
+  }
+  @media (max-width: 899px) {
+    .acciones-stock-panel[open] {
+      position: fixed;
+      left: 8px;
+      right: 8px;
+      bottom: calc(var(--nav-movil-alto, 64px) + env(safe-area-inset-bottom, 0px) + 8px);
+      z-index: 39;
+      display: flex;
+      flex-direction: column;
+      max-height: 70dvh;
+      overflow: hidden;
+      box-shadow: 0 -8px 24px color-mix(in srgb, var(--tema-texto) 16%, transparent);
+    }
+    .acciones-stock-panel[open] > .acciones-stock-resumen {
+      padding-right: 14px;
+      border-bottom: 1px solid var(--tema-linea);
+    }
+    .acciones-stock-panel[open] > .panel-stock-accion {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 12px 12px 72px;
+    }
+  }
+  .panel-stock-accion { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
   .panel-stock-accion > p { margin: 0; }
   .panel-stock-accion > p:has(> button[hidden]) { display: none; }
-  #card-catalogo .kpi { margin-bottom: 10px; }
+  .panel-stock-accion input,
+  .panel-stock-accion select,
+  .panel-stock-accion button {
+    scroll-margin-top: 48px;
+    scroll-margin-bottom: 80px;
+  }
   #lotes-marco,
   #maestro-marco,
   #sugerido-marco,
@@ -330,9 +503,47 @@ const funcionesKpi = crearFuncionesProductos();
   .registro-codigo-campos { display: grid; gap: 10px; }
   .registro-codigo-campos .fila > label { flex: 1 1 190px; }
   @media (min-width: 900px) {
-    .panel-stock-layout { grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr); align-items: start; }
-    .panel-stock-catalogo { order: 1; }
-    .panel-stock-accion { order: 2; }
+    .panel-stock-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+      align-items: stretch;
+      gap: 1rem;
+    }
+    .acciones-stock-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+    .acciones-stock-resumen {
+      display: none;
+    }
+    .acciones-stock-panel[open] > .panel-stock-accion {
+      height: 100%;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0 0 80px;
+    }
+  }
+  @media (max-height: 600px) {
+    .panel-stock-layout {
+      overflow: visible;
+    }
+    .acciones-stock-panel[open] {
+      position: static;
+      max-height: none;
+      overflow: visible;
+      box-shadow: none;
+    }
+    .acciones-stock-panel[open] > .panel-stock-accion {
+      max-height: none;
+      overflow-y: visible;
+      padding-bottom: 24px;
+    }
   }
   .camara-video { width: 100%; max-height: 180px; border-radius: 8px; background: var(--color-void); }
   .aviso {
@@ -482,7 +693,14 @@ const funcionesKpi = crearFuncionesProductos();
     campo.dispatchEvent(new Event("input"));
   };
   const accionActual = () => ($("accion-codigo") as HTMLSelectElement).value as AccionCodigo;
+  const accionesPanel = $("acciones-stock-panel") as HTMLDetailsElement | null;
+  const desplazarSuave = (el: HTMLElement | null) => {
+    if (!el) return;
+    const sinAnimacion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: sinAnimacion ? "auto" : "smooth", block: "start" });
+  };
   const elegirAccion = (accion: AccionCodigo) => {
+    if (accionesPanel) accionesPanel.open = true;
     const selector = $("accion-codigo") as HTMLSelectElement;
     selector.value = accion;
     selector.dispatchEvent(new Event("change"));
@@ -553,9 +771,17 @@ const funcionesKpi = crearFuncionesProductos();
     hojaStockInicial?.abrir();
     cargarStockInicialPanel();
   });
+  const mqEscritorioAcciones = window.matchMedia("(min-width: 900px)");
+  const sincronizarAccionesPanel = () => {
+    if (accionesPanel && mqEscritorioAcciones.matches) {
+      accionesPanel.open = true;
+    }
+  };
+  sincronizarAccionesPanel();
+
   $("kpi-ingreso-rapido")?.addEventListener("click", () => {
     elegirAccion("ingreso");
-    $("registro-codigo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    desplazarSuave($("registro-codigo"));
     $("codigo-producto")?.focus();
   });
 
@@ -600,8 +826,14 @@ const funcionesKpi = crearFuncionesProductos();
     }
   };
   const acCatalogoFiltros = new AbortController();
+  let timerContadorCatalogo: ReturnType<typeof setTimeout> | null = null;
+  mqEscritorioAcciones.addEventListener("change", sincronizarAccionesPanel, { signal: acCatalogoFiltros.signal });
   window.addEventListener("pagehide", (ev) => {
     if (ev.persisted) return;
+    if (timerContadorCatalogo !== null) {
+      clearTimeout(timerContadorCatalogo);
+      timerContadorCatalogo = null;
+    }
     acCatalogoFiltros.abort();
     controladorResumenKpi?.abort();
     hojaPrecio?.destruir();
@@ -618,6 +850,7 @@ const funcionesKpi = crearFuncionesProductos();
     });
     estadoCola.tipoActual = accion.tipo;
     $("catalogo-sugerido").hidden = !estadoCola.sugerido;
+    if (estadoCola.sugerido && accionesPanel) accionesPanel.open = true;
     pintarTextoOcultable("aviso-minimo", textoAvisoMinimo(accion.avisoMinimo));
     const cta = $("cta-agregar-producto");
     if (cta) cta.hidden = estadoCola.sugerido || accionActual() === "agregar";
@@ -627,7 +860,24 @@ const funcionesKpi = crearFuncionesProductos();
   let filtroCatalogoTexto = "";
   let filtroCatalogoModo = "todos";
 
-  const aplicarFiltroCatalogo = () => {
+  const actualizarContadorCatalogo = (texto: string, inmediato: boolean) => {
+    const contador = $("catalogo-contador");
+    if (!contador) return;
+    if (timerContadorCatalogo !== null) {
+      clearTimeout(timerContadorCatalogo);
+      timerContadorCatalogo = null;
+    }
+    if (inmediato) {
+      contador.textContent = texto;
+      return;
+    }
+    timerContadorCatalogo = setTimeout(() => {
+      timerContadorCatalogo = null;
+      contador.textContent = texto;
+    }, 350);
+  };
+
+  const aplicarFiltroCatalogo = (anunciarInmediato = true) => {
     const q = filtroCatalogoTexto.trim().toLowerCase();
     const filtrados = catalogoCompleto.filter((p) => {
       if (filtroCatalogoModo === "bajo") {
@@ -643,13 +893,11 @@ const funcionesKpi = crearFuncionesProductos();
       return nombre.includes(q) || sku.includes(q) || codigo.includes(q);
     });
     publicarCatalogo(filtrados);
-    const contador = $("catalogo-contador");
-    if (contador) {
-      contador.textContent =
-        q || filtroCatalogoModo !== "todos"
-          ? `${filtrados.length} de ${catalogoCompleto.length}`
-          : String(catalogoCompleto.length);
-    }
+    const textoContador =
+      q || filtroCatalogoModo !== "todos"
+        ? `${filtrados.length} de ${catalogoCompleto.length}`
+        : String(catalogoCompleto.length);
+    actualizarContadorCatalogo(textoContador, anunciarInmediato);
   };
 
   const barraCatalogo = $("catalogo-barra-filtros");
@@ -657,7 +905,7 @@ const funcionesKpi = crearFuncionesProductos();
     "busqueda:cambio",
     (ev) => {
       filtroCatalogoTexto = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "";
-      aplicarFiltroCatalogo();
+      aplicarFiltroCatalogo(false);
     },
     { signal: acCatalogoFiltros.signal },
   );
@@ -1420,7 +1668,7 @@ const funcionesKpi = crearFuncionesProductos();
         pintarAvisoPorPeso();
       }
     }
-    $("alta-producto-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    desplazarSuave($("alta-producto-card"));
     if (sugerencia) {
       $("alta-precio")?.focus();
     } else {

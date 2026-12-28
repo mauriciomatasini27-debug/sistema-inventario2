@@ -29,8 +29,9 @@ interface Props {
   comercio?: string;
   // TB-158: Inicio arma su propio h1. El resto de las pantallas usa el del shell.
   ocultarTitulo?: boolean;
+  rutaFija?: boolean | undefined;
 }
-const { titulo, subtitulo = "", activo, comercio = "", ocultarTitulo = false } = Astro.props;
+const { titulo, subtitulo = "", activo, comercio = "", ocultarTitulo = false, rutaFija = false } = Astro.props;
 
 const sesionCtx = resolverSesion(Astro.request);
 let nombreCrudo: string | null = null;
@@ -264,7 +265,7 @@ const cuentaBarra = datosCuentaBarra(nombreCrudo, rolMembresia);
     </style>
   </head>
   <body>
-    <div class:list={["panel-shell", "tablero", { "tablero-inicio": activo === "dashboard" }]}>
+    <div class:list={["panel-shell", "tablero", { "tablero-inicio": activo === "dashboard", "ruta-fija": rutaFija }]}>
       <NavTablero
         activo={activo}
         comercio={comercio}

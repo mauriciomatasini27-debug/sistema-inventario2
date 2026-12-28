@@ -58,7 +58,8 @@ describe("NAV-S3: skeleton inmediato y aria-busy", () => {
   });
 
   it("stock renderiza skeleton en KPIs y catálogo", () => {
-    expect(stock).toContain('id="card-catalogo" aria-busy="true"');
+    expect(stock).toContain('id="card-catalogo"');
+    expect(stock).toContain('ariaBusy="true"');
     expect(stock).toContain('id="stock-productos"><i class="skel skel-monto"');
     expect(stock).toContain('id="stock-umbral"><i class="skel skel-monto"');
     expect(stock).toContain('id="catalogo-skel"');

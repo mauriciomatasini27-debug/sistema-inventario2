@@ -1,0 +1,68 @@
+---
+import "../../styles/panel-primitivas.css";
+
+interface Props {
+  id?: string | undefined;
+  etiquetaAria?: string | undefined;
+  labelledbyId?: string | undefined;
+  virtualizado?: boolean | undefined;
+  conFade?: boolean | undefined;
+  conTabIndex?: boolean | undefined;
+  clase?: string | undefined;
+  dataHarness?: string | null | undefined;
+  ariaBusy?: "true" | "false" | undefined;
+}
+
+const {
+  id,
+  etiquetaAria,
+  labelledbyId,
+  virtualizado = false,
+  conFade = true,
+  conTabIndex = false,
+  clase,
+  dataHarness,
+  ariaBusy,
+} = Astro.props;
+
+const tieneCabecera = Astro.slots.has("cabecera");
+const tienePie = Astro.slots.has("pie");
+const etiquetaLimpia = etiquetaAria?.trim() || undefined;
+const rolRegion = labelledbyId || etiquetaLimpia ? "region" : undefined;
+---
+
+<section
+  id={id}
+  class:list={["card", "card-scroll", { "card-scroll--virtualizado": virtualizado }, clase]}
+  data-card-scroll
+  data-harness={dataHarness ?? undefined}
+  aria-busy={ariaBusy}
+  role={rolRegion}
+  aria-labelledby={labelledbyId}
+  aria-label={!labelledbyId ? etiquetaLimpia : undefined}
+>
+  {
+    tieneCabecera && (
+      <div class="card-scroll__cabecera">
+        <slot name="cabecera" />
+      </div>
+    )
+  }
+  <div class="card-scroll__cuerpo-wrap">
+    <div
+      class="card-scroll__cuerpo"
+      data-card-scroll-cuerpo
+      tabindex={!virtualizado && conTabIndex ? 0 : undefined}
+    >
+      <slot />
+    </div>
+    {conFade && <div class="card-scroll__fade" aria-hidden="true" />}
+  </div>
+  {
+    tienePie && (
+      <div class="card-scroll__pie">
+        <slot name="pie" />
+      </div>
+    )
+  }
+</section>

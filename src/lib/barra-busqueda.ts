@@ -1,6 +1,6 @@
 export interface ControlBarraBusqueda {
   limpiar(): void;
-  setContador(texto: string): void;
+  setContador(texto: string, inmediato?: boolean): void;
   sincronizar(): void;
   destruir(): void;
 }
@@ -8,6 +8,7 @@ export interface ControlBarraBusqueda {
 export interface OpcionesBarraBusqueda {
   alCambiar?: (valor: string) => void;
   alEscanear?: () => void;
+  debounceContadorMs?: number | undefined;
 }
 
 export function conectarBarraBusqueda(
@@ -21,6 +22,8 @@ export function conectarBarraBusqueda(
   const form = input?.closest("form") ?? null;
   const ac = new AbortController();
   const signal = ac.signal;
+  const debounceMs = opciones.debounceContadorMs ?? 350;
+  let timerContador: ReturnType<typeof setTimeout> | null = null;
 
   const sincronizar = (): void => {
     if (!btnLimpiar || !input) return;
@@ -47,8 +50,20 @@ export function conectarBarraBusqueda(
     if (input.isConnected) input.focus();
   };
 
-  const setContador = (texto: string): void => {
-    if (contador) contador.textContent = texto;
+  const setContador = (texto: string, inmediato = false): void => {
+    if (!contador) return;
+    if (timerContador !== null) {
+      clearTimeout(timerContador);
+      timerContador = null;
+    }
+    if (inmediato || debounceMs <= 0) {
+      contador.textContent = texto;
+      return;
+    }
+    timerContador = setTimeout(() => {
+      timerContador = null;
+      contador.textContent = texto;
+    }, debounceMs);
   };
 
   input?.addEventListener("input", emitirCambio, { signal });
@@ -95,6 +110,10 @@ export function conectarBarraBusqueda(
     setContador,
     sincronizar,
     destruir(): void {
+      if (timerContador !== null) {
+        clearTimeout(timerContador);
+        timerContador = null;
+      }
       ac.abort();
     },
   };
