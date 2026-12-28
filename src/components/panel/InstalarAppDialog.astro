@@ -1,0 +1,394 @@
+---
+interface Props {
+  tenantId: string;
+  googleSub: string;
+}
+
+const { tenantId, googleSub } = Astro.props;
+---
+<dialog
+  id="instalar-app-dialogo"
+  class="instalar-app"
+  data-instalar-app
+  data-tenant-id={tenantId}
+  data-google-sub={googleSub}
+  aria-labelledby="instalar-app-titulo"
+  aria-describedby="instalar-app-subtitulo"
+>
+  <form method="dialog" class="instalar-app__caja">
+    <header class="instalar-app__encabezado">
+      <div class="instalar-app__titulos">
+        <h2 id="instalar-app-titulo" class="instalar-app__titulo">Agregá ModoOps a tu celu</h2>
+        <p id="instalar-app-subtitulo" class="instalar-app__subtitulo">
+          Mirá cómo crear el acceso directo en 20 segundos.
+        </p>
+      </div>
+      <button
+        type="submit"
+        class="instalar-app__cerrar"
+        value="cerrar"
+        aria-label="Cerrar"
+      >
+        ×
+      </button>
+    </header>
+
+    <div class="instalar-app__cuerpo">
+      <p class="instalar-app__aviso" data-instalar-webview role="status" hidden>
+        Abrí este enlace en Chrome para agregar el acceso directo a tu pantalla.
+      </p>
+
+      <div class="instalar-app__marco">
+        <video
+          class="instalar-app__video"
+          data-instalar-video
+          src="/videos/onboarding/instalar-modoops-android.mp4"
+          poster="/images/onboarding/instalar-modoops-poster.png"
+          playsinline
+          muted
+          loop
+          controls
+          preload="metadata"
+          width="540"
+          height="960"
+        ></video>
+      </div>
+
+      <ol class="instalar-app__pasos">
+        <li>Tocá los tres puntitos arriba a la derecha en Chrome.</li>
+        <li>Elegí <strong>Instalar y crear acceso directo</strong>.</li>
+        <li>Tocá <strong>Crear acceso directo</strong> (o <strong>Instalar</strong> si aparece habilitado).</li>
+      </ol>
+    </div>
+
+    <footer class="instalar-app__acciones">
+      <button type="submit" class="instalar-app__secundario" value="despues">
+        Ahora no
+      </button>
+      <button type="button" class="instalar-app__primario" data-instalar-nativo hidden>
+        Instalar ahora
+      </button>
+      <button type="submit" class="instalar-app__primario" data-instalar-listo value="listo">
+        Entendido
+      </button>
+    </footer>
+  </form>
+</dialog>
+
+<style is:global>
+  .instalar-app {
+    width: min(440px, calc(100vw - 24px));
+    max-height: min(92dvh, 760px);
+    padding: 0;
+    margin: auto;
+    border: 1px solid var(--tema-linea, var(--color-linen));
+    border-radius: 16px;
+    background: var(--tema-superficie, var(--color-star-white));
+    color: var(--tema-texto, var(--color-void));
+    overflow: hidden;
+  }
+  .instalar-app::backdrop {
+    background: color-mix(in srgb, var(--color-void) 55%, transparent);
+  }
+  .instalar-app__caja {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: min(92dvh, 760px);
+    margin: 0;
+  }
+  .instalar-app__encabezado {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 16px 12px;
+    border-bottom: 1px solid var(--tema-linea, var(--color-linen));
+  }
+  .instalar-app__titulos {
+    display: grid;
+    gap: 4px;
+  }
+  .instalar-app__titulo {
+    margin: 0;
+    font-size: clamp(18px, 4vw, 22px);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .instalar-app__subtitulo {
+    margin: 0;
+    font-size: 14px;
+    color: var(--tema-texto-suave, var(--color-ash));
+  }
+  .instalar-app__cerrar {
+    flex: 0 0 auto;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--tema-linea, var(--color-linen));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--tema-texto, var(--color-void));
+    font: inherit;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    transition: opacity 180ms var(--ease-out, ease-out);
+  }
+  .instalar-app__cuerpo {
+    display: grid;
+    gap: 12px;
+    padding: 12px 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .instalar-app__aviso {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--estado-aviso, var(--color-ember-ambar));
+    background: var(--estado-aviso-tint, var(--tema-fondo));
+    color: var(--tema-texto, var(--color-void));
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .instalar-app__aviso[hidden] {
+    display: none;
+  }
+  .instalar-app__marco {
+    display: flex;
+    justify-content: center;
+    background: var(--tema-fondo, var(--color-void));
+    border: 1px solid var(--tema-linea, var(--color-linen));
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .instalar-app__video {
+    display: block;
+    width: 100%;
+    max-width: 260px;
+    height: auto;
+    aspect-ratio: 9 / 16;
+    background: var(--tema-fondo, var(--color-void));
+  }
+  .instalar-app__pasos {
+    margin: 0;
+    padding-left: 20px;
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--tema-texto-suave, var(--color-ash));
+  }
+  .instalar-app__pasos strong {
+    color: var(--tema-texto, var(--color-void));
+  }
+  .instalar-app__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--tema-linea, var(--color-linen));
+  }
+  .instalar-app__primario,
+  .instalar-app__secundario {
+    min-height: 44px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+    transition: opacity 180ms var(--ease-out, ease-out);
+  }
+  .instalar-app__primario {
+    border: 0;
+    background: var(--color-star-glow);
+    color: var(--color-star-white);
+    font-weight: 600;
+  }
+  .instalar-app__primario[hidden] {
+    display: none;
+  }
+  .instalar-app__secundario {
+    border: 1px solid var(--tema-linea, var(--color-linen));
+    background: transparent;
+    color: var(--tema-texto, var(--color-void));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .instalar-app__cerrar:hover,
+    .instalar-app__primario:hover,
+    .instalar-app__secundario:hover {
+      opacity: 0.88;
+    }
+  }
+  @media (display-mode: standalone) {
+    .instalar-app {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .instalar-app__cerrar,
+    .instalar-app__primario,
+    .instalar-app__secundario {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import { ya_vio_bienvenida_panel } from "../../modules/onboarding/bienvenida-panel.js";
+  import {
+    debe_mostrar_instalar_app,
+    es_modo_standalone,
+    es_webview_inapp,
+    marcar_instalar_app,
+    ya_vio_instalar_app,
+  } from "../../modules/onboarding/instalar-app.js";
+  import { registrar_progreso } from "../../modules/onboarding/video.js";
+
+  interface EventoInstalacion extends Event {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  }
+
+  const dialogo = document.querySelector("[data-instalar-app]");
+  if (dialogo instanceof HTMLDialogElement) {
+    const tenantId = dialogo.dataset.tenantId ?? "";
+    const googleSub = dialogo.dataset.googleSub ?? "";
+    const videoEl = dialogo.querySelector("[data-instalar-video]");
+    const avisoWebview = dialogo.querySelector("[data-instalar-webview]");
+    const btnNativo = dialogo.querySelector("[data-instalar-nativo]");
+    const btnListo = dialogo.querySelector("[data-instalar-listo]");
+    const nav = navigator as Navigator & { standalone?: boolean };
+
+    let eventoInstalacion: EventoInstalacion | null = null;
+    let estadoVideo = { videoProgreso: 0, videoVisto: false };
+    let marcoMitad = false;
+
+    if (avisoWebview instanceof HTMLElement && es_webview_inapp(navigator.userAgent)) {
+      avisoWebview.hidden = false;
+    }
+
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      eventoInstalacion = ev as EventoInstalacion;
+      if (btnNativo instanceof HTMLButtonElement) {
+        btnNativo.hidden = false;
+      }
+      if (btnListo instanceof HTMLButtonElement) {
+        btnListo.textContent = "Cerrar";
+      }
+    });
+
+    if (btnNativo instanceof HTMLButtonElement) {
+      btnNativo.addEventListener("click", async () => {
+        if (!eventoInstalacion) return;
+        btnNativo.disabled = true;
+        try {
+          await eventoInstalacion.prompt();
+          const eleccion = await eventoInstalacion.userChoice;
+          if (eleccion.outcome === "accepted") {
+            eventoInstalacion = null;
+            dialogo.close("instalado");
+          }
+        } catch (error) {
+          console.warn("[instalar-app] error al iniciar instalacion", error);
+        } finally {
+          btnNativo.disabled = false;
+        }
+      });
+    }
+
+    if (videoEl instanceof HTMLVideoElement) {
+      videoEl.addEventListener("play", () => {
+        estadoVideo = registrar_progreso(estadoVideo, { progreso: 5, tipo: "inicio" });
+      });
+      videoEl.addEventListener("timeupdate", () => {
+        if (!videoEl.duration || marcoMitad) return;
+        const pct = Math.round((videoEl.currentTime / videoEl.duration) * 100);
+        if (pct >= 50) {
+          marcoMitad = true;
+          estadoVideo = registrar_progreso(estadoVideo, { progreso: pct, tipo: "mitad" });
+        }
+      });
+      videoEl.addEventListener("ended", () => {
+        estadoVideo = registrar_progreso(estadoVideo, { progreso: 100, tipo: "fin" });
+      });
+    }
+
+    function abrirDialogo() {
+      if (dialogo.open) return;
+      if (typeof dialogo.showModal === "function") {
+        dialogo.showModal();
+      }
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (videoEl instanceof HTMLVideoElement) {
+        if (reduceMotion) {
+          videoEl.pause();
+        } else {
+          videoEl.play().catch((error) => {
+            console.warn("[instalar-app] reproduccion automatica bloqueada", error);
+          });
+        }
+      }
+    }
+
+    function abrirSiCorresponde() {
+      const esStandalone = es_modo_standalone({
+        matchMediaStandalone: window.matchMedia("(display-mode: standalone)").matches,
+        navigatorStandalone: nav.standalone === true,
+      });
+      let yaVio = true;
+      try {
+        yaVio = ya_vio_instalar_app(localStorage, tenantId, googleSub);
+      } catch (error) {
+        console.warn("[instalar-app] no se pudo leer estado guardado", error);
+      }
+      if (
+        debe_mostrar_instalar_app({
+          esDueno: true,
+          tenantId,
+          googleSub,
+          yaVio,
+          esStandalone,
+        })
+      ) {
+        abrirDialogo();
+      }
+    }
+
+    dialogo.addEventListener("close", () => {
+      if (videoEl instanceof HTMLVideoElement) {
+        videoEl.pause();
+      }
+      try {
+        marcar_instalar_app(localStorage, tenantId, googleSub);
+      } catch (error) {
+        console.warn("[instalar-app] no se pudo guardar la marca", error);
+      }
+    });
+
+    window.addEventListener("modoops:abrir-video-instalar", () => {
+      abrirDialogo();
+    });
+
+    const bienvenida = document.querySelector("[data-bienvenida-panel]");
+    let yaVioBienvenida = true;
+    try {
+      yaVioBienvenida = ya_vio_bienvenida_panel(localStorage, tenantId, googleSub);
+    } catch (error) {
+      console.warn("[instalar-app] no se pudo leer marca de bienvenida", error);
+    }
+
+    if (bienvenida instanceof HTMLDialogElement && !yaVioBienvenida) {
+      bienvenida.addEventListener(
+        "close",
+        () => {
+          abrirSiCorresponde();
+        },
+        { once: true },
+      );
+    } else {
+      abrirSiCorresponde();
+    }
+  }
+</script>

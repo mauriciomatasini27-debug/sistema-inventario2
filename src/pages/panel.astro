@@ -1,6 +1,7 @@
 ---
 import PanelShell from "../components/panel/PanelShell.astro";
 import BienvenidaDialog from "../components/panel/BienvenidaDialog.astro";
+import InstalarAppDialog from "../components/panel/InstalarAppDialog.astro";
 import GuiaEmpleado from "../components/panel/GuiaEmpleado.astro";
 import Icono from "../components/ui/Icono.astro";
 import { contarEmpleadosActivos, esDueno, membershipActiva, resolverRolEfectivo, resolverSesion } from "../lib/control.js";
@@ -293,6 +294,9 @@ const worstPills: Record<string, { texto: string; tono: string; estado: string }
   {guiaEmpleado.length > 0 && <GuiaEmpleado pasos={guiaEmpleado} />}
   {mostrarBienvenida && (
     <BienvenidaDialog tenantId={bienvenidaTenantId} googleSub={bienvenidaGoogleSub} />
+  )}
+  {mostrarBienvenida && (
+    <InstalarAppDialog tenantId={bienvenidaTenantId} googleSub={bienvenidaGoogleSub} />
   )}
 </PanelShell>
 
