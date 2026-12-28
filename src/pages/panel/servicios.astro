@@ -39,31 +39,39 @@ const segmentos = segmentosServicios(esDuenoRol, seccion);
     subtitulo={seccion === "conexiones" ? "Gmail, remitentes y copia en Photos." : "Cuentas de servicio, vencimientos y pagos."}
     tituloCompacto="Servicios"
   />
-  <SegmentedControl etiquetaAria="Secciones de servicios" items={segmentos} valorActivo={seccion} />
+  <div class="servicios-contenido">
+    <SegmentedControl etiquetaAria="Secciones de servicios" items={segmentos} valorActivo={seccion} />
 
-  {seccion === "conexiones" ? (
-    !tenant.ok ? (
-      <section class="card" id="salud-gmail">
-        <h2>Estado de la conexión</h2>
-        <p>Iniciá sesión para ver la conexión de Gmail.</p>
-      </section>
+    {seccion === "conexiones" ? (
+      !tenant.ok ? (
+        <section class="card" id="salud-gmail">
+          <h2>Estado de la conexión</h2>
+          <p>Iniciá sesión para ver la conexión de Gmail.</p>
+        </section>
+      ) : (
+        <>
+          <IntegracionGmail server:defer tenantId={tenant.tenantId} dueno={dueno} decision={decision}>
+            <section class="card" id="gmail-skeleton" data-cargando="gmail" aria-busy="true" slot="fallback">
+              <h2>Estado de la conexión</h2>
+              <p>Cargando el estado de Gmail…</p>
+            </section>
+          </IntegracionGmail>
+          <RemitentesGmail server:defer tenantId={tenant.tenantId} dueno={dueno}>
+            <section class="card" id="remitentes-skeleton" data-cargando="remitentes" aria-busy="true" slot="fallback">
+              <h2>Remitentes configurados</h2>
+              <p>Cargando remitentes…</p>
+            </section>
+          </RemitentesGmail>
+        </>
+      )
     ) : (
-      <>
-        <IntegracionGmail server:defer tenantId={tenant.tenantId} dueno={dueno} decision={decision}>
-          <section class="card" id="gmail-skeleton" data-cargando="gmail" aria-busy="true" slot="fallback">
-            <h2>Estado de la conexión</h2>
-            <p>Cargando el estado de Gmail…</p>
-          </section>
-        </IntegracionGmail>
-        <RemitentesGmail server:defer tenantId={tenant.tenantId} dueno={dueno}>
-          <section class="card" id="remitentes-skeleton" data-cargando="remitentes" aria-busy="true" slot="fallback">
-            <h2>Remitentes configurados</h2>
-            <p>Cargando remitentes…</p>
-          </section>
-        </RemitentesGmail>
-      </>
-    )
-  ) : (
-    <ServiciosFacturas />
-  )}
+      <ServiciosFacturas />
+    )}
+  </div>
 </PanelShell>
+
+<style>
+  .servicios-contenido {
+    --barra-busqueda-top: 52px;
+  }
+</style>

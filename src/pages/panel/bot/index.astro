@@ -33,7 +33,18 @@ const subtitulo =
 <PanelShell titulo="Bot de WhatsApp" ocultarTitulo>
   <TituloColapsable titulo="Bot de WhatsApp" subtitulo={subtitulo} tituloCompacto="Bot" />
   <UpsellPantalla superficie="bot">
-    <SegmentedControl etiquetaAria="Secciones del bot" items={segmentos} valorActivo={seccion} />
-    {seccion === "historial" ? <BotHistorial /> : <BotConfig />}
+    <div class="bot-contenido">
+      <SegmentedControl etiquetaAria="Secciones del bot" items={segmentos} valorActivo={seccion} />
+      {seccion === "historial" ? <BotHistorial /> : <BotConfig />}
+    </div>
   </UpsellPantalla>
 </PanelShell>
+
+<style>
+  .bot-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    --barra-busqueda-top: 52px;
+  }
+</style>

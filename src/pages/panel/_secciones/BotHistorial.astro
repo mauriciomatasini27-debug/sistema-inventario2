@@ -1,4 +1,5 @@
 ---
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
 ---
   <section class="card">
     <div class="hist-filtros">
@@ -9,18 +10,26 @@
       <label>Hasta <input id="hist-hasta" type="date" /></label>
       <button id="hist-refrescar" type="button">Actualizar</button>
     </div>
+    <BarraBusquedaFiltros
+      id="hist-barra-filtros"
+      inputId="hist-q"
+      placeholder="Buscar en pregunta, respuesta o teléfono…"
+      etiquetaBusqueda="Filtrar consultas cargadas"
+      contadorId="hist-contador"
+    />
     <div class="estado" id="hist-estado" role="status">Cargando…</div>
-    <div id="hist-scroll" class="hist-scroll" tabindex="0" hidden>
+    <div id="hist-scroll" class="hist-scroll" role="region" tabindex="0" aria-label="Historial de consultas del bot" hidden>
       <div id="hist-spacer" class="hist-spacer"></div>
       <div id="hist-lista" class="hist-lista"></div>
     </div>
+    <p id="hist-vacio-filtro" class="estado" role="status" hidden>Ninguna consulta coincide con el filtro.</p>
     <p class="hist-volver"><a href="/panel/bot?seccion=configuracion">Volver a configuración del bot</a></p>
   </section>
 
   <style is:global>
     .hist-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
     .hist-filtros > label { flex: 1 1 160px; }
-    .hist-scroll { position: relative; overflow-y: auto; max-height: min(70vh, 640px); margin-top: 12px; border: 1px solid var(--tema-linea); border-radius: 8px; }
+    .hist-scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; min-height: 0; max-height: min(62dvh, 560px); margin-top: 12px; border: 1px solid var(--tema-linea); border-radius: 8px; }
     .hist-spacer { width: 100%; }
     .hist-lista { position: absolute; left: 0; right: 0; top: 0; }
     .hist-fila { box-sizing: border-box; height: 88px; padding: 8px 12px; border-bottom: 1px solid var(--tema-linea); overflow: hidden; }
@@ -53,6 +62,32 @@
   let filas: FilaHist[] = [];
   let cursor: string | null = null;
   let cargandoMas = false;
+  let histCargando = true;
+  let histError = false;
+  let filtroQ = "";
+  let histSeq = 0;
+  let acHistorial: AbortController | null = null;
+  let cacheFiltroQ = "";
+  let cacheFiltroFilas: FilaHist[] = filas;
+  let cacheVisibles: FilaHist[] = filas;
+
+  const normalizarTexto = (valor: string): string =>
+    valor
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+  const filasVisibles = (): FilaHist[] => {
+    const q = normalizarTexto(filtroQ);
+    if (q === cacheFiltroQ && filas === cacheFiltroFilas) return cacheVisibles;
+    cacheFiltroQ = q;
+    cacheFiltroFilas = filas;
+    cacheVisibles = q
+      ? filas.filter((f) => normalizarTexto(`${f.pregunta} ${f.respuesta} ${f.telefono}`).includes(q))
+      : filas;
+    return cacheVisibles;
+  };
 
   const setEstado = (t: string): void => {
     $("hist-estado").textContent = t;
@@ -72,15 +107,34 @@
 
   const pintarVentana = (): void => {
     const scroll = $("hist-scroll");
-    scroll.hidden = filas.length === 0;
-    if (filas.length === 0) return;
-    const v = ventanaVisible({ total: filas.length, scrollTop: scroll.scrollTop, altoVista: scroll.clientHeight });
+    const vacioFiltro = $("hist-vacio-filtro");
+    const contador = document.getElementById("hist-contador");
+    const visibles = filasVisibles();
+    const hayFiltro = Boolean(normalizarTexto(filtroQ));
+    if (contador) {
+      contador.textContent =
+        histCargando || histError
+          ? ""
+          : hayFiltro
+            ? `${visibles.length} de ${filas.length}`
+            : filas.length === 1
+              ? "1 consulta"
+              : `${filas.length} consultas`;
+    }
+    vacioFiltro.hidden = !(filas.length > 0 && visibles.length === 0);
+    scroll.hidden = visibles.length === 0;
+    if (visibles.length === 0) {
+      $("hist-lista").textContent = "";
+      ($("hist-spacer") as HTMLElement).style.height = "0px";
+      return;
+    }
+    const v = ventanaVisible({ total: visibles.length, scrollTop: scroll.scrollTop, altoVista: scroll.clientHeight });
     ($("hist-spacer") as HTMLElement).style.height = `${v.altoTotal}px`;
     const lista = $("hist-lista");
     lista.style.transform = `translateY(${v.offsetY}px)`;
     lista.textContent = "";
     for (let i = v.desde; i < v.hasta; i++) {
-      const f = filas[i];
+      const f = visibles[i];
       if (!f) continue;
       const row = document.createElement("article");
       row.className = "hist-fila";
@@ -103,21 +157,40 @@
   };
 
   const cargar = async (mas = false): Promise<void> => {
-    if (cargandoMas) return;
+    if (cargandoMas && mas) return;
+    const seq = ++histSeq;
+    acHistorial?.abort();
+    acHistorial = new AbortController();
     cargandoMas = true;
     if (!mas) {
+      histCargando = true;
+      histError = false;
       cursor = null;
       filas = [];
+      $("hist-scroll").scrollTop = 0;
+      pintarVentana();
     }
     setEstado(mas ? "Cargando más…" : "Cargando…");
     try {
-      const r = await fetch("/api/whatsapp/historial?" + params().toString(), { credentials: "same-origin" });
+      const r = await fetch("/api/whatsapp/historial?" + params().toString(), {
+        credentials: "same-origin",
+        signal: acHistorial.signal,
+      });
+      if (seq !== histSeq) return;
       if (r.status === 503) {
+        if (!mas) {
+          histCargando = false;
+          histError = true;
+        }
         pintarVentana();
         setEstado("La base del comercio no está disponible. Probá más tarde.");
         return;
       }
       if (!r.ok) {
+        if (!mas) {
+          histCargando = false;
+          histError = true;
+        }
         pintarVentana();
         setEstado("No pudimos cargar el historial.");
         return;
@@ -129,9 +202,7 @@
         soloLectura?: boolean;
         aviso?: string;
       };
-      if (j.soloLectura && j.aviso) {
-        setEstado(j.aviso);
-      }
+      if (seq !== histSeq) return;
       if (!mas && j.personas) {
         const sel = $("hist-persona") as HTMLSelectElement;
         const lbl = $("hist-persona-label");
@@ -148,25 +219,61 @@
           sel.appendChild(o);
         }
       }
+      histCargando = false;
+      histError = false;
       filas = mas ? [...filas, ...j.filas] : j.filas;
       cursor = j.cursor;
-      if (!j.soloLectura) {
+      if (j.soloLectura && j.aviso) {
+        setEstado(j.aviso);
+      } else {
         setEstado(filas.length === 0 ? "Todavía no hay consultas registradas." : `${filas.length} consultas cargadas.`);
       }
       pintarVentana();
+    } catch (error) {
+      if (error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError") return;
+      if (seq !== histSeq) return;
+      if (!mas) {
+        histCargando = false;
+        histError = true;
+      }
+      pintarVentana();
+      setEstado("No pudimos cargar el historial.");
     } finally {
-      cargandoMas = false;
+      if (seq === histSeq) cargandoMas = false;
     }
   };
+
+  const histBarra = document.getElementById("hist-barra-filtros");
+  const histQ = document.getElementById("hist-q");
+  const aplicarFiltroTexto = (siguiente: string): void => {
+    if (siguiente === filtroQ) return;
+    filtroQ = siguiente;
+    if (histCargando || histError) return;
+    $("hist-scroll").scrollTop = 0;
+    pintarVentana();
+  };
+  histBarra?.addEventListener("busqueda:cambio", (ev) => {
+    aplicarFiltroTexto(String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? ""));
+  });
+  histQ?.addEventListener("input", () => {
+    aplicarFiltroTexto(histQ instanceof HTMLInputElement ? histQ.value : "");
+  });
 
   $("hist-refrescar").addEventListener("click", () => void cargar(false));
   $("hist-scroll").addEventListener("scroll", () => {
     pintarVentana();
     const scroll = $("hist-scroll");
-    if (cursor && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - ALTO_FILA_PX * 2) {
+    if (!normalizarTexto(filtroQ) && cursor && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - ALTO_FILA_PX * 2) {
       void cargar(true);
     }
   });
-  window.addEventListener("resize", () => pintarVentana());
+  const onResize = (): void => pintarVentana();
+  window.addEventListener("resize", onResize);
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ++histSeq;
+    acHistorial?.abort();
+    window.removeEventListener("resize", onResize);
+  });
   void cargar(false);
 </script>

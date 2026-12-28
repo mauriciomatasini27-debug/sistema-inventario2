@@ -68,8 +68,8 @@ describe("CS7 panel de consumos (vista)", () => {
     expect(panel).toContain('id="consumos-cuentas"');
     expect(panel).toContain('id="consumos-proximas"');
     expect(panel).toContain('id="consumos-vencidas"');
-    expect(panel).toContain('fetch("/api/service-accounts")');
-    expect(panel).toContain('fetch("/api/utility-bills/due?dentro_dias=7")');
+    expect(panel).toContain('fetch("/api/service-accounts"');
+    expect(panel).toContain('fetch("/api/utility-bills/due?dentro_dias=7"');
   });
 
   it("no empuja montos a ningun outbox global", () => {
@@ -86,7 +86,7 @@ describe("CS7 panel de consumos (vista)", () => {
     for (const valor of ["luz", "gas", "agua", "internet", "telefono", "tasas", "arca", "otro"]) {
       expect(consumos).toContain(`value="${valor}"`);
     }
-    const post = consumos.indexOf('fetch("/api/service-accounts",');
+    const post = consumos.lastIndexOf('fetch("/api/service-accounts",');
     expect(post).toBeGreaterThan(-1);
     const despues = consumos.slice(post, post + 1400);
     expect(despues).toContain('method: "POST"');
@@ -101,7 +101,7 @@ describe("CS7 panel de consumos (vista)", () => {
   it("la página de consumos integra los borradores de email", () => {
     const consumos = readFileSync(join(process.cwd(), "src", "pages", "panel", "_secciones", "ServiciosFacturas.astro"), "utf8");
     expect(consumos).toContain('id="consumos-borradores"');
-    expect(consumos).toContain('fetch("/api/email-drafts")');
+    expect(consumos).toContain('fetch("/api/email-drafts"');
     expect(consumos).toContain('fetch("/api/email-drafts/confirm"');
     expect(consumos).toContain('fetch("/api/email-drafts/discard"');
     expect(consumos).toContain('id="borrador-form"');

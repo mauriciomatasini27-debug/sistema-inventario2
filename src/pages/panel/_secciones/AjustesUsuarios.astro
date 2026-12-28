@@ -1,5 +1,13 @@
 ---
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
 import HojaModal from "../../../components/ui/HojaModal.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
+
+const pillsRoles = [
+  { valor: "todos", etiqueta: "Todos" },
+  { valor: "dueno", etiqueta: "Dueño" },
+  { valor: "empleado", etiqueta: "Empleados" },
+];
 ---
   <section class="card" id="turno-activo-card">
     <h2>Empleado en turno</h2>
@@ -10,7 +18,20 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   <section class="card" id="equipo">
     <h2>Panel empleados</h2>
     <p class="estado tnum" id="cupo" role="status">Cargando…</p>
-    <ul class="lista lista-miembros" id="miembros"></ul>
+    <BarraBusquedaFiltros
+      id="miembros-barra"
+      inputId="miembros-q"
+      placeholder="Buscar por nombre o email…"
+      etiquetaBusqueda="Buscar miembros del equipo"
+      pills={pillsRoles}
+      etiquetaPills="Filtrar equipo por rol"
+      valorPillActivo="todos"
+      contadorId="miembros-contador"
+    />
+    <MarcoListaAcotada id="miembros-marco" sinBorde etiquetaAria="Miembros del equipo">
+      <ul class="lista lista-miembros" id="miembros"></ul>
+    </MarcoListaAcotada>
+    <p id="vacio-miembros-filtro" class="estado" role="status" hidden>Ningún miembro coincide con el filtro.</p>
   </section>
 
   <div class="usuarios-acciones">
@@ -45,7 +66,9 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
   <section class="card" id="pendientes">
     <h2>Invitaciones pendientes</h2>
-    <ul class="lista lista-pendientes" id="lista-pendientes"></ul>
+    <MarcoListaAcotada id="pendientes-inv-marco" sinBorde etiquetaAria="Invitaciones pendientes">
+      <ul class="lista lista-pendientes" id="lista-pendientes"></ul>
+    </MarcoListaAcotada>
     <p id="vacio-pendientes" class="estado" hidden>No hay invitaciones pendientes.</p>
   </section>
 
@@ -53,6 +76,20 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   .usuarios-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
   .usuarios-form { display: flex; flex-direction: column; gap: 12px; }
   .usuarios-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  :global(#miembros-marco),
+  :global(#pendientes-inv-marco) {
+    height: auto;
+    min-height: 0;
+    max-height: min(360px, 46dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+    margin-top: 8px;
+  }
+  :global(#miembros-marco:has(> :empty)),
+  :global(#pendientes-inv-marco:has(> :empty)) {
+    display: none;
+  }
   .lista :global(li) { overflow-wrap: anywhere; margin-bottom: 6px; }
   .lista-miembros :global(li),
   .lista-pendientes :global(li) {
@@ -119,6 +156,30 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
   const cupoLleno = $("cupo-lleno");
   const turnoEstado = $("turno-activo-estado");
   const listaTurnos = $("lista-turnos-activos");
+  const miembrosBarra = $("miembros-barra");
+  const miembrosQ = $("miembros-q");
+  const miembrosContador = $("miembros-contador");
+  const vacioMiembrosFiltro = $("vacio-miembros-filtro");
+
+  let vistaActual: Vista | null = null;
+  let usuariosCargando = true;
+  let usuariosError = false;
+  let filtroMiembrosQ = "";
+  let filtroMiembrosRol = "todos";
+  let cargaSeq = 0;
+  let acCarga: AbortController | null = null;
+
+  function normalizarTexto(valor: string): string {
+    return valor
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function esAbortError(error: unknown): boolean {
+    return Boolean(error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError");
+  }
 
   function fecha(iso: string): string {
     const d = new Date(iso);
@@ -206,26 +267,8 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     if (abrirInvitar instanceof HTMLButtonElement) abrirInvitar.disabled = sinLugar;
     if (cupoLleno) cupoLleno.hidden = !sinLugar;
 
-    if (miembros) {
-      miembros.replaceChildren();
-      for (const m of vista.miembros) {
-        const li = document.createElement("li");
-        const span = document.createElement("span");
-        const label = m.nombre ? `${m.nombre} (${m.email})` : m.email;
-        const enTurno = Boolean(m.googleSub && turnos.some((t) => t.abierto_por_sub === m.googleSub && !t.pendiente_cierre_dueno));
-        span.textContent = `${label} · ${m.rol === "dueno" ? "Dueño" : "Empleado"}${enTurno ? " · En turno" : ""}`;
-        li.append(span);
-        if (m.rol === "empleado" && m.googleSub) {
-          const btnQuitar = document.createElement("button");
-          btnQuitar.type = "button";
-          btnQuitar.className = "btn-secundario";
-          btnQuitar.textContent = "Quitar del comercio";
-          btnQuitar.addEventListener("click", () => void quitarEmpleado(m));
-          li.append(btnQuitar);
-        }
-        miembros.append(li);
-      }
-    }
+    vistaActual = vista;
+    pintarMiembros();
     if (!lista || !vacio) return;
     lista.replaceChildren();
     const pendientes = vista.invitaciones.filter((inv) => inv.estado === "pendiente");
@@ -243,6 +286,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
         boton.type = "button";
         boton.className = "btn-secundario";
         boton.textContent = "Reenviar";
+        boton.setAttribute("aria-label", `Reenviar invitación a ${inv.email}`);
         boton.addEventListener("click", () => {
           void enviar(inv.email!, "reenviar");
         });
@@ -252,6 +296,7 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
       btnCancelar.type = "button";
       btnCancelar.className = "btn-secundario";
       btnCancelar.textContent = "Cancelar";
+      btnCancelar.setAttribute("aria-label", `Cancelar invitación de ${inv.email ?? "link de un solo uso"}`);
       btnCancelar.addEventListener("click", () => void cancelarInvitacion(inv.tokenHash));
       acciones.append(btnCancelar);
       li.append(texto, acciones);
@@ -259,17 +304,77 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     }
   }
 
+  function pintarMiembros() {
+    if (usuariosCargando || usuariosError || !vistaActual || !miembros) return;
+    const turnos = vistaActual.turnos_activos ?? [];
+    const q = normalizarTexto(filtroMiembrosQ);
+    const filtrados = vistaActual.miembros.filter((m) => {
+      if (filtroMiembrosRol !== "todos" && m.rol !== filtroMiembrosRol) return false;
+      if (!q) return true;
+      const haystack = normalizarTexto(`${m.nombre ?? ""} ${m.email}`);
+      return haystack.includes(q);
+    });
+    miembros.replaceChildren();
+    for (const m of filtrados) {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      const label = m.nombre ? `${m.nombre} (${m.email})` : m.email;
+      const enTurno = Boolean(m.googleSub && turnos.some((t) => t.abierto_por_sub === m.googleSub && !t.pendiente_cierre_dueno));
+      span.textContent = `${label} · ${m.rol === "dueno" ? "Dueño" : "Empleado"}${enTurno ? " · En turno" : ""}`;
+      li.append(span);
+      if (m.rol === "empleado" && m.googleSub) {
+        const btnQuitar = document.createElement("button");
+        btnQuitar.type = "button";
+        btnQuitar.className = "btn-secundario";
+        btnQuitar.textContent = "Quitar del comercio";
+        btnQuitar.setAttribute("aria-label", `Quitar del comercio a ${label}`);
+        btnQuitar.addEventListener("click", () => void quitarEmpleado(m));
+        li.append(btnQuitar);
+      }
+      miembros.append(li);
+    }
+    const hayFiltro = Boolean(q) || filtroMiembrosRol !== "todos";
+    if (miembrosContador) {
+      const total = vistaActual.miembros.length;
+      miembrosContador.textContent = hayFiltro
+        ? `${filtrados.length} de ${total}`
+        : `${total} ${total === 1 ? "miembro" : "miembros"}`;
+    }
+    if (vacioMiembrosFiltro) {
+      vacioMiembrosFiltro.hidden = !(vistaActual.miembros.length > 0 && filtrados.length === 0);
+    }
+  }
+
   async function cargar() {
-    const res = await fetch("/api/invitations", { credentials: "same-origin" });
-    if (res.status === 403) {
-      window.location.href = "/panel";
-      return;
-    }
-    if (!res.ok) {
+    const seq = ++cargaSeq;
+    acCarga?.abort();
+    acCarga = new AbortController();
+    usuariosCargando = true;
+    usuariosError = false;
+    try {
+      const res = await fetch("/api/invitations", { credentials: "same-origin", signal: acCarga.signal });
+      if (seq !== cargaSeq) return;
+      if (res.status === 403) {
+        window.location.href = "/panel";
+        return;
+      }
+      if (!res.ok) {
+        usuariosCargando = false;
+        usuariosError = true;
+        if (cupo) cupo.textContent = "No se pudo cargar el equipo.";
+        return;
+      }
+      const vista = (await res.json()) as Vista;
+      if (seq !== cargaSeq) return;
+      usuariosCargando = false;
+      usuariosError = false;
+      pintar(vista);
+    } catch (error) {
+      if (esAbortError(error) || seq !== cargaSeq) return;
+      usuariosCargando = false;
+      usuariosError = true;
       if (cupo) cupo.textContent = "No se pudo cargar el equipo.";
-      return;
     }
-    pintar((await res.json()) as Vista);
   }
 
   function mostrarLink(link: string, avisoMail: string | undefined) {
@@ -366,6 +471,25 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     });
   }
 
+  miembrosBarra?.addEventListener("busqueda:cambio", (ev) => {
+    const siguiente = String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "");
+    if (siguiente === filtroMiembrosQ) return;
+    filtroMiembrosQ = siguiente;
+    pintarMiembros();
+  });
+  miembrosBarra?.addEventListener("pills:seleccion", (ev) => {
+    const siguiente = String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos");
+    if (siguiente === filtroMiembrosRol) return;
+    filtroMiembrosRol = siguiente;
+    pintarMiembros();
+  });
+  miembrosQ?.addEventListener("input", () => {
+    const siguiente = miembrosQ instanceof HTMLInputElement ? miembrosQ.value : "";
+    if (siguiente === filtroMiembrosQ) return;
+    filtroMiembrosQ = siguiente;
+    pintarMiembros();
+  });
+
   const hojaInvitar = conectarHojaModal($("hoja-invitar") as HTMLDialogElement);
   abrirInvitar?.addEventListener("click", () => hojaInvitar.abrir());
   if (sessionStorage.getItem("panel-reauth-invitar") === "1") {
@@ -373,6 +497,13 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     hojaInvitar.abrir();
     if (aviso) aviso.textContent = "Identidad confirmada. Generá el link de invitación.";
   }
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ++cargaSeq;
+    acCarga?.abort();
+    hojaInvitar.destruir();
+  });
 
   void cargar();
 </script>

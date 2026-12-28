@@ -1,6 +1,13 @@
 ---
+import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 import { medioSchema } from "../../../lib/validation.js";
 const medios = medioSchema.options;
+const pillsCuentas = [
+  { valor: "todos", etiqueta: "Todas" },
+  { valor: "activas", etiqueta: "Activas" },
+  { valor: "inactivas", etiqueta: "Inactivas" },
+];
 ---
   <div class="grid dos">
     <section class="card">
@@ -41,15 +48,31 @@ const medios = medioSchema.options;
         <button id="cuenta-enviar" type="submit">Crear cuenta</button>
         <div class="estado" id="estado-cuenta" role="status"></div>
       </form>
-      <ul class="lista" id="consumos-cuentas"></ul>
+      <BarraBusquedaFiltros
+        id="consumos-cuentas-barra"
+        inputId="consumos-cuentas-q"
+        placeholder="Buscar cuenta, proveedor o titular…"
+        etiquetaBusqueda="Buscar cuentas de servicio"
+        pills={pillsCuentas}
+        etiquetaPills="Filtrar cuentas por estado"
+        valorPillActivo="todos"
+        contadorId="consumos-cuentas-contador"
+      />
+      <MarcoListaAcotada id="consumos-cuentas-marco" sinBorde etiquetaAria="Cuentas de servicio">
+        <ul class="lista" id="consumos-cuentas"></ul>
+      </MarcoListaAcotada>
       <div class="estado" id="estado-cuentas" role="status">Cargando…</div>
     </section>
 
     <section class="card">
       <h2>Próximas a vencer</h2>
-      <ul class="lista" id="consumos-proximas"></ul>
+      <MarcoListaAcotada id="consumos-proximas-marco" sinBorde etiquetaAria="Facturas próximas a vencer">
+        <ul class="lista" id="consumos-proximas"></ul>
+      </MarcoListaAcotada>
       <h2 class="subtitulo-vencidas">Vencidas</h2>
-      <ul class="lista" id="consumos-vencidas"></ul>
+      <MarcoListaAcotada id="consumos-vencidas-marco" sinBorde etiquetaAria="Facturas vencidas">
+        <ul class="lista" id="consumos-vencidas"></ul>
+      </MarcoListaAcotada>
       <div class="estado" id="estado-vencimientos" role="status">Cargando…</div>
     </section>
   </div>
@@ -79,7 +102,9 @@ const medios = medioSchema.options;
   <section class="card serv-bloque">
     <h2>Borradores de email</h2>
     <p class="estado">Facturas detectadas en Gmail. No se registran hasta que las confirmes.</p>
-    <ul class="lista" id="consumos-borradores"></ul>
+    <MarcoListaAcotada id="consumos-borradores-marco" sinBorde etiquetaAria="Borradores de email">
+      <ul class="lista" id="consumos-borradores"></ul>
+    </MarcoListaAcotada>
     <div class="estado" id="estado-borradores" role="status">Cargando…</div>
     <form id="borrador-form" hidden>
       <input type="hidden" id="borrador-id" />
@@ -132,9 +157,42 @@ const medios = medioSchema.options;
 
   const $ = (id) => document.getElementById(id);
 
+  type CuentaServicio = {
+    account_id: string;
+    alias?: string | null;
+    proveedor: string;
+    servicio: string;
+    titular: string;
+    activa: boolean;
+    email_origen?: string | null;
+  };
+
+  const normalizarTexto = (valor: unknown): string =>
+    String(valor || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+  const esAbortError = (error: unknown): boolean =>
+    Boolean(error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError");
+
   const cuentasPorId = new Map();
   const facturasPorId = new Map();
   const borradoresPorId = new Map();
+  let cuentasCache: CuentaServicio[] = [];
+  let cuentasCargando = true;
+  let cuentasError = false;
+  let filtroCuentasQ = "";
+  let filtroCuentasEstado = "todos";
+  let acCuentas: AbortController | null = null;
+  let acVencimientos: AbortController | null = null;
+  let acBorradores: AbortController | null = null;
+  let acFicha: AbortController | null = null;
+  let acPhotos: AbortController | null = null;
+  let cuentasSeq = 0;
+  let vencimientosSeq = 0;
+  let borradoresSeq = 0;
   let borradorAbierto = null;
   let fichaBillIdActual = null;
   const nombreCuenta = (id) => {
@@ -153,45 +211,93 @@ const medios = medioSchema.options;
     return filas.length;
   };
 
-  const cargadorCuentas = crearCargadorCuentasConsumos(() =>
-    fetch("/api/service-accounts")
+  const pintarCuentasFiltradas = () => {
+    if (cuentasCargando || cuentasError) return;
+    const q = normalizarTexto(filtroCuentasQ);
+    const filtradas = cuentasCache.filter((c) => {
+      if (filtroCuentasEstado === "activas" && !c.activa) return false;
+      if (filtroCuentasEstado === "inactivas" && c.activa) return false;
+      if (!q) return true;
+      const haystack = normalizarTexto([c.alias, c.proveedor, c.servicio, c.titular, c.email_origen].filter(Boolean).join(" "));
+      return haystack.includes(q);
+    });
+    const filas = filtradas.map((c) => (c.alias || c.proveedor) + " · " + c.servicio + " · " + (c.activa ? c.titular : "inactiva"));
+    pintarLista("consumos-cuentas", filas, "");
+    const contador = $("consumos-cuentas-contador");
+    if (contador) {
+      const hayFiltro = Boolean(q) || filtroCuentasEstado !== "todos";
+      contador.textContent = hayFiltro
+        ? filtradas.length + " de " + cuentasCache.length
+        : cuentasCache.length === 1
+          ? "1 cuenta"
+          : cuentasCache.length + " cuentas";
+    }
+    const estadoCuentas = $("estado-cuentas");
+    if (!estadoCuentas) return;
+    if (cuentasCache.length === 0) {
+      estadoCuentas.textContent = mensaje(
+        derivarEstado({ cargando: false, error: false, items: 0 }),
+        "Todavía no hay cuentas cargadas.",
+      );
+      return;
+    }
+    estadoCuentas.textContent = filtradas.length === 0 ? "Ninguna cuenta coincide con el filtro." : "";
+  };
+
+  const cargadorCuentas = crearCargadorCuentasConsumos(() => {
+    const seq = ++cuentasSeq;
+    acCuentas?.abort();
+    acCuentas = new AbortController();
+    cuentasCargando = true;
+    cuentasError = false;
+    return fetch("/api/service-accounts", { signal: acCuentas.signal })
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
-        return r.json();
+        return r.json() as Promise<{ items?: CuentaServicio[] }>;
       })
       .then((j) => {
-        const items = j.items || [];
+        if (seq !== cuentasSeq) return [];
+        const items = Array.isArray(j.items) ? j.items : [];
+        cuentasCargando = false;
+        cuentasError = false;
+        cuentasCache = items;
+        cuentasPorId.clear();
         items.forEach((c) => cuentasPorId.set(c.account_id, c));
-        const filas = items.map((c) => (c.alias || c.proveedor) + " · " + c.servicio + " · " + (c.activa ? c.titular : "inactiva"));
-        pintarLista("consumos-cuentas", filas, "");
-        $("estado-cuentas").textContent = mensaje(
-          derivarEstado({ cargando: false, error: false, items: items.length }),
-          "Todavía no hay cuentas cargadas.",
-        );
+        pintarCuentasFiltradas();
         const select = $("borrador-cuenta");
-        select.textContent = "";
-        const vacia = document.createElement("option");
-        vacia.value = "";
-        vacia.textContent = "Elegí una cuenta";
-        select.appendChild(vacia);
-        items
-          .filter((c) => c.activa)
-          .forEach((c) => {
-            const option = document.createElement("option");
-            option.value = c.account_id;
-            option.textContent = (c.alias || c.proveedor) + " · " + c.servicio;
-            select.appendChild(option);
-          });
+        if (select) {
+          select.textContent = "";
+          const vacia = document.createElement("option");
+          vacia.value = "";
+          vacia.textContent = "Elegí una cuenta";
+          select.appendChild(vacia);
+          items
+            .filter((c) => c.activa)
+            .forEach((c) => {
+              const option = document.createElement("option");
+              option.value = c.account_id;
+              option.textContent = (c.alias || c.proveedor) + " · " + c.servicio;
+              select.appendChild(option);
+            });
+        }
         return items;
       })
       .catch((error) => {
+        if (esAbortError(error) || seq !== cuentasSeq) return [];
         console.warn("[panel/consumos] cuentas", error);
+        cuentasCargando = false;
+        cuentasError = true;
+        cuentasCache = [];
+        cuentasPorId.clear();
         cargadorCuentas.invalidar();
         pintarLista("consumos-cuentas", [], "");
-        $("estado-cuentas").textContent = mensaje("error", "");
+        const contador = $("consumos-cuentas-contador");
+        if (contador) contador.textContent = "";
+        const estadoCuentas = $("estado-cuentas");
+        if (estadoCuentas) estadoCuentas.textContent = mensaje("error", "");
         return [];
-      }),
-  );
+      });
+  });
 
   const cargarCuentas = () => cargadorCuentas.cargar();
 
@@ -254,8 +360,13 @@ const medios = medioSchema.options;
     estado.textContent = "Cargando Original…";
     $("ficha-factura").hidden = false;
     $("ficha-factura").scrollIntoView({ block: "nearest" });
+    acFicha?.abort();
+    acPhotos?.abort();
+    acFicha = new AbortController();
     try {
-      const r = await fetch("/api/utility-bills/" + encodeURIComponent(billId) + "/original");
+      const r = await fetch("/api/utility-bills/" + encodeURIComponent(billId) + "/original", {
+        signal: acFicha.signal,
+      });
       const j = await r.json().catch((error) => {
         console.warn("[panel/consumos] respuesta sin JSON", r.status, error);
         return {};
@@ -294,6 +405,7 @@ const medios = medioSchema.options;
         }
       }
     } catch (error) {
+      if (esAbortError(error) || fichaBillIdActual !== billId) return;
       console.warn("[panel/consumos] original factura", error);
       estado.textContent = "Sin conexión con el servidor.";
     }
@@ -308,8 +420,12 @@ const medios = medioSchema.options;
     linkPhotos.removeAttribute("href");
     avisoPhotos.hidden = false;
     avisoPhotos.textContent = "Consultando copia en Google Photos…";
+    acPhotos?.abort();
+    acPhotos = new AbortController();
     try {
-      const r = await fetch("/api/utility-bills/" + encodeURIComponent(billId) + "/photos-copia");
+      const r = await fetch("/api/utility-bills/" + encodeURIComponent(billId) + "/photos-copia", {
+        signal: acPhotos.signal,
+      });
       const j = await r.json().catch((error) => {
         console.warn("[panel/consumos] respuesta photos-copia sin JSON", r.status, error);
         return {};
@@ -324,19 +440,23 @@ const medios = medioSchema.options;
         avisoPhotos.textContent = res.mensaje;
       }
     } catch (error) {
-      if (fichaBillIdActual !== billId) return;
+      if (esAbortError(error) || fichaBillIdActual !== billId) return;
       console.warn("[panel/consumos] copia photos factura", error);
       avisoPhotos.textContent = "No se pudo consultar Google Photos. El Original sigue disponible.";
     }
   });
 
-  const cargarVencimientos = () =>
-    fetch("/api/utility-bills/due?dentro_dias=7")
+  const cargarVencimientos = () => {
+    const seq = ++vencimientosSeq;
+    acVencimientos?.abort();
+    acVencimientos = new AbortController();
+    return fetch("/api/utility-bills/due?dentro_dias=7", { signal: acVencimientos.signal })
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       })
       .then((j) => {
+        if (seq !== vencimientosSeq) return;
         const proximas = j.proximas || [];
         const vencidas = j.vencidas || [];
         pintarFacturas("consumos-proximas", proximas);
@@ -356,11 +476,13 @@ const medios = medioSchema.options;
         );
       })
       .catch((error) => {
+        if (esAbortError(error) || seq !== vencimientosSeq) return;
         console.warn("[panel/consumos] vencimientos", error);
         pintarLista("consumos-proximas", [], "");
         pintarLista("consumos-vencidas", [], "");
         $("estado-vencimientos").textContent = mensaje("error", "");
       });
+  };
 
   const manejarClickFactura = (evento) => {
     const target = evento.target;
@@ -376,13 +498,17 @@ const medios = medioSchema.options;
     $("ficha-factura").hidden = true;
   });
 
-  const cargarBorradores = () =>
-    fetch("/api/email-drafts")
+  const cargarBorradores = () => {
+    const seq = ++borradoresSeq;
+    acBorradores?.abort();
+    acBorradores = new AbortController();
+    return fetch("/api/email-drafts", { signal: acBorradores.signal })
       .then((r) => {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       })
       .then((j) => {
+        if (seq !== borradoresSeq) return;
         const items = j.items || [];
         borradoresPorId.clear();
         const ul = $("consumos-borradores");
@@ -425,11 +551,13 @@ const medios = medioSchema.options;
         );
       })
       .catch((error) => {
+        if (esAbortError(error) || seq !== borradoresSeq) return;
         console.warn("[panel/consumos] borradores", error);
         borradoresPorId.clear();
         pintarLista("consumos-borradores", [], "");
         $("estado-borradores").textContent = mensaje("error", "");
       });
+  };
 
   const abrirBorrador = async (id) => {
     await cargarCuentas();
@@ -716,6 +844,39 @@ const medios = medioSchema.options;
     }
   });
 
+  const cuentasBarra = $("consumos-cuentas-barra");
+  const cuentasQ = $("consumos-cuentas-q");
+  cuentasBarra?.addEventListener("busqueda:cambio", (ev) => {
+    const siguiente = String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "");
+    if (siguiente === filtroCuentasQ) return;
+    filtroCuentasQ = siguiente;
+    pintarCuentasFiltradas();
+  });
+  cuentasBarra?.addEventListener("pills:seleccion", (ev) => {
+    const siguiente = String((ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos");
+    if (siguiente === filtroCuentasEstado) return;
+    filtroCuentasEstado = siguiente;
+    pintarCuentasFiltradas();
+  });
+  cuentasQ?.addEventListener("input", () => {
+    const siguiente = cuentasQ instanceof HTMLInputElement ? cuentasQ.value : "";
+    if (siguiente === filtroCuentasQ) return;
+    filtroCuentasQ = siguiente;
+    pintarCuentasFiltradas();
+  });
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ++cuentasSeq;
+    ++vencimientosSeq;
+    ++borradoresSeq;
+    acCuentas?.abort();
+    acVencimientos?.abort();
+    acBorradores?.abort();
+    acFicha?.abort();
+    acPhotos?.abort();
+  });
+
   cargarCuentas();
   cargarBorradores();
   cargarVencimientos();
@@ -724,6 +885,32 @@ const medios = medioSchema.options;
 <style>
   .serv-bloque {
     margin-top: 16px;
+  }
+  :global(#consumos-cuentas-marco),
+  :global(#consumos-borradores-marco) {
+    height: auto;
+    min-height: 0;
+    max-height: min(320px, 42dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+    margin-top: 8px;
+  }
+  :global(#consumos-proximas-marco),
+  :global(#consumos-vencidas-marco) {
+    height: auto;
+    min-height: 0;
+    max-height: min(260px, 34dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+    margin-top: 8px;
+  }
+  :global(#consumos-cuentas-marco:has(> :empty)),
+  :global(#consumos-proximas-marco:has(> :empty)),
+  :global(#consumos-vencidas-marco:has(> :empty)),
+  :global(#consumos-borradores-marco:has(> :empty)) {
+    display: none;
   }
   .subtitulo-vencidas {
     margin-top: 16px;

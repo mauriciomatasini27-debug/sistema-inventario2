@@ -382,6 +382,14 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
   let modoActual: string | null = null;
   let cuitGuardado = "";
   let ptoVtaGuardado = "";
+  let acWizard: AbortController | null = null;
+  let acSettings: AbortController | null = null;
+  let wizardSeq = 0;
+  let settingsSeq = 0;
+
+  function esAbortError(error: unknown): boolean {
+    return Boolean(error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError");
+  }
 
   function actualizarLinkWhatsapp() {
     const enlace = $("btn-wa-contador") as HTMLAnchorElement | null;
@@ -415,9 +423,20 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
   }
 
   async function cargarDatosFiscales() {
-    const res = await fetch("/api/fiscal/settings");
-    if (!res.ok) return;
-    const s = await res.json();
+    const seq = ++settingsSeq;
+    acSettings?.abort();
+    acSettings = new AbortController();
+    let s: Record<string, unknown>;
+    try {
+      const res = await fetch("/api/fiscal/settings", { signal: acSettings.signal });
+      if (seq !== settingsSeq || !res.ok) return;
+      s = (await res.json()) as Record<string, unknown>;
+    } catch (error) {
+      if (esAbortError(error) || seq !== settingsSeq) return;
+      console.warn("[panel/arca] settings", error);
+      return;
+    }
+    if (seq !== settingsSeq) return;
     const cuit = typeof s.cuit === "string" ? s.cuit : "";
     const pto = typeof s.pto_vta === "string" ? s.pto_vta : "";
     if (cuit) {
@@ -453,12 +472,30 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
   }
 
   async function cargar() {
-    const res = await fetch("/api/fiscal/wizard");
-    if (!res.ok) {
+    const seq = ++wizardSeq;
+    acWizard?.abort();
+    acWizard = new AbortController();
+    let w: {
+      delegacion?: DelegacionEstado;
+      mensaje_dueno?: string;
+      cola_pausada?: boolean;
+      aviso_revocacion?: string;
+      modo_primera_factura?: string | null;
+    };
+    try {
+      const res = await fetch("/api/fiscal/wizard", { signal: acWizard.signal });
+      if (seq !== wizardSeq) return;
+      if (!res.ok) {
+        toast.error("No pudimos cargar el estado fiscal.");
+        return;
+      }
+      w = await res.json();
+    } catch (error) {
+      if (esAbortError(error) || seq !== wizardSeq) return;
       toast.error("No pudimos cargar el estado fiscal.");
       return;
     }
-    const w = await res.json();
+    if (seq !== wizardSeq) return;
     const delegacion = (w.delegacion ?? "pendiente") as DelegacionEstado;
     pintarPasos(delegacion);
 
@@ -723,6 +760,15 @@ const etiquetaAmbiente = etiquetaAmbienteArca(ambiente);
       toast.success("Preferencia guardada");
       await cargar();
     });
+  });
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ++wizardSeq;
+    ++settingsSeq;
+    acWizard?.abort();
+    acSettings?.abort();
+    hojaCuit.destruir();
   });
 
   void Promise.all([cargar(), cargarDatosFiscales()]);

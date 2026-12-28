@@ -557,20 +557,31 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
 
   $("cierre-form")?.addEventListener("submit", (e) => void cerrarCuenta(e));
 
+  let acResumen: AbortController | null = null;
+  let resumenSeq = 0;
+
   async function cargar() {
-    $("plan-estado").textContent = "Cargando…";
-    let r;
+    const seq = ++resumenSeq;
+    acResumen?.abort();
+    acResumen = new AbortController();
+    const estadoPlan = $("plan-estado");
+    if (estadoPlan) estadoPlan.textContent = "Cargando…";
+    let r: Response;
     try {
-      r = await fetch("/api/plan/resumen");
+      r = await fetch("/api/plan/resumen", { signal: acResumen.signal });
     } catch (error) {
+      if (error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError") return;
+      if (seq !== resumenSeq) return;
       console.warn("[panel/plan] resumen", error);
       mostrarError("Sin conexión con el servidor.");
       return;
     }
+    if (seq !== resumenSeq) return;
     const v = await r.json().catch((error) => {
       console.warn("[panel/plan] respuesta no JSON", error);
       return {};
     });
+    if (seq !== resumenSeq) return;
     if (!r.ok) {
       if (r.status === 503) mostrarError("La base de datos no responde. Probá de nuevo en un rato.");
       else mostrarError(textoError(v.error, r.status));
@@ -626,6 +637,15 @@ import HojaModal from "../../../components/ui/HojaModal.astro";
     hojaCierre.abrir();
     texto("cierre-estado", "Identidad confirmada. Revisá y confirmá de nuevo.");
   }
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ++resumenSeq;
+    acResumen?.abort();
+    hojaCambio.destruir();
+    hojaIncluye.destruir();
+    hojaCierre.destruir();
+  });
 
   procesarRetornoMp();
   cargar();

@@ -1,10 +1,13 @@
 ---
 import BotModulosCard from "../../../components/panel/BotModulosCard.astro";
+import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 const centralWa = (import.meta.env.PUBLIC_WA_CENTRAL ?? "").replace(/\D/g, "");
 ---
   <section class="card">
     <h2>Teléfonos vinculados</h2>
-    <div id="vinc-lista" class="vinc-lista"></div>
+    <MarcoListaAcotada id="vinc-lista-marco" sinBorde etiquetaAria="Teléfonos vinculados">
+      <div id="vinc-lista" class="vinc-lista"></div>
+    </MarcoListaAcotada>
     <div class="estado" id="vinc-estado" role="status">Cargando…</div>
 
     <div id="vinc-vacio" class="vinc-vacio" hidden>
@@ -35,6 +38,16 @@ const centralWa = (import.meta.env.PUBLIC_WA_CENTRAL ?? "").replace(/\D/g, "");
   <BotModulosCard />
 
 <style is:global>
+  #vinc-lista-marco {
+    height: auto;
+    min-height: 0;
+    max-height: min(320px, 44dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+  }
+  #vinc-lista-marco:has(> [hidden]),
+  #vinc-lista-marco:has(> :empty) { display: none; }
   .vinc-lista { display: grid; gap: 8px; }
   .vinc-persona { padding: 8px 0; border-bottom: 1px solid var(--tema-linea); }
   .vinc-rol { margin-left: 8px; color: var(--tema-texto-suave); font-size: 12px; }
@@ -78,6 +91,8 @@ const centralWa = (import.meta.env.PUBLIC_WA_CENTRAL ?? "").replace(/\D/g, "");
   let formAbierto = false;
   let vinculadosAntes = 0;
   let sondeo = 0;
+  let acVinculos: AbortController | null = null;
+  let vinculosSeq = 0;
   const SONDEO_MS = 5000;
 
   function pintarTelefonos(bloque: HTMLElement, telefonos: ReadonlyArray<TelefonoVinculo>): void {
@@ -250,21 +265,28 @@ const centralWa = (import.meta.env.PUBLIC_WA_CENTRAL ?? "").replace(/\D/g, "");
   });
 
   async function cargar(): Promise<void> {
+    const seq = ++vinculosSeq;
+    acVinculos?.abort();
+    acVinculos = new AbortController();
     const estado = $("vinc-estado");
     estado.textContent = "Cargando…";
-    let r: Response;
+    let j: { tenant_id: string; personas?: PersonaVinculos[] };
     try {
-      r = await fetch("/api/whatsapp/vinculos");
+      const r = await fetch("/api/whatsapp/vinculos", { signal: acVinculos.signal });
+      if (seq !== vinculosSeq) return;
+      if (!r.ok) {
+        estado.textContent = "No se pudieron cargar los vínculos. Recargá la página.";
+        return;
+      }
+      j = (await r.json()) as { tenant_id: string; personas?: PersonaVinculos[] };
     } catch (e) {
+      if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "AbortError") return;
+      if (seq !== vinculosSeq) return;
       console.warn("[panel/bot/config] vinculos", e);
       estado.textContent = "Sin conexión con el servidor.";
       return;
     }
-    if (!r.ok) {
-      estado.textContent = "No se pudieron cargar los vínculos. Recargá la página.";
-      return;
-    }
-    const j = (await r.json()) as { tenant_id: string; personas?: PersonaVinculos[] };
+    if (seq !== vinculosSeq) return;
     tenantIdActual = j.tenant_id;
     const personas = j.personas ?? [];
     const vinculados = contarVinculados(personas);
@@ -277,6 +299,13 @@ const centralWa = (import.meta.env.PUBLIC_WA_CENTRAL ?? "").replace(/\D/g, "");
     pintar(personas);
     estado.textContent = hayVinculados(personas) ? "Estado del bot por persona." : "";
   }
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    ++vinculosSeq;
+    detenerCuenta();
+    acVinculos?.abort();
+  });
 
   void cargar();
 </script>
