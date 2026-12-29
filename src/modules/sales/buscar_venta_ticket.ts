@@ -2,6 +2,7 @@
 // TB-160: "cafe" y "Café" ya coinciden en coincideDifuso. includes deja la tilde y tira la ficha.
 
 import { coincideDifuso } from "../inventario/busqueda.js";
+import { esUnidadVenta, porPesoDesdeUnidadVenta, type UnidadVenta } from "./linea_peso.js";
 
 export type HitTicket = {
   readonly sku: string;
@@ -9,10 +10,21 @@ export type HitTicket = {
   readonly precioCentavos: number;
   readonly stock: number | null;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
 };
 
 export type SnapshotBusqueda = {
-  readonly productos: Readonly<Record<string, { readonly stock: number; readonly precioCentavos: number; readonly porPeso?: boolean | undefined }>>;
+  readonly productos: Readonly<
+    Record<
+      string,
+      {
+        readonly stock: number;
+        readonly precioCentavos: number;
+        readonly porPeso?: boolean | undefined;
+        readonly unidadVenta?: UnidadVenta | undefined;
+      }
+    >
+  >;
   readonly codigos: Readonly<Record<string, string>>;
 };
 
@@ -22,6 +34,8 @@ export type FichaBusqueda = {
   readonly precioCentavos?: unknown;
   readonly porPeso?: unknown;
   readonly por_peso?: unknown;
+  readonly unidadVenta?: unknown;
+  readonly unidad_venta?: unknown;
 };
 
 function texto(valor: string): string {
@@ -49,6 +63,7 @@ export function hitsCatalogoLocal(snapshot: SnapshotBusqueda | null, consulta: s
       precioCentavos: prod.precioCentavos,
       stock: prod.stock,
       ...(typeof prod.porPeso === "boolean" ? { porPeso: prod.porPeso } : {}),
+      ...(prod.unidadVenta !== undefined ? { unidadVenta: prod.unidadVenta } : {}),
     });
   };
   for (const sku of Object.keys(snapshot.productos)) {
@@ -86,13 +101,20 @@ export function unirHits(
         : typeof ficha.por_peso === "boolean"
           ? ficha.por_peso
           : undefined;
-    const porPeso = porPesoFicha ?? prev?.porPeso;
+    const unidadFichaRaw = ficha.unidadVenta ?? ficha.unidad_venta;
+    const unidadVenta = esUnidadVenta(unidadFichaRaw)
+      ? unidadFichaRaw
+      : porPesoFicha === true && prev?.unidadVenta !== undefined
+        ? "kg"
+        : prev?.unidadVenta;
+    const porPeso = unidadVenta !== undefined ? porPesoDesdeUnidadVenta(unidadVenta) : (porPesoFicha ?? prev?.porPeso);
     porSku.set(sku, {
       sku,
       nombre: nombre || prev?.nombre || sku,
       precioCentavos: prev ? prev.precioCentavos : (precio ?? 0),
       stock: prev?.stock ?? null,
       ...(porPeso !== undefined ? { porPeso } : {}),
+      ...(unidadVenta !== undefined ? { unidadVenta } : {}),
     });
   }
   return [...porSku.values()];

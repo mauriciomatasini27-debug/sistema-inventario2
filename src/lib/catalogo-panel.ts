@@ -1,4 +1,5 @@
 import { formatearPesos } from "./pesos.js";
+import { unidadVentaDesdePorPeso, type UnidadVenta } from "../modules/sales/linea_peso.js";
 
 export interface ProductoCatalogo {
   sku: string;
@@ -6,6 +7,8 @@ export interface ProductoCatalogo {
   nombre: string;
   precioCentavos: number | string;
   porPeso?: boolean | undefined;
+  unidadVenta?: UnidadVenta | undefined;
+  unidad_venta?: UnidadVenta | undefined;
   min_stock?: number | null;
   reorder_qty?: number | null;
   stock_disponible?: number | null;
@@ -76,9 +79,14 @@ export function recargoTexto(markupBp: number | null | undefined): string {
   return `${texto}%`;
 }
 
-export function etiquetaPrecioCatalogo(p: Pick<ProductoCatalogo, "precioCentavos" | "porPeso">): string {
+export function etiquetaPrecioCatalogo(
+  p: Pick<ProductoCatalogo, "precioCentavos" | "porPeso" | "unidadVenta" | "unidad_venta">,
+): string {
   const precio = formatearPesos(p.precioCentavos);
-  return p.porPeso === true ? `${precio} / kg` : `${precio} / unidad`;
+  const unidad = p.unidadVenta ?? p.unidad_venta ?? unidadVentaDesdePorPeso(p.porPeso);
+  if (unidad === "kg") return `${precio} / kg`;
+  if (unidad === "docena") return `${precio} / doc`;
+  return `${precio} / unidad`;
 }
 
 export const LOCALE_PRECIO = "es-AR";

@@ -158,10 +158,14 @@ const funcionesKpi = crearFuncionesProductos();
         </label>
       </div>
       <div class="fila">
-        <label class="check-campo">
-          <input id="alta-por-peso" data-campo="por_peso" type="checkbox" />
-          <span>Se vende por peso</span>
+        <label>Cómo se vende
+          <select id="alta-unidad-venta" data-campo="unidad_venta">
+            <option value="unidad">Por unidad</option>
+            <option value="kg">Por peso (kg)</option>
+            <option value="docena">Por docena (12 u)</option>
+          </select>
         </label>
+        <input id="alta-por-peso" data-campo="por_peso" type="hidden" value="false" />
       </div>
       <p class="estado" id="alta-aviso-por-peso" hidden></p>
       <button id="alta-producto-enviar" type="submit">Guardar producto</button>
@@ -843,6 +847,7 @@ const funcionesKpi = crearFuncionesProductos();
     armarAltaProducto,
     avisoCostoCero,
     avisoPorPeso,
+    avisoUnidadVenta,
     guardarCodigoProducto,
     mensajeErrorAlta,
   } from "../../../modules/stock/alta-producto-panel.js";
@@ -1886,15 +1891,18 @@ const funcionesKpi = crearFuncionesProductos();
 
   const abrirAltaConCodigo = (
     codigo: string,
-    sugerencia?: { nombre: string; por_peso?: boolean },
+    sugerencia?: { nombre: string; por_peso?: boolean; unidad_venta?: "unidad" | "kg" | "docena" },
   ) => {
     elegirAccion("agregar");
     ponerCodigo(codigo);
     if (sugerencia) {
       const campoNombre = $("alta-nombre") as HTMLInputElement | null;
       if (campoNombre) campoNombre.value = sugerencia.nombre;
-      if (porPesoCheck && typeof sugerencia.por_peso === "boolean") {
-        porPesoCheck.checked = sugerencia.por_peso;
+      if (unidadVentaSelect && (sugerencia.unidad_venta === "unidad" || sugerencia.unidad_venta === "kg" || sugerencia.unidad_venta === "docena")) {
+        unidadVentaSelect.value = sugerencia.unidad_venta;
+        pintarAvisoPorPeso();
+      } else if (unidadVentaSelect && typeof sugerencia.por_peso === "boolean") {
+        unidadVentaSelect.value = sugerencia.por_peso ? "kg" : "unidad";
         pintarAvisoPorPeso();
       }
     }
@@ -1995,15 +2003,23 @@ const funcionesKpi = crearFuncionesProductos();
     if (acciones) acciones.hidden = true;
   };
 
-  const porPesoCheck = $("alta-por-peso") as HTMLInputElement | null;
+  const unidadVentaSelect = $("alta-unidad-venta") as HTMLSelectElement | null;
+  const porPesoHidden = $("alta-por-peso") as HTMLInputElement | null;
   const avisoPeso = $("alta-aviso-por-peso");
+  const unidadAltaActual = (): "unidad" | "kg" | "docena" => {
+    const val = unidadVentaSelect?.value;
+    return val === "kg" || val === "docena" ? val : "unidad";
+  };
   const pintarAvisoPorPeso = () => {
-    if (!avisoPeso || !porPesoCheck) return;
-    const texto = avisoPorPeso(porPesoCheck.checked);
+    const unidad = unidadAltaActual();
+    if (porPesoHidden) porPesoHidden.value = unidad === "kg" ? "true" : "false";
+    if (!avisoPeso) return;
+    const texto = unidad === "kg" ? avisoPorPeso(true) : avisoUnidadVenta(unidad);
     avisoPeso.textContent = texto;
     avisoPeso.hidden = texto === "";
   };
-  porPesoCheck?.addEventListener("change", pintarAvisoPorPeso);
+  unidadVentaSelect?.addEventListener("change", pintarAvisoPorPeso);
+  unidadVentaSelect?.form?.addEventListener("reset", () => queueMicrotask(pintarAvisoPorPeso));
   pintarAvisoPorPeso();
 
   let altaModoPrecio: "markup_fijo" | "manual" = "manual";
@@ -2120,7 +2136,8 @@ const funcionesKpi = crearFuncionesProductos();
       nombre,
       ...(codigo ? { codigo } : {}),
       precioCentavos: precio.ok ? precio.centavos : 0,
-      porPeso: porPesoCheck?.checked ?? false,
+      porPeso: unidadAltaActual() === "kg",
+      unidadVenta: unidadAltaActual(),
       entropiaSku: entropia,
       ...(locationId ? { locationId } : {}),
       ...(costoParaAlta !== null ? { costoCentavos: costoParaAlta, modoPrecio: altaModoPrecio } : {}),

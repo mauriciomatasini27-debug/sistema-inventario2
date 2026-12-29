@@ -5,8 +5,16 @@
 // Reglas respetadas: TV2 sin costos, TV7 leyenda obligatoria, BigInt ARS,
 // QR como URL corta (no bitmap en P2), corte + feed como marcadores de texto.
 
-import { esCantidadValida } from "../../lib/cantidades.js";
-import { formatearKilogramos, subtotalPorPeso } from "./linea_peso.js";
+import { esCantidadValidaParaUnidad } from "../../lib/cantidades.js";
+import {
+  formatearDocenas,
+  formatearKilogramos,
+  subtotalPorDocena,
+  subtotalPorPeso,
+  subtotalPorUnidad,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "./linea_peso.js";
 
 export const COLS_58 = 32 as const;
 export const COLS_80 = 48 as const;
@@ -23,6 +31,7 @@ export interface LineaThermal {
   /** Descuento total de la línea (línea + prorrateo ticket). Solo display. */
   readonly descuentoCentavos?: bigint | undefined;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
 }
 
 export interface TicketThermalInput {
@@ -171,18 +180,29 @@ function lineasCompactas(
 ): string[] {
   const out: string[] = [];
   for (const l of lineas) {
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
     const neto =
       l.netoCentavos ??
-      (l.porPeso === true ? subtotalPorPeso(l.cantidad, l.precioCentavos) : BigInt(l.cantidad) * l.precioCentavos);
+      subtotalPorUnidad(l.cantidad, l.precioCentavos, unidad);
     const dto = l.descuentoCentavos ?? 0n;
     const netoFmt = formatArs(neto);
-    if (l.porPeso === true) {
-      const etiqueta = `${formatearKilogramos(l.cantidad)} kg x ${formatArs(l.precioCentavos)}/kg`;
+    if (unidad === "kg" || unidad === "docena") {
+      const etiqueta = unidad === "kg"
+        ? `${formatearKilogramos(l.cantidad)} kg x ${formatArs(l.precioCentavos)}/kg`
+        : `${formatearDocenas(l.cantidad)} x ${formatArs(l.precioCentavos)}/doc`;
+      const bruto = unidad === "kg"
+        ? subtotalPorPeso(l.cantidad, l.precioCentavos)
+        : subtotalPorDocena(l.cantidad, l.precioCentavos);
       const skuMax = Math.max(0, cols - etiqueta.length - 1);
       let skuCorto = asciiFallback(l.sku).trim().replace(/\s+/g, " ");
-      if (skuCorto.length > skuMax) skuCorto = skuCorto.slice(0, skuMax);
-      out.push(leftRight(skuCorto, etiqueta, cols));
-      out.push(right(`= ${formatArs(subtotalPorPeso(l.cantidad, l.precioCentavos))}`, cols));
+      if (skuMax < 3) {
+        out.push(skuCorto.slice(0, cols));
+        out.push(leftRight("", etiqueta, cols));
+      } else {
+        if (skuCorto.length > skuMax) skuCorto = skuCorto.slice(0, skuMax);
+        out.push(leftRight(skuCorto, etiqueta, cols));
+      }
+      out.push(right(`= ${formatArs(bruto)}`, cols));
       if (dto > 0n) {
         const netoTxt = `${netoFmt} (-${formatArs(dto)})`;
         if (netoTxt.length + 1 <= cols) out.push(right(netoTxt, cols));
@@ -227,9 +247,10 @@ function validar(input: TicketThermalInput): FalloThermal | null {
     return { ok: false, codigo: "LINEA_INVALIDA" };
   }
   for (const l of input.lineas) {
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
     if (
       !l.sku ||
-      !esCantidadValida(l.cantidad, l.porPeso) ||
+      !esCantidadValidaParaUnidad(l.cantidad, unidad) ||
       l.precioCentavos < 0n
     ) {
       return { ok: false, codigo: "LINEA_INVALIDA" };

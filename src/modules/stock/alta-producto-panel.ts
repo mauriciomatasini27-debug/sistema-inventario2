@@ -1,11 +1,13 @@
 // STOCK-S19: alta manual desde /panel/stock (nombre, código opcional, SKU interno).
 import { validarCodigoProducto } from "../../lib/repos/codigo-producto.js";
+import { porPesoDesdeUnidadVenta, unidadVentaDesdePorPeso, type UnidadVenta } from "../sales/linea_peso.js";
 
 export type CuerpoAltaProducto = {
   readonly sku: string;
   readonly nombre: string;
   readonly precio_centavos: number;
   readonly por_peso: boolean;
+  readonly unidad_venta?: UnidadVenta | undefined;
   readonly codigo?: string;
   readonly location_id?: string;
   readonly costo_centavos?: number;
@@ -14,9 +16,16 @@ export type CuerpoAltaProducto = {
 };
 
 export const AVISO_POR_PESO = "Se vende por peso: el precio cargado significa centavos por kilogramo.";
+export const AVISO_POR_DOCENA = "Se vende por docena: el precio cargado es por 12 unidades y el stock se lleva por unidad.";
 
 export function avisoPorPeso(porPeso: boolean): string {
   return porPeso ? AVISO_POR_PESO : "";
+}
+
+export function avisoUnidadVenta(unidad: UnidadVenta): string {
+  if (unidad === "kg") return AVISO_POR_PESO;
+  if (unidad === "docena") return AVISO_POR_DOCENA;
+  return "";
 }
 
 export function avisoCostoCero(costoCentavos: number | null | undefined): string {
@@ -39,6 +48,7 @@ export function armarAltaProducto(input: {
   codigo?: string;
   precioCentavos: number;
   porPeso?: boolean;
+  unidadVenta?: UnidadVenta | undefined;
   locationId?: string;
   entropiaSku: string;
   costoCentavos?: number | null | undefined;
@@ -49,11 +59,13 @@ export function armarAltaProducto(input: {
   const codigo = input.codigo?.trim();
   const sku = codigo ? elegirSkuDesdeCodigo(codigo) : generarSkuInterno(input.entropiaSku);
   const tieneCosto = input.costoCentavos !== undefined && input.costoCentavos !== null;
+  const unidad = input.unidadVenta ?? unidadVentaDesdePorPeso(input.porPeso);
   return {
     sku,
     nombre,
     precio_centavos: input.precioCentavos,
-    por_peso: input.porPeso ?? false,
+    por_peso: porPesoDesdeUnidadVenta(unidad),
+    unidad_venta: unidad,
     ...(codigo ? { codigo: elegirSkuDesdeCodigo(codigo) } : {}),
     ...(input.locationId ? { location_id: input.locationId } : {}),
     ...(tieneCosto ? { costo_centavos: input.costoCentavos! } : {}),

@@ -207,9 +207,20 @@ function CeldaMonto({
   );
 }
 
-function CeldaPrecio({ centavos, porPeso }: { centavos: number | string; porPeso?: boolean | undefined }) {
+function CeldaPrecio({
+  centavos,
+  porPeso,
+  unidadVenta,
+}: {
+  centavos: number | string;
+  porPeso?: boolean | undefined;
+  unidadVenta?: "unidad" | "kg" | "docena" | undefined;
+}) {
+  const unidad = unidadVenta ?? (porPeso === true ? "kg" : "unidad");
+  const sufijo = unidad === "kg" ? " / kg" : unidad === "docena" ? " / doc" : " / unidad";
+  const marca = unidad === "kg" ? "Por peso" : unidad === "docena" ? "Por docena" : null;
   return (
-    <td className="tnum precio" aria-label={etiquetaPrecioCatalogo({ precioCentavos: centavos, porPeso })}>
+    <td className="tnum precio" aria-label={etiquetaPrecioCatalogo({ precioCentavos: centavos, porPeso, unidadVenta: unidad })}>
       <NumberFlow
         value={pesosDesdeCentavos(centavos)}
         locales={LOCALE_PRECIO}
@@ -218,8 +229,8 @@ function CeldaPrecio({ centavos, porPeso }: { centavos: number | string; porPeso
         transformTiming={{ duration: 240, easing: "ease-out" }}
         opacityTiming={{ duration: 160 }}
       />
-      <span className="por-peso-unidad">{porPeso ? " / kg" : " / unidad"}</span>
-      {porPeso ? <span className="por-peso-marca">Por peso</span> : null}
+      <span className="por-peso-unidad">{sufijo}</span>
+      {marca ? <span className="por-peso-marca">{marca}</span> : null}
     </td>
   );
 }
@@ -240,7 +251,7 @@ function celdaCatalogo(
     case "recargo":
       return <td className="tnum recargo col-recargo">{recargoTexto(p.recargo_bp)}</td>;
     case "precio":
-      return <CeldaPrecio centavos={p.precioCentavos} porPeso={p.porPeso} />;
+      return <CeldaPrecio centavos={p.precioCentavos} porPeso={p.porPeso} unidadVenta={p.unidadVenta ?? p.unidad_venta} />;
     case "ganancia": {
       const tieneNeto = p.margen_neto_bp !== undefined && p.margen_neto_bp !== null;
       const alerta = p.alerta_margen_neto === true || (tieneNeto && (p.margen_neto_bp as number) <= 0);
