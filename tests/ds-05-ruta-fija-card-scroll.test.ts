@@ -69,15 +69,17 @@ describe("DS05-S2: ruta fija (100dvh), CardScroll y piloto /panel/productos", ()
     expect(estilos).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 
-  it("activa rutaFija solo en catálogo de /panel/productos y cumple contrato DS05-S2 en ProductosCatalogo", () => {
+  it("usa scroll natural con bandeja colapsable y tarjetas móviles en /panel/productos", () => {
     const page = leer("src/pages/panel/productos.astro");
-    expect(page).toContain('const esCatalogoFijo = seccion === "catalogo" && accion !== "importar";');
+    expect(page).toContain("const esCatalogoFijo = false;");
     expect(page).toContain("rutaFija={esCatalogoFijo}");
     expect(page).toContain("--barra-busqueda-top: 52px;");
 
     const catalogo = leer("src/pages/panel/_secciones/ProductosCatalogo.astro");
     expect(catalogo).toContain("<CardScroll");
-    expect(catalogo).toContain("enCardScroll");
+    expect(catalogo).toContain("catalogo-card-libre");
+    expect(catalogo).toContain("productos-bandeja-pendientes");
+    expect(catalogo).toContain("registrarAccionIngreso");
     expect(catalogo).toContain('placeholder="Buscar nombre o código"');
     expect(catalogo).toContain("acciones-stock-chevron");
     expect(catalogo).toContain("Lotes por vencimiento");

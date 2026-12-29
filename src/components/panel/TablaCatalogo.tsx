@@ -14,6 +14,7 @@ import {
   columnasCatalogo,
   etiquetaColumna,
   etiquetaPrecioCatalogo,
+  leerAccionIngreso,
   leerCatalogo,
   leerCargandoCatalogo,
   leerEditorCodigo,
@@ -21,6 +22,7 @@ import {
   pesosDesdeCentavos,
   recargoTexto,
   skuNormalizado,
+  suscribirAccionIngreso,
   suscribirCatalogo,
   suscribirCargandoCatalogo,
   suscribirEditorCodigo,
@@ -55,6 +57,7 @@ const sinItemsEnServidor = () => VACIO;
 const cargandoEnServidor = () => true;
 const sinSeleccionEnServidor = () => null;
 const sinEditorEnServidor = () => null;
+const sinAccionIngresoEnServidor = () => null;
 
 function CeldaCodigoProducto({
   producto,
@@ -181,10 +184,17 @@ function CeldaCodigoProducto({
   );
 }
 
-function CeldaMonto({ centavos }: { centavos: number | string | null | undefined }) {
-  if (centavos === null || centavos === undefined) return <td className="tnum monto">—</td>;
+function CeldaMonto({
+  centavos,
+  claseExtra,
+}: {
+  centavos: number | string | null | undefined;
+  claseExtra?: string | undefined;
+}) {
+  const clase = claseExtra ? `tnum monto ${claseExtra}` : "tnum monto";
+  if (centavos === null || centavos === undefined) return <td className={clase}>—</td>;
   return (
-    <td className="tnum monto">
+    <td className={clase}>
       <NumberFlow
         value={pesosDesdeCentavos(centavos)}
         locales={LOCALE_PRECIO}
@@ -226,17 +236,17 @@ function celdaCatalogo(
     case "nombre":
       return <td className="nombre">{p.nombre}</td>;
     case "costo":
-      return <CeldaMonto centavos={p.costo_referencia_centavos} />;
+      return <CeldaMonto centavos={p.costo_referencia_centavos} claseExtra="col-costo" />;
     case "recargo":
-      return <td className="tnum recargo">{recargoTexto(p.recargo_bp)}</td>;
+      return <td className="tnum recargo col-recargo">{recargoTexto(p.recargo_bp)}</td>;
     case "precio":
       return <CeldaPrecio centavos={p.precioCentavos} porPeso={p.porPeso} />;
     case "ganancia": {
       const tieneNeto = p.margen_neto_bp !== undefined && p.margen_neto_bp !== null;
       const alerta = p.alerta_margen_neto === true || (tieneNeto && (p.margen_neto_bp as number) <= 0);
-      if (!tieneNeto) return <CeldaMonto centavos={p.ganancia_centavos} />;
+      if (!tieneNeto) return <CeldaMonto centavos={p.ganancia_centavos} claseExtra="col-ganancia" />;
       return (
-        <td className={alerta ? "tnum monto margen-neto-alerta" : "tnum monto"}>
+        <td className={alerta ? "tnum monto col-ganancia margen-neto-alerta" : "tnum monto col-ganancia"}>
           <NumberFlow
             value={pesosDesdeCentavos(p.ganancia_neta_centavos ?? p.ganancia_centavos ?? 0)}
             locales={LOCALE_PRECIO}
@@ -249,7 +259,7 @@ function celdaCatalogo(
             {" "}Margen neto: {recargoTexto(p.margen_neto_bp)}
           </small>
           {alerta ? (
-            <span className="badge-alerta-margen" role="alert">
+            <span className="badge-alerta-margen">
               Margen neto ≤ 0
             </span>
           ) : null}
@@ -259,16 +269,16 @@ function celdaCatalogo(
     case "stock":
       return (
         <td
-          className="tnum cantidad"
+          className="tnum cantidad col-stock"
           title={p.stock_disponible === null || p.stock_disponible === undefined ? "Sin Stock disponible verificable" : undefined}
         >
-          {p.stock_disponible ?? "—"}
+          {typeof p.stock_disponible === "number" ? p.stock_disponible.toLocaleString(LOCALE_PRECIO) : "—"}
         </td>
       );
     case "minimo":
       return (
         <td
-          className="tnum cantidad"
+          className="tnum cantidad col-minimo"
           title={p.min_stock === null || p.min_stock === undefined ? "Sin mínimo cargado: la alerta usa rotación de 7 días" : undefined}
         >
           {p.min_stock ?? "—"}
@@ -280,7 +290,7 @@ function celdaCatalogo(
 function TablaHtml({ children, style, context }: TableProps & ContextProp<ContextoTabla>) {
   return (
     <table
-      className={`tabla-catalogo tabla-catalogo--${context.columnas}`}
+      className={`tabla-catalogo tabla-catalogo--${context.columnas}${context.columnas === "stock" ? " tabla-catalogo--tarjetas" : ""}`}
       style={style}
       aria-label={context.etiqueta}
       aria-rowcount={context.filas}
@@ -325,22 +335,24 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
   const cargando = useSyncExternalStore(suscribirCargandoCatalogo, leerCargandoCatalogo, cargandoEnServidor);
   const skuSeleccionado = useSyncExternalStore(suscribirSkuSeleccionado, leerSkuSeleccionado, sinSeleccionEnServidor);
   const editorCodigo = useSyncExternalStore(suscribirEditorCodigo, leerEditorCodigo, sinEditorEnServidor);
+  const accionIngreso = useSyncExternalStore(suscribirAccionIngreso, leerAccionIngreso, sinAccionIngresoEnServidor);
   const columnasVisibles = columnasCatalogo(columnas, rol);
   const editableCodigo = columnas === "stock";
+  const conTarjetasMovil = columnas === "stock";
 
   return (
     <>
       {/* TB-AUDIT-MOBILE: en 360px cinco columnas fijas rompían “A reponer”; scroll horizontal conserva lectura. */}
       <div
-        className={enCardScroll ? "tabla-catalogo-scroll tabla-catalogo-scroll--card" : "tabla-catalogo-scroll"}
-        {...(enCardScroll ? {} : { role: "group", tabIndex: 0, "aria-label": `${etiqueta}: deslizá si no entra la tabla` })}
+        className={`${enCardScroll ? "tabla-catalogo-scroll tabla-catalogo-scroll--card" : "tabla-catalogo-scroll"}${conTarjetasMovil ? " tabla-catalogo-scroll--tarjetas" : ""}`}
+        {...(enCardScroll || conTarjetasMovil ? {} : { role: "group", tabIndex: 0, "aria-label": `${etiqueta}: deslizá si no entra la tabla` })}
       >
       <TableVirtuoso
         data={items}
         useWindowScroll={!enCardScroll}
         {...(enCardScroll ? { style: { height: "100%" } } : {})}
-        increaseViewportBy={200}
-        defaultItemHeight={38}
+        increaseViewportBy={conTarjetasMovil ? 400 : 200}
+        {...(conTarjetasMovil ? {} : { defaultItemHeight: 38 })}
         computeItemKey={(_, item) => item.sku}
         context={{ etiqueta, filas: items.length, columnas, rol, skuSeleccionado }}
         components={enCardScroll ? COMPONENTS_CARD : COMPONENTS}
@@ -351,11 +363,33 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
                 {etiquetaColumna(columna)}
               </th>
             ))}
+            {conTarjetasMovil ? (
+              <th scope="col" className="col-accion-rapida">
+                <span className="sr-only">Acción</span>
+              </th>
+            ) : null}
           </tr>
         )}
-        itemContent={(_, item) => columnasVisibles.map((columna) => (
-          <Fragment key={columna}>{celdaCatalogo(columna, item, editableCodigo, editorCodigo)}</Fragment>
-        ))}
+        itemContent={(_, item) => (
+          <>
+            {columnasVisibles.map((columna) => (
+              <Fragment key={columna}>{celdaCatalogo(columna, item, editableCodigo, editorCodigo)}</Fragment>
+            ))}
+            {conTarjetasMovil ? (
+              <td className="accion-rapida">
+                <button
+                  type="button"
+                  className="btn-ingreso-rapido"
+                  disabled={!accionIngreso}
+                  aria-label={`Ingreso de ${item.nombre}`}
+                  onClick={() => accionIngreso?.(item)}
+                >
+                  + Ingreso
+                </button>
+              </td>
+            ) : null}
+          </>
+        )}
       />
       {!sinSkeleton && cargando && items.length === 0 ? (
         <div className="skel-tabla" aria-hidden="true" data-testid="tabla-catalogo-skel">
@@ -410,7 +444,33 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         @media (pointer: coarse), (max-width: 899px) {
           .tabla-catalogo .codigo-inline-input { font-size: 1rem; }
         }
-        .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--tema-peligro); }
+        .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--estado-peligro); }
+        .tabla-catalogo td.accion-rapida { width: 1%; white-space: nowrap; text-align: end; }
+        .tabla-catalogo .btn-ingreso-rapido {
+          font: inherit;
+          font-size: .8125rem;
+          font-weight: 600;
+          padding: .3rem .75rem;
+          min-height: 34px;
+          border-radius: 999px;
+          border: 1px solid var(--tema-acento);
+          background: var(--tema-superficie);
+          color: var(--tema-acento);
+          white-space: nowrap;
+          cursor: pointer;
+          scroll-margin-top: 180px;
+          scroll-margin-bottom: 140px;
+        }
+        .tabla-catalogo .btn-ingreso-rapido:focus-visible { outline: 2px solid var(--tema-acento); outline-offset: 2px; }
+        @media (hover: hover) and (pointer: fine) {
+          .tabla-catalogo .btn-ingreso-rapido:not(:disabled):hover { background: var(--tema-fila-hover); }
+        }
+        @media (pointer: coarse) {
+          .tabla-catalogo .btn-ingreso-rapido { min-height: 44px; padding: .45rem .9rem; }
+        }
+        @media (min-width: 900px) {
+          .tabla-catalogo--stock.tabla-catalogo--tarjetas { min-width: 54rem; }
+        }
         .tabla-catalogo tbody tr { background: transparent; }
         @media (hover: hover) and (pointer: fine) {
           .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
@@ -444,6 +504,149 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         @media (max-width: 899px) {
           .tabla-catalogo--stock, .tabla-catalogo--precios { table-layout: auto; min-width: 22rem; width: max-content; max-width: none; }
           .tabla-catalogo--stock thead th, .tabla-catalogo--precios thead th { white-space: nowrap; }
+          .tabla-catalogo-scroll--tarjetas {
+            overflow-x: visible;
+            overflow-anchor: none;
+            background: none;
+          }
+          .tabla-catalogo--tarjetas {
+            position: relative;
+            display: block;
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+          }
+          .tabla-catalogo--tarjetas thead {
+            display: block;
+            position: absolute !important;
+            top: 0;
+            left: 0;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+            pointer-events: none;
+          }
+          .tabla-catalogo--tarjetas tbody {
+            display: block;
+            width: 100%;
+          }
+          .tabla-catalogo--tarjetas tbody tr:not([data-index]) {
+            display: block;
+            padding: 0;
+            margin: 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            pointer-events: none;
+          }
+          .tabla-catalogo--tarjetas tbody tr[data-index] {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 6px 10px;
+            align-items: start;
+            padding: 12px;
+            margin-bottom: 0;
+            border: 0;
+            border-bottom: 10px solid transparent;
+            border-radius: 12px;
+            background: var(--tema-superficie);
+            background-clip: padding-box;
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tema-texto) 14%, transparent);
+            box-sizing: border-box;
+            scroll-margin-top: 180px;
+            scroll-margin-bottom: 140px;
+          }
+          .tabla-catalogo--tarjetas tbody tr[data-index][data-seleccionada="true"] {
+            background: var(--tema-fila-seleccionada);
+            background-clip: padding-box;
+            box-shadow: inset 0 0 0 1px var(--tema-acento);
+          }
+          .tabla-catalogo--tarjetas tbody td {
+            display: block;
+            border-bottom: 0;
+            padding: 0;
+            min-width: 0;
+            max-width: none;
+          }
+          .tabla-catalogo--tarjetas tbody td.nombre {
+            grid-column: 1;
+            grid-row: 1;
+            font-size: .9375rem;
+            font-weight: 600;
+            line-height: 1.3;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+          }
+          .tabla-catalogo--tarjetas tbody td.precio {
+            grid-column: 2;
+            grid-row: 1;
+            text-align: end;
+            font-size: .9375rem;
+            font-weight: 600;
+            white-space: normal;
+          }
+          .tabla-catalogo--tarjetas tbody td.precio .por-peso-unidad {
+            display: block;
+            white-space: nowrap;
+            font-size: .75rem;
+            font-weight: 400;
+          }
+          .tabla-catalogo--tarjetas tbody td.sku {
+            grid-column: 1;
+            grid-row: 2;
+            font-size: .8125rem;
+            overflow: hidden;
+          }
+          .tabla-catalogo--tarjetas tbody tr[data-index]:not(:has(td.col-stock)) td.sku,
+          .tabla-catalogo--tarjetas tbody td.sku:has(.codigo-inline-form) {
+            grid-column: 1 / -1;
+          }
+          .tabla-catalogo--tarjetas .codigo-valor,
+          .tabla-catalogo--tarjetas .sku-interno {
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+          .tabla-catalogo--tarjetas .codigo-inline-form {
+            min-width: 0;
+            width: 100%;
+          }
+          .tabla-catalogo--tarjetas tbody td.col-stock {
+            grid-column: 2;
+            grid-row: 2;
+            text-align: end;
+            font-size: .875rem;
+          }
+          .tabla-catalogo--tarjetas tbody td.col-stock::before {
+            content: "Stock: ";
+            font-weight: 400;
+            color: var(--tema-texto-suave);
+          }
+          .tabla-catalogo--tarjetas tbody td.col-costo,
+          .tabla-catalogo--tarjetas tbody td.col-recargo,
+          .tabla-catalogo--tarjetas tbody td.col-ganancia,
+          .tabla-catalogo--tarjetas tbody td.col-minimo {
+            display: none;
+          }
+          .tabla-catalogo--tarjetas tbody td.accion-rapida {
+            width: auto;
+            grid-column: 1 / -1;
+            grid-row: 3;
+            display: flex;
+            justify-content: flex-end;
+            padding-top: 8px;
+            margin-top: 2px;
+            border-top: 1px solid var(--tema-linea);
+          }
+          .tabla-catalogo--tarjetas .btn-ingreso-rapido {
+            min-height: 44px;
+            padding: .45rem .95rem;
+            font-size: .875rem;
+          }
         }
       `}</style>
     </>

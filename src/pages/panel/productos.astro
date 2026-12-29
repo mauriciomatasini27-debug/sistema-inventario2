@@ -23,7 +23,7 @@ const seccion = pedida === "alertas" ? "alertas" : esDueno && pedida === "precio
 const accion = Astro.url.searchParams.get("accion");
 const subAlertas = Astro.url.searchParams.get("sub");
 const subPrecios = Astro.url.searchParams.get("sub");
-const esCatalogoFijo = seccion === "catalogo" && accion !== "importar";
+const esCatalogoFijo = false;
 
 const segmentos = [
   { valor: "catalogo", etiqueta: "Catálogo", href: "/panel/productos?seccion=catalogo", activo: seccion === "catalogo" },
@@ -46,7 +46,7 @@ const pillsPrecios = [
 ];
 
 const SUBTITULO_POR_SECCION: Record<"catalogo" | "precios" | "alertas", string> = {
-  catalogo: "Catálogo, lotes FEFO e ingreso de mercadería.",
+  catalogo: "Catálogo, stock por vencimiento e ingreso de mercadería.",
   precios: "Precios vigentes, reglas de recargo y recálculo.",
   alertas: "Umbrales, destinatarios e historial de alertas de stock.",
 };
