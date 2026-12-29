@@ -301,7 +301,7 @@ function celdaCatalogo(
 function TablaHtml({ children, style, context }: TableProps & ContextProp<ContextoTabla>) {
   return (
     <table
-      className={`tabla-catalogo tabla-catalogo--${context.columnas}${context.columnas === "stock" ? " tabla-catalogo--tarjetas" : ""}`}
+      className={`tabla-catalogo tabla-catalogo--${context.columnas}${context.columnas === "stock" || context.columnas === "precios" ? " tabla-catalogo--tarjetas" : ""}`}
       style={style}
       aria-label={context.etiqueta}
       aria-rowcount={context.filas}
@@ -349,7 +349,8 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
   const accionIngreso = useSyncExternalStore(suscribirAccionIngreso, leerAccionIngreso, sinAccionIngresoEnServidor);
   const columnasVisibles = columnasCatalogo(columnas, rol);
   const editableCodigo = columnas === "stock";
-  const conTarjetasMovil = columnas === "stock";
+  const conTarjetasMovil = columnas === "stock" || columnas === "precios";
+  const conAccionIngreso = columnas === "stock";
 
   return (
     <>
@@ -374,7 +375,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
                 {etiquetaColumna(columna)}
               </th>
             ))}
-            {conTarjetasMovil ? (
+            {conAccionIngreso ? (
               <th scope="col" className="col-accion-rapida">
                 <span className="sr-only">Acción</span>
               </th>
@@ -386,7 +387,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
             {columnasVisibles.map((columna) => (
               <Fragment key={columna}>{celdaCatalogo(columna, item, editableCodigo, editorCodigo)}</Fragment>
             ))}
-            {conTarjetasMovil ? (
+            {conAccionIngreso ? (
               <td className="celda-accion-rapida">
                 <button
                   type="button"
@@ -482,10 +483,8 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
         @media (min-width: 900px) {
           .tabla-catalogo--stock.tabla-catalogo--tarjetas { min-width: 54rem; }
         }
-        .tabla-catalogo tbody tr { background: transparent; }
-        @media (hover: hover) and (pointer: fine) {
-          .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
-        }
+        .tabla-catalogo tbody tr { background: transparent; scroll-margin-top: 160px; scroll-margin-bottom: 120px; }
+        .tabla-catalogo tbody tr:hover { background: var(--tema-fila-hover); }
         .tabla-catalogo tbody tr[data-seleccionada="true"] { background: var(--tema-fila-seleccionada); }
         .tabla-catalogo--stock, .tabla-catalogo--precios { min-width: 48rem; }
         .tabla-catalogo-scroll--card {
@@ -572,6 +571,9 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
             scroll-margin-top: 180px;
             scroll-margin-bottom: 140px;
           }
+          .tabla-catalogo--tarjetas tbody tr[data-index]:hover {
+            background: var(--tema-fila-hover);
+          }
           .tabla-catalogo--tarjetas tbody tr[data-index][data-seleccionada="true"] {
             background: var(--tema-fila-seleccionada);
             background-clip: padding-box;
@@ -617,7 +619,8 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
             font-size: .8125rem;
             overflow: hidden;
           }
-          .tabla-catalogo--tarjetas tbody tr[data-index]:not(:has(td.col-stock)) td.sku,
+          .tabla-catalogo--stock.tabla-catalogo--tarjetas tbody tr[data-index]:not(:has(td.col-stock)) td.sku,
+          .tabla-catalogo--precios.tabla-catalogo--tarjetas tbody td.sku,
           .tabla-catalogo--tarjetas tbody td.sku:has(.codigo-inline-form) {
             grid-column: 1 / -1;
           }
@@ -646,6 +649,42 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
           .tabla-catalogo--tarjetas tbody td.col-ganancia,
           .tabla-catalogo--tarjetas tbody td.col-minimo {
             display: none;
+          }
+          .tabla-catalogo--precios.tabla-catalogo--tarjetas tbody td.sku {
+            font-size: .875rem;
+          }
+          .tabla-catalogo--precios.tabla-catalogo--tarjetas tbody td.col-ganancia {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 4px 8px;
+            grid-column: 1 / -1;
+            grid-row: 3;
+            padding-top: 6px;
+            border-top: 1px solid var(--tema-linea);
+            text-align: start;
+            font-size: .8125rem;
+            white-space: normal;
+          }
+          .tabla-catalogo--precios.tabla-catalogo--tarjetas tbody td.col-ganancia::before {
+            content: "Ganancia: ";
+            font-weight: 400;
+            color: var(--tema-texto-suave);
+          }
+          .tabla-catalogo--precios.tabla-catalogo--tarjetas tbody td.col-ganancia .margen-neto-detalle {
+            font-size: .75rem;
+            color: var(--tema-texto-suave);
+          }
+          .tabla-catalogo--precios.tabla-catalogo--tarjetas tbody td.col-ganancia .badge-alerta-margen {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: var(--estado-peligro-tint);
+            color: var(--estado-peligro);
+            font-size: .75rem;
+            font-weight: 600;
+            white-space: nowrap;
           }
           .tabla-catalogo--tarjetas tbody td.celda-accion-rapida {
             width: auto;
