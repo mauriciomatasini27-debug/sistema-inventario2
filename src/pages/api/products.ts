@@ -23,6 +23,12 @@ import { sumarMovimientosPorSkus } from "../../lib/repos/stock.js";
 import { sumarRestanteLotesPorSkus } from "../../lib/repos/lotes.js";
 import { derivarStockCatalogoDesdeHistorial } from "../../modules/stock/stock-disponible.js";
 import { puedeEditarUmbrales } from "../../modules/inventario/escaneo.js";
+import {
+  porPesoDesdeUnidadVenta,
+  UNIDADES_VENTA,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "../../modules/sales/linea_peso.js";
 
 export const prerender = false;
 
@@ -34,6 +40,7 @@ function conCamposHttp<
     minStock: number | null;
     reorderQty: number | null;
     porPeso?: boolean | undefined;
+    unidadVenta?: UnidadVenta | undefined;
     controlaVencimiento?: boolean | undefined;
   },
 >(ficha: T): T & {
@@ -41,14 +48,17 @@ function conCamposHttp<
   min_stock: number | null;
   reorder_qty: number | null;
   por_peso: boolean;
+  unidad_venta: UnidadVenta;
   controla_vencimiento: boolean;
 } {
+  const unidad = ficha.unidadVenta ?? unidadVentaDesdePorPeso(ficha.porPeso);
   return {
     ...ficha,
     location_id: ficha.locationId,
     min_stock: ficha.minStock,
     reorder_qty: ficha.reorderQty,
-    por_peso: ficha.porPeso ?? false,
+    por_peso: porPesoDesdeUnidadVenta(unidad),
+    unidad_venta: unidad,
     controla_vencimiento: ficha.controlaVencimiento ?? false,
   };
 }
@@ -61,22 +71,35 @@ function respuestaSiCodigoInvalido(codigo: string | undefined): Response | null 
   return validacion.ok ? null : Response.json({ error: validacion.error }, { status: 422 });
 }
 
-const crearSchema = z.object({
-  sku: z.string().min(1).max(64).optional(),
-  nombre: z.string().max(200).refine((n) => n.trim().length > 0, MENSAJE_NOMBRE_REQUERIDO),
-  precio_centavos: z.number().int().min(0),
-  por_peso: z.boolean().default(false),
-  sector: z.string().max(64).default("general"),
-  codigo: z.string().max(64).optional(),
-  controla_vencimiento: z.boolean().default(false),
-  location_id: z.string().uuid().optional(),
-  min_stock: z.number().int().min(0).nullable().optional(),
-  reorder_qty: z.number().int().min(1).nullable().optional(),
-  costo_centavos: z.number().int().min(0).nullable().optional(),
-  modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
-  markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional(),
-  foto: z.object({ url: z.string().url(), ancho: z.number().int().max(800).default(800), alto: z.number().int().max(800).default(800), bytes: z.number().int().max(200 * 1024).default(0) }).optional(),
-});
+const crearSchema = z
+  .object({
+    sku: z.string().min(1).max(64).optional(),
+    nombre: z.string().max(200).refine((n) => n.trim().length > 0, MENSAJE_NOMBRE_REQUERIDO),
+    precio_centavos: z.number().int().min(0),
+    por_peso: z.boolean().optional(),
+    unidad_venta: z.enum(UNIDADES_VENTA).optional(),
+    sector: z.string().max(64).default("general"),
+    codigo: z.string().max(64).optional(),
+    controla_vencimiento: z.boolean().default(false),
+    location_id: z.string().uuid().optional(),
+    min_stock: z.number().int().min(0).nullable().optional(),
+    reorder_qty: z.number().int().min(1).nullable().optional(),
+    costo_centavos: z.number().int().min(0).nullable().optional(),
+    modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
+    markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional(),
+    foto: z.object({ url: z.string().url(), ancho: z.number().int().max(800).default(800), alto: z.number().int().max(800).default(800), bytes: z.number().int().max(200 * 1024).default(0) }).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.unidad_venta !== undefined && data.por_peso !== undefined) {
+      if (porPesoDesdeUnidadVenta(data.unidad_venta) !== data.por_peso) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["unidad_venta"],
+          message: "unidad_venta y por_peso son contradictorios.",
+        });
+      }
+    }
+  });
 
 // GET /api/products?q=&codigo= — CAT-S1/S2 búsqueda difusa + código.
 // PERS2-S23: lee por el repo de catálogo (DB primero, memoria solo en single
@@ -221,11 +244,13 @@ export const POST: APIRoute = async ({ request }) => {
           idemKey ? createHash("sha256").update(`product-idem:${idemKey}`).digest("hex") : randomUUID(),
         ));
   try {
+    const unidadVenta = b.unidad_venta ?? unidadVentaDesdePorPeso(b.por_peso);
     r = await altaProducto({
       sku: skuEfectivo,
       nombre: b.nombre,
       precioCentavos: b.precio_centavos,
-      porPeso: b.por_peso,
+      porPeso: porPesoDesdeUnidadVenta(unidadVenta),
+      unidadVenta,
       sector: b.sector,
       ...(b.codigo !== undefined ? { codigo: b.codigo } : {}),
       controlaVencimiento: b.controla_vencimiento,
@@ -288,7 +313,33 @@ export const PATCH: APIRoute = async ({ request, url }) => {
   } catch {
     return Response.json({ error: "json invalido" }, { status: 422 });
   }
-  const parsed = z.object({ nombre: z.string().min(1).max(200).optional(), precio_centavos: z.number().int().min(0).optional(), por_peso: z.boolean().optional(), sector: z.string().max(64).optional(), location_id: z.string().uuid().nullable().optional(), archivado: z.boolean().optional(), min_stock: z.number().int().min(0).nullable().optional(), reorder_qty: z.number().int().min(1).nullable().optional(), codigo: z.string().max(64).optional(), modo_precio: z.enum(["markup_fijo", "manual"]).optional(), markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional() }).safeParse(body);
+  const parsed = z
+    .object({
+      nombre: z.string().min(1).max(200).optional(),
+      precio_centavos: z.number().int().min(0).optional(),
+      por_peso: z.boolean().optional(),
+      unidad_venta: z.enum(UNIDADES_VENTA).optional(),
+      sector: z.string().max(64).optional(),
+      location_id: z.string().uuid().nullable().optional(),
+      archivado: z.boolean().optional(),
+      min_stock: z.number().int().min(0).nullable().optional(),
+      reorder_qty: z.number().int().min(1).nullable().optional(),
+      codigo: z.string().max(64).optional(),
+      modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
+      markup_bp: z.number().int().min(MARKUP_MIN_BP).max(MARKUP_MAX_BP).optional(),
+    })
+    .superRefine((data, ctx) => {
+      if (data.unidad_venta !== undefined && data.por_peso !== undefined) {
+        if (porPesoDesdeUnidadVenta(data.unidad_venta) !== data.por_peso) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["unidad_venta"],
+            message: "unidad_venta y por_peso son contradictorios.",
+          });
+        }
+      }
+    })
+    .safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   if (parsed.data.modo_precio === "markup_fijo" && parsed.data.markup_bp === undefined) {
     return Response.json({ error: "markup_fijo requiere markup_bp" }, { status: 422 });
@@ -315,6 +366,7 @@ export const PATCH: APIRoute = async ({ request, url }) => {
       ...(parsed.data.nombre !== undefined ? { nombre: parsed.data.nombre } : {}),
       ...(parsed.data.precio_centavos !== undefined ? { precioCentavos: parsed.data.precio_centavos } : {}),
       ...(parsed.data.por_peso !== undefined ? { porPeso: parsed.data.por_peso } : {}),
+      ...(parsed.data.unidad_venta !== undefined ? { unidadVenta: parsed.data.unidad_venta } : {}),
       ...(parsed.data.sector !== undefined ? { sector: parsed.data.sector } : {}),
       ...(parsed.data.location_id !== undefined ? { locationId: parsed.data.location_id } : {}),
       ...(parsed.data.archivado !== undefined ? { archivado: parsed.data.archivado } : {}),

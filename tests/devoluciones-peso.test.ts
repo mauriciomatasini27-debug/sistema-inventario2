@@ -302,6 +302,7 @@ describe.skipIf(!PG)("Devoluciones por peso — Postgres local (shared)", () => 
         precioCentavos: 200000n,
         stockActual: 4000,
         porPeso: true,
+        unidadVenta: "kg",
       }),
     );
 

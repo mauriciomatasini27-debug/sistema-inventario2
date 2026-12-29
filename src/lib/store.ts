@@ -4,6 +4,7 @@ import type { Turno, ConciliarOk, Drop, DropOk } from "../modules/cash/turnos.js
 import type { CierreOk } from "../modules/cash/cierre.js";
 import type { ReversionOk, AuditEntry } from "../modules/cash/reversion.js";
 import type { CorreccionOk } from "../modules/sales/correccion_medio.js";
+import type { UnidadVenta } from "../modules/sales/linea_peso.js";
 import type { Ajuste } from "../modules/pricing/precios.js";
 import type { Supplier, PurchaseOrder } from "../modules/purchases/proveedores.js";
 import type { Borrador, Factura, PagoProveedor } from "../modules/purchases/facturas.js";
@@ -69,6 +70,7 @@ export interface FichaCatalogo {
   nombre: string;
   precioCentavos: number;
   porPeso?: boolean | undefined;
+  unidadVenta?: UnidadVenta | undefined;
   origen?: "alta_al_vender" | "plantilla_rubro" | null | undefined;
   sector: string;
   locationId: string | null;
@@ -200,7 +202,7 @@ function crearEstado() {
   qrRecibos: new Map<string, { numeroOperacion: string; montoCentavos: string; estado: string; idemKey: string; fechaOperacion?: string; origen?: string; cashMovementId?: string | null }>(),
   vencimientosCaja: new Map<string, { id: string; concepto: string; venceEl: string; montoCentavos: string; estado: string }>(),
   ticketPagos: new Map<string, Array<{ medio: Medio; montoCentavos: string; cashMovementId: string }>>(),
-  ticketLineas: [] as Array<{ sale_id: string; product_id: string; qty: number; precio_centavos: string; costo_centavos?: string }>,
+  ticketLineas: [] as Array<{ sale_id: string; product_id: string; qty: number; precio_centavos: string; costo_centavos?: string; unidad_venta?: UnidadVenta | undefined }>,
   ticketDescuentos: [] as Array<{ sale_id: string; linea_idx: number; sku: string; bruto_centavos: string; desc_linea_centavos: string; desc_ticket_centavos: string; neto_centavos: string }>,
   // P10-2: ticket de venta a cuenta (no vive en idempotency de contado).
   fiadoTickets: new Map<string, { sale_id: string; ticket_definitivo: string | null; ticket_provisorio: string; total_centavos: string; medio: string; sobreventa: boolean; idempotency_key: string }>(),

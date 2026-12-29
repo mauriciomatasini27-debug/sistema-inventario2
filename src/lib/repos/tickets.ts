@@ -7,6 +7,7 @@ import { ticketDiscounts, ticketLinkRevocations, ticketLinks } from "../../db/sc
 import { listarDescuentosTicket, listarLineasTicket, listarTicketsFiado } from "../ticket-memoria.js";
 import { BaseNoDisponible, dbVivaTenant, type TenantDb } from "../server-db.js";
 import { infoDevolucionPorSku } from "./ventas.js";
+import { subtotalPorUnidad } from "../../modules/sales/linea_peso.js";
 import {
   crearAlmacenIdempotenciaVentas,
   crearAlmacenTicketEnviosCentral,
@@ -105,6 +106,7 @@ export async function leerLineasTicket(saleId: string): Promise<LineaBase[]> {
           sku: products.sku,
           qty: ticketLines.qty,
           precio: ticketLines.precioCentavos,
+          unidadVenta: ticketLines.unidadVenta,
         })
         .from(ticketLines)
         .leftJoin(products, eq(ticketLines.productId, products.id))
@@ -113,7 +115,7 @@ export async function leerLineasTicket(saleId: string): Promise<LineaBase[]> {
       const porSku = new Map(desc.map((d) => [d.sku, d] as const));
       return filas.map((f, idx) => {
         const sku = f.sku ?? f.productId;
-        const bruto = f.precio * BigInt(f.qty);
+        const bruto = subtotalPorUnidad(f.qty, f.precio, f.unidadVenta ?? "unidad");
         const d = porSku.get(f.sku ?? "") ?? desc[idx];
         return {
           sku,
@@ -142,7 +144,7 @@ function leerLineasEnMemoria(saleId: string): LineaBase[] {
   const descuentos = listarDescuentosTicket(saleId);
   if (descuentos.length === 0) {
     return lineas.map((l) => {
-      const bruto = BigInt(l.precio_centavos) * BigInt(l.qty);
+      const bruto = subtotalPorUnidad(l.qty, BigInt(l.precio_centavos), l.unidad_venta ?? "unidad");
       return {
         sku: l.product_id,
         qty: l.qty,

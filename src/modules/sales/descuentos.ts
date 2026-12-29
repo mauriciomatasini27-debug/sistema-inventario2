@@ -29,7 +29,7 @@ export function descuentoSpecDesdePayload(raw: DescuentoSpecPayload): DescuentoS
 export function detectarLineasBajoCosto(
   lineas: ReadonlyArray<LineaConDescuento>,
   costosRefPorSku: ReadonlyMap<string, bigint>,
-  porPesoPorSku?: ReadonlyMap<string, boolean>,
+  porPesoPorSku?: ReadonlyMap<string, boolean | UnidadVenta>,
 ): string[] {
   const out: string[] = [];
   const vistos = new Set<string>();
@@ -37,8 +37,9 @@ export function detectarLineasBajoCosto(
     const skuNorm = l.sku.trim().toUpperCase();
     const costoRef = costosRefPorSku.get(skuNorm) ?? 0n;
     if (costoRef <= 0n) continue;
-    const porPeso = porPesoPorSku?.get(l.sku) ?? porPesoPorSku?.get(skuNorm) ?? false;
-    const costoLinea = subtotalLinea(l.cantidad, costoRef, porPeso);
+    const raw = porPesoPorSku?.get(l.sku) ?? porPesoPorSku?.get(skuNorm);
+    const unidad: UnidadVenta = typeof raw === "string" ? raw : unidadVentaDesdePorPeso(raw);
+    const costoLinea = subtotalPorUnidad(l.cantidad, costoRef, unidad);
     if (l.netoCentavos < costoLinea && !vistos.has(l.sku)) {
       vistos.add(l.sku);
       out.push(l.sku);
@@ -51,13 +52,19 @@ export function detectarLineasBajoCosto(
 export const PORCENTAJE_MIN_BP = 1;
 export const PORCENTAJE_MAX_BP = 10_000;
 
-import { esCantidadValida, subtotalLinea } from "./linea_peso.js";
+import {
+  esCantidadValidaParaUnidad,
+  subtotalPorUnidad,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "./linea_peso.js";
 
 export interface LineaBase {
   readonly sku: string;
   readonly cantidad: number;
   readonly precioCentavos: bigint;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
 }
 
 // Snapshot por línea para ticket_lines: bruto + descuento de línea +
@@ -84,8 +91,12 @@ export interface CalculoDescuentos {
 export type FalloDescuento = { readonly ok: false; readonly codigo: "DESCUENTO_INVALIDO"; readonly status: 422 };
 export type CalculoDescuentosResult = { readonly ok: true; readonly calculo: CalculoDescuentos } | FalloDescuento;
 
+function unidadDeLinea(l: LineaBase): UnidadVenta {
+  return l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+}
+
 function esLineaValida(l: LineaBase): boolean {
-  return !!l.sku && esCantidadValida(l.cantidad, l.porPeso) && l.precioCentavos >= 0n;
+  return !!l.sku && esCantidadValidaParaUnidad(l.cantidad, unidadDeLinea(l)) && l.precioCentavos >= 0n;
 }
 
 function esSpecValido(s: DescuentoSpec): boolean {
@@ -159,7 +170,7 @@ export function aplicar_descuentos(args: {
     return { ok: false, codigo: "DESCUENTO_INVALIDO", status: 422 };
   }
 
-  const brutos = lineas.map((l) => subtotalLinea(l.cantidad, l.precioCentavos, l.porPeso));
+  const brutos = lineas.map((l) => subtotalPorUnidad(l.cantidad, l.precioCentavos, unidadDeLinea(l)));
   const descsLinea: bigint[] = [];
   for (let i = 0; i < lineas.length; i++) {
     const spec = descuentosLinea?.[i] ?? null;

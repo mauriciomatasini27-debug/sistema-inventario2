@@ -15,6 +15,13 @@ import { descontar, type DescuentoPorLote, type Faltante, type Lote, type Movimi
 import { registrar_movimiento, type Movimiento, type Rol } from "../cash/caja.js";
 import { LEYENDA_NO_FISCAL, siguiente_numero, type TicketDefinitivo, type TicketSeq } from "../sales/vender_mostrador.js";
 import { aplicar_descuentos, type LineaConDescuento } from "../sales/descuentos.js";
+import {
+  esCantidadValidaParaUnidad,
+  esUnidadVenta,
+  porPesoDesdeUnidadVenta,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "../sales/linea_peso.js";
 import type { Medio } from "../../lib/validation.js";
 import { crear_movimiento, type MovimientoCredito, type SituacionMora, type TipoMovCredito } from "./saldos.js";
 import { disponibleCentavos, supera_limite, type CreditoResuelto } from "./limite.js";
@@ -141,6 +148,8 @@ export interface LineaFiado {
   readonly sku: import("../inventario/inventario.js").Sku;
   readonly cantidad: number;
   readonly precioCentavos: bigint;
+  readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
 }
 
 export interface VentaACuentaInput {
@@ -202,14 +211,26 @@ export function venta_a_cuenta(input: VentaACuentaInput): VentaACuentaResult {
   const visto = input.vistos.get(input.idempotencyKey);
   if (visto) return { ok: false, codigo: "YA_VISTA", status: 409, original: visto };
   for (const l of input.lineas) {
-    if (!l.sku || !Number.isInteger(l.cantidad) || l.cantidad < 1 || l.cantidad > 999 || l.precioCentavos < 0n) {
+    if (
+      !l.sku ||
+      (l.porPeso !== undefined && typeof l.porPeso !== "boolean") ||
+      (l.unidadVenta !== undefined && !esUnidadVenta(l.unidadVenta)) ||
+      l.precioCentavos < 0n
+    ) {
+      return { ok: false, codigo: "LINEA_INVALIDA", status: 422 };
+    }
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+    if (!esCantidadValidaParaUnidad(l.cantidad, unidad)) {
       return { ok: false, codigo: "LINEA_INVALIDA", status: 422 };
     }
   }
 
   const d = descontar({
     lotes: input.lotes,
-    lineas: input.lineas.map((l) => ({ sku: l.sku, cantidad: l.cantidad })),
+    lineas: input.lineas.map((l) => {
+      const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+      return { sku: l.sku, cantidad: l.cantidad, porPeso: porPesoDesdeUnidadVenta(unidad) };
+    }),
     modo: input.offline ? "OFFLINE_PERMITIDO" : "ONLINE",
     idemKey: input.idempotencyKey,
   });
@@ -219,7 +240,16 @@ export function venta_a_cuenta(input: VentaACuentaInput): VentaACuentaResult {
   // == bruto y el snapshot sale por la vía rápida de aplicar_descuentos,
   // la misma que usaría TV4 con specs.
   const snap = aplicar_descuentos({
-    lineas: input.lineas.map((l) => ({ sku: l.sku as string, cantidad: l.cantidad, precioCentavos: l.precioCentavos })),
+    lineas: input.lineas.map((l) => {
+      const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+      return {
+        sku: l.sku as string,
+        cantidad: l.cantidad,
+        precioCentavos: l.precioCentavos,
+        porPeso: porPesoDesdeUnidadVenta(unidad),
+        unidadVenta: unidad,
+      };
+    }),
   });
   if (!snap.ok) return { ok: false, codigo: "LINEA_INVALIDA", status: 422 };
 

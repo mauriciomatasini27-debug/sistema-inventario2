@@ -15,16 +15,21 @@ export function fuente_memoria(): { movimientos: MovimientoVentana[]; catalogo: 
     eventoId: `${m.idemKey}:${i}`,
   }));
   const skus = new Set<string>([...store.stock.keys(), ...store.stockMoves.map((m) => m.sku)]);
-  const catalogo: FotoCatalogo[] = [...skus].map((sku) => ({
-    sku: sku as SkuRot,
-    nombre: sku,
-    categoria: null,
-    ubicacion: null,
-    costoCentavos: 0n,
-    precioCentavos: 0n,
-    excluidoDormidos: false,
-    stockActual: store.stock.get(sku) ?? 0,
-  }));
+  const catalogo: FotoCatalogo[] = [...skus].map((sku) => {
+    const ficha = store.productos.get(sku);
+    return {
+      sku: sku as SkuRot,
+      nombre: ficha?.nombre ?? sku,
+      categoria: null,
+      ubicacion: null,
+      costoCentavos: 0n,
+      precioCentavos: BigInt(ficha?.precioCentavos ?? 0),
+      excluidoDormidos: false,
+      stockActual: store.stock.get(sku) ?? 0,
+      ...(ficha?.porPeso !== undefined ? { porPeso: ficha.porPeso } : {}),
+      ...(ficha?.unidadVenta !== undefined ? { unidadVenta: ficha.unidadVenta } : {}),
+    };
+  });
   return { movimientos, catalogo };
 }
 

@@ -10,6 +10,7 @@ import { conTenant } from "../tenant-mode.js";
 import { dondeTenant } from "../tenant-scope.js";
 import { listarTodosLosDescuentosTicket, listarTodasLasLineasTicket } from "../ticket-memoria.js";
 import { construirResumen } from "../panel-resumen.js";
+import { subtotalPorUnidad } from "../../modules/sales/linea_peso.js";
 import {
   calcularComprasProveedores,
   calcularRotacionLenta,
@@ -262,6 +263,7 @@ async function ventasTopDb(desde: Date, hasta: Date): Promise<{ ventas: LineaVen
       nombre: products.nombre,
       qty: ticketLines.qty,
       precio: ticketLines.precioCentavos,
+      unidadVenta: ticketLines.unidadVenta,
     })
     .from(ticketLines)
     .innerJoin(sales, eq(sales.id, ticketLines.saleId))
@@ -302,7 +304,7 @@ async function ventasTopDb(desde: Date, hasta: Date): Promise<{ ventas: LineaVen
     };
     acumulado.cantidad += linea.qty;
     if (!ventasConDescuento.has(linea.saleId)) {
-      acumulado.totalCentavos += linea.precio * BigInt(linea.qty);
+      acumulado.totalCentavos += subtotalPorUnidad(linea.qty, linea.precio, linea.unidadVenta ?? "unidad");
     }
     porSku.set(sku, acumulado);
   }

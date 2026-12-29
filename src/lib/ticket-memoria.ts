@@ -1,4 +1,5 @@
 import { store } from "./store.js";
+import type { UnidadVenta } from "../modules/sales/linea_peso.js";
 
 export interface LineaTicketMemoria {
   sale_id: string;
@@ -7,6 +8,7 @@ export interface LineaTicketMemoria {
   precio_centavos: string;
   // P10-16 GP4: costo congelado del producto al momento de la venta.
   costo_centavos?: string;
+  unidad_venta?: UnidadVenta | undefined;
 }
 
 export interface DescuentoTicketMemoria {
