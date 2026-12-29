@@ -27,7 +27,7 @@ const { ocultarTrigger = false } = Astro.props;
   <p class="mini asistente-trigger-estado" id="asistente-trigger-estado" role="status" hidden></p>
 </div>
 
-<dialog id="asistente-drawer" class="asistente-drawer" aria-labelledby="asistente-titulo">
+<dialog id="asistente-drawer" class="asistente-drawer" data-estado="compacto" aria-labelledby="asistente-titulo">
   <div class="asistente-drawer-panel">
     <header class="asistente-drawer-head">
       <div class="asistente-drawer-titulo-fila">
@@ -38,9 +38,19 @@ const { ocultarTrigger = false } = Astro.props;
           <h2 id="asistente-titulo">Asistente IA</h2>
         </div>
         <div class="asistente-drawer-acciones">
+          <span id="asistente-cupo-badge" class="asistente-cupo-badge" aria-hidden="true" hidden></span>
           <button type="button" id="asistente-nueva" class="asistente-nueva" hidden>
             <Icono nombre="plus" tamano={15} />
             <span>Nueva</span>
+          </button>
+          <button
+            type="button"
+            id="asistente-expandir"
+            class="asistente-expandir"
+            aria-label="Expandir asistente"
+            aria-expanded="false"
+          >
+            <Icono nombre="caret-up" tamano={16} />
           </button>
           <button type="button" id="asistente-cerrar" class="asistente-cerrar" aria-label="Cerrar">
             <Icono nombre="x" tamano={18} />
@@ -214,6 +224,7 @@ const { ocultarTrigger = false } = Astro.props;
   }
   .asistente-abrir:focus-visible,
   .asistente-cerrar:focus-visible,
+  .asistente-expandir:focus-visible,
   .asistente-nueva:focus-visible,
   .asistente-conversaciones:focus-visible,
   .asistente-sugerencias-toggle:focus-visible,
@@ -304,6 +315,36 @@ const { ocultarTrigger = false } = Astro.props;
     gap: 8px;
     flex-shrink: 0;
   }
+  .asistente-cupo-badge {
+    display: none;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--borde);
+    background: var(--fondo-drawer);
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .asistente-cupo-badge[data-cupo-bajo="true"] {
+    border-color: var(--llama);
+    background: var(--acento-suave);
+    color: var(--enfasis);
+  }
+  .asistente-expandir {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--borde);
+    border-radius: 999px;
+    padding: 0;
+    background: var(--fondo-drawer);
+    color: var(--texto);
+    cursor: pointer;
+  }
   .asistente-nueva {
     min-height: 44px;
     min-width: 44px;
@@ -335,6 +376,7 @@ const { ocultarTrigger = false } = Astro.props;
   }
   @media (hover: hover) and (pointer: fine) {
     .asistente-nueva:hover,
+    .asistente-expandir:hover,
     .asistente-cerrar:hover {
       background: var(--card-hover);
       border-color: color-mix(in srgb, var(--texto) 28%, var(--borde));
@@ -460,7 +502,7 @@ const { ocultarTrigger = false } = Astro.props;
     width: 6px;
     height: 6px;
     border-radius: 999px;
-    background: var(--llama);
+    background: var(--enfasis);
     flex-shrink: 0;
   }
   :global(.asistente-chip-texto) {
@@ -598,6 +640,7 @@ const { ocultarTrigger = false } = Astro.props;
       animation: asistentePulso 1.2s ease-in-out infinite;
     }
     .asistente-nueva,
+    .asistente-expandir,
     .asistente-cerrar,
     :global(.asistente-chip),
     .asistente-enviar,
@@ -606,7 +649,11 @@ const { ocultarTrigger = false } = Astro.props;
     :global(.asistente-copiar) {
       transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
     }
+    .asistente-expandir :global(.icono-ph) {
+      transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
     .asistente-nueva:not(:disabled):active,
+    .asistente-expandir:not(:disabled):active,
     .asistente-cerrar:not(:disabled):active,
     :global(.asistente-chip:not(:disabled):active),
     .asistente-enviar:not(:disabled):active,
@@ -955,11 +1002,205 @@ const { ocultarTrigger = false } = Astro.props;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  @media (max-width: 480px) {
+  @media (max-width: 899px) {
     .asistente-drawer {
-      inset: 0;
+      inset: auto 0 0 0;
       width: 100%;
+      max-width: 600px;
+      margin-inline: auto;
+      height: clamp(320px, 58dvh, 540px);
+      max-height: calc(var(--asistente-vh, 100dvh) - 24px);
+      border-radius: 22px 22px 0 0;
+      border-bottom: 0;
+      overflow: hidden;
+    }
+    .asistente-drawer[data-estado="expandido"] {
+      height: min(88dvh, calc(var(--asistente-vh, 100dvh) - 20px));
+    }
+    .asistente-drawer[data-teclado="abierto"] {
+      top: var(--asistente-vv-top, 0px);
+      bottom: auto;
       height: var(--asistente-vh, 100dvh);
+      max-height: var(--asistente-vh, 100dvh);
+      border-radius: 14px 14px 0 0;
+    }
+    .asistente-drawer-head {
+      position: relative;
+      gap: 6px;
+      padding: 12px 10px 6px 14px;
+      touch-action: none;
+    }
+    .asistente-drawer-head::before {
+      content: "";
+      position: absolute;
+      top: 5px;
+      left: 50%;
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      transform: translateX(-50%);
+      background: color-mix(in srgb, var(--texto) 24%, transparent);
+      pointer-events: none;
+    }
+    .asistente-marca {
+      gap: 8px;
+    }
+    .asistente-marca-icono {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+    }
+    .asistente-drawer-head h2 {
+      font-size: 0.9375rem;
+    }
+    .asistente-drawer-acciones {
+      gap: 8px;
+    }
+    .asistente-cupo-badge {
+      display: inline-flex;
+    }
+    .asistente-expandir,
+    .asistente-cerrar {
+      position: relative;
+      display: inline-flex;
+      width: 36px;
+      height: 36px;
+    }
+    .asistente-expandir::after,
+    .asistente-cerrar::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .asistente-expandir[aria-expanded="true"] :global(.icono-ph) {
+      transform: rotate(180deg);
+    }
+    .asistente-nueva {
+      position: relative;
+      min-height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+      font-size: 0.8125rem;
+    }
+    .asistente-nueva::after {
+      content: "";
+      position: absolute;
+      inset: -4px 0;
+    }
+    .asistente-conversaciones {
+      min-height: 38px;
+      padding: 6px 10px;
+      font-size: 0.9375rem;
+    }
+    .asistente-scroll {
+      padding: 10px 12px 12px;
+      gap: 10px;
+    }
+    .asistente-saludo {
+      font-size: 1rem;
+    }
+    .asistente-intro {
+      display: none;
+    }
+    .asistente-chips {
+      gap: 8px;
+    }
+    :global(.asistente-grid-2x2) {
+      gap: 6px;
+    }
+    :global(.asistente-chip--tarjeta) {
+      min-height: 3.5rem;
+      padding: 9px 10px;
+      gap: 3px;
+      justify-content: center;
+      border-radius: 12px;
+    }
+    :global(.asistente-chip-etiqueta) {
+      font-size: 0.6875rem;
+    }
+    :global(.asistente-chip-texto) {
+      font-size: 0.8125rem;
+      line-height: 1.25;
+    }
+    :global(.asistente-chip--pildora) {
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.8125rem;
+    }
+    .asistente-hilo {
+      gap: 10px;
+    }
+    :global(.asistente-burbuja--usuario) {
+      padding: 8px 12px;
+      font-size: 0.875rem;
+      line-height: 1.4;
+    }
+    :global(.asistente-cifras) {
+      gap: 6px;
+    }
+    :global(.asistente-cifras li) {
+      padding: 8px 10px;
+    }
+    .asistente-pie {
+      position: relative;
+      padding: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+      gap: 6px;
+    }
+    .asistente-drawer[data-teclado="abierto"] .asistente-pie {
+      padding-bottom: 8px;
+    }
+    .asistente-pie-meta:has(> .asistente-medidor:not([data-cupo-bajo="true"])):has(> .asistente-sugerencias-toggle[hidden]) {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .asistente-medidor:not([data-cupo-bajo="true"]) {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+    .asistente-sugerencias-toggle {
+      min-height: 36px;
+      padding: 4px 12px;
+    }
+    .asistente-fila {
+      padding-block: 3px;
+      padding-inline: 12px 3px;
+    }
+  }
+  @media (max-width: 899px) and (max-height: 500px) {
+    .asistente-drawer:not([data-teclado="abierto"]) {
+      height: min(92dvh, calc(var(--asistente-vh, 100dvh) - 16px));
+      max-height: calc(var(--asistente-vh, 100dvh) - 16px);
+    }
+  }
+  @media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
+    .asistente-drawer[open] {
+      transform: translateY(0);
+      transition:
+        opacity 200ms cubic-bezier(0.32, 0.72, 0, 1),
+        transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+        height 240ms cubic-bezier(0.32, 0.72, 0, 1);
+      @starting-style {
+        opacity: 0;
+        transform: translateY(100%);
+      }
+    }
+    .asistente-drawer[open][data-arrastrando="true"],
+    .asistente-drawer[open][data-teclado="abierto"] {
+      transition: none;
     }
   }
 </style>
@@ -1050,6 +1291,9 @@ const { ocultarTrigger = false } = Astro.props;
   const abrir = document.getElementById("asistente-abrir");
   const drawer = document.getElementById("asistente-drawer");
   const cerrar = document.getElementById("asistente-cerrar");
+  const expandirBtn = document.getElementById("asistente-expandir");
+  const cupoBadge = document.getElementById("asistente-cupo-badge");
+  const drawerHead = drawer?.querySelector(".asistente-drawer-head") ?? null;
   const nuevaBtn = document.getElementById("asistente-nueva");
   const selectorConv = document.getElementById("asistente-conversaciones");
   const triggerEstado = document.getElementById("asistente-trigger-estado");
@@ -1085,6 +1329,9 @@ const { ocultarTrigger = false } = Astro.props;
     !(abrir instanceof HTMLButtonElement) ||
     !(drawer instanceof HTMLDialogElement) ||
     !(cerrar instanceof HTMLButtonElement) ||
+    !(expandirBtn instanceof HTMLButtonElement) ||
+    !(cupoBadge instanceof HTMLElement) ||
+    !(drawerHead instanceof HTMLElement) ||
     !(nuevaBtn instanceof HTMLButtonElement) ||
     !(selectorConv instanceof HTMLSelectElement) ||
     !(triggerEstado instanceof HTMLElement) ||
@@ -1150,13 +1397,85 @@ const { ocultarTrigger = false } = Astro.props;
     timersCopiar.clear();
   }
 
+  const mqMovil = window.matchMedia("(max-width: 899px)");
+  const acMovil = new AbortController();
+  const { signal: signalMovil } = acMovil;
+  let vvSyncRaf: number | null = null;
+  let blurSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  let arrastreEstado: "idle" | "armado" | "arrastrando" = "idle";
+  let arrastrePointerId: number | null = null;
+  let arrastreInicioY = 0;
+  let arrastreAlturaInicial = 0;
+  let pointerDownEnBackdrop = false;
+  let suprimirClickOutsideHasta = 0;
+
+  function establecerEstadoSheet(modo: "compacto" | "expandido"): void {
+    drawer.dataset.estado = modo;
+    const expandido = modo === "expandido";
+    expandirBtn.setAttribute("aria-expanded", String(expandido));
+    expandirBtn.setAttribute("aria-label", expandido ? "Contraer asistente" : "Expandir asistente");
+  }
+
+  function cancelarTimersViewport(): void {
+    if (vvSyncRaf !== null) {
+      window.cancelAnimationFrame(vvSyncRaf);
+      vvSyncRaf = null;
+    }
+    if (blurSyncTimer !== null) {
+      clearTimeout(blurSyncTimer);
+      blurSyncTimer = null;
+    }
+  }
+
+  function limpiarEstadoArrastre(limpiarAltura = true): void {
+    if (arrastrePointerId !== null) {
+      try {
+        if (drawerHead.hasPointerCapture(arrastrePointerId)) {
+          drawerHead.releasePointerCapture(arrastrePointerId);
+        }
+      } catch (error) {
+        console.warn("[asistente] no pudimos liberar la captura del puntero", error);
+      }
+    }
+    arrastreEstado = "idle";
+    arrastrePointerId = null;
+    delete drawer.dataset.arrastrando;
+    if (limpiarAltura) drawer.style.removeProperty("height");
+  }
+
   function sincronizarAlturaViewport(): void {
     const vv = window.visualViewport;
     if (!drawer.open || !vv) {
       drawer.style.removeProperty("--asistente-vh");
+      drawer.style.removeProperty("--asistente-vv-top");
+      delete drawer.dataset.teclado;
       return;
     }
+    if (Math.abs(vv.scale - 1) > 0.01) return;
     drawer.style.setProperty("--asistente-vh", `${Math.round(vv.height)}px`);
+    if (!mqMovil.matches) {
+      drawer.style.removeProperty("--asistente-vv-top");
+      delete drawer.dataset.teclado;
+      return;
+    }
+    const tecladoAbierto =
+      document.activeElement === input &&
+      window.innerHeight - vv.height > 120;
+    if (tecladoAbierto) {
+      drawer.style.setProperty("--asistente-vv-top", `${Math.max(0, Math.round(vv.offsetTop))}px`);
+      drawer.dataset.teclado = "abierto";
+    } else {
+      drawer.style.removeProperty("--asistente-vv-top");
+      delete drawer.dataset.teclado;
+    }
+  }
+
+  function programarSincronizacionViewport(): void {
+    if (vvSyncRaf !== null) return;
+    vvSyncRaf = window.requestAnimationFrame(() => {
+      vvSyncRaf = null;
+      sincronizarAlturaViewport();
+    });
   }
 
   function estaCercaDelFondo(contenedor: HTMLElement): boolean {
@@ -1314,15 +1633,24 @@ const { ocultarTrigger = false } = Astro.props;
     cupoActual = cupo;
     if (cupo === null || !Number.isFinite(cupo.cupo) || cupo.cupo <= 0) {
       medidor.hidden = true;
+      cupoBadge.hidden = true;
+      delete medidor.dataset.cupoBajo;
+      delete cupoBadge.dataset.cupoBajo;
       actualizarVisibilidadPieMeta();
       return;
     }
     const usado = Math.max(0, cupo.usado);
     const restante = Math.max(0, cupo.restante);
+    const esBajo = cupo.agotado || restante / cupo.cupo < 0.2;
     medidorTexto.textContent = `Te quedan ${restante} de ${cupo.cupo} consultas este mes`;
     medidorBarra.setAttribute("aria-valuemax", String(cupo.cupo));
     medidorBarra.setAttribute("aria-valuenow", String(Math.min(usado, cupo.cupo)));
     medidorRelleno.style.width = `${Math.min(100, Math.round((usado / cupo.cupo) * 100))}%`;
+    medidor.dataset.cupoBajo = esBajo ? "true" : "false";
+    cupoBadge.textContent = `${restante}/${cupo.cupo}`;
+    cupoBadge.title = medidorTexto.textContent;
+    cupoBadge.dataset.cupoBajo = esBajo ? "true" : "false";
+    cupoBadge.hidden = false;
     medidor.hidden = false;
     actualizarVisibilidadPieMeta();
   }
@@ -1651,7 +1979,7 @@ const { ocultarTrigger = false } = Astro.props;
 
   function enfocarInputEnEscritorio(): void {
     // IA-P0-11 [plataforma]: a 360 px el teclado taparía los chips; el foco queda en el primer control.
-    if (window.matchMedia("(min-width: 481px)").matches && !input.disabled) input.focus();
+    if (!mqMovil.matches && !input.disabled) input.focus();
   }
 
   function hidratarConversaciones(valor: unknown): void {
@@ -1762,6 +2090,7 @@ const { ocultarTrigger = false } = Astro.props;
     sugerenciasAbiertas = false;
     if (conversacionId === "") {
       aplicar({ tipo: "nueva_conversacion" });
+      if (mqMovil.matches) establecerEstadoSheet("compacto");
       enfocarInputEnEscritorio();
       return;
     }
@@ -1780,6 +2109,7 @@ const { ocultarTrigger = false } = Astro.props;
       hidratarConversaciones(j.conversaciones);
       const mensajes = leerMensajesAPI(j.conversacion?.mensajes);
       aplicar({ tipo: "seleccionar_conversacion", conversacionId, mensajes });
+      if (mqMovil.matches) establecerEstadoSheet(mensajes.length > 0 ? "expandido" : "compacto");
       enfocarInputEnEscritorio();
     } catch (error) {
       if (controlador.signal.aborted || seq !== cargaConvSeq) return;
@@ -1959,6 +2289,9 @@ const { ocultarTrigger = false } = Astro.props;
     if (siguiente === hilo) return;
     sugerenciasAbiertas = false;
     hilo = siguiente;
+    if (mqMovil.matches) {
+      establecerEstadoSheet("expandido");
+    }
     render();
     if (hilo.chat.tipo === "enviando") await lanzarConsulta(hilo.chat.pregunta);
   }
@@ -1966,6 +2299,9 @@ const { ocultarTrigger = false } = Astro.props;
   function abrirDrawer(origen?: HTMLElement): void {
     if (!drawer.open) {
       disparador = origen ?? (document.activeElement instanceof HTMLElement ? document.activeElement : abrir);
+      if (mqMovil.matches) {
+        establecerEstadoSheet(!modoUpsell && hilo.mensajes.length > 0 ? "expandido" : "compacto");
+      }
       drawer.showModal();
       sincronizarAlturaViewport();
     }
@@ -1981,10 +2317,15 @@ const { ocultarTrigger = false } = Astro.props;
 
   cerrar.addEventListener("click", () => drawer.close());
 
+  expandirBtn.addEventListener("click", () => {
+    establecerEstadoSheet(drawer.dataset.estado === "expandido" ? "compacto" : "expandido");
+  });
+
   nuevaBtn.addEventListener("click", () => {
     abortarConsultaActiva();
     sugerenciasAbiertas = false;
     aplicar({ tipo: "nueva_conversacion" });
+    establecerEstadoSheet("compacto");
     enfocarInputEnEscritorio();
   });
 
@@ -2019,6 +2360,9 @@ const { ocultarTrigger = false } = Astro.props;
   drawer.addEventListener("close", () => {
     abortarConsultaActiva();
     limpiarTimersCopiar();
+    cancelarTimersViewport();
+    limpiarEstadoArrastre(true);
+    establecerEstadoSheet("compacto");
     sincronizarAlturaViewport();
     if (esHashAsistente(window.location.hash)) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -2026,11 +2370,104 @@ const { ocultarTrigger = false } = Astro.props;
     disparador.focus({ preventScroll: true });
   });
 
-  window.visualViewport?.addEventListener("resize", sincronizarAlturaViewport);
+  drawer.addEventListener("cancel", () => {
+    limpiarEstadoArrastre(true);
+  }, { signal: signalMovil });
 
-  window.addEventListener("pagehide", () => {
+  window.visualViewport?.addEventListener("resize", programarSincronizacionViewport, { passive: true, signal: signalMovil });
+  window.visualViewport?.addEventListener("scroll", programarSincronizacionViewport, { passive: true, signal: signalMovil });
+  input.addEventListener("focus", () => {
+    if (blurSyncTimer !== null) {
+      clearTimeout(blurSyncTimer);
+      blurSyncTimer = null;
+    }
+    programarSincronizacionViewport();
+  }, { signal: signalMovil });
+  input.addEventListener("blur", () => {
+    if (blurSyncTimer !== null) clearTimeout(blurSyncTimer);
+    blurSyncTimer = setTimeout(() => {
+      blurSyncTimer = null;
+      programarSincronizacionViewport();
+    }, 120);
+  }, { signal: signalMovil });
+  enviar.addEventListener("pointerdown", (event) => {
+    if (mqMovil.matches && document.activeElement === input) {
+      event.preventDefault();
+    }
+  }, { signal: signalMovil });
+  mqMovil.addEventListener("change", (event) => {
+    if (!event.matches) {
+      cancelarTimersViewport();
+      limpiarEstadoArrastre(true);
+      delete drawer.dataset.teclado;
+      drawer.style.removeProperty("--asistente-vv-top");
+      sincronizarAlturaViewport();
+    } else if (drawer.open) {
+      programarSincronizacionViewport();
+    }
+  }, { signal: signalMovil });
+
+  drawerHead.addEventListener("pointerdown", (event) => {
+    if (!mqMovil.matches || !drawer.open || drawer.dataset.teclado === "abierto") return;
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (event.target instanceof Element && event.target.closest("button, select, a, input")) return;
+    arrastreEstado = "armado";
+    arrastrePointerId = event.pointerId;
+    arrastreInicioY = event.clientY;
+    arrastreAlturaInicial = drawer.getBoundingClientRect().height;
+  }, { signal: signalMovil });
+
+  drawerHead.addEventListener("pointermove", (event) => {
+    if (arrastreEstado === "idle" || !drawer.open || event.pointerId !== arrastrePointerId) return;
+    const dy = arrastreInicioY - event.clientY;
+    if (arrastreEstado === "armado") {
+      if (Math.abs(dy) < 6) return;
+      arrastreEstado = "arrastrando";
+      drawer.dataset.arrastrando = "true";
+      try {
+        drawerHead.setPointerCapture(event.pointerId);
+      } catch (error) {
+        console.warn("[asistente] no pudimos capturar el puntero del arrastre", error);
+      }
+    }
+    const maxAltura = (window.visualViewport?.height ?? window.innerHeight) * 0.9;
+    const nuevaAltura = Math.max(160, Math.min(maxAltura, arrastreAlturaInicial + dy));
+    drawer.style.height = `${Math.round(nuevaAltura)}px`;
+  }, { signal: signalMovil });
+
+  function terminarArrastre(event: PointerEvent, cancelado: boolean): void {
+    if (arrastreEstado === "idle" || event.pointerId !== arrastrePointerId) return;
+    const eraArrastreReal = arrastreEstado === "arrastrando";
+    const alturaActual = drawer.getBoundingClientRect().height;
+    limpiarEstadoArrastre(true);
+    if (!eraArrastreReal || cancelado) return;
+    suprimirClickOutsideHasta = performance.now() + 250;
+    const deltaAbajo = arrastreAlturaInicial - alturaActual;
+    const deltaArriba = alturaActual - arrastreAlturaInicial;
+    const altoViewport = window.visualViewport?.height ?? window.innerHeight;
+    if (deltaAbajo > 80 && drawer.dataset.estado !== "expandido") {
+      drawer.close();
+      return;
+    }
+    if (alturaActual / altoViewport > 0.72 && (drawer.dataset.estado === "expandido" || deltaArriba > 24)) {
+      establecerEstadoSheet("expandido");
+    } else if (alturaActual / altoViewport < 0.34) {
+      drawer.close();
+    } else {
+      establecerEstadoSheet("compacto");
+    }
+  }
+
+  drawerHead.addEventListener("pointerup", (event) => terminarArrastre(event, false), { signal: signalMovil });
+  drawerHead.addEventListener("pointercancel", (event) => terminarArrastre(event, true), { signal: signalMovil });
+  drawerHead.addEventListener("lostpointercapture", (event) => terminarArrastre(event, true), { signal: signalMovil });
+
+  window.addEventListener("pagehide", (event) => {
     abortarConsultaActiva();
     limpiarTimersCopiar();
+    cancelarTimersViewport();
+    limpiarEstadoArrastre(true);
+    if (!event.persisted) acMovil.abort();
   });
 
   window.addEventListener("hashchange", () => {
@@ -2045,21 +2482,35 @@ const { ocultarTrigger = false } = Astro.props;
     abrirDrawer(objetivo);
   });
 
-  drawer.addEventListener("click", (event) => {
-    if (event.target !== drawer) return;
+  function puntoFueraDelDrawer(event: MouseEvent | PointerEvent): boolean {
     const caja = drawer.getBoundingClientRect();
-    const fuera =
+    return (
       event.clientX < caja.left ||
       event.clientX > caja.right ||
       event.clientY < caja.top ||
-      event.clientY > caja.bottom;
-    if (fuera) drawer.close();
+      event.clientY > caja.bottom
+    );
+  }
+
+  drawer.addEventListener("pointerdown", (event) => {
+    pointerDownEnBackdrop = event.target === drawer && puntoFueraDelDrawer(event);
+  }, { signal: signalMovil });
+
+  drawer.addEventListener("click", (event) => {
+    const permitir =
+      pointerDownEnBackdrop &&
+      performance.now() >= suprimirClickOutsideHasta &&
+      event.target === drawer &&
+      puntoFueraDelDrawer(event);
+    pointerDownEnBackdrop = false;
+    if (permitir) drawer.close();
   });
 
   reintentar.addEventListener("click", () => {
     const siguiente = transicionHilo(hilo, { tipo: "reintentar" });
     if (siguiente === hilo || siguiente.chat.tipo !== "enviando") return;
     hilo = siguiente;
+    if (mqMovil.matches) establecerEstadoSheet("expandido");
     render();
     void lanzarConsulta(siguiente.chat.pregunta);
   });
