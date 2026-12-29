@@ -22,13 +22,28 @@ const esDueno = rol === "dueno";
 const funcionesKpi = crearFuncionesProductos();
 ---
   <div id="stock-contexto" data-rol={rol} data-permisos={JSON.stringify(permisos)} hidden></div>
-  <GrillaFunciones id="productos-grilla-kpi" etiquetaAria="Accesos rápidos de productos" esDueno={esDueno} funciones={funcionesKpi} />
+  <details class="bandeja-pendientes" id="productos-bandeja-pendientes" data-pendientes="cargando">
+    <summary class="bandeja-pendientes__resumen">
+      <span class="bandeja-pendientes__titulo">
+        <span class="bandeja-pendientes__punto" aria-hidden="true"></span>
+        <span>{esDueno ? "Pendientes y accesos" : "Stock y accesos"}</span>
+      </span>
+      <span class="bandeja-pendientes__meta">
+        <span class="bandeja-pendientes__texto tnum" id="bandeja-pendientes-resumen">Cargando…</span>
+        <span class="bandeja-pendientes__chevron" aria-hidden="true">▾</span>
+      </span>
+    </summary>
+    <div class="bandeja-pendientes__cuerpo">
+      <GrillaFunciones id="productos-grilla-kpi" etiquetaAria="Accesos rápidos de productos" esDueno={esDueno} funciones={funcionesKpi} />
+    </div>
+  </details>
   <div class="panel-stock-layout">
     <div class="panel-stock-catalogo">
       <CardScroll
         id="card-catalogo"
         labelledbyId="card-catalogo-titulo"
-        virtualizado
+        conFade={false}
+        clase="catalogo-card-libre"
         dataHarness={harness}
         ariaBusy="true"
       >
@@ -45,7 +60,6 @@ const funcionesKpi = crearFuncionesProductos();
             inputId="catalogo-filtro-q"
             placeholder="Buscar nombre o código"
             etiquetaBusqueda="Filtrar catálogo de productos por nombre o código"
-            enCardScroll
             pills={[
               { valor: "todos", etiqueta: "Todos", activa: true },
               { valor: "bajo", etiqueta: "Bajo mínimo" },
@@ -55,7 +69,7 @@ const funcionesKpi = crearFuncionesProductos();
             contadorId="catalogo-contador"
           />
         </div>
-        <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} sinSkeleton enCardScroll />
+        <TablaCatalogo client:visible columnas="stock" etiqueta="Catálogo de productos" rol={rol} sinSkeleton />
         <div id="catalogo-skel" aria-hidden="true" class="skel-tabla">
           {[0, 1, 2].map(() => (
             <div class="skel-tabla-fila"><i class="skel skel-linea"></i></div>
@@ -201,6 +215,7 @@ const funcionesKpi = crearFuncionesProductos();
   <div class="grid">
     <section class="card" id="ingreso-card">
       <h2>Registrar ingreso</h2>
+      <p class="ingreso-contexto" id="ingreso-producto-nombre" hidden></p>
       <form id="ingreso-form">
         <div class="fila">
           <label>Cantidad
@@ -270,6 +285,8 @@ const funcionesKpi = crearFuncionesProductos();
       if (window.matchMedia("(min-width: 900px)").matches) {
         var el = document.getElementById("acciones-stock-panel");
         if (el) el.setAttribute("open", "");
+        var bandeja = document.getElementById("productos-bandeja-pendientes");
+        if (bandeja) bandeja.setAttribute("open", "");
       }
     </script>
   </div>
@@ -299,27 +316,144 @@ const funcionesKpi = crearFuncionesProductos();
   )}
 
 <style>
-  :global(.ruta-fija) :global(#productos-grilla-kpi.grilla-funciones-bloque) {
+  .bandeja-pendientes {
+    border: 1px solid var(--tema-linea);
+    border-radius: 14px;
+    background: var(--tema-superficie);
+    box-sizing: border-box;
+  }
+  .bandeja-pendientes__resumen {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--tema-texto);
+    list-style: none;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .bandeja-pendientes__resumen::-webkit-details-marker {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .bandeja-pendientes__resumen:hover {
+      background: var(--tema-fila-hover);
+      border-radius: 14px;
+    }
+    .bandeja-pendientes[open] .bandeja-pendientes__resumen:hover {
+      border-radius: 14px 14px 0 0;
+    }
+  }
+  .bandeja-pendientes__resumen:focus-visible {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: -2px;
+    border-radius: 14px;
+  }
+  .bandeja-pendientes[open] .bandeja-pendientes__resumen:focus-visible {
+    border-radius: 14px 14px 0 0;
+  }
+  .bandeja-pendientes__titulo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
     flex: 0 0 auto;
+  }
+  .bandeja-pendientes__punto {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--tema-texto-suave);
+    flex: 0 0 auto;
+  }
+  .bandeja-pendientes[data-pendientes="false"] .bandeja-pendientes__punto {
+    background: var(--estado-ok);
+  }
+  .bandeja-pendientes[data-pendientes="true"] .bandeja-pendientes__punto {
+    background: var(--estado-aviso);
+  }
+  .bandeja-pendientes[data-pendientes="error"] .bandeja-pendientes__punto {
+    background: var(--estado-peligro);
+  }
+  .bandeja-pendientes__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .bandeja-pendientes__texto {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--tema-texto-suave);
+    text-align: end;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bandeja-pendientes__chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    font-size: 0.875rem;
+    color: var(--tema-texto-suave);
+    transition: transform 120ms ease;
+  }
+  .bandeja-pendientes[open] .bandeja-pendientes__chevron {
+    transform: rotate(180deg);
+  }
+  .bandeja-pendientes__cuerpo {
+    padding: 0 10px 10px;
+  }
+  .bandeja-pendientes :global(#productos-grilla-kpi.grilla-funciones-bloque) {
     margin-bottom: 0;
   }
+  .ingreso-contexto {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--tema-linea);
+    background: var(--tema-fondo);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--tema-texto);
+  }
+  :global(#card-catalogo.catalogo-card-libre) {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  :global(#card-catalogo.catalogo-card-libre .card-scroll__cabecera) {
+    position: sticky;
+    top: var(--barra-busqueda-top, 52px);
+    z-index: 6;
+    background: var(--tema-superficie);
+  }
+  :global(#card-catalogo.catalogo-card-libre .barra-busqueda-filtros) {
+    position: static;
+    top: auto;
+    z-index: auto;
+    margin-bottom: 0;
+    background: var(--tema-superficie);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :global(#card-catalogo.catalogo-card-libre .card-scroll__cuerpo-wrap),
+  :global(#card-catalogo.catalogo-card-libre .card-scroll__cuerpo) {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding-bottom: 0;
+    scroll-padding-top: 0;
+    scroll-padding-bottom: 0;
+    overscroll-behavior: auto;
+  }
   @media (max-width: 899px) {
-    :global(.ruta-fija) :global(#productos-grilla-kpi .grilla-funciones) {
-      display: grid;
-      grid-auto-flow: column;
-      grid-template-columns: none;
-      grid-auto-columns: minmax(138px, auto);
-      overflow-x: auto;
-      scrollbar-width: none;
-      gap: 8px;
-    }
-    :global(.ruta-fija) :global(#productos-grilla-kpi .grilla-funciones::-webkit-scrollbar) {
-      display: none;
-    }
-    :global(.ruta-fija) :global(#productos-grilla-kpi .grilla-funciones > :nth-last-child(1 of :not([hidden])):nth-child(odd of :not([hidden]))) {
-      grid-column: auto;
-    }
-    #card-catalogo .kpi {
+    :global(#card-catalogo) .kpi {
       display: none;
     }
   }
@@ -331,7 +465,7 @@ const funcionesKpi = crearFuncionesProductos();
     min-width: 0;
     gap: 10px;
     margin-top: 0;
-    overflow: hidden;
+    overflow: visible;
   }
   .panel-stock-catalogo {
     display: flex;
@@ -407,7 +541,8 @@ const funcionesKpi = crearFuncionesProductos();
     transform: rotate(180deg);
   }
   @media (prefers-reduced-motion: reduce) {
-    .acciones-stock-chevron {
+    .acciones-stock-chevron,
+    .bandeja-pendientes__chevron {
       transition: none;
     }
   }
@@ -423,6 +558,20 @@ const funcionesKpi = crearFuncionesProductos();
     border-radius: 14px;
   }
   @media (max-width: 899px) {
+    .panel-stock-layout {
+      padding-bottom: calc(var(--nav-movil-alto, 64px) + env(safe-area-inset-bottom, 0px) + 72px);
+    }
+    .acciones-stock-panel:not([open]) {
+      position: fixed;
+      left: 8px;
+      right: 76px;
+      bottom: calc(var(--nav-movil-alto, 64px) + env(safe-area-inset-bottom, 0px) + 8px);
+      z-index: 35;
+      box-shadow: 0 4px 16px color-mix(in srgb, var(--color-void) 18%, transparent);
+    }
+    .acciones-stock-panel:not([open]) > .acciones-stock-resumen {
+      padding-right: 14px;
+    }
     .acciones-stock-panel[open] {
       position: fixed;
       left: 8px;
@@ -431,9 +580,15 @@ const funcionesKpi = crearFuncionesProductos();
       z-index: 39;
       display: flex;
       flex-direction: column;
-      max-height: 70dvh;
+      max-height: min(75dvh, calc(100dvh - 140px));
       overflow: hidden;
-      box-shadow: 0 -8px 24px color-mix(in srgb, var(--tema-texto) 16%, transparent);
+      box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-void) 24%, transparent);
+    }
+    :global([data-tema="oscuro"]) .acciones-stock-panel:not([open]) {
+      box-shadow: 0 4px 16px color-mix(in srgb, var(--color-void) 45%, transparent);
+    }
+    :global([data-tema="oscuro"]) .acciones-stock-panel[open] {
+      box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-void) 55%, transparent);
     }
     .acciones-stock-panel[open] > .acciones-stock-resumen {
       padding-right: 14px;
@@ -503,17 +658,29 @@ const funcionesKpi = crearFuncionesProductos();
   .registro-codigo-campos { display: grid; gap: 10px; }
   .registro-codigo-campos .fila > label { flex: 1 1 190px; }
   @media (min-width: 900px) {
+    .bandeja-pendientes {
+      border: 0;
+      background: transparent;
+    }
+    .bandeja-pendientes__resumen {
+      display: none;
+    }
+    .bandeja-pendientes__cuerpo {
+      padding: 0;
+    }
     .panel-stock-layout {
       display: grid;
       grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
-      align-items: stretch;
+      align-items: start;
       gap: 1rem;
     }
     .acciones-stock-panel {
+      position: sticky;
+      top: 56px;
+      max-height: calc(100dvh - 72px);
       display: flex;
       flex-direction: column;
       min-height: 0;
-      height: 100%;
       border: 0;
       background: transparent;
       overflow: hidden;
@@ -522,7 +689,7 @@ const funcionesKpi = crearFuncionesProductos();
       display: none;
     }
     .acciones-stock-panel[open] > .panel-stock-accion {
-      height: 100%;
+      max-height: calc(100dvh - 72px);
       min-height: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
@@ -532,6 +699,16 @@ const funcionesKpi = crearFuncionesProductos();
   @media (max-height: 600px) {
     .panel-stock-layout {
       overflow: visible;
+    }
+    :global(#card-catalogo.catalogo-card-libre .card-scroll__cabecera),
+    :global(#card-catalogo.catalogo-card-libre .barra-busqueda-filtros),
+    .acciones-stock-panel:not([open]) {
+      position: static;
+      top: auto;
+      bottom: auto;
+      left: auto;
+      right: auto;
+      box-shadow: none;
     }
     .acciones-stock-panel[open] {
       position: static;
@@ -648,6 +825,7 @@ const funcionesKpi = crearFuncionesProductos();
     marcarSkuSeleccionado,
     publicarCatalogo,
     publicarCatalogoError,
+    registrarAccionIngreso,
     registrarEditorCodigo,
   } from "../../../lib/catalogo-panel.js";
   import { cargarCatalogoPanel, type CargaEnCurso, type KpisCatalogo } from "../../../lib/catalogo-carga.js";
@@ -721,6 +899,9 @@ const funcionesKpi = crearFuncionesProductos();
       const seccion = $(id);
       if (seccion) seccion.hidden = clave !== accion;
     }
+    if (accion !== "ingreso") {
+      pintarTextoOcultable("ingreso-producto-nombre", "");
+    }
     const cta = $("cta-agregar-producto");
     if (cta) cta.hidden = accion === "agregar" || estadoCola.sugerido;
   };
@@ -772,14 +953,35 @@ const funcionesKpi = crearFuncionesProductos();
     cargarStockInicialPanel();
   });
   const mqEscritorioAcciones = window.matchMedia("(min-width: 900px)");
+  const bandejaPendientes = $("productos-bandeja-pendientes") as HTMLDetailsElement | null;
+  let ultimoDisparadorIngreso: HTMLElement | null = null;
   const sincronizarAccionesPanel = () => {
-    if (accionesPanel && mqEscritorioAcciones.matches) {
-      accionesPanel.open = true;
+    if (accionesPanel) {
+      accionesPanel.open = mqEscritorioAcciones.matches;
+    }
+    if (bandejaPendientes) {
+      bandejaPendientes.open = mqEscritorioAcciones.matches;
     }
   };
   sincronizarAccionesPanel();
+  const actualizarResumenBandeja = (
+    precios: number,
+    stockInicial: number,
+    alertas: number,
+    esDuenoActual: boolean,
+  ) => {
+    const resumen = $("bandeja-pendientes-resumen");
+    const partes: string[] = [];
+    if (esDuenoActual && precios > 0) partes.push(`${precios} sin precio`);
+    if (esDuenoActual && stockInicial > 0) partes.push(`${stockInicial} sin stock`);
+    if (alertas > 0) partes.push(`${alertas} bajo mínimo`);
+    const textoAlDia = esDuenoActual ? "Todo al día" : "Sin alertas";
+    if (resumen) resumen.textContent = partes.length > 0 ? partes.join(" · ") : textoAlDia;
+    if (bandejaPendientes) bandejaPendientes.dataset.pendientes = partes.length > 0 ? "true" : "false";
+  };
 
   $("kpi-ingreso-rapido")?.addEventListener("click", () => {
+    if (bandejaPendientes && !mqEscritorioAcciones.matches) bandejaPendientes.open = false;
     elegirAccion("ingreso");
     desplazarSuave($("registro-codigo"));
     $("codigo-producto")?.focus();
@@ -793,7 +995,13 @@ const funcionesKpi = crearFuncionesProductos();
     const harnessActual = document.querySelector<HTMLElement>("[data-harness]")?.dataset.harness;
     if (harnessActual === "mil") {
       const items = catalogoMil();
-      const bajoMinimo = items.filter((p) => p.min_stock !== null && p.stock_actual < p.min_stock).length;
+      const bajoMinimo = items.filter(
+        (p) =>
+          typeof p.stock_disponible === "number" &&
+          p.min_stock !== null &&
+          p.min_stock !== undefined &&
+          p.stock_disponible < p.min_stock,
+      ).length;
       hidratarPillsKpi(
         grilla,
         mapearResumenAEstadosKpi(
@@ -806,6 +1014,7 @@ const funcionesKpi = crearFuncionesProductos();
           esDuenoActual,
         ),
       );
+      actualizarResumenBandeja(0, 0, bajoMinimo, esDuenoActual);
       return;
     }
     controladorResumenKpi?.abort();
@@ -818,16 +1027,36 @@ const funcionesKpi = crearFuncionesProductos();
       estadoCola.precio = Number.isFinite(j.precios_pendientes) ? Math.max(0, j.precios_pendientes) : 0;
       estadoCola.stockInicial = Number.isFinite(j.stock_inicial_pendiente) ? Math.max(0, j.stock_inicial_pendiente) : 0;
       hidratarPillsKpi(grilla, mapearResumenAEstadosKpi(j, esDuenoActual));
+      actualizarResumenBandeja(
+        estadoCola.precio,
+        estadoCola.stockInicial,
+        Number.isFinite(j.alertas_stock_bajo) ? Math.max(0, j.alertas_stock_bajo) : 0,
+        esDuenoActual,
+      );
       pintarCola();
     } catch (error) {
       if (controlador.signal.aborted) return;
       console.warn("[panel/stock] resumen kpi", error);
       hidratarPillsKpi(grilla, estadosKpiErrorProductos(esDuenoActual));
+      const resumen = $("bandeja-pendientes-resumen");
+      if (resumen) resumen.textContent = "No se pudo cargar · Accesos";
+      if (bandejaPendientes) bandejaPendientes.dataset.pendientes = "error";
     }
   };
   const acCatalogoFiltros = new AbortController();
   let timerContadorCatalogo: ReturnType<typeof setTimeout> | null = null;
   mqEscritorioAcciones.addEventListener("change", sincronizarAccionesPanel, { signal: acCatalogoFiltros.signal });
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.key === "Escape" && accionesPanel?.open && !mqEscritorioAcciones.matches) {
+        accionesPanel.open = false;
+        ultimoDisparadorIngreso?.focus();
+        ultimoDisparadorIngreso = null;
+      }
+    },
+    { signal: acCatalogoFiltros.signal },
+  );
   window.addEventListener("pagehide", (ev) => {
     if (ev.persisted) return;
     if (timerContadorCatalogo !== null) {
@@ -836,6 +1065,7 @@ const funcionesKpi = crearFuncionesProductos();
     }
     acCatalogoFiltros.abort();
     controladorResumenKpi?.abort();
+    registrarAccionIngreso(null);
     hojaPrecio?.destruir();
     hojaStockInicial?.destruir();
   });
@@ -2052,6 +2282,25 @@ const funcionesKpi = crearFuncionesProductos();
       return { ok: false, error: "Sin conexión: no se pudo guardar el código." };
     }
   });
+  registrarAccionIngreso((producto) => {
+    ultimoDisparadorIngreso = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (bandejaPendientes && !mqEscritorioAcciones.matches) bandejaPendientes.open = false;
+    elegirAccion("ingreso");
+    ponerCodigo(producto.sku);
+    const stockTexto =
+      typeof producto.stock_disponible === "number"
+        ? ` · Stock actual: ${producto.stock_disponible.toLocaleString("es-AR")}`
+        : "";
+    pintarTextoOcultable("ingreso-producto-nombre", `${producto.nombre}${stockTexto}`);
+    if (mqEscritorioAcciones.matches) {
+      desplazarSuave($("registro-codigo"));
+    }
+    requestAnimationFrame(() => {
+      const cantidad = $("ingreso-cantidad") as HTMLInputElement | null;
+      cantidad?.focus({ preventScroll: true });
+      cantidad?.select();
+    });
+  });
   $("lote-buscar")?.addEventListener("click", buscarLotes);
   $("accion-codigo")?.addEventListener("change", () => {
     if (accionActual() === "lotes") buscarLotes();
@@ -2204,6 +2453,13 @@ const funcionesKpi = crearFuncionesProductos();
         return;
       }
       estado.textContent = "Lote ingresado: " + (j.id || sku) + ".";
+      toast.success("Ingreso registrado.");
+      pintarTextoOcultable("ingreso-producto-nombre", "");
+      if (accionesPanel && !mqEscritorioAcciones.matches) {
+        accionesPanel.open = false;
+        ultimoDisparadorIngreso?.focus();
+        ultimoDisparadorIngreso = null;
+      }
       cargarCatalogo();
       void cargarResumenKpi();
     } catch (error) {

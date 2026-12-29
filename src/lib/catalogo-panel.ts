@@ -262,3 +262,37 @@ export function actualizarCodigoEnCatalogo(sku: string, codigo: string | null): 
   s.items = s.items.map((item) => (skuNormalizado(item.sku) === objetivo ? { ...item, codigo } : item));
   for (const oyente of [...s.oyentes]) oyente(s.items);
 }
+
+export type AccionIngresoProducto = (producto: ProductoCatalogo) => void;
+
+interface AlmacenAccionIngreso {
+  accion: AccionIngresoProducto | null;
+  oyentes: Set<(accion: AccionIngresoProducto | null) => void>;
+}
+
+type GlobalConAccionIngreso = typeof globalThis & { __catalogoAccionIngreso?: AlmacenAccionIngreso };
+
+function almacenAccionIngreso(): AlmacenAccionIngreso {
+  const g = globalThis as GlobalConAccionIngreso;
+  if (!g.__catalogoAccionIngreso) g.__catalogoAccionIngreso = { accion: null, oyentes: new Set() };
+  return g.__catalogoAccionIngreso;
+}
+
+export function registrarAccionIngreso(accion: AccionIngresoProducto | null): void {
+  const a = almacenAccionIngreso();
+  a.accion = accion;
+  for (const oyente of [...a.oyentes]) oyente(accion);
+}
+
+export function leerAccionIngreso(): AccionIngresoProducto | null {
+  return almacenAccionIngreso().accion;
+}
+
+export function suscribirAccionIngreso(oyente: (accion: AccionIngresoProducto | null) => void): () => void {
+  const a = almacenAccionIngreso();
+  a.oyentes.add(oyente);
+  oyente(a.accion);
+  return () => {
+    a.oyentes.delete(oyente);
+  };
+}
