@@ -700,6 +700,23 @@ const funcionesKpi = crearFuncionesProductos();
       padding: 0 0 80px;
     }
   }
+  @media (max-width: 899px) {
+    .catalogo-cabecera-top {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    :global(#card-catalogo.catalogo-card-libre .card-scroll__cabecera) {
+      top: env(safe-area-inset-top, 0px);
+      padding-block: 8px;
+    }
+    .panel-stock-layout:has(:global(.catalogo-cabecera:focus-within)) .acciones-stock-panel:not([open]) {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
   @media (max-height: 600px) {
     .panel-stock-layout {
       overflow: visible;

@@ -135,6 +135,12 @@ const vars = [
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  @media (max-width: 899px) {
+    body:has(.barra-busqueda-input:focus) .modo--fab {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
   @media (min-width: 900px) {
     .modo--fab {
       right: 20px;
