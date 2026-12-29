@@ -153,7 +153,12 @@ describe.skipIf(!hayPG)("AUD-S4: round-trip por módulo crítico (ADR-0126)", ()
       const db = getTenantDb();
       const venta = await roundTrip(db, sales, { tenantId: tenant });
       await roundTrip(db, tickets, { tenantId: tenant, saleId: venta["id"] });
-      await roundTrip(db, ticketLines, { tenantId: tenant, saleId: venta["id"], productId: randomUUID() });
+      await roundTrip(db, ticketLines, {
+        tenantId: tenant,
+        saleId: venta["id"],
+        productId: randomUUID(),
+        unidadVenta: "kg",
+      });
       await roundTrip(db, ticketPayments, { tenantId: tenant, saleId: venta["id"], cashMovementId: randomUUID() });
     });
   });
@@ -185,9 +190,10 @@ describe.skipIf(!hayPG)("AUD-S4: round-trip por módulo crítico (ADR-0126)", ()
       const producto = await roundTrip(db, products, {
         tenantId: tenant,
         locationId: ubicacion["id"],
-        // CHECK products_sector_check y products_origen_check.
+        // CHECK products_sector_check, products_origen_check y products_unidad_venta_check.
         sector: "general",
         origen: "alta_al_vender",
+        unidadVenta: "kg",
       });
       await roundTrip(db, locationAuditLog, { tenantId: tenant, sku: producto["sku"], despues: ubicacion["id"] });
       const lote = await roundTrip(db, stockLots, { tenantId: tenant, sku: producto["sku"] });

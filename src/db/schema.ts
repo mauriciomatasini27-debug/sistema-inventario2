@@ -28,6 +28,7 @@ export const products = pgTable(
   nombre: text("nombre").notNull(),
   precioCentavos: bigint("precio_centavos", { mode: "bigint" }).notNull(),
   porPeso: boolean("por_peso").notNull().default(false),
+  unidadVenta: text("unidad_venta").$type<"unidad" | "kg" | "docena">().notNull().default("unidad"),
   controlaVencimiento: boolean("controla_vencimiento").notNull().default(false),
   archivado: boolean("archivado").notNull().default(false),
   stockActual: integer("stock_actual").notNull().default(0),
@@ -147,6 +148,7 @@ export const ticketLines = pgTable("ticket_lines", {
   precioCentavos: bigint("precio_centavos", { mode: "bigint" }).notNull(),
   // P10-16 GP4: costo congelado del producto al momento de la venta.
   costoCentavos: bigint("costo_centavos", { mode: "bigint" }).notNull().default(sql`0`),
+  unidadVenta: text("unidad_venta").$type<"unidad" | "kg" | "docena">().notNull().default("unidad"),
 });
 
 export const cashMovements = pgTable(
