@@ -1,0 +1,6 @@
+{
+  "tag": "0080_unidad_venta_y_snapshot_linea",
+  "fecha": "2026-12-29",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase vía node scripts/db-migrate.mjs (journal idx=80). Agrega products.unidad_venta y ticket_lines.unidad_venta con backfill desde por_peso y CHECKs de dominio ('unidad', 'kg', 'docena')."
+}
