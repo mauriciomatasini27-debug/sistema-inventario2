@@ -568,6 +568,13 @@
       "when": 1798070400000,
       "tag": "0080_unidad_venta_y_snapshot_linea",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798156800000,
+      "tag": "0081_products_por_peso_unidad_venta_check",
+      "breakpoints": true
     }
   ]
 }
