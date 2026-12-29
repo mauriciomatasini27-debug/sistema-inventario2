@@ -147,7 +147,7 @@ describe.skipIf(!hayPG)("T4 #388 multi PG: aislamiento por comercio del flag irr
     await conTenant("tenant-b", async () => {
       const db = getTenantDb();
       await db.insert(products).values(
-        filaPg({ id: idProdB, sku: skuAislamiento, nombre: "Vendido B", precioCentavos: 5000n, porPeso: true }),
+        filaPg({ id: idProdB, sku: skuAislamiento, nombre: "Vendido B", precioCentavos: 5000n, porPeso: true, unidadVenta: "kg" }),
       );
       await db.insert(sales).values(
         filaPg({
@@ -165,7 +165,7 @@ describe.skipIf(!hayPG)("T4 #388 multi PG: aislamiento por comercio del flag irr
     await conTenant("tenant-a", async () => {
       const db = getTenantDb();
       await db.insert(products).values(
-        filaPg({ id: idProdA, sku: skuAislamiento, nombre: "Sin ventas A", precioCentavos: 5000n, porPeso: true }),
+        filaPg({ id: idProdA, sku: skuAislamiento, nombre: "Sin ventas A", precioCentavos: 5000n, porPeso: true, unidadVenta: "kg" }),
       );
     });
 
@@ -242,8 +242,8 @@ describe.skipIf(!hayPG)("T4 #388 shared PG: la consulta de ventas filtra por com
     await conTenant(tenantSharedA, async () => {
       const db = getTenantDb();
       await db.insert(products).values([
-        filaPg({ id: idSharedA, sku: skuShared, nombre: "Sin ventas A", precioCentavos: 5000n, porPeso: true }, tenantSharedA),
-        filaPg({ id: idSharedB, sku: skuShared, nombre: "Vendido B", precioCentavos: 5000n, porPeso: true }, tenantSharedB),
+        filaPg({ id: idSharedA, sku: skuShared, nombre: "Sin ventas A", precioCentavos: 5000n, porPeso: true, unidadVenta: "kg" as const }, tenantSharedA),
+        filaPg({ id: idSharedB, sku: skuShared, nombre: "Vendido B", precioCentavos: 5000n, porPeso: true, unidadVenta: "kg" as const }, tenantSharedB),
       ]);
       await db.insert(sales).values(
         filaPg(

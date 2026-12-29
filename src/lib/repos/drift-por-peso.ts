@@ -2,5 +2,5 @@
 export function esColumnaPorPesoFaltante(e: unknown): boolean {
   if (typeof (e as { code?: unknown }).code === "string" && (e as { code: string }).code === "42703") return true;
   const msg = e instanceof Error ? e.message : String(e);
-  return msg.includes("por_peso");
+  return msg.includes("por_peso") || msg.includes("unidad_venta");
 }

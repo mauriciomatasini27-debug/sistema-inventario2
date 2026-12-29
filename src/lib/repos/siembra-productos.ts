@@ -24,6 +24,7 @@ import {
   type FichaCatalogo,
 } from "./_almacen.js";
 import { espejarPreciosAltaEnMemoria, escribirPreciosAltaBatchEnTx } from "./precios.js";
+import { unidadVentaDesdePorPeso } from "../../modules/sales/linea_peso.js";
 
 // PRD-STOCK-01 STOCK-S8/S9 (ADR-0107): siembra del catálogo de productos por
 // plantilla de rubro, espejo de siembra-ubicaciones.ts. Sin base resoluble
@@ -170,6 +171,7 @@ export async function sembrarProductosRubro(
                 sector: f.sector,
                 controlaVencimiento: f.controlaVencimiento,
                 porPeso: f.porPeso,
+                unidadVenta: unidadVentaDesdePorPeso(f.porPeso),
                 origen: "plantilla_rubro",
                 tenantId: tidFila,
               })),
@@ -241,6 +243,7 @@ export async function sembrarProductosRubro(
       archivado: false,
       controlaVencimiento: fila.controlaVencimiento,
       porPeso: fila.porPeso,
+      unidadVenta: unidadVentaDesdePorPeso(fila.porPeso),
       estado: "activo",
       minStock: null,
       reorderQty: null,

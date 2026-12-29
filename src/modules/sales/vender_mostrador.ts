@@ -9,7 +9,13 @@ import {
 } from "../inventario/inventario.js";
 import { registrar_movimiento, type Movimiento, type Rol } from "../cash/caja.js";
 import { aplicar_descuentos, type DescuentoSpec, type LineaConDescuento } from "./descuentos.js";
-import { esCantidadValida } from "./linea_peso.js";
+import {
+  esCantidadValidaParaUnidad,
+  esUnidadVenta,
+  porPesoDesdeUnidadVenta,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "./linea_peso.js";
 
 // Orquestador puro venta mostrador (TV1/TV3/TV6/TV7, ADR-0004).
 // Compone descontar + total + siguiente_numero + registrar_movimiento en orden
@@ -35,6 +41,7 @@ export interface LineaMostrador {
   readonly cantidad: number;
   readonly precioCentavos: bigint;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
 }
 
 export type TicketEmitido =
@@ -134,16 +141,23 @@ export function vender_mostrador(input: VenderMostradorInput): VentaMostradorRes
     if (
       !l.sku ||
       (l.porPeso !== undefined && typeof l.porPeso !== "boolean") ||
-      !esCantidadValida(l.cantidad, l.porPeso) ||
+      (l.unidadVenta !== undefined && !esUnidadVenta(l.unidadVenta)) ||
       l.precioCentavos < 0n
     ) {
+      return { ok: false, codigo: "LINEA_INVALIDA", status: 422 };
+    }
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+    if (!esCantidadValidaParaUnidad(l.cantidad, unidad)) {
       return { ok: false, codigo: "LINEA_INVALIDA", status: 422 };
     }
   }
 
   const d = descontar({
     lotes: input.lotes,
-    lineas: input.lineas.map((l) => ({ sku: l.sku, cantidad: l.cantidad, porPeso: l.porPeso })),
+    lineas: input.lineas.map((l) => {
+      const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+      return { sku: l.sku, cantidad: l.cantidad, porPeso: porPesoDesdeUnidadVenta(unidad) };
+    }),
     modo: input.offline ? "OFFLINE_PERMITIDO" : "ONLINE",
     idemKey: input.idempotencyKey,
     ...(input.skusSinStockInicial !== undefined ? { sobreventaPermitida: input.skusSinStockInicial } : {}),
@@ -154,12 +168,16 @@ export function vender_mostrador(input: VenderMostradorInput): VentaMostradorRes
   // precio (Lane C ya congeló). Sin specs el neto == bruto (vía rápida
   // idéntica a la anterior).
   const calc = aplicar_descuentos({
-    lineas: input.lineas.map((l) => ({
-      sku: l.sku as string,
-      cantidad: l.cantidad,
-      precioCentavos: l.precioCentavos,
-      porPeso: l.porPeso,
-    })),
+    lineas: input.lineas.map((l) => {
+      const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+      return {
+        sku: l.sku as string,
+        cantidad: l.cantidad,
+        precioCentavos: l.precioCentavos,
+        porPeso: porPesoDesdeUnidadVenta(unidad),
+        unidadVenta: unidad,
+      };
+    }),
     ...(input.descuentosLinea !== undefined ? { descuentosLinea: input.descuentosLinea } : {}),
     ...(input.descuentoTicket != null ? { descuentoTicket: input.descuentoTicket } : {}),
   });

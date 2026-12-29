@@ -41,6 +41,11 @@ import {
   type TicketEmitido,
 } from "./vender_mostrador.js";
 import { detectarLineasBajoCosto, type DescuentoSpec } from "./descuentos.js";
+import {
+  porPesoDesdeUnidadVenta,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "./linea_peso.js";
 
 // PERS-S1 (ADR-0024): venta con DB como fuente cuando hay DB viva.
 // La ruta valida y resuelve fiscal; este repo es dueño de snapshot bajo
@@ -52,12 +57,14 @@ export interface LineaVentaInput {
   readonly qty: number;
   readonly precio_centavos: number;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
   readonly alta?: {
     readonly nombre: string;
     readonly codigo?: string | undefined;
     readonly sector?: string | undefined;
     readonly controla_vencimiento?: boolean | undefined;
     readonly por_peso?: boolean | undefined;
+    readonly unidad_venta?: UnidadVenta | undefined;
     readonly modo_precio?: "markup_fijo" | "manual" | undefined;
     readonly costo_centavos?: number | undefined;
     readonly markup_bp?: number | undefined;
@@ -175,6 +182,7 @@ function espejoMemoria(
   pagosConId: PagoConId[],
   esDividido: boolean,
   costos: ReadonlyMap<string, bigint>,
+  unidades: ReadonlyMap<string, UnidadVenta>,
 ): void {
   store.idempotency.set(key, {
     sale_id: saleId,
@@ -211,6 +219,7 @@ function espejoMemoria(
       qty: l.cantidad,
       precio_centavos: String(linea.precio_centavos),
       costo_centavos: costo.toString(),
+      unidad_venta: unidades.get(linea.product_id) ?? "unidad",
     });
     store.ticketDescuentos.push({
       sale_id: saleId,
@@ -270,12 +279,17 @@ function skusSinStockInicialMemoria(lineas: ReadonlyArray<LineaVentaInput>): Set
 // altaProducto (productos, stock, precios y sector). Solo agrega lo que falta:
 // un SKU existente conserva nombre y precio (first-writer-wins por SKU).
 // Corre recién con la venta aprobada para no dejar productos de ventas fallidas.
+function unidadDeAlta(alta: NonNullable<LineaVentaInput["alta"]>): UnidadVenta {
+  return alta.unidad_venta ?? unidadVentaDesdePorPeso(alta.por_peso);
+}
+
 function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>, creadoPor?: string): void {
   for (const l of lineas) {
     if (!l.alta) continue;
     const sku = l.product_id;
     const sector = l.alta.sector?.trim() || "general";
     if (!store.productos.has(sku) && !store.stock.has(sku)) {
+      const unidad = unidadDeAlta(l.alta);
       store.altasAlVender.add(sku);
       store.productos.set(sku, {
         sku,
@@ -285,7 +299,8 @@ function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>, creadoPor?: 
         locationId: null,
         archivado: false,
         controlaVencimiento: l.alta.controla_vencimiento ?? false,
-        porPeso: l.alta.por_peso ?? false,
+        porPeso: porPesoDesdeUnidadVenta(unidad),
+        unidadVenta: unidad,
         estado: "activo",
         minStock: null,
         reorderQty: null,
@@ -317,8 +332,23 @@ function espejarAltaMemoria(lineas: ReadonlyArray<LineaVentaInput>, creadoPor?: 
 
 // P10-93 [tenant]: la unidad la decide el catálogo, nunca el `por_peso` del body.
 // Un cliente viejo o malicioso no puede cambiar el significado de una línea.
-function resolverPorPesoMemoria(productId: string): boolean {
-  return crearAlmacenProductos().obtener(productId)?.porPeso === true;
+function resolverUnidadesMemoria(lineas: ReadonlyArray<LineaVentaInput>): Map<string, UnidadVenta> {
+  const productos = crearAlmacenProductos();
+  const mapa = new Map<string, UnidadVenta>();
+  for (const linea of lineas) {
+    const ficha = productos.obtener(linea.product_id);
+    if (ficha) {
+      mapa.set(linea.product_id, ficha.unidadVenta ?? unidadVentaDesdePorPeso(ficha.porPeso));
+      continue;
+    }
+    if (linea.alta && !store.stock.has(linea.product_id) && !mapa.has(linea.product_id)) {
+      mapa.set(linea.product_id, unidadDeAlta(linea.alta));
+    }
+  }
+  for (const linea of lineas) {
+    if (!mapa.has(linea.product_id)) mapa.set(linea.product_id, "unidad");
+  }
+  return mapa;
 }
 
 function lotesParaVentaMemoria(): Lote[] {
@@ -339,15 +369,19 @@ async function viaMemoria(i: RegistrarVentaInput): Promise<{ ok: true; venta: Ve
   const skusSinStockInicial = skusSinStockInicialMemoria(i.lineas);
   const lotes = lotesParaVentaMemoria();
   const costos = costosVigentesMemoria();
-  const porPesoPorSku = new Map(i.lineas.map((l) => [l.product_id, resolverPorPesoMemoria(l.product_id)] as const));
+  const unidadPorSku = resolverUnidadesMemoria(i.lineas);
   const r = vender_mostrador({
     idempotencyKey: i.key,
-    lineas: i.lineas.map((l) => ({
-      sku: l.product_id as Sku,
-      cantidad: l.qty,
-      precioCentavos: BigInt(l.precio_centavos),
-      porPeso: porPesoPorSku.get(l.product_id) ?? false,
-    })),
+    lineas: i.lineas.map((l) => {
+      const unidad = unidadPorSku.get(l.product_id) ?? "unidad";
+      return {
+        sku: l.product_id as Sku,
+        cantidad: l.qty,
+        precioCentavos: BigInt(l.precio_centavos),
+        porPeso: porPesoDesdeUnidadVenta(unidad),
+        unidadVenta: unidad,
+      };
+    }),
     medio: i.medio,
     deviceCode: i.deviceCode,
     seqLocal: i.seqLocal,
@@ -374,9 +408,9 @@ async function viaMemoria(i: RegistrarVentaInput): Promise<{ ok: true; venta: Ve
   const esDividido = Boolean(i.pagos);
   const pagosConId = pagosEfectivos.map((p) => ({ ...p, cashMovementId: crypto.randomUUID() }));
   espejarAltaMemoria(i.lineas, i.creadoPor);
-  espejoMemoria(i.key, saleId, i, e, pagosConId, esDividido, costos);
+  espejoMemoria(i.key, saleId, i, e, pagosConId, esDividido, costos, unidadPorSku);
   const costosRef = await resolverCostosReferencia(i.lineas);
-  const lineasBajoCosto = detectarLineasBajoCosto(e.lineasConDescuento, costosRef, porPesoPorSku);
+  const lineasBajoCosto = detectarLineasBajoCosto(e.lineasConDescuento, costosRef, unidadPorSku);
   return { ok: true, venta: { saleId, efecto: e, pagosConId, fuente: "memoria", lineasBajoCosto } };
 }
 
@@ -441,6 +475,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
       for (const linea of i.lineas) {
         if (!linea.alta) continue;
         const sector = linea.alta.sector?.trim() || "general";
+        const unidadAlta = unidadDeAlta(linea.alta);
         const insertado = await tx
           .insert(products)
           .values({
@@ -450,7 +485,8 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
             stockActual: 0,
             sector,
             controlaVencimiento: linea.alta.controla_vencimiento ?? false,
-            porPeso: linea.alta.por_peso ?? false,
+            porPeso: porPesoDesdeUnidadVenta(unidadAlta),
+            unidadVenta: unidadAlta,
             origen: "alta_al_vender",
             tenantId,
           })
@@ -508,7 +544,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
       return aplicarVentaLotes(tx, { skus: skusLinea, offline: i.offline, ahora }, async (lotes) => {
         // AUD-VTA-01: la línea del ticket apunta al producto de este comercio.
         const prods = await tx
-          .select({ id: products.id, sku: products.sku, porPeso: products.porPeso })
+          .select({ id: products.id, sku: products.sku, porPeso: products.porPeso, unidadVenta: products.unidadVenta })
           .from(products)
           .where(
             dondeTenant(
@@ -517,19 +553,24 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
             ),
           );
         const idPorSku = new Map(prods.map((p) => [p.sku, p.id] as const));
-        const porPesoPorClave = new Map<string, boolean>();
+        const unidadPorClave = new Map<string, UnidadVenta>();
         for (const p of prods) {
-          porPesoPorClave.set(p.sku, p.porPeso);
-          porPesoPorClave.set(p.id, p.porPeso);
+          const unidad = p.unidadVenta ?? unidadVentaDesdePorPeso(p.porPeso);
+          unidadPorClave.set(p.sku, unidad);
+          unidadPorClave.set(p.id, unidad);
         }
         const r = vender_mostrador({
           idempotencyKey: i.key,
-          lineas: i.lineas.map((l) => ({
-            sku: l.product_id as Sku,
-            cantidad: l.qty,
-            precioCentavos: BigInt(l.precio_centavos),
-            porPeso: porPesoPorClave.get(l.product_id) ?? false,
-          })),
+          lineas: i.lineas.map((l) => {
+            const unidad = unidadPorClave.get(l.product_id) ?? "unidad";
+            return {
+              sku: l.product_id as Sku,
+              cantidad: l.qty,
+              precioCentavos: BigInt(l.precio_centavos),
+              porPeso: porPesoDesdeUnidadVenta(unidad),
+              unidadVenta: unidad,
+            };
+          }),
           medio: i.medio,
           deviceCode: i.deviceCode,
           seqLocal: i.seqLocal,
@@ -587,6 +628,7 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
             qty: l.cantidad,
             precioCentavos: BigInt(linea.precio_centavos),
             costoCentavos: costo,
+            unidadVenta: unidadPorClave.get(linea.product_id) ?? "unidad",
             tenantId,
           }];
         });
@@ -636,12 +678,12 @@ export async function registrar_venta(i: RegistrarVentaInput): Promise<{ ok: tru
           // P1-60: la sobreventa offline anota lo tomado y no baja cantidades.
           bajarCantidades: !e.ticket.sobreventa,
           },
-          valor: { ok: true as const, saleId, efecto: e, pagosConId, esDividido, porPesoPorClave },
+          valor: { ok: true as const, saleId, efecto: e, pagosConId, esDividido, unidadPorClave },
         };
       });
     });
-    espejoMemoria(i.key, salida.saleId, i, salida.efecto, salida.pagosConId, salida.esDividido, costos);
-    const lineasBajoCosto = detectarLineasBajoCosto(salida.efecto.lineasConDescuento, costosRef, salida.porPesoPorClave);
+    espejoMemoria(i.key, salida.saleId, i, salida.efecto, salida.pagosConId, salida.esDividido, costos, salida.unidadPorClave);
+    const lineasBajoCosto = detectarLineasBajoCosto(salida.efecto.lineasConDescuento, costosRef, salida.unidadPorClave);
     return {
       ok: true,
       venta: { saleId: salida.saleId, efecto: salida.efecto, pagosConId: salida.pagosConId, fuente: "db", lineasBajoCosto },

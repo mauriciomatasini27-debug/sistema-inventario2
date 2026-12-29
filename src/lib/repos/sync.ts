@@ -18,6 +18,7 @@ import { filaContadorTicket, whereContadorTicket } from "./ticket-counters.js";
 import { dondeTenant, filaConTenant, tenantIdAlSellar, tenantIdShared } from "../tenant-scope.js";
 import { aplicarVentaOutbox, type ResultadoAplicarVenta } from "../../modules/sync/aplicar-venta-outbox.js";
 import { esColumnaPorPesoFaltante } from "./drift-por-peso.js";
+import { unidadVentaDesdePorPeso, type UnidadVenta } from "../../modules/sales/linea_peso.js";
 import {
   crearAlmacenCodigos,
   crearAlmacenDeviceSeq,
@@ -274,6 +275,7 @@ export interface LoteSync {
     prices: Record<string, number>;
     codes: Record<string, string>;
     por_peso: Record<string, boolean>;
+    unidad_venta: Record<string, UnidadVenta>;
     config?: ConfigCatalogoLocal;
     recomendacion?: RecomendacionCatalogoLocal;
   };
@@ -320,26 +322,44 @@ async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
     stockActual: products.stockActual,
     precioCentavos: products.precioCentavos,
     porPeso: products.porPeso,
+    unidadVenta: products.unidadVenta,
   };
-  let filas: Array<{ sku: string; stockActual: number; precioCentavos: bigint; porPeso: boolean }>;
+  let filas: Array<{ sku: string; stockActual: number; precioCentavos: bigint; porPeso: boolean; unidadVenta: UnidadVenta }>;
   try {
     filas = wProd
       ? await db.select(columnas).from(products).where(wProd)
       : await db.select(columnas).from(products);
   } catch (e) {
     if (!esColumnaPorPesoFaltante(e)) throw e;
-    const columnasSinFlag = { sku: products.sku, stockActual: products.stockActual, precioCentavos: products.precioCentavos };
-    filas = wProd
-      ? await db.select(columnasSinFlag).from(products).where(wProd).then((fs) => fs.map((f) => ({ ...f, porPeso: false })))
-      : await db.select(columnasSinFlag).from(products).then((fs) => fs.map((f) => ({ ...f, porPeso: false })));
+    try {
+      const columnasSoloPorPeso = {
+        sku: products.sku,
+        stockActual: products.stockActual,
+        precioCentavos: products.precioCentavos,
+        porPeso: products.porPeso,
+      };
+      const parciales = wProd
+        ? await db.select(columnasSoloPorPeso).from(products).where(wProd)
+        : await db.select(columnasSoloPorPeso).from(products);
+      filas = parciales.map((f) => ({ ...f, unidadVenta: unidadVentaDesdePorPeso(f.porPeso) }));
+    } catch (e2) {
+      if (!esColumnaPorPesoFaltante(e2)) throw e2;
+      const columnasSinFlag = { sku: products.sku, stockActual: products.stockActual, precioCentavos: products.precioCentavos };
+      filas = wProd
+        ? await db.select(columnasSinFlag).from(products).where(wProd).then((fs) => fs.map((f) => ({ ...f, porPeso: false, unidadVenta: "unidad" as const })))
+        : await db.select(columnasSinFlag).from(products).then((fs) => fs.map((f) => ({ ...f, porPeso: false, unidadVenta: "unidad" as const })));
+    }
   }
   const stock: Record<string, number> = {};
   const prices: Record<string, number> = {};
   const porPeso: Record<string, boolean> = {};
+  const unidadVenta: Record<string, UnidadVenta> = {};
   for (const f of filas) {
     stock[f.sku] = f.stockActual;
     prices[f.sku] = Number(f.precioCentavos);
-    porPeso[f.sku] = f.porPeso;
+    const unidad = f.unidadVenta ?? unidadVentaDesdePorPeso(f.porPeso);
+    porPeso[f.sku] = unidad === "kg";
+    unidadVenta[f.sku] = unidad;
   }
   const wCod = dondeTenant(productCodes.tenantId);
   const filasCodigos = wCod
@@ -356,7 +376,7 @@ async function catalogoDesdeDb(db: TenantDb): Promise<LoteSync["catalogo"]> {
     filaSettings = undefined;
   }
   const config = configCatalogoDesdeSettings(filaSettings);
-  return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso, config };
+  return { stock, prices, codes: mapaCodigos(filasCodigos.map((f) => [f.codigo, f.sku] as const), stock, prices), por_peso: porPeso, unidad_venta: unidadVenta, config };
 }
 
 // Catálogo del delta en memoria: solo para single sin base y fallback single.
@@ -368,9 +388,12 @@ function catalogoMemoria(
   const stockMap = Object.fromEntries(stock.comoMapaSoloLectura().entries());
   const prices = Object.fromEntries(precios.comoMapaSoloLectura().entries());
   const porPeso: Record<string, boolean> = {};
+  const unidadVenta: Record<string, UnidadVenta> = {};
   for (const [sku, ficha] of productos.comoMapaSoloLectura()) {
     if (!Object.hasOwn(stockMap, sku) && !Object.hasOwn(prices, sku)) continue;
-    porPeso[sku] = ficha.porPeso ?? false;
+    const unidad = ficha.unidadVenta ?? unidadVentaDesdePorPeso(ficha.porPeso);
+    porPeso[sku] = unidad === "kg";
+    unidadVenta[sku] = unidad;
   }
   const almacenSettings = crearAlmacenPriceSettings();
   const memSettings = almacenSettings.obtener(tenantIdAlSellar() ?? "default");
@@ -380,6 +403,7 @@ function catalogoMemoria(
     prices,
     codes: mapaCodigos(crearAlmacenCodigos().comoMapaSoloLectura(), stockMap, prices),
     por_peso: porPeso,
+    unidad_venta: unidadVenta,
     config,
   };
 }

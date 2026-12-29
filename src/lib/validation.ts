@@ -24,6 +24,7 @@ export const salesLineSchema = z
     qty: z.number().int().min(1).max(MAX_GRAMOS),
     precio_centavos: z.number().int().min(0).max(999_999_999),
     por_peso: z.boolean().default(false),
+    unidad_venta: z.enum(["unidad", "kg", "docena"]).optional(),
     alta: z
       .object({
         nombre: z.string().trim().min(1).max(120),
@@ -31,6 +32,7 @@ export const salesLineSchema = z
         sector: z.string().trim().min(1).max(64).optional(),
         controla_vencimiento: z.boolean().optional(),
         por_peso: z.boolean().optional(),
+        unidad_venta: z.enum(["unidad", "kg", "docena"]).optional(),
         modo_precio: z.enum(["markup_fijo", "manual"]).optional(),
         costo_centavos: z.number().int().min(0).max(999_999_999).optional(),
         markup_bp: z.number().int().min(1).max(100_000).optional(),
@@ -38,7 +40,18 @@ export const salesLineSchema = z
       .optional(),
   })
   .superRefine((linea, ctx) => {
-    if (linea.por_peso !== true && linea.qty > MAX_UNIDADES) {
+    if (linea.por_peso === true && linea.unidad_venta !== undefined && linea.unidad_venta !== "kg") {
+      ctx.addIssue({ code: "custom", path: ["unidad_venta"], message: "unidad_venta y por_peso son contradictorios." });
+    }
+    if (
+      linea.alta?.unidad_venta !== undefined &&
+      linea.alta?.por_peso !== undefined &&
+      (linea.alta.unidad_venta === "kg") !== linea.alta.por_peso
+    ) {
+      ctx.addIssue({ code: "custom", path: ["alta", "unidad_venta"], message: "unidad_venta y por_peso son contradictorios." });
+    }
+    const esKg = linea.unidad_venta !== undefined ? linea.unidad_venta === "kg" : linea.por_peso === true;
+    if (!esKg && linea.qty > MAX_UNIDADES) {
       ctx.addIssue({ code: "custom", path: ["qty"], message: `Poné un entero entre 1 y ${MAX_UNIDADES}.` });
     }
   });

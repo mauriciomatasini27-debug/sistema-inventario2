@@ -11,6 +11,11 @@ import { listarTodasLasLineasTicket } from "../ticket-memoria.js";
 import { normalizarSector } from "../../modules/inventario/sectores.js";
 import { nombresUbicacionesRubro } from "../../modules/onboarding/ubicaciones-rubro.js";
 import {
+  porPesoDesdeUnidadVenta,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "../../modules/sales/linea_peso.js";
+import {
   borrarMetaCodigoMemoria,
   crearAlmacenCodigos,
   guardarMetaCodigoMemoria,
@@ -109,6 +114,7 @@ const COLUMNAS_FICHA_PRODUCTO = {
   minStock: products.minStock,
   reorderQty: products.reorderQty,
   porPeso: products.porPeso,
+  unidadVenta: products.unidadVenta,
   controlaVencimiento: products.controlaVencimiento,
   archivado: products.archivado,
 };
@@ -122,14 +128,17 @@ function fichaCompletaDeFila(f: {
   minStock: number | null;
   reorderQty: number | null;
   porPeso: boolean;
+  unidadVenta: UnidadVenta;
   controlaVencimiento: boolean;
   archivado: boolean;
 }): FichaProducto {
+  const unidad = f.unidadVenta ?? unidadVentaDesdePorPeso(f.porPeso);
   return {
     sku: f.sku,
     nombre: f.nombre,
     precioCentavos: Number(f.precioCentavos),
-    porPeso: f.porPeso,
+    porPeso: porPesoDesdeUnidadVenta(unidad),
+    unidadVenta: unidad,
     sector: normalizarSector(f.sector),
     locationId: f.locationId,
     archivado: f.archivado,
@@ -151,8 +160,20 @@ async function productoTieneVentas(db: TenantDb | null, sku: string): Promise<bo
   return filas.length > 0;
 }
 
+function unidadEfectivaDeParche(base: FichaProducto, parche: ParcheProducto): UnidadVenta {
+  const unidadBase = base.unidadVenta ?? unidadVentaDesdePorPeso(base.porPeso);
+  if (parche.unidadVenta !== undefined) return parche.unidadVenta;
+  if (parche.porPeso !== undefined) {
+    if (parche.porPeso) return "kg";
+    return unidadBase === "kg" ? "unidad" : unidadBase;
+  }
+  return unidadBase;
+}
+
 async function flagPorPesoCambiaConVentas(base: FichaProducto, parche: ParcheProducto, db: TenantDb | null, sku: string): Promise<boolean> {
-  if (parche.porPeso === undefined || parche.porPeso === (base.porPeso ?? false)) return false;
+  if (parche.porPeso === undefined && parche.unidadVenta === undefined) return false;
+  const unidadBase = base.unidadVenta ?? unidadVentaDesdePorPeso(base.porPeso);
+  if (unidadEfectivaDeParche(base, parche) === unidadBase) return false;
   return productoTieneVentas(db, sku);
 }
 
@@ -398,6 +419,7 @@ export interface AltaProductoInput {
   readonly nombre: string;
   readonly precioCentavos: number;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
   readonly sector: string;
   readonly codigo?: string | undefined;
   readonly controlaVencimiento: boolean;
@@ -510,11 +532,13 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
   }
   const umbralMal = validarUmbrales(input.minStock, input.reorderQty);
   if (umbralMal) return { ok: false, codigo: "UMBRAL_INVALIDO", error: umbralMal };
+  const unidadVenta = input.unidadVenta ?? unidadVentaDesdePorPeso(input.porPeso);
   const ficha: FichaProducto = {
     sku,
     nombre: input.nombre,
     precioCentavos: input.precioCentavos,
-    porPeso: input.porPeso ?? false,
+    porPeso: porPesoDesdeUnidadVenta(unidadVenta),
+    unidadVenta,
     sector: normalizarSector(input.sector),
     locationId: input.locationId ?? null,
     archivado: false,
@@ -573,6 +597,7 @@ export async function altaProducto(input: AltaProductoInput): Promise<AltaProduc
           minStock: ficha.minStock,
           reorderQty: ficha.reorderQty,
           porPeso: ficha.porPeso ?? false,
+          unidadVenta,
           controlaVencimiento: ficha.controlaVencimiento ?? false,
           archivado: false,
         }),
@@ -784,6 +809,7 @@ export interface ParcheProducto {
   readonly nombre?: string | undefined;
   readonly precioCentavos?: number | undefined;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
   readonly sector?: string | undefined;
   readonly locationId?: string | null | undefined;
   readonly archivado?: boolean | undefined;
@@ -877,7 +903,12 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
           ...(parche.minStock !== undefined || parche.reorderQty !== undefined
             ? { minStock: next.minStock, reorderQty: next.reorderQty }
             : {}),
-          ...(parche.porPeso !== undefined ? { porPeso: next.porPeso ?? false } : {}),
+          ...(parche.porPeso !== undefined || parche.unidadVenta !== undefined
+            ? {
+                porPeso: next.porPeso ?? false,
+                unidadVenta: next.unidadVenta ?? unidadVentaDesdePorPeso(next.porPeso),
+              }
+            : {}),
           ...(parche.archivado !== undefined ? { archivado: next.archivado } : {}),
         })
         .where(wSku ?? eq(products.sku, sku));
@@ -925,11 +956,13 @@ export async function actualizarProducto(sku: string, parche: ParcheProducto): P
 }
 
 function calcularFichaParcheada(p: FichaProducto, parche: ParcheProducto): FichaProducto {
+  const tocaUnidad = parche.unidadVenta !== undefined || parche.porPeso !== undefined;
+  const unidadNueva = tocaUnidad ? unidadEfectivaDeParche(p, parche) : undefined;
   return {
     ...p,
     ...(parche.nombre ? { nombre: parche.nombre } : {}),
     ...(parche.precioCentavos !== undefined ? { precioCentavos: parche.precioCentavos } : {}),
-    ...(parche.porPeso !== undefined ? { porPeso: parche.porPeso } : {}),
+    ...(unidadNueva !== undefined ? { porPeso: porPesoDesdeUnidadVenta(unidadNueva), unidadVenta: unidadNueva } : {}),
     ...(parche.sector !== undefined ? { sector: normalizarSector(parche.sector) } : {}),
     ...(parche.locationId !== undefined ? { locationId: parche.locationId } : {}),
     ...(parche.archivado !== undefined ? { archivado: parche.archivado } : {}),

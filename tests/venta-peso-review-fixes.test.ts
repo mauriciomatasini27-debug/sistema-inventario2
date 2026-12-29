@@ -86,7 +86,7 @@ describe("fixes code review venta por peso", () => {
     expect(store.movements.at(-1)?.monto_centavos).toBe("3000");
   });
 
-  it("una venta a cuenta por peso se rechaza con 422 y mensaje de dominio", async () => {
+  it("una venta a cuenta ya no depende del por_peso del body y delega la unidad al catálogo", async () => {
     const r = (await postCuenta(
       ctx("http://x/api/credit/sales-on-account", {
         method: "POST",
@@ -99,10 +99,9 @@ describe("fixes code review venta por peso", () => {
         },
       }),
     )) as Response;
-    expect(r.status).toBe(422);
-    const j = (await r.json()) as { error: string; codigo: string };
-    expect(j.error).toMatch(/por peso/i);
-    expect(j.codigo).toBe("VENTA_A_CUENTA_POR_PESO_NO_DISPONIBLE");
+    expect(r.status).toBe(404);
+    const j = (await r.json()) as { error: string };
+    expect(j.error).toBe("CLIENTE_DESCONOCIDO");
   });
 
   it("1000 kg es válido y cualquier peso mayor se rechaza", () => {

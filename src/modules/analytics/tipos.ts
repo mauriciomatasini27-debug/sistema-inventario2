@@ -1,6 +1,7 @@
 // Núcleo puro analytics RT1-RT11 (tipos). Sin IO, sin Drizzle, sin store.
 // Una DB por comercio (PRD 6.1 / ADR-0003): las tablas NO llevan tenant_id.
 // Dinero siempre bigint centavos. Conteo de unidades en number int.
+import type { UnidadVenta } from "../sales/linea_peso.js";
 declare const SkuBrand: unique symbol;
 export type SkuRot = string & { readonly [SkuBrand]: "SkuRot" };
 
@@ -41,6 +42,8 @@ export interface FotoCatalogo {
   readonly precioCentavos: bigint;
   readonly excluidoDormidos: boolean;
   readonly stockActual: number;
+  readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
   // RT1.6: fecha de alta (YYYY-MM-DD). Sin ella el D efectivo es la ventana.
   readonly altaDia?: string | undefined;
   // RT1.5: los archivados no salen en "menos vendidos".

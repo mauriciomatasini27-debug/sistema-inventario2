@@ -7,11 +7,18 @@ export const PREFIJO_CLAVE_CATALOGO = "offline:catalogo:";
 export const VERSION_CATALOGO = 3 as const;
 export const MAX_EDAD_CATALOGO_MS = 15 * 60_000;
 export const URL_CATALOGO = "/api/sync/pull?cursor=0&limite=1";
+import {
+  esUnidadVenta,
+  porPesoDesdeUnidadVenta,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "../modules/sales/linea_peso.js";
 
 export interface ProductoCatalogoLocal {
   stock: number;
   precioCentavos: number;
   porPeso?: boolean | undefined;
+  unidadVenta?: UnidadVenta | undefined;
 }
 
 export interface ConfigCatalogoLocal {
@@ -132,6 +139,19 @@ function porPesoDesdePull(catalogo: Record<string, unknown>): Record<string, boo
   return porPeso;
 }
 
+function unidadVentaDesdePull(catalogo: Record<string, unknown>): Record<string, UnidadVenta> | null {
+  if (!Object.hasOwn(catalogo, "unidad_venta")) return {};
+  const crudo = catalogo["unidad_venta"];
+  if (!esRecord(crudo)) return null;
+  const unidades: Record<string, UnidadVenta> = {};
+  for (const [sku, valor] of Object.entries(crudo)) {
+    if (sku.trim() === "" || CLAVES_PELIGROSAS.has(sku)) continue;
+    if (!esUnidadVenta(valor)) continue;
+    unidades[sku] = valor;
+  }
+  return unidades;
+}
+
 function productosDesdeCatalogo(catalogo: unknown): Record<string, ProductoCatalogoLocal> | null {
   if (!esRecord(catalogo)) return null;
   const stock = catalogo["stock"];
@@ -139,6 +159,8 @@ function productosDesdeCatalogo(catalogo: unknown): Record<string, ProductoCatal
   if (!esRecord(stock) || !esRecord(prices)) return null;
   const porPeso = porPesoDesdePull(catalogo);
   if (!porPeso) return null;
+  const unidades = unidadVentaDesdePull(catalogo);
+  if (!unidades) return null;
 
   const productos: Record<string, ProductoCatalogoLocal> = {};
   for (const [sku, valorStock] of Object.entries(stock)) {
@@ -147,10 +169,11 @@ function productosDesdeCatalogo(catalogo: unknown): Record<string, ProductoCatal
     const precio = prices[sku];
     if (!esEnteroNoNegativo(precio)) continue;
     const flag = porPeso[sku];
+    const unidad = unidades[sku];
     productos[sku] = {
       stock: valorStock,
       precioCentavos: precio,
-      ...(typeof flag === "boolean" ? { porPeso: flag } : {}),
+      ...(unidad !== undefined ? { porPeso: porPesoDesdeUnidadVenta(unidad), unidadVenta: unidad } : typeof flag === "boolean" ? { porPeso: flag, unidadVenta: unidadVentaDesdePorPeso(flag) } : {}),
     };
   }
   return productos;
@@ -263,10 +286,12 @@ function snapshotDesdeValor(valor: unknown): SnapshotCatalogoLocal | null {
     const precio = producto["precioCentavos"];
     if (!esEnteroNoNegativo(stock) || !esEnteroNoNegativo(precio)) return null;
     const porPeso = producto["porPeso"];
+    const unidad = producto["unidadVenta"];
     productos[sku] = {
       stock,
       precioCentavos: precio,
       ...(typeof porPeso === "boolean" ? { porPeso } : {}),
+      ...(esUnidadVenta(unidad) ? { unidadVenta: unidad } : {}),
     };
   }
   const crudosCodigos = valor["codigos"];
@@ -362,6 +387,7 @@ export function agregarProvisorio(
   sku: string,
   precioCentavos: number,
   porPeso?: boolean,
+  unidadVenta?: UnidadVenta,
 ): SnapshotCatalogoLocal {
   const clave = claveCatalogo(tenantId);
   if (!clave) return snapshotVacio();
@@ -374,12 +400,19 @@ export function agregarProvisorio(
   if (!esEnteroNoNegativo(precioCentavos)) return previo;
 
   // P1-58: el alta no inventa un EAN. El mapa queda como estaba.
+  const unidadEfectiva = unidadVenta ?? (porPeso === true ? "kg" : undefined);
+  const porPesoEfectivo = unidadEfectiva !== undefined ? porPesoDesdeUnidadVenta(unidadEfectiva) : porPeso === true;
   const snapshot: SnapshotCatalogoLocal = {
     version: VERSION_CATALOGO,
     descargadoEl: previo.descargadoEl,
     productos: {
       ...previo.productos,
-      [skuLimpio]: { stock: 0, precioCentavos, ...(porPeso === true ? { porPeso: true } : {}) },
+      [skuLimpio]: {
+        stock: 0,
+        precioCentavos,
+        ...(porPesoEfectivo ? { porPeso: true } : {}),
+        ...(unidadEfectiva !== undefined ? { unidadVenta: unidadEfectiva } : {}),
+      },
     },
     codigos: { ...previo.codigos },
     ...(previo.config ? { config: previo.config } : {}),
@@ -457,11 +490,17 @@ export function actualizarPrecioCatalogoLocal(
   return snapshot;
 }
 
-export function esPorPesoLocal(snapshot: SnapshotCatalogoLocal | null, sku: string): boolean {
-  if (!snapshot) return false;
+export function unidadVentaLocal(snapshot: SnapshotCatalogoLocal | null, sku: string): UnidadVenta {
+  if (!snapshot) return "unidad";
   const claveReal = claveProductoLocal(snapshot.productos, sku);
-  if (!claveReal) return false;
-  return snapshot.productos[claveReal]?.porPeso === true;
+  if (!claveReal) return "unidad";
+  const p = snapshot.productos[claveReal];
+  if (!p) return "unidad";
+  return p.unidadVenta ?? unidadVentaDesdePorPeso(p.porPeso);
+}
+
+export function esPorPesoLocal(snapshot: SnapshotCatalogoLocal | null, sku: string): boolean {
+  return unidadVentaLocal(snapshot, sku) === "kg";
 }
 
 export function precioLocal(snapshot: SnapshotCatalogoLocal | null, sku: string): number | null {

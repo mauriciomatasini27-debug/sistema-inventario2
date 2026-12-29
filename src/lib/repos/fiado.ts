@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, or, sql } from "drizzle-orm";
 import { customerMovements, customers } from "../../db/schema-credito.js";
 import { insertarMovimientosCaja } from "./movimientos-caja.js";
 import {
@@ -40,6 +40,11 @@ import { registrarIngresoCobro } from "./caja.js";
 import { costosVigentesMemoria, costosVigentesPorSku } from "./lotes.js";
 import { escribirPreciosAltaEnTx } from "./precios.js";
 import type { LineaVentaInput } from "../../modules/sales/registro_venta.js";
+import {
+  porPesoDesdeUnidadVenta,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "../../modules/sales/linea_peso.js";
 
 // PERS2-S17 (ADR-0058): fiado (venta a cuenta, cobros, saldo por cliente).
 
@@ -99,13 +104,18 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
   if (creditoVistos.contiene(input.key)) {
     return { ok: false, codigo: "idempotency-key repetida", status: 409, error: "idempotency-key repetida" };
   }
-  const total = input.lineas.reduce((acc, l) => acc + BigInt(l.qty) * BigInt(l.precioCentavos), 0n);
-  const lineasNucleo = input.lineas.map((l) => ({ sku: l.sku as Sku, cantidad: l.qty, precioCentavos: BigInt(l.precioCentavos) }));
 
   // P10-16 GP4: costo unitario vigente por SKU para congelarlo en la línea.
   const costos = costosVigentesMemoria();
 
-  const espejoMemoria = (efecto: EfectoFiado, ticket: string | null, siguiente: number | null, saleId: string) => {
+  const espejoMemoria = (
+    efecto: EfectoFiado,
+    ticket: string | null,
+    siguiente: number | null,
+    saleId: string,
+    unidades: ReadonlyMap<string, UnidadVenta>,
+  ) => {
+    const total = efecto.ticket.totalCentavos;
     // Sin tabla propia: vistos y movimientos en memoria (durable via UNIQUE).
     creditoVistos.guardar(input.key, { customer_id: input.customerId });
     movsCredito.agregar({ customer_id: input.customerId, debe: total.toString(), haber: "0", key: input.key, fecha_ms: Date.now() });
@@ -127,6 +137,7 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
         qty: l.qty,
         precio_centavos: String(l.precioCentavos),
         costo_centavos: costo.toString(),
+        unidad_venta: unidades.get(l.sku) ?? "unidad",
       });
     }
     for (const d of efecto.lineasConDescuento) {
@@ -230,6 +241,7 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
         for (const l of input.lineas) {
           if (!l.alta) continue;
           const sector = l.alta.sector?.trim() || "general";
+          const unidadAlta = l.alta.unidad_venta ?? unidadVentaDesdePorPeso(l.alta.por_peso);
           const ins = await tx
             .insert(products)
             .values({
@@ -239,7 +251,8 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
               stockActual: 0,
               sector,
               controlaVencimiento: l.alta.controla_vencimiento ?? false,
-              porPeso: l.alta.por_peso ?? false,
+              porPeso: porPesoDesdeUnidadVenta(unidadAlta),
+              unidadVenta: unidadAlta,
               origen: "alta_al_vender",
               tenantId,
             })
@@ -280,6 +293,32 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
         offline: false,
         ahora,
       }, async (lotes) => {
+        const skusLinea = [...new Set(input.lineas.map((l) => l.sku))];
+        const uuidsLinea = skusLinea.filter(esUuid);
+        const filtroProds = uuidsLinea.length > 0
+          ? or(inArray(products.sku, skusLinea), inArray(products.id, uuidsLinea))
+          : inArray(products.sku, skusLinea);
+        const prods = await tx
+          .select({ id: products.id, sku: products.sku, porPeso: products.porPeso, unidadVenta: products.unidadVenta })
+          .from(products)
+          .where(dondeTenant(products.tenantId, filtroProds));
+        const idPorSku = new Map(prods.map((p) => [p.sku, p.id] as const));
+        const unidadPorClave = new Map<string, UnidadVenta>();
+        for (const p of prods) {
+          const u = p.unidadVenta ?? unidadVentaDesdePorPeso(p.porPeso);
+          unidadPorClave.set(p.sku, u);
+          unidadPorClave.set(p.id, u);
+        }
+        const lineasNucleo = input.lineas.map((l) => {
+          const unidad = unidadPorClave.get(l.sku) ?? "unidad";
+          return {
+            sku: l.sku as Sku,
+            cantidad: l.qty,
+            precioCentavos: BigInt(l.precioCentavos),
+            porPeso: porPesoDesdeUnidadVenta(unidad),
+            unidadVenta: unidad,
+          };
+        });
         const r = venta_a_cuenta({
           idempotencyKey: input.key,
           lineas: lineasNucleo,
@@ -331,11 +370,7 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
         const ticket = r.efecto.ticket.kind === "online" ? r.efecto.ticket.definitivo : null;
         const n = ticket ? ultimo + 1 : ultimo;
         const saleId = crypto.randomUUID();
-        const prods = await tx
-          .select({ id: products.id, sku: products.sku })
-          .from(products)
-          .where(dondeTenant(products.tenantId));
-        const idPorSku = new Map(prods.map((p) => [p.sku, p.id] as const));
+        const total = r.efecto.ticket.totalCentavos;
         await tx.insert(customerMovements).values(
           filaConTenant({
             customerId: input.customerId,
@@ -367,10 +402,17 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
         );
         // P10-16 GP4: costo congelado por SKU, calculado antes de la tx.
         const lineasDb = input.lineas.flatMap((l) => {
-          const productId = idPorSku.get(l.sku);
+          const productId = esUuid(l.sku) ? l.sku : idPorSku.get(l.sku);
           if (!productId) return [];
           const costo = costosDb.get(l.sku) ?? 0n;
-          return [{ saleId, productId, qty: l.qty, precioCentavos: BigInt(l.precioCentavos), costoCentavos: costo }];
+          return [{
+            saleId,
+            productId,
+            qty: l.qty,
+            precioCentavos: BigInt(l.precioCentavos),
+            costoCentavos: costo,
+            unidadVenta: unidadPorClave.get(l.sku) ?? "unidad",
+          }];
         });
         if (lineasDb.length > 0) await tx.insert(ticketLines).values(lineasDb.map((fila) => filaConTenant(fila)));
         // P10-16: snapshot por línea en ticket_discounts, misma tx que la venta.
@@ -393,18 +435,18 @@ export async function ventaACuenta(input: VentaACuentaInput): Promise<VentaACuen
             // P1-60: fiado no deja la venta en sobreventa; siempre baja lo tomado.
             bajarCantidades: true,
           },
-          valor: { estado: "ok" as const, ticket, n, saleId, efecto: r.efecto },
+          valor: { estado: "ok" as const, ticket, n, saleId, efecto: r.efecto, unidadPorClave },
         };
       });
     });
     if (salida.estado === "repetida") {
       return { ok: false, codigo: "idempotency-key repetida", status: 409, error: "idempotency-key repetida" };
     }
-    espejoMemoria(salida.efecto, salida.ticket, salida.n + 1, salida.saleId);
+    espejoMemoria(salida.efecto, salida.ticket, salida.n + 1, salida.saleId, salida.unidadPorClave);
     return {
       ok: true,
       ticketDefinitivo: salida.ticket,
-      totalCentavos: total.toString(),
+      totalCentavos: salida.efecto.ticket.totalCentavos.toString(),
       fuente: "db",
       superaMora: salida.efecto.superaMora,
       superaTope: salida.efecto.superaTope,

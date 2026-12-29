@@ -10,6 +10,7 @@ import type {
   SkuRot,
 } from "./tipos.js";
 import { diaUTC, sumarDiasAR, type FechaAR } from "../../lib/fecha-ar.js";
+import { subtotalPorUnidad, unidadVentaDesdePorPeso } from "../sales/linea_peso.js";
 
 function diaStr(d: Date): string {
   return diaUTC(d);
@@ -257,7 +258,11 @@ function filaSku(args: {
     coberturaDias,
     vecesRepuesto: pedidos.size + diasCarga.size,
     costoCentavos: args.foto.costoCentavos,
-    valorizadoCentavos: BigInt(stockFinal) * args.foto.costoCentavos,
+    valorizadoCentavos: subtotalPorUnidad(
+      stockFinal,
+      args.foto.costoCentavos,
+      args.foto.unidadVenta ?? unidadVentaDesdePorPeso(args.foto.porPeso),
+    ),
     ingresosCentavos: ingresos,
     gananciaCentavos: ganancia,
     margenBp,
