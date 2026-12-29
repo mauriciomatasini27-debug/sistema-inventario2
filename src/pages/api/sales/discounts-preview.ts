@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { discountPreviewSchema } from "../../../lib/validation.js";
 import { aplicar_descuentos } from "../../../modules/sales/descuentos.js";
+import { porPesoDesdeUnidadVenta, unidadVentaDesdePorPeso } from "../../../modules/sales/linea_peso.js";
 
 export const prerender = false;
 
@@ -15,12 +16,16 @@ export const POST: APIRoute = async ({ request }) => {
   if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 422 });
   const b = parsed.data;
   const r = aplicar_descuentos({
-    lineas: b.lineas.map((l) => ({
-      sku: l.product_id,
-      cantidad: l.qty,
-      precioCentavos: BigInt(l.precio_centavos),
-      porPeso: l.por_peso,
-    })),
+    lineas: b.lineas.map((l) => {
+      const unidad = l.unidad_venta ?? unidadVentaDesdePorPeso(l.por_peso);
+      return {
+        sku: l.product_id,
+        cantidad: l.qty,
+        precioCentavos: BigInt(l.precio_centavos),
+        porPeso: porPesoDesdeUnidadVenta(unidad),
+        unidadVenta: unidad,
+      };
+    }),
     ...(b.descuentos_linea !== undefined
       ? {
           descuentosLinea: b.descuentos_linea.map((d) =>

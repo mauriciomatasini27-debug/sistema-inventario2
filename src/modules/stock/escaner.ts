@@ -2,6 +2,8 @@
 // La resolución es pura para poder probar otro tenant sin abrir la cámara.
 
 import { resolverCodigo, type Sku } from "../inventario/inventario.js";
+import { parsearCodigoBalanza, type EtiquetaBalanza } from "./balanza.js";
+import { esUnidadVenta, porPesoDesdeUnidadVenta, type UnidadVenta } from "../sales/linea_peso.js";
 
 export type DecodificadorCamara = "barcode-detector" | "zxing-wasm";
 
@@ -30,6 +32,8 @@ export type ResolucionEscaneo =
       readonly precioCentavos?: number;
       readonly nombre?: string;
       readonly porPeso?: boolean;
+      readonly unidadVenta?: UnidadVenta | undefined;
+      readonly balanza?: EtiquetaBalanza | undefined;
     }
   | { readonly estado: "desconocido"; readonly sugerenciaMaestro?: SugerenciaMaestro }
   | { readonly estado: "vacio" };
@@ -138,6 +142,7 @@ type ProductoResueltoHttp = {
   precioCentavos?: number;
   nombre?: string;
   porPeso?: boolean;
+  unidadVenta?: UnidadVenta | undefined;
 };
 
 function productosDe(body: unknown): ProductoResueltoHttp[] {
@@ -156,11 +161,15 @@ function productosDe(body: unknown): ProductoResueltoHttp[] {
     const nombre = typeof obj.nombre === "string" && obj.nombre.trim() !== "" ? obj.nombre.trim() : undefined;
     const porPesoRaw = typeof obj.porPeso === "boolean" ? obj.porPeso : obj.por_peso;
     const porPeso = typeof porPesoRaw === "boolean" ? porPesoRaw : undefined;
+    const unidadRaw = obj.unidadVenta ?? obj.unidad_venta;
+    const unidadVenta = esUnidadVenta(unidadRaw) ? unidadRaw : undefined;
+    const porPesoFinal = unidadVenta !== undefined ? porPesoDesdeUnidadVenta(unidadVenta) : porPeso;
     out.push({
       sku,
       ...(precioCentavos !== undefined ? { precioCentavos } : {}),
       ...(nombre !== undefined ? { nombre } : {}),
-      ...(porPeso !== undefined ? { porPeso } : {}),
+      ...(porPesoFinal !== undefined ? { porPeso: porPesoFinal } : {}),
+      ...(unidadVenta !== undefined ? { unidadVenta } : {}),
     });
   }
   return out;
@@ -180,6 +189,7 @@ function enriquecerEncontrado(
     ...(ficha.precioCentavos !== undefined ? { precioCentavos: ficha.precioCentavos } : {}),
     ...(ficha.nombre !== undefined ? { nombre: ficha.nombre } : {}),
     ...(ficha.porPeso !== undefined ? { porPeso: ficha.porPeso } : {}),
+    ...(ficha.unidadVenta !== undefined ? { unidadVenta: ficha.unidadVenta } : {}),
   };
 }
 
@@ -215,12 +225,60 @@ export async function resolverLectura(args: {
 }): Promise<ResolucionEscaneo> {
   // P1-58: el EAN del snapshot se resuelve antes del fetch. Sin esa entrada
   // el lector sigue pidiendo GET /api/products?codigo=.
+  const codigosLocalesLista = codigosDesdeCatalogoLocal(args.skusLocales, args.tenantId, args.codigosLocales);
   const local = resolverEscaneo(
-    codigosDesdeCatalogoLocal(args.skusLocales, args.tenantId, args.codigosLocales),
+    codigosLocalesLista,
     args.tenantId,
     args.raw,
   );
   if (local.estado !== "desconocido") return local;
+  const etiquetaBalanza = parsearCodigoBalanza(args.raw);
+  if (etiquetaBalanza) {
+    try {
+      const respExacto = await args.fetch("/api/products?codigo=" + encodeURIComponent(args.raw));
+      if (respExacto.ok) {
+        const listaExacto = productosDe(await respExacto.json());
+        const resueltoExacto = resolverEscaneo(
+          codigosDesdeRespuesta(listaExacto, args.tenantId, args.raw),
+          args.tenantId,
+          args.raw,
+        );
+        if (resueltoExacto.estado === "encontrado") {
+          return enriquecerEncontrado(resueltoExacto, listaExacto);
+        }
+      }
+    } catch {
+      void 0;
+    }
+    const candidatosPlu = etiquetaBalanza.pluNormalizado !== etiquetaBalanza.plu
+      ? [etiquetaBalanza.plu, etiquetaBalanza.pluNormalizado]
+      : [etiquetaBalanza.plu];
+    for (const plu of candidatosPlu) {
+      const localPlu = resolverEscaneo(codigosLocalesLista, args.tenantId, plu);
+      if (localPlu.estado === "encontrado") {
+        return { ...localPlu, balanza: etiquetaBalanza };
+      }
+    }
+    try {
+      for (const plu of candidatosPlu) {
+        const respPlu = await args.fetch("/api/products?codigo=" + encodeURIComponent(plu));
+        if (!respPlu.ok) continue;
+        const listaPlu = productosDe(await respPlu.json());
+        const resueltoPlu = resolverEscaneo(
+          codigosDesdeRespuesta(listaPlu, args.tenantId, plu),
+          args.tenantId,
+          plu,
+        );
+        if (resueltoPlu.estado === "encontrado") {
+          const enriquecido = enriquecerEncontrado(resueltoPlu, listaPlu);
+          if (enriquecido.estado === "encontrado") return { ...enriquecido, balanza: etiquetaBalanza };
+        }
+      }
+    } catch {
+      return { estado: "desconocido" };
+    }
+    return { estado: "desconocido" };
+  }
   try {
     let sugerenciaMaestro: SugerenciaMaestro | undefined;
     const porCodigo = await args.fetch("/api/products?codigo=" + encodeURIComponent(args.raw.trim()));

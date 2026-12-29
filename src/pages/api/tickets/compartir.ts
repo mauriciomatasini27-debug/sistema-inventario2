@@ -7,6 +7,7 @@ import {
   decidir_envio_central,
 } from "../../../modules/sales/ticket_share.js";
 import { buscarVentaPorId } from "../../../modules/sales/buscar_venta.js";
+import { esUnidadVenta } from "../../../modules/sales/linea_peso.js";
 
 export const prerender = false;
 
@@ -32,12 +33,20 @@ export const POST: APIRoute = async ({ request }) => {
       cantidad?: number;
       precioCentavos?: string | number;
       porPeso?: boolean;
+      unidadVenta?: string;
+      unidad_venta?: string;
     }>;
   };
   if (!b.sale_id) return Response.json({ error: "falta sale_id" }, { status: 422 });
   // pre-cutover. Los envíos centrales los guarda el repo de tickets.
   const vendido = await buscarVentaPorId(b.sale_id);
   if (!vendido) return Response.json({ error: "venta inexistente" }, { status: 404 });
+  for (const l of b.lineas ?? []) {
+    const rawUnidad = l.unidadVenta ?? l.unidad_venta;
+    if (rawUnidad !== undefined && (!esUnidadVenta(rawUnidad) || (l.porPeso === true && rawUnidad !== "kg"))) {
+      return Response.json({ error: "unidadVenta invalida" }, { status: 422 });
+    }
+  }
 
   const resumen = construir_resumen_ticket({
     definitivo: vendido.ticket_definitivo,
@@ -47,11 +56,13 @@ export const POST: APIRoute = async ({ request }) => {
     comercio: b.comercio ?? "Comercio",
     lineas: (b.lineas ?? []).flatMap((l) => {
       if (!l.sku || !Number.isInteger(l.cantidad) || l.precioCentavos == null) return [];
+      const rawUnidad = l.unidadVenta ?? l.unidad_venta;
       return [{
         sku: l.sku,
         cantidad: l.cantidad as number,
         precioCentavos: BigInt(l.precioCentavos as string),
         ...(l.porPeso === true ? { porPeso: true } : {}),
+        ...(esUnidadVenta(rawUnidad) ? { unidadVenta: rawUnidad } : {}),
       }];
     }),
   });

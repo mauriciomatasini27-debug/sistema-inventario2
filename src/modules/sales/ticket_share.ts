@@ -6,7 +6,7 @@
 // P10-96 [tenant]: el resumen lleva solo datos del comprobante porque la Ley 25.326 prohíbe PII adicional en el cuerpo.
 
 import { formatearPesos } from "../../lib/pesos.js";
-import { descripcionLineaPeso } from "./linea_peso.js";
+import { descripcionLineaDocena, descripcionLineaPeso, unidadVentaDesdePorPeso, type UnidadVenta } from "./linea_peso.js";
 
 export const LIMITE_TEXTO_WA = 4096 as const;
 export const COSTO_PLANTILLA_CENTAVOS = 3n as const;
@@ -17,6 +17,7 @@ export interface ResumenLineaTicket {
   readonly cantidad: number;
   readonly precioCentavos: number | bigint;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
 }
 
 export interface ResumenTicketInput {
@@ -63,7 +64,9 @@ function formato_ars(totalCentavos: bigint): string {
 export function construir_resumen_ticket(input: ResumenTicketInput): string {
   const numero = input.definitivo ?? input.provisorio;
   const detalle = (input.lineas ?? []).map((l) => {
-    if (l.porPeso === true) return `${l.sku}: ${descripcionLineaPeso(l.cantidad, Number(l.precioCentavos))}`;
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+    if (unidad === "kg") return `${l.sku}: ${descripcionLineaPeso(l.cantidad, Number(l.precioCentavos))}`;
+    if (unidad === "docena") return `${l.sku}: ${descripcionLineaDocena(l.cantidad, Number(l.precioCentavos))}`;
     const precio = typeof l.precioCentavos === "bigint" ? l.precioCentavos : BigInt(Math.trunc(l.precioCentavos));
     return `${l.sku}: ${l.cantidad} x ${formatearPesos(precio)} = ${formatearPesos(BigInt(l.cantidad) * precio)}`;
   });

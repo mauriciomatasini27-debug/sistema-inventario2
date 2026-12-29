@@ -1,7 +1,12 @@
 import { parsearPesos } from "../../lib/pesos.js";
-import { subtotalLinea } from "./linea_peso.js";
+import { subtotalPorUnidad, unidadVentaDesdePorPeso, type UnidadVenta } from "./linea_peso.js";
 
-export type LineaTotal = { readonly qty: number; readonly precio_centavos: number; readonly porPeso?: boolean | undefined };
+export type LineaTotal = {
+  readonly qty: number;
+  readonly precio_centavos: number;
+  readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
+};
 
 export type EvaluacionVuelto =
   | { readonly ok: true; readonly modo: "sin_recibido" }
@@ -14,7 +19,11 @@ export type EvaluacionVuelto =
   | { readonly ok: false; readonly codigo: "recibido_invalido" | "recibido_insuficiente" };
 
 export function totalCentavosCarrito(lineas: ReadonlyArray<LineaTotal>): number {
-  return lineas.reduce((acc, l) => acc + Number(subtotalLinea(l.qty, l.precio_centavos, l.porPeso)), 0);
+  const total = lineas.reduce(
+    (acc, l) => acc + subtotalPorUnidad(l.qty, l.precio_centavos, l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso)),
+    0n,
+  );
+  return Number(total);
 }
 
 // TB-162: solo UI. El backend sigue registrando el importe de la venta, no lo recibido.

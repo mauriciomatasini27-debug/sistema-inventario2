@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { render_ticket_thermal } from "../../../modules/sales/ticket_thermal.js";
+import { esUnidadVenta } from "../../../modules/sales/linea_peso.js";
 
 export const prerender = false;
 
@@ -31,6 +32,8 @@ export const POST: APIRoute = async ({ request }) => {
       netoCentavos?: string | number;
       descuentoCentavos?: string | number;
       porPeso?: boolean;
+      unidadVenta?: string;
+      unidad_venta?: string;
     }>;
     totalBrutoCentavos?: string | number;
     totalDescuentoCentavos?: string | number;
@@ -40,6 +43,12 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     if (!b.comercio || !b.provisorio || !b.fechaIso || !b.medio || !Array.isArray(b.lineas)) {
       return Response.json({ error: "faltan campos" }, { status: 422 });
+    }
+    for (const l of b.lineas) {
+      const rawUnidad = l.unidadVenta ?? l.unidad_venta;
+      if (rawUnidad !== undefined && (!esUnidadVenta(rawUnidad) || (l.porPeso === true && rawUnidad !== "kg"))) {
+        return Response.json({ error: "unidadVenta invalida" }, { status: 422 });
+      }
     }
     const r = render_ticket_thermal({
       comercio: b.comercio,
@@ -51,14 +60,18 @@ export const POST: APIRoute = async ({ request }) => {
       ...(b.pagoACuenta !== undefined ? { pagoACuenta: b.pagoACuenta } : {}),
       ...(b.offline !== undefined ? { offline: b.offline } : {}),
       ...(b.sobreventa !== undefined ? { sobreventa: b.sobreventa } : {}),
-      lineas: b.lineas.map((l) => ({
+      lineas: b.lineas.map((l) => {
+        const rawUnidad = l.unidadVenta ?? l.unidad_venta;
+        return {
         sku: String(l.sku ?? ""),
         cantidad: Number(l.cantidad),
         precioCentavos: BigInt(l.precioCentavos as string),
         ...(l.netoCentavos != null ? { netoCentavos: BigInt(l.netoCentavos as string) } : {}),
         ...(l.descuentoCentavos != null ? { descuentoCentavos: BigInt(l.descuentoCentavos as string) } : {}),
         ...(l.porPeso === true ? { porPeso: true } : {}),
-      })),
+        ...(esUnidadVenta(rawUnidad) ? { unidadVenta: rawUnidad } : {}),
+        };
+      }),
       totalBrutoCentavos: BigInt(b.totalBrutoCentavos as string),
       totalDescuentoCentavos: BigInt(b.totalDescuentoCentavos as string),
       totalNetoCentavos: BigInt(b.totalNetoCentavos as string),

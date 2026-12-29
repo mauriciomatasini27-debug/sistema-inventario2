@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { buildTicketRender } from "../../../modules/sales/ticket_render.js";
+import { esUnidadVenta } from "../../../modules/sales/linea_peso.js";
 
 export const prerender = false;
 
@@ -30,6 +31,8 @@ export const POST: APIRoute = async ({ request }) => {
       descTicketCentavos?: string | number;
       netoCentavos?: string | number;
       porPeso?: boolean;
+      unidadVenta?: string;
+      unidad_venta?: string;
       precioCentavos?: string | number;
     }>;
     linkPublico?: string;
@@ -38,6 +41,12 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     if (!b.comercio || !b.ticket || !b.linkPublico || !b.fechaIso || !Array.isArray(b.lineas)) {
       return Response.json({ error: "faltan campos" }, { status: 422 });
+    }
+    for (const l of b.lineas) {
+      const rawUnidad = l.unidadVenta ?? l.unidad_venta;
+      if (rawUnidad !== undefined && (!esUnidadVenta(rawUnidad) || (l.porPeso === true && rawUnidad !== "kg"))) {
+        return Response.json({ error: "unidadVenta invalida" }, { status: 422 });
+      }
     }
     const t = b.ticket;
     if (t.kind !== "online" && t.kind !== "offline") {
@@ -66,7 +75,9 @@ export const POST: APIRoute = async ({ request }) => {
     const input = {
       comercio: b.comercio,
       ticket,
-      lineas: b.lineas.map((l) => ({
+      lineas: b.lineas.map((l) => {
+        const rawUnidad = l.unidadVenta ?? l.unidad_venta;
+        return {
         sku: String(l.sku ?? ""),
         cantidad: Number(l.cantidad),
         brutoCentavos: BigInt(l.brutoCentavos as string),
@@ -74,8 +85,10 @@ export const POST: APIRoute = async ({ request }) => {
         descTicketCentavos: BigInt(l.descTicketCentavos as string),
         netoCentavos: BigInt(l.netoCentavos as string),
         ...(l.porPeso === true ? { porPeso: true } : {}),
+        ...(esUnidadVenta(rawUnidad) ? { unidadVenta: rawUnidad } : {}),
         ...(l.precioCentavos != null ? { precioCentavos: BigInt(l.precioCentavos as string) } : {}),
-      })),
+        };
+      }),
       linkPublico: b.linkPublico,
       fechaIso: b.fechaIso,
     };

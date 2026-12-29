@@ -238,6 +238,15 @@ const mostrarReceptorArca =
       .fiscal-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
       .fiscal-acciones[hidden] { display: none; }
       .fiscal-acciones button { width: auto; flex: 1 1 auto; min-height: 44px; margin-block: 0; font-size: 14px; }
+      .peso-controles, .docena-controles { display: grid; gap: 6px; margin-block: 6px; }
+      .peso-controles[hidden], .docena-controles[hidden] { display: none; }
+      .modo-peso-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .modo-peso-seg button { min-height: 44px; margin-block: 0; font-size: 14px; }
+      .modo-peso-seg button[aria-pressed="true"] { border-color: var(--color-star-glow); background: var(--estado-pendiente-tint, var(--tema-superficie)); font-weight: 700; }
+      .chips-cantidad { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chips-cantidad button { width: auto; flex: 1 1 64px; min-height: 44px; margin-block: 0; padding-inline: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+      #peso-aviso-alto { color: var(--estado-aviso); font-size: 13px; margin: 4px 0 0; }
+      #peso-aviso-alto[hidden] { display: none; }
     </style>
     <style is:global>
       #lista-carrito button,
@@ -319,6 +328,29 @@ const mostrarReceptorArca =
           <label><span id="cantidad-etiqueta">Cantidad</span> <input id="qty" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="1" value={harness.data === "worst" ? VENTA_WORST.qty : 1} /></label>
           <label><span id="precio-etiqueta">Precio (pesos)</span> <input id="precio" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="Ej. 1.234,50" value={harness.data === "worst" ? pesosParaInput(VENTA_WORST.precioCentavos) : ""} /></label>
         </div>
+        <div id="peso-controles" class="peso-controles" hidden>
+          <div class="modo-peso-seg" role="group" aria-label="Modo de carga por peso">
+            <button type="button" data-modo-peso="g" aria-pressed="true">g</button>
+            <button type="button" data-modo-peso="kg" aria-pressed="false">kg</button>
+            <button type="button" data-modo-peso="importe" aria-pressed="false">$</button>
+          </div>
+          <div class="chips-cantidad" role="group" aria-label="Pesos rápidos">
+            <button type="button" data-chip-gramos="100">100g</button>
+            <button type="button" data-chip-gramos="150">150g</button>
+            <button type="button" data-chip-gramos="250">250g</button>
+            <button type="button" data-chip-gramos="500">500g</button>
+            <button type="button" data-chip-gramos="1000">1kg</button>
+          </div>
+        </div>
+        <div id="docena-controles" class="docena-controles" hidden>
+          <div class="chips-cantidad" role="group" aria-label="Cantidades por docena">
+            <button type="button" data-chip-docena="3">¼ doc (3)</button>
+            <button type="button" data-chip-docena="6">½ doc (6)</button>
+            <button type="button" data-chip-docena="12">1 doc (12)</button>
+            <button type="button" data-chip-docena="30">Maple (30)</button>
+          </div>
+        </div>
+        <p id="peso-aviso-alto" class="estado" role="status" hidden></p>
         <p id="peso-error" class="estado" role="alert" hidden></p>
         <p id="precio-error" class="estado aviso-inline-error" role="alert" hidden></p>
         <p id="alta-maestro-aviso" class="estado" role="status" hidden></p>
@@ -514,7 +546,7 @@ const mostrarReceptorArca =
       import { codigoDispositivoLocal } from "../offline/device-code-local.js";
       import { debeDrenarPorVisibilidad, drenadoUnico, textoDeDrenado } from "../offline/drenado-unico.js";
       import { contarPendientesCola, reducirIndicadorSync } from "../offline/indicador-sync.js";
-      import { actualizarPrecioCatalogoLocal, agregarProvisorio, calcularPrecioDesdeCostoLocal, configCalculadoraLocal, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal } from "../offline/catalogo-local.js";
+      import { actualizarPrecioCatalogoLocal, agregarProvisorio, calcularPrecioDesdeCostoLocal, configCalculadoraLocal, debeDescargar, descargarCatalogo, descartarCatalogoLegado, esPorPesoLocal, leerCatalogoLocal, precioLocal, unidadVentaLocal } from "../offline/catalogo-local.js";
       import { avisoStockLocalAgotado, stockLocal } from "../offline/stock-local.js";
       import { fechaAR, horaMinutoAR } from "../lib/fecha-ar.js";
       import { formatearCentavos, textoError } from "../lib/panel-modulos.js";
@@ -526,10 +558,26 @@ const mostrarReceptorArca =
       import {
         convertirKgAGramos,
         esCantidadValida,
+        esCantidadValidaParaUnidad,
+        esUnidadVenta,
+        formatearCantidadPorUnidad,
         formatearKilogramos,
         mensajeErrorPeso,
+        porPesoDesdeUnidadVenta,
         subtotalLinea,
+        subtotalPorUnidad,
+        unidadVentaDesdePorPeso,
       } from "../modules/sales/linea_peso.js";
+      import {
+        avisoPesoAltoKg,
+        MODO_PESO_DEFECTO,
+        parsearEntradaPesoVenta,
+        pasoCantidadCarrito,
+        textoEtiquetaCantidad,
+        textoEtiquetaPrecio,
+        textoPlaceholderCantidad,
+      } from "../modules/sales/entrada_cantidad_venta.js";
+      import { resolverPesoEtiquetaBalanza } from "../modules/stock/balanza.js";
       import { evaluarVueltoEfectivo, totalCentavosCarrito } from "../modules/sales/vuelto_efectivo.js";
       import { hitsCatalogoLocal, unirHits } from "../modules/sales/buscar_venta_ticket.js";
       import { construir_resumen_ticket, construir_wa_me_url } from "../modules/sales/ticket_share.js";
@@ -585,6 +633,9 @@ const mostrarReceptorArca =
       let catalogo = leerCatalogoLocal(storage, tenant);
       let configCalculadora = configCalculadoraLocal(catalogo);
       const porPesoRemoto = new Map();
+      const unidadVentaRemota = new Map();
+      let modoPesoActual = MODO_PESO_DEFECTO;
+      let skuModoPeso = "";
       const porPesoActual = () => {
         const sku = $("sku").value.trim();
         const clave = sku.toUpperCase();
@@ -592,6 +643,27 @@ const mostrarReceptorArca =
         if (esPorPesoLocal(catalogo, sku)) return true;
         if (pedirNombre && sugerenciaAltaActual?.por_peso === true) return true;
         return false;
+      };
+      const unidadVentaActual = () => {
+        const sku = $("sku").value.trim();
+        const clave = sku.toUpperCase();
+        if (clave && unidadVentaRemota.has(clave)) return unidadVentaRemota.get(clave);
+        const localU = unidadVentaLocal(catalogo, sku);
+        if (localU !== "unidad") return localU;
+        if (pedirNombre && esUnidadVenta(sugerenciaAltaActual?.unidad_venta)) return sugerenciaAltaActual.unidad_venta;
+        return unidadVentaDesdePorPeso(porPesoActual());
+      };
+      const limpiarAvisoPesoAlto = () => {
+        const el = $("peso-aviso-alto");
+        if (!el) return;
+        el.textContent = "";
+        el.hidden = true;
+      };
+      const mostrarAvisoPesoAlto = (texto) => {
+        const el = $("peso-aviso-alto");
+        if (!el) return;
+        el.textContent = texto || "";
+        el.hidden = !texto;
       };
       const limpiarErrorPeso = () => {
         const aviso = $("peso-error");
@@ -621,14 +693,81 @@ const mostrarReceptorArca =
         }
         estado(mensaje);
       };
+      const syncBotonesModoPeso = () => {
+        document.querySelectorAll("[data-modo-peso]").forEach((btn) => {
+          if (!(btn instanceof HTMLElement)) return;
+          btn.setAttribute("aria-pressed", String(btn.dataset.modoPeso === modoPesoActual));
+        });
+      };
+      const actualizarAvisoPesoEnVivo = () => {
+        if (unidadVentaActual() !== "kg" || modoPesoActual !== "kg") {
+          limpiarAvisoPesoAlto();
+          return;
+        }
+        const r = convertirKgAGramos($("qty").value);
+        mostrarAvisoPesoAlto(r.ok ? avisoPesoAltoKg(r.gramos) : null);
+      };
       const pintarUnidad = () => {
+        const sku = $("sku").value.trim().toUpperCase();
+        if (sku !== skuModoPeso) {
+          skuModoPeso = sku;
+          modoPesoActual = MODO_PESO_DEFECTO;
+          limpiarAvisoPesoAlto();
+        }
         const porPeso = porPesoActual();
+        const unidad = unidadVentaActual();
         const etiquetaCantidad = $("cantidad-etiqueta");
         const etiquetaPrecio = $("precio-etiqueta");
-        if (etiquetaCantidad) etiquetaCantidad.textContent = porPeso ? "Peso (kg)" : "Cantidad";
-        if (etiquetaPrecio) etiquetaPrecio.textContent = porPeso ? "Precio ($/kg)" : "Precio (pesos)";
-        $("qty").placeholder = porPeso ? "Ej. 1,250" : "1";
+        if (etiquetaCantidad) etiquetaCantidad.textContent = textoEtiquetaCantidad(unidad, modoPesoActual);
+        if (etiquetaPrecio) etiquetaPrecio.textContent = textoEtiquetaPrecio(unidad);
+        const placeholderPorPeso = porPeso ? "Ej. 1,250" : "1";
+        $("qty").placeholder = unidad === "kg" && modoPesoActual === "kg" ? placeholderPorPeso : textoPlaceholderCantidad(unidad, modoPesoActual);
+        const pesoControles = $("peso-controles");
+        if (pesoControles) pesoControles.hidden = unidad !== "kg";
+        const docenaControles = $("docena-controles");
+        if (docenaControles) docenaControles.hidden = unidad !== "docena";
+        syncBotonesModoPeso();
+        actualizarAvisoPesoEnVivo();
       };
+      document.querySelectorAll("[data-modo-peso]").forEach((btn) => {
+        if (!(btn instanceof HTMLElement)) return;
+        btn.addEventListener("click", () => {
+          const modo = btn.dataset.modoPeso;
+          if (modo !== "g" && modo !== "kg" && modo !== "importe") return;
+          if (modo !== modoPesoActual) {
+            $("qty").value = "";
+            limpiarAvisoPesoAlto();
+          }
+          modoPesoActual = modo;
+          limpiarErrorPeso();
+          pintarUnidad();
+          $("qty").focus();
+          $("qty").select();
+        });
+      });
+      document.querySelectorAll("[data-chip-gramos]").forEach((btn) => {
+        if (!(btn instanceof HTMLElement)) return;
+        btn.addEventListener("click", () => {
+          const gramos = Number(btn.dataset.chipGramos);
+          if (!Number.isInteger(gramos) || gramos <= 0) return;
+          if (modoPesoActual === "importe") modoPesoActual = "g";
+          $("qty").value = modoPesoActual === "kg" ? formatearKilogramos(gramos) : String(gramos);
+          limpiarErrorPeso();
+          pintarUnidad();
+          $("agregar-linea")?.focus();
+        });
+      });
+      document.querySelectorAll("[data-chip-docena]").forEach((btn) => {
+        if (!(btn instanceof HTMLElement)) return;
+        btn.addEventListener("click", () => {
+          const unidades = Number(btn.dataset.chipDocena);
+          if (!Number.isInteger(unidades) || unidades <= 0) return;
+          $("qty").value = String(unidades);
+          limpiarErrorPeso();
+          $("agregar-linea")?.focus();
+        });
+      });
+      $("qty")?.addEventListener("input", actualizarAvisoPesoEnVivo);
       const fechaCatalogo = (iso) => {
         const partes = fechaAR(new Date(iso)).split("-");
         return (partes[2] ?? "") + "/" + (partes[1] ?? "") + " " + horaMinutoAR(new Date(iso));
@@ -968,18 +1107,23 @@ const mostrarReceptorArca =
         nombre.textContent = nombreDeLinea(linea);
         const qty = document.createElement("span");
         qty.className = "qty";
-        qty.textContent = linea.porPeso ? formatearKilogramos(linea.qty) + " kg" : String(linea.qty);
+        const unidadLinea = linea.unidadVenta ?? unidadVentaDesdePorPeso(linea.porPeso);
+        qty.textContent = unidadLinea === "unidad" ? String(linea.qty) : formatearCantidadPorUnidad(linea.qty, unidadLinea);
         const etiqueta = document.createElement("span");
         etiqueta.className = "etiqueta";
         etiqueta.textContent = "Subtotal";
         const monto = document.createElement("span");
         monto.className = "monto";
-        monto.textContent = formatearCentavos(Number(subtotalLinea(linea.qty, linea.precio_centavos, linea.porPeso)));
+        const subLinea = unidadLinea === "docena"
+          ? subtotalPorUnidad(linea.qty, linea.precio_centavos, unidadLinea)
+          : subtotalLinea(linea.qty, linea.precio_centavos, linea.porPeso);
+        monto.textContent = formatearCentavos(Number(subLinea));
         const editarPrecio = document.createElement("button");
         editarPrecio.type = "button";
         editarPrecio.className = "precio-linea-btn";
         editarPrecio.dataset.editarPrecio = linea.product_id;
-        editarPrecio.textContent = formatearCentavos(linea.precio_centavos) + (linea.porPeso ? "/kg" : " c/u");
+        const sufijoPrecio = etiquetaPrecioPorUnidad(unidadLinea);
+        editarPrecio.textContent = formatearCentavos(linea.precio_centavos) + (sufijoPrecio === "c/u" ? " c/u" : sufijoPrecio);
         editarPrecio.setAttribute("aria-label", "Editar precio " + linea.product_id);
         editarPrecio.addEventListener("click", () => abrirHojaPrecioLinea(linea.product_id, editarPrecio));
         const menos = document.createElement("button");
@@ -1033,7 +1177,8 @@ const mostrarReceptorArca =
         const prod = $("editar-precio-producto");
         if (prod) prod.textContent = nombreDeLinea(linea);
         const etiquetaPrecio = $("editar-precio-etiqueta");
-        if (etiquetaPrecio) etiquetaPrecio.textContent = linea.porPeso ? "Precio ($/kg)" : "Precio (pesos)";
+        const unidadLinea = linea.unidadVenta ?? unidadVentaDesdePorPeso(linea.porPeso);
+        if (etiquetaPrecio) etiquetaPrecio.textContent = textoEtiquetaPrecio(unidadLinea);
         const input = $("editar-precio-valor");
         if (input) input.value = pesosParaInput(linea.precio_centavos);
         const err = $("editar-precio-error");
@@ -1220,10 +1365,15 @@ const mostrarReceptorArca =
           li.className = "producto";
           const nombre = document.createElement("span");
           nombre.className = "nombre";
-          nombre.textContent = nombreDeLinea(linea) + " × " + (linea.porPeso ? formatearKilogramos(linea.qty) + " kg" : linea.qty);
+          const unidadLinea = linea.unidadVenta ?? unidadVentaDesdePorPeso(linea.porPeso);
+          const cantTxt = unidadLinea === "unidad" ? linea.qty : formatearCantidadPorUnidad(linea.qty, unidadLinea);
+          nombre.textContent = nombreDeLinea(linea) + " × " + cantTxt;
           const monto = document.createElement("span");
           monto.className = "monto";
-          monto.textContent = formatearCentavos(Number(subtotalLinea(linea.qty, linea.precio_centavos, linea.porPeso)));
+          const subtotalCentavos = unidadLinea === "unidad"
+            ? subtotalLinea(linea.qty, linea.precio_centavos, false)
+            : subtotalPorUnidad(linea.qty, linea.precio_centavos, unidadLinea);
+          monto.textContent = formatearCentavos(Number(subtotalCentavos));
           li.append(nombre, monto);
           ul.appendChild(li);
         }
@@ -1245,15 +1395,16 @@ const mostrarReceptorArca =
         const idx = carrito.findIndex((l) => l.product_id === product_id);
         const linea = carrito[idx];
         if (!linea) return;
-        const qty = linea.qty + delta * (linea.porPeso ? 100 : 1);
+        const unidadLinea = linea.unidadVenta ?? unidadVentaDesdePorPeso(linea.porPeso);
+        const qty = linea.qty + delta * pasoCantidadCarrito(unidadLinea);
         if (qty < 1) {
           carrito = carrito.filter((l) => l.product_id !== product_id);
           nombresLinea.delete(product_id);
           pintarCarrito();
           return;
         }
-        if (!esCantidadValida(qty, linea.porPeso)) {
-          estado(linea.porPeso ? "El peso tiene que estar entre 1 g y 1000 kg" : "la cantidad tiene que ser un entero de 1 a 999");
+        if (!esCantidadValidaParaUnidad(qty, unidadLinea)) {
+          estado(unidadLinea === "kg" ? "El peso tiene que estar entre 1 g y 1000 kg" : "la cantidad tiene que ser un entero de 1 a 999");
           return;
         }
         const next = carrito.slice();
@@ -1277,14 +1428,20 @@ const mostrarReceptorArca =
         limpiarErrorPrecio();
         const product_id = $("sku").value.trim();
         const porPeso = porPesoActual();
+        const unidadVenta = unidadVentaActual();
         let qty;
-        if (porPeso) {
-          const gramos = convertirKgAGramos($("qty").value);
-          if (!gramos.ok) {
-            mostrarErrorPeso(mensajeErrorPeso(gramos.motivo));
+        if (unidadVenta === "kg") {
+          const entradaPeso = parsearEntradaPesoVenta({
+            modo: modoPesoActual,
+            texto: $("qty").value,
+            precioPorKgCentavos: parseo.centavos,
+          });
+          if (!entradaPeso.ok) {
+            mostrarErrorPeso(entradaPeso.mensaje);
             return false;
           }
-          qty = gramos.gramos;
+          mostrarAvisoPesoAlto(entradaPeso.avisoPesoAlto);
+          qty = entradaPeso.gramos;
         } else {
           qty = Number($("qty").value);
         }
@@ -1318,6 +1475,7 @@ const mostrarReceptorArca =
           qty,
           precio_centavos: parseo.centavos,
           ...(porPeso ? { porPeso: true } : {}),
+          ...(unidadVenta !== "unidad" ? { unidadVenta } : {}),
           ...(alta ? { alta } : {}),
         };
         const r = fusionarLinea(carrito, linea);
@@ -1368,12 +1526,49 @@ const mostrarReceptorArca =
         if (res.estado === "encontrado") {
           if (res.nombre && res.nombre !== res.sku) nombresLinea.set(res.sku, res.nombre);
           if (typeof res.porPeso === "boolean") porPesoRemoto.set(res.sku.trim().toUpperCase(), res.porPeso);
+          if (res.unidadVenta) unidadVentaRemota.set(res.sku.trim().toUpperCase(), res.unidadVenta);
           aplicarSkuEncontrado(res.sku, precioPrevioManual);
           const precioCatalogo = precioLocal(catalogo, res.sku) ?? res.precioCentavos ?? null;
           if (!precioPrevioManual && precioCatalogo !== null && precioCatalogo > 0 && $("precio").value.trim() === "") {
             $("precio").value = pesosParaInput(precioCatalogo);
           }
-          if ((precioCatalogo === null || precioCatalogo <= 0) && $("precio").value.trim() === "") {
+          const faltaPrecio = (precioCatalogo === null || precioCatalogo <= 0) && $("precio").value.trim() === "";
+          if (res.balanza) {
+            if (res.unidadVenta && res.unidadVenta !== "kg") {
+              mostrarErrorPeso("Este producto no se vende por peso.");
+              return;
+            }
+            if (res.balanza.tipo === "importe" && faltaPrecio) {
+              pendientePrecio = true;
+              syncAccionesLinea();
+              mostrarErrorPrecio("Este producto no tiene precio cargado. Escribí el precio y tocá Agregar al ticket.");
+              $("precio").focus();
+              return;
+            }
+            const parseManual = parsearPesos($("precio").value);
+            const precioEfectivo = parseManual.ok && parseManual.centavos > 0
+              ? parseManual.centavos
+              : (precioCatalogo && precioCatalogo > 0 ? precioCatalogo : 0);
+            const pesoBalanza = resolverPesoEtiquetaBalanza(res.balanza, precioEfectivo);
+            if (!pesoBalanza.ok) {
+              mostrarErrorPeso(mensajeErrorPeso(pesoBalanza.motivo));
+              return;
+            }
+            unidadVentaRemota.set(res.sku.trim().toUpperCase(), "kg");
+            porPesoRemoto.set(res.sku.trim().toUpperCase(), true);
+            modoPesoActual = "g";
+            pintarUnidad();
+            $("qty").value = String(pesoBalanza.gramos);
+            limpiarErrorPeso();
+            if (faltaPrecio) {
+              pendientePrecio = true;
+              syncAccionesLinea();
+              mostrarErrorPrecio("Este producto no tiene precio cargado. Escribí el precio y tocá Agregar al ticket.");
+              $("precio").focus();
+              return;
+            }
+            $("agregar-linea")?.focus();
+          } else if (faltaPrecio) {
             pendientePrecio = true;
             syncAccionesLinea();
             mostrarErrorPrecio("Este producto no tiene precio cargado. Escribí el precio y tocá Agregar al ticket.");
@@ -1536,6 +1731,7 @@ const mostrarReceptorArca =
             $("sku").value = hit.sku;
             skuElegido = hit.sku;
             if (typeof hit.porPeso === "boolean") porPesoRemoto.set(hit.sku.trim().toUpperCase(), hit.porPeso);
+            if (hit.unidadVenta) unidadVentaRemota.set(hit.sku.trim().toUpperCase(), hit.unidadVenta);
             limpiarErrorPeso();
             limpiarErrorPrecio();
             pintarUnidad();
@@ -1917,13 +2113,14 @@ const mostrarReceptorArca =
           li.className = "producto";
           const nombre = document.createElement("span");
           nombre.className = "nombre";
-          nombre.textContent = l.porPeso
+          const tieneDescUnidad = Boolean(l.porPeso || l.unidadVenta === "kg" || l.unidadVenta === "docena") && Boolean(l.descripcion);
+          nombre.textContent = tieneDescUnidad
             ? l.sku + " — " + l.descripcion
             : l.sku + " × " + l.cantidad;
           const monto = document.createElement("span");
           monto.className = "monto";
           const unit = Number(l.precio);
-          monto.textContent = l.porPeso
+          monto.textContent = tieneDescUnidad || l.subtotal !== undefined
             ? formatearCentavos(Number(l.subtotal ?? 0))
             : formatearCentavos(Number.isFinite(unit) ? unit * l.cantidad : 0);
           li.append(nombre, monto);
@@ -2680,6 +2877,7 @@ const mostrarReceptorArca =
             cantidad: l.cantidad,
             precioCentavos: l.precio,
             porPeso: l.porPeso,
+            unidadVenta: l.unidadVenta,
           })),
         });
         const wa = construir_wa_me_url({ toE164: to, resumen });
@@ -2711,6 +2909,7 @@ const mostrarReceptorArca =
                 cantidad: l.cantidad,
                 precioCentavos: l.precio,
                 porPeso: l.porPeso,
+                unidadVenta: l.unidadVenta,
               })),
               totalBrutoCentavos: lastTicket.total,
               totalDescuentoCentavos: "0",

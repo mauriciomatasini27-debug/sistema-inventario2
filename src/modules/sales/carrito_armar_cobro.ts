@@ -1,7 +1,16 @@
 // P1-56: el primer precio y el alta ya cargado no se pisan. Si el re-scan
 // ganara, el lector cambiaría el precio que el cajero dejó en la fila.
 
-import { descripcionLineaPeso, esCantidadValida, subtotalLinea } from "./linea_peso.js";
+import {
+  descripcionLineaDocena,
+  descripcionLineaPeso,
+  esCantidadValidaParaUnidad,
+  esUnidadVenta,
+  porPesoDesdeUnidadVenta,
+  subtotalPorUnidad,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "./linea_peso.js";
 import { aplicar_descuentos, type DescuentoSpec, type DescuentoSpecPayload } from "./descuentos.js";
 
 export type AltaLineaCarrito = {
@@ -10,6 +19,7 @@ export type AltaLineaCarrito = {
   readonly sector?: string | undefined;
   readonly controla_vencimiento?: boolean | undefined;
   readonly por_peso?: boolean | undefined;
+  readonly unidad_venta?: UnidadVenta | undefined;
   readonly modo_precio?: "markup_fijo" | "manual" | undefined;
   readonly costo_centavos?: number | undefined;
   readonly markup_bp?: number | undefined;
@@ -20,6 +30,7 @@ export type LineaCarrito = {
   readonly qty: number;
   readonly precio_centavos: number;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
   readonly alta?: AltaLineaCarrito;
 };
 
@@ -37,6 +48,7 @@ export type LineaPayloadVenta = {
   readonly qty: number;
   readonly precio_centavos: number;
   readonly por_peso?: true | undefined;
+  readonly unidad_venta?: UnidadVenta | undefined;
   readonly alta?: AltaLineaCarrito;
 };
 
@@ -58,6 +70,7 @@ export type TicketBase = {
     readonly cantidad: number;
     readonly precio: string;
     readonly porPeso?: boolean | undefined;
+    readonly unidadVenta?: UnidadVenta | undefined;
     readonly subtotal?: string | undefined;
     readonly descripcion?: string | undefined;
   }[];
@@ -77,12 +90,19 @@ const MAX_PRECIO = 999_999_999;
 const MAX_SKU = 64;
 const MAX_NOMBRE = 120;
 
+function unidadDeLinea(linea: Pick<LineaCarrito, "porPeso" | "unidadVenta">): UnidadVenta {
+  return linea.unidadVenta ?? unidadVentaDesdePorPeso(linea.porPeso);
+}
+
 function codigoLinea(linea: LineaCarrito): CodigoCarrito | null {
   if (typeof linea.product_id !== "string" || linea.product_id.length < 1 || linea.product_id.length > MAX_SKU) {
     return "sku_invalido";
   }
   if (linea.porPeso !== undefined && typeof linea.porPeso !== "boolean") return "qty_invalida";
-  if (!esCantidadValida(linea.qty, linea.porPeso)) return "qty_invalida";
+  if (linea.unidadVenta !== undefined && !esUnidadVenta(linea.unidadVenta)) return "qty_invalida";
+  if (linea.porPeso === true && linea.unidadVenta !== undefined && linea.unidadVenta !== "kg") return "qty_invalida";
+  const unidad = unidadDeLinea(linea);
+  if (!esCantidadValidaParaUnidad(linea.qty, unidad)) return "qty_invalida";
   if (!Number.isInteger(linea.precio_centavos) || linea.precio_centavos < 0 || linea.precio_centavos > MAX_PRECIO) {
     return "precio_invalido";
   }
@@ -91,16 +111,23 @@ function codigoLinea(linea: LineaCarrito): CodigoCarrito | null {
     if (typeof nombre !== "string" || nombre.trim().length < 1 || nombre.trim().length > MAX_NOMBRE) {
       return "nombre_invalido";
     }
+    if (linea.alta.unidad_venta !== undefined && !esUnidadVenta(linea.alta.unidad_venta)) return "qty_invalida";
+    if (linea.alta.por_peso === true && linea.alta.unidad_venta !== undefined && linea.alta.unidad_venta !== "kg") {
+      return "qty_invalida";
+    }
+    if (linea.alta.por_peso === false && linea.alta.unidad_venta === "kg") return "qty_invalida";
   }
   return null;
 }
 
 function normalizar(linea: LineaCarrito): LineaCarrito {
+  const unidad = unidadDeLinea(linea);
   const base = {
     product_id: linea.product_id,
     qty: linea.qty,
     precio_centavos: linea.precio_centavos,
-    ...(linea.porPeso === true ? { porPeso: true } : {}),
+    ...(unidad === "kg" ? { porPeso: true } : {}),
+    ...(unidad !== "unidad" ? { unidadVenta: unidad } : {}),
   };
   if (!linea.alta) return base;
   return {
@@ -111,6 +138,7 @@ function normalizar(linea: LineaCarrito): LineaCarrito {
       ...(linea.alta.sector !== undefined && linea.alta.sector.trim() !== "" ? { sector: linea.alta.sector.trim() } : {}),
       ...(linea.alta.controla_vencimiento !== undefined ? { controla_vencimiento: linea.alta.controla_vencimiento } : {}),
       ...(linea.alta.por_peso !== undefined ? { por_peso: linea.alta.por_peso } : {}),
+      ...(linea.alta.unidad_venta !== undefined ? { unidad_venta: linea.alta.unidad_venta } : {}),
       ...(linea.alta.modo_precio !== undefined ? { modo_precio: linea.alta.modo_precio } : {}),
       ...(linea.alta.costo_centavos !== undefined ? { costo_centavos: linea.alta.costo_centavos } : {}),
       ...(linea.alta.markup_bp !== undefined ? { markup_bp: linea.alta.markup_bp } : {}),
@@ -129,14 +157,17 @@ export function fusionarLinea(carrito: readonly LineaCarrito[], linea: LineaCarr
   }
   const previa = carrito[idx];
   if (!previa) return { ok: false, codigo: "sku_invalido" };
-  if ((previa.porPeso ?? false) !== (entrada.porPeso ?? false)) return { ok: false, codigo: "qty_invalida" };
+  const unidadPrevia = unidadDeLinea(previa);
+  const unidadEntrada = unidadDeLinea(entrada);
+  if (unidadPrevia !== unidadEntrada) return { ok: false, codigo: "qty_invalida" };
   const qty = previa.qty + entrada.qty;
-  if (!esCantidadValida(qty, previa.porPeso)) return { ok: false, codigo: "qty_invalida" };
+  if (!esCantidadValidaParaUnidad(qty, unidadPrevia)) return { ok: false, codigo: "qty_invalida" };
   const alta = previa.alta ?? entrada.alta;
-  const porPeso = previa.porPeso === true ? { porPeso: true } : {};
+  const porPeso = unidadPrevia === "kg" ? { porPeso: true } : {};
+  const unidadProp = unidadPrevia !== "unidad" ? { unidadVenta: unidadPrevia } : {};
   const fusionada: LineaCarrito = alta
-    ? { product_id: previa.product_id, qty, precio_centavos: previa.precio_centavos, ...porPeso, alta }
-    : { product_id: previa.product_id, qty, precio_centavos: previa.precio_centavos, ...porPeso };
+    ? { product_id: previa.product_id, qty, precio_centavos: previa.precio_centavos, ...porPeso, ...unidadProp, alta }
+    : { product_id: previa.product_id, qty, precio_centavos: previa.precio_centavos, ...porPeso, ...unidadProp };
   return { ok: true, carrito: carrito.map((l, i) => (i === idx ? fusionada : l)) };
 }
 
@@ -145,12 +176,16 @@ export function calcularDescuentoCarrito(
   descuentoTicket?: DescuentoSpec | null,
 ) {
   return aplicar_descuentos({
-    lineas: carrito.map((l) => ({
-      sku: l.product_id,
-      cantidad: l.qty,
-      precioCentavos: BigInt(l.precio_centavos),
-      porPeso: l.porPeso,
-    })),
+    lineas: carrito.map((l) => {
+      const unidad = unidadDeLinea(l);
+      return {
+        sku: l.product_id,
+        cantidad: l.qty,
+        precioCentavos: BigInt(l.precio_centavos),
+        porPeso: porPesoDesdeUnidadVenta(unidad),
+        unidadVenta: unidad,
+      };
+    }),
     ...(descuentoTicket != null ? { descuentoTicket } : {}),
   });
 }
@@ -172,6 +207,7 @@ export function armarCobroDesdeCarrito(input: {
     cantidad: number;
     precio: string;
     porPeso?: boolean | undefined;
+    unidadVenta?: UnidadVenta | undefined;
     subtotal?: string | undefined;
     descripcion?: string | undefined;
   }[] = [];
@@ -180,26 +216,35 @@ export function armarCobroDesdeCarrito(input: {
     const codigo = codigoLinea(cruda);
     if (codigo) return { ok: false, codigo };
     const linea = normalizar(cruda);
+    const unidad = unidadDeLinea(linea);
     const base = {
       product_id: linea.product_id,
       qty: linea.qty,
       precio_centavos: linea.precio_centavos,
-      ...(linea.porPeso === true ? { por_peso: true as const } : {}),
+      ...(unidad === "kg" ? { por_peso: true as const } : {}),
+      ...(cruda.unidadVenta !== undefined && unidad !== "unidad" ? { unidad_venta: unidad } : {}),
     };
     lineas.push(linea.alta ? { ...base, alta: linea.alta } : base);
-    const subtotal = subtotalLinea(linea.qty, linea.precio_centavos, linea.porPeso);
+    const subtotal = subtotalPorUnidad(linea.qty, linea.precio_centavos, unidad);
     total += Number(subtotal);
     vista.push({
       sku: linea.product_id,
       cantidad: linea.qty,
       precio: String(linea.precio_centavos),
-      ...(linea.porPeso === true
+      ...(unidad === "kg"
         ? {
             porPeso: true,
+            unidadVenta: "kg" as const,
             subtotal: subtotal.toString(),
             descripcion: descripcionLineaPeso(linea.qty, linea.precio_centavos),
           }
-        : {}),
+        : unidad === "docena"
+          ? {
+              unidadVenta: "docena" as const,
+              subtotal: subtotal.toString(),
+              descripcion: descripcionLineaDocena(linea.qty, linea.precio_centavos),
+            }
+          : {}),
     });
   }
   let descuentoPayload: DescuentoSpecPayload | undefined;

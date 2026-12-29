@@ -9,8 +9,14 @@
 // Respeto TV2/TV7: sin costos en ningún campo; leyenda obligatoria verificada.
 // Dinero: bigint centavos, formateo ARS es-AR.
 
-import { esCantidadValida } from "../../lib/cantidades.js";
-import { descripcionLineaPeso, subtotalPorPeso } from "./linea_peso.js";
+import { esCantidadValidaParaUnidad } from "../../lib/cantidades.js";
+import {
+  descripcionLineaDocena,
+  descripcionLineaPeso,
+  subtotalPorUnidad,
+  unidadVentaDesdePorPeso,
+  type UnidadVenta,
+} from "./linea_peso.js";
 
 export const LEYENDA_NO_FISCAL = "DOCUMENTO NO VÁLIDO COMO FACTURA" as const;
 
@@ -46,6 +52,7 @@ export interface LineaTicketRender {
   readonly descTicketCentavos: bigint;
   readonly netoCentavos: bigint;
   readonly porPeso?: boolean | undefined;
+  readonly unidadVenta?: UnidadVenta | undefined;
   readonly precioCentavos?: bigint | undefined;
 }
 
@@ -89,8 +96,12 @@ function numeroVisible(t: TicketEmitidoRender): string {
 }
 
 function descripcionLinea(l: LineaTicketRender): string {
-  if (l.porPeso === true && l.precioCentavos !== undefined) {
+  const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+  if (unidad === "kg" && l.precioCentavos !== undefined) {
     return `${l.sku} — ${descripcionLineaPeso(l.cantidad, Number(l.precioCentavos))}`;
+  }
+  if (unidad === "docena" && l.precioCentavos !== undefined) {
+    return `${l.sku} — ${descripcionLineaDocena(l.cantidad, Number(l.precioCentavos))}`;
   }
   return `${l.sku} x${l.cantidad}`;
 }
@@ -122,15 +133,16 @@ function verificar(input: TicketRenderInput): {
   let desc = 0n;
   let neto = 0n;
   for (const l of input.lineas) {
-    if (!l.sku || !esCantidadValida(l.cantidad, l.porPeso)) {
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+    if (!l.sku || !esCantidadValidaParaUnidad(l.cantidad, unidad)) {
       throw new Error(`linea inválida: ${l.sku}`);
     }
-    if (l.porPeso === true) {
+    if (unidad === "kg" || unidad === "docena") {
       if (l.precioCentavos === undefined || l.precioCentavos < 0n) {
-        throw new Error(`precio por kg inválido: ${l.sku}`);
+        throw new Error(`precio por ${unidad} inválido: ${l.sku}`);
       }
-      if (l.brutoCentavos !== subtotalPorPeso(l.cantidad, l.precioCentavos)) {
-        throw new Error(`subtotal por peso no cuadra: ${l.sku}`);
+      if (l.brutoCentavos !== subtotalPorUnidad(l.cantidad, l.precioCentavos, unidad)) {
+        throw new Error(`subtotal por ${unidad} no cuadra: ${l.sku}`);
       }
     }
     if (l.brutoCentavos < 0n || l.descLineaCentavos < 0n || l.descTicketCentavos < 0n || l.netoCentavos < 0n) {
@@ -164,7 +176,8 @@ export function renderTicketText(input: TicketRenderInput): string {
   L.push(`Fecha: ${input.fechaIso}`);
   L.push(sep);
   for (const l of input.lineas) {
-    if (l.porPeso === true && l.precioCentavos !== undefined) {
+    const unidad = l.unidadVenta ?? unidadVentaDesdePorPeso(l.porPeso);
+    if ((unidad === "kg" || unidad === "docena") && l.precioCentavos !== undefined) {
       for (const parte of partirEnAncho(descripcionLinea(l), w)) L.push(parte);
     } else {
       L.push(`${l.cantidad}x ${l.sku}`.slice(0, w));
