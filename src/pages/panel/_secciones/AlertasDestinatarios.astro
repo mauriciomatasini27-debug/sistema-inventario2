@@ -13,20 +13,47 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   </section>
 
   <style is:global>
-    .dest-card { margin-top: 1rem; }
+    .dest-card { margin-top: 0; }
     #dest-marco {
-      --marco-lista-alto: min(420px, 52dvh);
       height: auto;
       min-height: 0;
-      max-height: var(--marco-lista-alto);
+    }
+    #dest-marco select:focus-visible,
+    #dest-marco input:focus-visible,
+    #dest-marco button:focus-visible,
+    #dest-marco a:focus-visible {
+      outline: 2px solid var(--tema-enfasis);
+      outline-offset: -2px;
+    }
+    @media (min-width: 900px) {
+      .dest-card {
+        margin-bottom: 40px;
+      }
+      #dest-marco {
+        --marco-lista-alto: min(420px, 52dvh);
+        max-height: var(--marco-lista-alto);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+    }
+    @media (min-width: 900px) and (max-height: 600px) {
+      #dest-marco {
+        max-height: none;
+        overflow: visible;
+        overscroll-behavior: auto;
+      }
     }
     .dest-ayuda { margin: 0 0 12px; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; }
-    .dest-lista { display: grid; gap: 0; }
-    .dest-fila { padding: 14px 0; border-bottom: 1px solid var(--tema-linea); }
-    .dest-fila:first-child { padding-top: 4px; }
-    .dest-fila:last-child { border-bottom: 0; padding-bottom: 4px; }
+    .dest-lista { display: grid; gap: 12px; }
+    .dest-fila {
+      padding: 14px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--tema-superficie);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tema-texto) 14%, transparent);
+    }
     .dest-tit { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .dest-nombre { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+    .dest-nombre { font-weight: 600; font-size: 15px; color: var(--tema-texto); overflow-wrap: anywhere; }
     .dest-rol {
       display: inline-flex;
       align-items: center;
@@ -34,21 +61,65 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       border-radius: 999px;
       border: 1px solid var(--tema-linea);
       background: var(--tema-fondo);
-      color: var(--tema-texto-suave);
+      color: var(--tema-enfasis);
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 600;
       line-height: 1.4;
     }
-    .dest-grid { display: grid; gap: 12px; margin-top: 12px; max-width: 420px; }
-    .dest-grid label { display: grid; gap: 4px; }
-    .dest-grid input, .dest-grid select, .dest-fila button, .dest-vincular { min-height: 44px; }
-    .dest-guardar { width: 100%; }
-    @media (min-width: 640px) {
-      .dest-guardar { width: auto; justify-self: start; }
+    .dest-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; max-width: 420px; }
+    .dest-grid label { display: grid; gap: 6px; min-width: 0; font-size: 13px; color: var(--tema-texto-suave); }
+    .panel-shell .dest-grid select,
+    .panel-shell .dest-grid input:not(.barra-busqueda-input):not(#asistente-pregunta) {
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--tema-linea);
+      border-radius: 12px;
+      background: var(--tema-fondo);
+      color: var(--tema-texto);
+      font-size: 16px;
     }
+    :root[data-tema="oscuro"] .tablero.panel-shell .dest-grid select,
+    :root[data-tema="oscuro"] .tablero.panel-shell .dest-grid input:not(.barra-busqueda-input):not(#asistente-pregunta):not([aria-invalid="true"]) {
+      background: var(--tema-fondo);
+      border-color: var(--tema-linea);
+      color: var(--tema-texto);
+    }
+    .dest-fila button, .dest-vincular { min-height: 44px; }
+    .dest-guardar { width: 100%; }
     .dest-fijo { margin: 0; color: var(--tema-texto-suave); font-size: 14px; line-height: 1.5; }
     .dest-explicacion { font-size: 13px; line-height: 1.5; color: var(--tema-texto-suave); margin: 12px 0 8px; max-width: 56ch; }
-    .dest-vincular { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
+    .dest-vincular {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding-inline: 12px;
+      text-align: center;
+      line-height: 1.25;
+      text-decoration: none;
+      box-sizing: border-box;
+    }
+    @media (min-width: 640px) {
+      .dest-guardar,
+      .dest-vincular { width: auto; justify-self: start; }
+    }
+    @media (max-width: 899px) {
+      .dest-card {
+        margin-bottom: 36px;
+      }
+      #dest-marco {
+        padding-bottom: 0;
+      }
+    }
+    @media (forced-colors: active) {
+      .dest-fila {
+        border: 1px solid CanvasText;
+      }
+    }
     .dest-estado:empty { display: none; }
   </style>
   </UpsellPantalla>
@@ -74,6 +145,9 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 
   const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
   const horasOp = horasMatutinas();
+  const acDest = new AbortController();
+  let acCarga: AbortController | null = null;
+  let cargaSeq = 0;
 
   const NOMBRE_CANAL: Record<string, string> = {
     whatsapp: "WhatsApp",
@@ -87,23 +161,35 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     $("dest-estado").textContent = t;
   };
 
-  const guardar = async (body: Record<string, unknown>): Promise<void> => {
+  const parsearPausaAR = (valor: string): string | null | undefined => {
+    const limpio = valor.trim();
+    if (!limpio) return null;
+    const d = new Date(limpio + ":00-03:00");
+    if (Number.isNaN(d.getTime())) return undefined;
+    return d.toISOString();
+  };
+
+  const guardar = async (body: Record<string, unknown>, focoSub?: string): Promise<void> => {
     const r = await fetch("/api/alertas/destinatarios", {
       method: "PUT",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      signal: acDest.signal,
     });
     if (!r.ok) {
-      const j = (await r.json()) as { error?: string };
+      const j = (await r.json().catch((error) => {
+        console.warn("[panel/destinatarios] respuesta sin JSON", r.status, error);
+        return {};
+      })) as { error?: string };
       toast.error(j.error ?? "No se pudo guardar.");
       return;
     }
     toast.success("Preferencias guardadas.");
-    await cargar();
+    await cargar(focoSub);
   };
 
-  const pintar = (filas: FilaDest[], permitirWhatsapp: boolean): void => {
+  const pintar = (filas: FilaDest[], permitirWhatsapp: boolean, focoSub?: string): void => {
     const root = $("dest-lista");
     root.textContent = "";
     for (const f of filas) {
@@ -166,16 +252,30 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dest-guardar";
+        btn.dataset.destSub = f.googleSub;
         btn.textContent = "Guardar";
+        btn.setAttribute("aria-label", "Guardar preferencias de " + f.nombre);
         btn.addEventListener("click", async () => {
-          const pausado = inpPausa.value ? new Date(inpPausa.value).toISOString() : null;
+          if (btn.disabled) return;
+          const pausado = parsearPausaAR(inpPausa.value);
+          if (pausado === undefined) {
+            toast.error("La fecha de pausa no es válida.");
+            inpPausa.focus();
+            return;
+          }
           btn.disabled = true;
           btn.textContent = "Guardando…";
           try {
-            await guardar({ canal: selCanal.value, aviso_hora: selHora.value, pausado_hasta: pausado });
+            await guardar({ canal: selCanal.value, aviso_hora: selHora.value, pausado_hasta: pausado }, f.googleSub);
+          } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") return;
+            console.warn("[panel/destinatarios] guardar", error);
+            toast.error("No se pudo guardar.");
           } finally {
-            btn.disabled = false;
-            btn.textContent = "Guardar";
+            if (btn.isConnected) {
+              btn.disabled = false;
+              btn.textContent = "Guardar";
+            }
           }
         });
         grid.append(canal, hora, pausa, btn);
@@ -201,25 +301,51 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       }
       root.appendChild(bloque);
     }
+    if (focoSub) {
+      root.querySelector<HTMLButtonElement>('button[data-dest-sub="' + CSS.escape(focoSub) + '"]')?.focus();
+    }
   };
 
-  const cargar = async (): Promise<void> => {
+  const cargar = async (focoSub?: string): Promise<void> => {
+    acCarga?.abort();
+    const ac = new AbortController();
+    acCarga = ac;
+    const seq = ++cargaSeq;
     setEstado("Cargando…");
     try {
       const acceso = await leerAccesoUpsell("alertas_whatsapp");
+      if (seq !== cargaSeq) return;
       const permitirWhatsapp = acceso.acceso !== "upsell";
-      const r = await fetch("/api/alertas/destinatarios", { credentials: "same-origin" });
+      const r = await fetch("/api/alertas/destinatarios", { credentials: "same-origin", signal: ac.signal });
+      if (seq !== cargaSeq) return;
       if (!r.ok) {
         setEstado("No pudimos cargar destinatarios.");
         return;
       }
-      const j = (await r.json()) as { filas: FilaDest[] };
-      pintar(j.filas, permitirWhatsapp);
+      const j = (await r.json().catch((error) => {
+        console.warn("[panel/destinatarios] cargar sin JSON", r.status, error);
+        return null;
+      })) as { filas?: FilaDest[] } | null;
+      if (seq !== cargaSeq) return;
+      if (!j || typeof j !== "object" || !Array.isArray(j.filas)) {
+        setEstado("No pudimos cargar destinatarios.");
+        return;
+      }
+      pintar(j.filas, permitirWhatsapp, focoSub);
       setEstado(j.filas.length === 0 ? "No hay destinatarios configurados." : "");
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.warn("[panel/destinatarios] cargar", error);
+      if (seq !== cargaSeq) return;
       setEstado("No pudimos cargar destinatarios.");
     }
   };
+
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) return;
+    acDest.abort();
+    acCarga?.abort();
+  });
 
   void cargar();
 </script>

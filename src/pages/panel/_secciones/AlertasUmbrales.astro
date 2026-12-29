@@ -1,56 +1,68 @@
 ---
 import UpsellPantalla from "../../../components/panel/UpsellPantalla.astro";
 import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import CardScroll from "../../../components/ui/CardScroll.astro";
 import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 // P1-45: desde umbrales el dueño abre el historial sin tipear la URL.
 ---
   <UpsellPantalla superficie="alertas_whatsapp">
   <div class="grid umb-grid">
-  <section class="card">
-    <h2>Edición masiva por categoría</h2>
-    <div class="fila umb-masivo-fila">
-      <label>Categoría
-        <select id="umb-sector" disabled></select>
-      </label>
-      <label>Stock mínimo
-        <input id="umb-sector-min" class="tnum" type="number" min="0" step="1" inputmode="numeric" placeholder="sin valor" disabled />
-      </label>
-      <label>Cantidad a reponer
-        <input id="umb-sector-reorder" class="tnum" type="number" min="1" step="1" inputmode="numeric" placeholder="sin valor" disabled />
-      </label>
-      <button id="umb-aplicar" type="button" class="btn-secundario" disabled>Aplicar al sector</button>
+  <details class="bandeja-pendientes" id="umb-bandeja-masivo" data-estado="ok">
+    <summary class="bandeja-pendientes-resumen">
+      <span class="bandeja-pendientes-punto" aria-hidden="true"></span>
+      <span class="bandeja-pendientes-texto">Edición masiva por categoría</span>
+      <span class="bandeja-pendientes-meta" id="umb-masivo-meta">Configurar</span>
+      <span class="bandeja-pendientes-flecha" aria-hidden="true">▾</span>
+    </summary>
+    <div class="bandeja-pendientes-cuerpo umb-masivo-cuerpo">
+      <div class="fila umb-masivo-fila">
+        <label>Categoría
+          <select id="umb-sector" disabled></select>
+        </label>
+        <label>Stock mínimo
+          <input id="umb-sector-min" class="tnum" type="number" min="0" step="1" inputmode="numeric" placeholder="sin valor" disabled />
+        </label>
+        <label>Cantidad a reponer
+          <input id="umb-sector-reorder" class="tnum" type="number" min="1" step="1" inputmode="numeric" placeholder="sin valor" disabled />
+        </label>
+        <button id="umb-aplicar" type="button" class="btn-secundario" disabled>Aplicar al sector</button>
+      </div>
+      <div class="estado" id="umb-masivo" role="status">Cargando…</div>
     </div>
-    <div class="estado" id="umb-masivo" role="status">Cargando…</div>
-  </section>
+  </details>
 
-  <section class="card">
-    <h2>Productos</h2>
-    <BarraBusquedaFiltros
-      id="umb-barra-filtros"
-      inputId="umb-filtro-q"
-      placeholder="Filtrar por nombre, código o categoría"
-      etiquetaBusqueda="Filtrar productos en umbrales"
-      pills={[
-        { valor: "todos", etiqueta: "Todos", activa: true },
-        { valor: "con_minimo", etiqueta: "Con mínimo" },
-        { valor: "sin_minimo", etiqueta: "Sin mínimo" },
-      ]}
-      valorPillActivo="todos"
-      contadorId="umb-contador"
-    />
+  <CardScroll id="card-umbrales" conFade={false} clase="catalogo-card-libre" labelledbyId="umb-titulo">
+    <div slot="cabecera" class="umb-cabecera">
+      <h2 id="umb-titulo" class="umb-titulo">Productos</h2>
+      <BarraBusquedaFiltros
+        id="umb-barra-filtros"
+        inputId="umb-filtro-q"
+        placeholder="Filtrar por nombre, código o categoría"
+        etiquetaBusqueda="Filtrar productos en umbrales"
+        pills={[
+          { valor: "todos", etiqueta: "Todos", activa: true },
+          { valor: "con_minimo", etiqueta: "Con mínimo" },
+          { valor: "sin_minimo", etiqueta: "Sin mínimo" },
+        ]}
+        valorPillActivo="todos"
+        contadorId="umb-contador"
+      />
+    </div>
     <MarcoListaAcotada id="umb-marco" sinBorde etiquetaAria="Tabla de umbrales de stock">
       <div class="umb-scroll">
         <table class="umb-tabla">
-          <thead><tr><th>SKU</th><th>Producto</th><th>Stock mínimo</th><th>A reponer</th></tr></thead>
+          <thead><tr><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col">Stock mínimo</th><th scope="col">A reponer</th></tr></thead>
           <tbody id="umb-body"></tbody>
         </table>
       </div>
     </MarcoListaAcotada>
-    <div class="umb-acciones">
-      <button id="umb-guardar" type="button">Guardar cambios</button>
+    <div slot="pie" class="umb-pie">
+      <div class="umb-acciones">
+        <button id="umb-guardar" type="button">Guardar cambios</button>
+      </div>
+      <div class="estado" id="umb-estado" role="status">Cargando…</div>
     </div>
-    <div class="estado" id="umb-estado" role="status">Cargando…</div>
-  </section>
+  </CardScroll>
   </div>
 
   <style is:global>
@@ -69,38 +81,126 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     }
     @media (min-width: 640px) {
       .panel-shell .fila.umb-masivo-fila {
-        grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(120px, 1fr)) auto;
+        grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(120px, 1fr));
       }
-      .panel-shell .fila.umb-masivo-fila > label:first-child,
-      .panel-shell .fila.umb-masivo-fila > button {
+      .panel-shell .fila.umb-masivo-fila > label:first-child {
         grid-column: auto;
         width: auto;
       }
+      .panel-shell .fila.umb-masivo-fila > button {
+        grid-column: 1 / -1;
+        width: auto;
+        justify-self: end;
+      }
     }
-    .umb-masivo-fila input, .umb-masivo-fila select, .umb-masivo-fila button, .umb-acciones button { min-height: 44px; }
+    @media (min-width: 1024px) {
+      .panel-shell .fila.umb-masivo-fila {
+        grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(120px, 1fr)) auto;
+      }
+      .panel-shell .fila.umb-masivo-fila > button {
+        grid-column: auto;
+        justify-self: auto;
+      }
+    }
+    .umb-grid { display: flex; flex-direction: column; gap: 14px; }
+    .umb-masivo-cuerpo { padding-top: 12px; }
+    .umb-cabecera { display: flex; flex-direction: column; gap: 6px; }
+    .umb-titulo { margin: 0; }
+    .umb-pie { display: flex; flex-direction: column; gap: 8px; }
+    .umb-masivo-fila label { display: grid; gap: 6px; font-size: 13px; color: var(--tema-texto-suave); }
+    .panel-shell .umb-masivo-fila select,
+    .panel-shell .umb-masivo-fila input:not(.barra-busqueda-input):not(#asistente-pregunta),
+    .panel-shell .umb-input:not(.barra-busqueda-input):not(#asistente-pregunta) {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--tema-linea);
+      border-radius: 12px;
+      background: var(--tema-fondo);
+      color: var(--tema-texto);
+      font-size: 16px;
+    }
+    :root[data-tema="oscuro"] .tablero.panel-shell .umb-masivo-fila select,
+    :root[data-tema="oscuro"] .tablero.panel-shell .umb-masivo-fila input:not(.barra-busqueda-input):not(#asistente-pregunta):not([aria-invalid="true"]),
+    :root[data-tema="oscuro"] .tablero.panel-shell .umb-input:not(.barra-busqueda-input):not(#asistente-pregunta):not([aria-invalid="true"]) {
+      background: var(--tema-fondo);
+      border-color: var(--tema-linea);
+      color: var(--tema-texto);
+    }
+    .tablero.panel-shell .umb-input:not(.barra-busqueda-input):not(#asistente-pregunta)[aria-invalid="true"],
+    :root[data-tema="oscuro"] .tablero.panel-shell .umb-input:not(.barra-busqueda-input):not(#asistente-pregunta)[aria-invalid="true"] {
+      border-color: var(--estado-peligro);
+    }
+    .umb-masivo-fila button, .umb-acciones button { min-height: 44px; }
     #umb-marco {
-      --marco-lista-alto: min(440px, 52dvh);
       height: auto;
       min-height: 0;
-      max-height: var(--marco-lista-alto);
+    }
+    #umb-marco .umb-input:focus-visible {
+      outline: 2px solid var(--tema-enfasis);
+      outline-offset: -2px;
+    }
+    @media (min-width: 900px) {
+      #card-umbrales {
+        margin-bottom: 40px;
+      }
+      #umb-marco {
+        --marco-lista-alto: min(440px, 52dvh);
+        max-height: var(--marco-lista-alto);
+        overflow: auto;
+        overscroll-behavior: contain;
+        scroll-padding-top: 44px;
+      }
+      .umb-scroll {
+        overflow: visible;
+      }
+      .umb-input {
+        scroll-margin-top: 52px;
+      }
+    }
+    @media (min-width: 900px) and (max-height: 600px) {
+      #umb-marco {
+        max-height: none;
+        overflow: visible;
+        overscroll-behavior: auto;
+      }
+      .umb-tabla thead th {
+        position: static;
+      }
     }
     .umb-scroll { overflow-x: auto; max-width: 100%; }
-    .umb-tabla th { white-space: nowrap; }
+    .umb-tabla { width: 100%; border-collapse: collapse; }
+    .umb-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--tema-superficie); color: var(--tema-texto-suave); white-space: nowrap; }
     .umb-tabla td { vertical-align: top; }
-    .umb-sku { font-size: 12px; color: var(--tema-texto-suave); white-space: nowrap; }
-    .umb-nombre { font-weight: 600; overflow-wrap: anywhere; }
+    .umb-sku { font-size: .8125rem; font-weight: 500; color: var(--tema-enfasis); white-space: nowrap; }
+    .umb-nombre { font-weight: 600; color: var(--tema-texto); overflow-wrap: anywhere; }
     .umb-sector { display: block; color: var(--tema-texto-suave); font-size: 12px; }
-    .umb-input { width: 100%; min-width: 76px; max-width: 110px; min-height: 44px; box-sizing: border-box; }
-    .umb-error { display: block; color: var(--estado-peligro); font-size: 12px; margin-top: 4px; }
+    .umb-input { min-width: 76px; max-width: 110px; }
+    .umb-error { display: block; color: var(--estado-peligro); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
     .umb-error:empty { display: none; }
-    .umb-sugerido { display: block; color: var(--tema-texto-suave); font-size: 12px; margin-top: 4px; }
+    .umb-sugerido { display: block; color: var(--tema-texto-suave); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
     .umb-sugerido:empty { display: none; }
-    .umb-acciones { margin-top: 14px; }
+    .umb-acciones { margin-top: 4px; }
     .umb-acciones button { width: 100%; }
     @media (min-width: 640px) {
       .umb-acciones button { width: auto; }
     }
-    @media (max-width: 639px) {
+    @media (max-width: 899px) {
+      .umb-titulo {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      #card-umbrales {
+        margin-bottom: 36px;
+      }
+      #umb-marco {
+        padding-bottom: 0;
+      }
       .umb-scroll { overflow-x: visible; }
       .umb-tabla, .umb-tabla tbody { display: block; width: 100%; }
       .umb-tabla thead {
@@ -115,18 +215,23 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 8px 10px;
-        padding: 12px 0;
-        border-bottom: 1px solid var(--tema-linea);
+        padding: 12px;
+        margin-bottom: 10px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--tema-superficie);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tema-texto) 14%, transparent);
+        scroll-margin-top: 220px;
+        scroll-margin-bottom: 140px;
       }
-      .umb-tabla tbody tr:first-child { padding-top: 4px; }
-      .umb-tabla tbody tr:last-child { border-bottom: 0; padding-bottom: 4px; }
+      .umb-tabla tbody tr:last-child { margin-bottom: 0; }
       .umb-tabla td { border-bottom: 0; padding: 0; min-width: 0; }
       .umb-tabla td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
       .umb-tabla td:first-child {
         grid-column: 1 / -1;
         grid-row: 2;
         white-space: normal;
-        word-break: break-all;
+        overflow-wrap: anywhere;
       }
       .umb-tabla td[data-campo] { grid-row: 3; }
       .umb-tabla td[data-campo]::before {
@@ -137,7 +242,12 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       }
       .umb-tabla td[data-campo="min_stock"]::before { content: "Stock mínimo"; }
       .umb-tabla td[data-campo="reorder_qty"]::before { content: "A reponer"; }
-      .umb-input { max-width: none; }
+      .umb-input { max-width: none; scroll-margin-top: 220px; scroll-margin-bottom: 140px; }
+    }
+    @media (forced-colors: active) {
+      .umb-tabla tbody tr {
+        border: 1px solid CanvasText;
+      }
     }
   </style>
   </UpsellPantalla>
@@ -173,6 +283,20 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   let deshacerPendiente: CambioUmbral[] | null = null;
   let filtroUmbTexto = "";
   let filtroUmbModo = "todos";
+  let guardandoUmbrales = false;
+  let aplicandoSector = false;
+  let cargaSeq = 0;
+  let rotacionSeq = 0;
+  let campoIdSeq = 0;
+  let acCarga: AbortController | null = null;
+  let acRotacion: AbortController | null = null;
+  const acUmbrales = new AbortController();
+
+  const normalizarTexto = (valor: string): string =>
+    valor
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
 
   const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
   const filaDe = (sku: string): HTMLElement | null =>
@@ -181,8 +305,12 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   const setEstado = (texto: string): void => {
     $("umb-estado").textContent = texto;
   };
-  const setMasivo = (texto: string): void => {
+  const setMasivo = (texto: string, meta?: string): void => {
     $("umb-masivo").textContent = texto;
+    if (meta !== undefined) {
+      const metaEl = document.getElementById("umb-masivo-meta");
+      if (metaEl) metaEl.textContent = meta;
+    }
   };
   const bloquearMasivo = (bloqueado: boolean): void => {
     for (const id of ["umb-sector", "umb-sector-min", "umb-sector-reorder", "umb-aplicar"]) {
@@ -237,28 +365,39 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     input.placeholder = "—";
     const b = borradores.get(p.sku);
     input.value = b ? (campo === "min_stock" ? b.min : b.reorder) : "";
-    input.setAttribute("aria-label", (campo === "min_stock" ? "Stock mínimo de " : "Cantidad a reponer de ") + p.nombre);
+    input.setAttribute(
+      "aria-label",
+      (campo === "min_stock" ? "Stock mínimo de " : "Cantidad a reponer de ") + p.nombre + " (" + p.sku + ")",
+    );
     input.addEventListener("input", () => {
       const draft = borradores.get(p.sku);
       if (draft) {
-        if (campo === "min_stock") draft.min = input.value;
-        else draft.reorder = input.value;
+        borradores.set(
+          p.sku,
+          campo === "min_stock" ? { ...draft, min: input.value } : { ...draft, reorder: input.value },
+        );
       }
       limpiarError(td);
     });
+    const seq = ++campoIdSeq;
     const err = document.createElement("small");
     err.className = "umb-error";
+    err.id = "umb-err-" + seq;
     td.append(input, err);
     if (campo === "min_stock") {
       const sug = document.createElement("small");
       sug.className = "umb-sugerido tnum";
+      sug.id = "umb-sug-" + seq;
+      input.setAttribute("aria-describedby", err.id + " " + sug.id);
       td.appendChild(sug);
+    } else {
+      input.setAttribute("aria-describedby", err.id);
     }
     return td;
   };
 
   const productosVisibles = (): FilaUmbral[] => {
-    const q = filtroUmbTexto.trim().toLowerCase();
+    const q = normalizarTexto(filtroUmbTexto.trim());
     return productos.filter((p) => {
       const b = borradores.get(p.sku);
       const tieneMin = b ? b.min.trim() !== "" : p.minStock !== null;
@@ -266,9 +405,9 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       if (filtroUmbModo === "sin_minimo" && tieneMin) return false;
       if (!q) return true;
       return (
-        p.nombre.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.sector.toLowerCase().includes(q)
+        normalizarTexto(p.nombre).includes(q) ||
+        normalizarTexto(p.sku).includes(q) ||
+        normalizarTexto(p.sector).includes(q)
       );
     });
   };
@@ -303,16 +442,17 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     }
   };
 
-  const marcarError = (tr: HTMLElement, campo: "min_stock" | "reorder_qty", mensaje: string): void => {
+  const marcarError = (tr: HTMLElement, campo: "min_stock" | "reorder_qty", mensaje: string): HTMLInputElement | null => {
     const td = tr.querySelector('td[data-campo="' + campo + '"]');
-    if (!td) return;
+    if (!td) return null;
     const err = td.querySelector(".umb-error");
     const input = td.querySelector("input");
     if (err) err.textContent = mensaje;
     if (input) {
       input.setAttribute("aria-invalid", "true");
-      input.focus();
+      return input;
     }
+    return null;
   };
 
   const limpiarErrores = (): void => {
@@ -323,12 +463,20 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   };
 
   const mostrarErrores = (errores: ReadonlyMap<string, ErrorFila>): void => {
+    let primerInvalido: HTMLInputElement | null = null;
     for (const [sku, e] of errores) {
       const tr = filaDe(sku);
       if (!tr) continue;
-      if (e.min_stock) marcarError(tr, "min_stock", e.min_stock);
-      if (e.reorder_qty) marcarError(tr, "reorder_qty", e.reorder_qty);
+      if (e.min_stock) {
+        const inp = marcarError(tr, "min_stock", e.min_stock);
+        if (!primerInvalido && inp) primerInvalido = inp;
+      }
+      if (e.reorder_qty) {
+        const inp = marcarError(tr, "reorder_qty", e.reorder_qty);
+        if (!primerInvalido && inp) primerInvalido = inp;
+      }
     }
+    primerInvalido?.focus();
   };
 
   const setInput = (sku: string, campo: "min_stock" | "reorder_qty", valor: string): void => {
@@ -352,7 +500,8 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     }
   };
 
-  const enviar = async (cambios: ReadonlyArray<CambioUmbral>): Promise<boolean> => {
+  const enviar = async (cambios: ReadonlyArray<CambioUmbral>): Promise<{ ok: boolean; aplicados: CambioUmbral[] }> => {
+    const aplicados: CambioUmbral[] = [];
     for (const c of cambios) {
       let r: Response;
       try {
@@ -360,28 +509,42 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ min_stock: c.min_stock, reorder_qty: c.reorder_qty }),
+          signal: acUmbrales.signal,
         });
       } catch (error) {
-        console.warn("[panel/umbrales] guardar", error);
-        return false;
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.warn("[panel/umbrales] guardar", error);
+        }
+        return { ok: false, aplicados };
       }
-      if (!r.ok) return false;
+      if (!r.ok) return { ok: false, aplicados };
+      aplicados.push(c);
     }
-    return true;
+    return { ok: true, aplicados };
   };
 
   const deshacer = async (): Promise<void> => {
-    if (!deshacerPendiente) return;
+    if (!deshacerPendiente || guardandoUmbrales) return;
     const previos = deshacerPendiente;
     deshacerPendiente = null;
-    const ok = await enviar(previos);
-    if (!ok) {
-      toast.error("No se pudo deshacer");
-      await cargar();
-      return;
+    const btnGuardar = $("umb-guardar") as HTMLButtonElement;
+    guardandoUmbrales = true;
+    btnGuardar.disabled = true;
+    try {
+      const res = await enviar(previos);
+      if (!res.ok) {
+        if (res.aplicados.length > 0) aplicarCambios(res.aplicados);
+        toast.error("No se pudo deshacer");
+        setEstado("No se pudo deshacer. Revisá tu conexión e intentá de nuevo.");
+        return;
+      }
+      aplicarCambios(previos);
+      setEstado("Umbrales restaurados.");
+      toast("Umbrales restaurados");
+    } finally {
+      guardandoUmbrales = false;
+      btnGuardar.disabled = productos.length === 0;
     }
-    aplicarCambios(previos);
-    toast("Umbrales restaurados");
   };
 
   const limpiarFiltrosUmbrales = (): void => {
@@ -389,6 +552,8 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     filtroUmbModo = "todos";
     const input = document.getElementById("umb-filtro-q") as HTMLInputElement | null;
     if (input) input.value = "";
+    const btnLimpiar = document.querySelector<HTMLButtonElement>("#umb-barra-filtros [data-busqueda-limpiar]");
+    if (btnLimpiar) btnLimpiar.hidden = true;
     const pills = document.querySelectorAll<HTMLButtonElement>("#umb-barra-filtros button[data-pill-valor]");
     for (const pill of pills) {
       pill.setAttribute("aria-pressed", pill.dataset.pillValor === "todos" ? "true" : "false");
@@ -398,6 +563,7 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   };
 
   const guardar = async (): Promise<void> => {
+    if (guardandoUmbrales) return;
     limpiarErrores();
     const { errores, cambios } = analizarGuardado(productos, borradores);
     if (errores.size > 0) {
@@ -411,22 +577,37 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       setEstado("No hay cambios para guardar.");
       return;
     }
+    const btnGuardar = $("umb-guardar") as HTMLButtonElement;
+    guardandoUmbrales = true;
+    btnGuardar.disabled = true;
     setEstado("Guardando " + cambios.length + "…");
-    const ok = await enviar(cambios);
-    if (!ok) {
-      setEstado("No se pudo guardar. Recargá e intentá de nuevo.");
-      await cargar();
-      return;
+    try {
+      const res = await enviar(cambios);
+      if (!res.ok) {
+        if (res.aplicados.length > 0) aplicarCambios(res.aplicados);
+        deshacerPendiente = null;
+        const msg =
+          res.aplicados.length > 0
+            ? "Se guardaron " + res.aplicados.length + " de " + cambios.length + ". Revisá tu conexión y volvé a guardar."
+            : "No se pudo guardar. Revisá tu conexión e intentá de nuevo.";
+        setEstado(msg);
+        toast.error(msg);
+        return;
+      }
+      deshacerPendiente = payloadDeshacer(productos, cambios);
+      aplicarCambios(cambios);
+      setEstado("Guardado: " + cambios.length + " productos.");
+      toast.success("Umbrales guardados", {
+        action: { label: "Deshacer", onClick: () => void deshacer() },
+      });
+    } finally {
+      guardandoUmbrales = false;
+      btnGuardar.disabled = productos.length === 0;
     }
-    deshacerPendiente = payloadDeshacer(productos, cambios);
-    aplicarCambios(cambios);
-    setEstado("Guardado: " + cambios.length + " productos.");
-    toast.success("Umbrales guardados", {
-      action: { label: "Deshacer", onClick: () => void deshacer() },
-    });
   };
 
   const aplicarSector = async (): Promise<void> => {
+    if (aplicandoSector) return;
     const sector = ($("umb-sector") as HTMLSelectElement).value;
     if (!sector) {
       setMasivo("Elegí una categoría.");
@@ -438,24 +619,36 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       setMasivo(min.ok ? re.error : min.error);
       return;
     }
-    const confirmado = await confirmar({
-      titulo: "Aplicar al sector",
-      mensaje: "Vas a aplicar stock mínimo y reposición a todos los productos de “" + sector + "”.",
-      accion: "Aplicar al sector",
-      nombreRequerido: sector,
-    });
-    if (!confirmado) return;
-    const normalizado: BorradorUmbral = {
-      min: min.valor === null ? "" : String(min.valor),
-      reorder: re.valor === null ? "" : String(re.valor),
-    };
-    borradores = borradoresDeSector(productos, borradores, sector, normalizado);
-    renderTabla();
-    pintarSugerencias();
-    setMasivo("Aplicado a " + sector + ". Guardá cambios para confirmar.");
+    const btnAplicar = $("umb-aplicar") as HTMLButtonElement;
+    aplicandoSector = true;
+    btnAplicar.disabled = true;
+    try {
+      const confirmado = await confirmar({
+        titulo: "Aplicar al sector",
+        mensaje: "Vas a aplicar stock mínimo y reposición a todos los productos de “" + sector + "”.",
+        accion: "Aplicar al sector",
+        nombreRequerido: sector,
+      });
+      if (!confirmado) return;
+      const normalizado: BorradorUmbral = {
+        min: min.valor === null ? "" : String(min.valor),
+        reorder: re.valor === null ? "" : String(re.valor),
+      };
+      borradores = borradoresDeSector(productos, borradores, sector, normalizado);
+      renderTabla();
+      pintarSugerencias();
+      setMasivo("Aplicado a " + sector + ". Guardá cambios para confirmar.", "Pendiente guardar");
+    } finally {
+      aplicandoSector = false;
+      btnAplicar.disabled = productos.length === 0;
+    }
   };
 
   const cargarRotacion = async (): Promise<void> => {
+    acRotacion?.abort();
+    const ac = new AbortController();
+    acRotacion = ac;
+    const seq = ++rotacionSeq;
     const hasta = fechaAR();
     const desde = sumarDiasAR(hasta, -6);
     const idx = new Map<string, number | null>();
@@ -465,41 +658,65 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
       if (cursor) qs.set("cursor", cursor);
       let r: Response;
       try {
-        r = await fetch("/api/analytics/tablero?" + qs.toString());
+        r = await fetch("/api/analytics/tablero?" + qs.toString(), { signal: ac.signal });
       } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
         console.warn("[panel/umbrales] rotación", error);
         return;
       }
-      if (!r.ok) return;
-      const j = await r.json();
-      for (const it of j.items || []) idx.set(it.sku, it.ventaSemanal ?? null);
+      if (seq !== rotacionSeq || !r.ok) return;
+      const j = (await r.json().catch((error) => {
+        console.warn("[panel/umbrales] rotación sin JSON", r.status, error);
+        return null;
+      })) as { items?: Array<{ sku: string; ventaSemanal?: number | null }>; next_cursor?: string | null } | null;
+      if (seq !== rotacionSeq || !j || typeof j !== "object") return;
+      for (const it of Array.isArray(j.items) ? j.items : []) idx.set(it.sku, it.ventaSemanal ?? null);
       cursor = j.next_cursor ?? null;
       if (!cursor) break;
     }
+    if (seq !== rotacionSeq) return;
     sugerencias = idx;
     pintarSugerencias();
   };
 
   const cargar = async (): Promise<void> => {
+    acCarga?.abort();
+    const ac = new AbortController();
+    acCarga = ac;
+    const seq = ++cargaSeq;
+    const btnGuardar = $("umb-guardar") as HTMLButtonElement;
+    btnGuardar.disabled = true;
     setEstado("Cargando…");
-    setMasivo("Cargando…");
+    setMasivo("Cargando…", "Cargando…");
     bloquearMasivo(true);
     let r: Response;
     try {
-      r = await fetch("/api/products");
+      r = await fetch("/api/products", { signal: ac.signal });
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       console.warn("[panel/umbrales] catálogo", error);
+      if (seq !== cargaSeq) return;
       setEstado("Sin conexión con el servidor.");
-      setMasivo("Sin conexión con el servidor.");
+      setMasivo("Sin conexión con el servidor.", "Sin conexión");
       return;
     }
+    if (seq !== cargaSeq) return;
     if (!r.ok) {
       setEstado("Sin conexión con el servidor.");
-      setMasivo("Sin conexión con el servidor.");
+      setMasivo("Sin conexión con el servidor.", "Sin conexión");
       return;
     }
-    const j = await r.json();
-    productos = (j.productos || []).map((p: Partial<FilaUmbral> & { min_stock?: number | null; reorder_qty?: number | null }) => ({
+    const j = (await r.json().catch((error) => {
+      console.warn("[panel/umbrales] catálogo sin JSON", r.status, error);
+      return null;
+    })) as { productos?: Array<Partial<FilaUmbral> & { min_stock?: number | null; reorder_qty?: number | null }> } | null;
+    if (seq !== cargaSeq) return;
+    if (!j || typeof j !== "object" || !Array.isArray(j.productos)) {
+      setEstado("Sin conexión con el servidor.");
+      setMasivo("Sin conexión con el servidor.", "Sin conexión");
+      return;
+    }
+    productos = j.productos.map((p) => ({
       sku: String(p.sku ?? ""),
       nombre: String(p.nombre ?? ""),
       sector: String(p.sector ?? "general"),
@@ -512,16 +729,16 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
     pintarSugerencias();
     if (productos.length === 0) {
       setEstado("Todavía no hay productos cargados.");
-      setMasivo("Cargá productos para editar en masa.");
+      setMasivo("Cargá productos para editar en masa.", "Sin productos");
       return;
     }
     setEstado(productos.length + " productos. Editá y guardá.");
-    setMasivo("Elegí una categoría y valores, después Aplicar.");
+    setMasivo("Elegí una categoría y valores, después Aplicar.", "Configurar");
     bloquearMasivo(false);
+    btnGuardar.disabled = guardandoUmbrales;
     void cargarRotacion();
   };
 
-  const acUmbrales = new AbortController();
   const barraUmb = document.getElementById("umb-barra-filtros");
   barraUmb?.addEventListener(
     "busqueda:cambio",
@@ -535,7 +752,7 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   barraUmb?.addEventListener(
     "pills:seleccion",
     (ev) => {
-      filtroUmbModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor ?? "todos";
+      filtroUmbModo = (ev as CustomEvent<{ valor?: string }>).detail?.valor || "todos";
       renderTabla();
       pintarSugerencias();
     },
@@ -544,9 +761,11 @@ import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
   window.addEventListener("pagehide", (ev) => {
     if (ev.persisted) return;
     acUmbrales.abort();
+    acCarga?.abort();
+    acRotacion?.abort();
   });
 
-  $("umb-guardar").addEventListener("click", () => void guardar());
-  $("umb-aplicar").addEventListener("click", () => void aplicarSector());
+  $("umb-guardar").addEventListener("click", () => void guardar(), { signal: acUmbrales.signal });
+  $("umb-aplicar").addEventListener("click", () => void aplicarSector(), { signal: acUmbrales.signal });
   void cargar();
 </script>
