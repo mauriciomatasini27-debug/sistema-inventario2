@@ -1,6 +1,7 @@
 ---
 import TablaCatalogo from "../../../components/panel/TablaCatalogo.tsx";
 import BarraBusquedaFiltros from "../../../components/ui/BarraBusquedaFiltros.astro";
+import CardScroll from "../../../components/ui/CardScroll.astro";
 import MarcoListaAcotada from "../../../components/ui/MarcoListaAcotada.astro";
 import { modoHarnessCatalogo } from "../../../lib/catalogo-panel.js";
 import { resolverRolEfectivo } from "../../../lib/control.js";
@@ -15,30 +16,44 @@ const tenantId = tenant.ok ? tenant.tenantId : "";
 const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync(tenantId));
 ---
   {/* PRECIOS-01-T2 [rol]: el atajo a Configuración solo existe para el Dueño; el formulario vive en la pantalla nueva y no se duplica acá. */}
-  <p class="atajo-config">
-    <a href="/panel/productos?seccion=precios&sub=reglas">Configurar porcentaje y redondeo</a>
-  </p>
-  <div class="grid dos" data-tenant={tenantId}>
-    <section class="card" data-harness={harness}>
-      <h2>Precios vigentes</h2>
-      <BarraBusquedaFiltros
-        id="precios-barra-filtros"
-        inputId="precios-filtro-q"
-        placeholder="Filtrar por nombre o código"
-        etiquetaBusqueda="Filtrar precios vigentes"
-        pills={[
-          { valor: "todos", etiqueta: "Todos", activa: true },
-          { valor: "alerta", etiqueta: "Margen ≤ 0" },
-        ]}
-        valorPillActivo="todos"
-        contadorId="precios-contador"
-      />
-      <TablaCatalogo client:visible columnas="precios" etiqueta="Precios vigentes" rol={nav.rol} />
-      <div class="alerta-margen-neto" id="alerta-margen-neto" role="alert" hidden></div>
-      <div class="estado" id="estado-precios" role="status">Cargando…</div>
-    </section>
+  <details class="bandeja-pendientes" id="precios-bandeja-pendientes" data-estado="ok">
+    <summary class="bandeja-pendientes-resumen">
+      <span class="bandeja-pendientes-punto" aria-hidden="true"></span>
+      <span class="bandeja-pendientes-texto" id="precios-bandeja-texto">Precios al día</span>
+      <span class="bandeja-pendientes-meta" id="precios-bandeja-meta">Reglas</span>
+      <span class="bandeja-pendientes-flecha" aria-hidden="true">▾</span>
+    </summary>
+    <div class="bandeja-pendientes-cuerpo">
+      <p class="atajo-config">
+        <a href="/panel/productos?seccion=precios&sub=reglas">Configurar porcentaje y redondeo</a>
+      </p>
+    </div>
+  </details>
+  <div class="alerta-margen-neto" id="alerta-margen-neto" role="alert" hidden></div>
+  <div class="grid dos precios-layout" data-tenant={tenantId}>
+    <div class="precios-columna-lista" data-harness={harness}>
+      <CardScroll id="card-precios" conFade={false} clase="catalogo-card-libre" labelledbyId="precios-titulo">
+        <div slot="cabecera" class="precios-cabecera">
+          <h2 id="precios-titulo" class="precios-titulo">Precios vigentes</h2>
+          <BarraBusquedaFiltros
+            id="precios-barra-filtros"
+            inputId="precios-filtro-q"
+            placeholder="Filtrar por nombre o código"
+            etiquetaBusqueda="Filtrar precios vigentes"
+            pills={[
+              { valor: "todos", etiqueta: "Todos", activa: true },
+              { valor: "alerta", etiqueta: "Margen ≤ 0" },
+            ]}
+            valorPillActivo="todos"
+            contadorId="precios-contador"
+          />
+        </div>
+        <TablaCatalogo client:load columnas="precios" etiqueta="Precios vigentes" rol={nav.rol} />
+        <div slot="pie" class="estado" id="estado-precios" role="status">Cargando…</div>
+      </CardScroll>
+    </div>
 
-    <section class="card">
+    <section class="card precios-ajuste-card">
       <h2>Previsualizar ajuste</h2>
       <form id="preview-form">
         <label>Producto
@@ -96,17 +111,42 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+    color: var(--tema-acento);
+    font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  .precios-columna-lista,
   .grid.dos > section.card { min-width: 0; }
+  .precios-cabecera { display: flex; flex-direction: column; gap: 6px; }
+  .precios-titulo { margin: 0; }
+  .precios-ajuste-card form { display: grid; gap: 12px; }
+  .precios-ajuste-card label { display: grid; gap: 6px; font-size: 13px; color: var(--tema-texto-suave); }
+  .precios-ajuste-card select,
+  .precios-ajuste-card input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--tema-linea);
+    border-radius: 12px;
+    background: var(--tema-fondo);
+    color: var(--tema-texto);
+    font-size: 16px;
+  }
+  :global(:root[data-tema="oscuro"]) :global(.tablero.panel-shell) .precios-ajuste-card select,
+  :global(:root[data-tema="oscuro"]) :global(.tablero.panel-shell) .precios-ajuste-card input:not(.barra-busqueda-input):not(#asistente-pregunta) {
+    background: var(--tema-fondo);
+    border-color: var(--tema-linea);
+    color: var(--tema-texto);
+  }
   .preview-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
   .preview-acciones button { min-height: 44px; }
   .tnum { font-variant-numeric: tabular-nums; }
   .alerta-margen-neto {
-    margin-top: 10px;
+    margin: 0;
     padding: 10px 12px;
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--estado-peligro-tint);
     color: var(--estado-peligro);
     font-size: 13px;
@@ -114,18 +154,111 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
   }
   .aviso-manual { margin: 0 0 8px; font-size: 13px; color: var(--tema-texto-suave); }
   .rec-advertencias { margin: 8px 0; padding-left: 18px; font-size: 13px; color: var(--estado-aviso); }
-  #rec-marco {
-    --marco-lista-alto: min(380px, 48dvh);
+  :global(#rec-marco) {
     height: auto;
     min-height: 0;
-    max-height: var(--marco-lista-alto);
+  }
+  @media (min-width: 900px) {
+    .precios-layout {
+      align-items: start;
+    }
+    .precios-ajuste-card {
+      position: sticky;
+      top: var(--barra-busqueda-top, 52px);
+    }
+    :global(#rec-marco) {
+      --marco-lista-alto: min(380px, 48dvh);
+      max-height: var(--marco-lista-alto);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
   }
   .rec-tabla-wrap { overflow-x: auto; margin-top: 10px; }
   .rec-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .rec-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--tema-superficie); }
+  .rec-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--tema-superficie); color: var(--tema-texto-suave); }
   .rec-tabla th, .rec-tabla td { padding: 8px; text-align: left; border-bottom: 1px solid var(--tema-linea); }
   #rec-tbody :global(.rec-acciones) { display: flex; flex-wrap: wrap; gap: 6px; }
-  #rec-tbody :global(.rec-aplicar) { min-height: 44px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  #rec-tbody :global(.rec-aplicar) {
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #rec-tbody :global(.rec-aplicar:focus-visible) {
+    outline: 2px solid var(--tema-acento);
+    outline-offset: 2px;
+  }
+  @media (max-width: 899px) {
+    .precios-titulo {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .precios-layout:last-of-type,
+    #precios-recomendados-beta {
+      margin-bottom: calc(var(--nav-movil-alto, 64px) + env(safe-area-inset-bottom, 0px) + 72px);
+    }
+    .rec-tabla-wrap {
+      overflow-x: visible;
+    }
+    .rec-tabla,
+    .rec-tabla tbody {
+      display: block;
+      width: 100%;
+    }
+    .rec-tabla thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    #rec-tbody :global(tr) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      border-radius: 12px;
+      background: var(--tema-superficie);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tema-texto) 14%, transparent);
+    }
+    #rec-tbody :global(td) {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      padding: 0;
+      border-bottom: 0;
+      grid-column: 1 / -1;
+    }
+    #rec-tbody :global(td:first-child) {
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--tema-texto);
+    }
+    #rec-tbody :global(td[data-etiqueta]::before) {
+      content: attr(data-etiqueta);
+      color: var(--tema-texto-suave);
+      font-weight: 400;
+      font-size: 12px;
+    }
+    #rec-tbody :global(td.rec-celda-acciones) {
+      display: block;
+      padding-top: 8px;
+      margin-top: 2px;
+      border-top: 1px solid var(--tema-linea);
+    }
+    #rec-tbody :global(.rec-aplicar) {
+      width: 100%;
+    }
+  }
 </style>
 
 <script>
@@ -138,24 +271,48 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
   import { confirmar } from "../../../lib/confirmar-dom.js";
 
   const $ = (id) => document.getElementById(id);
+  const normalizarTexto = (valor) =>
+    String(valor ?? "")
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase();
   let vigentes = [];
   let filtroPreciosTexto = "";
   let filtroPreciosModo = "todos";
   // P1-40 [plataforma]: guarda el último preview listo para POST /api/prices/adjustments.
   let pendienteAjuste = null;
+  let claveIdempotenciaAjuste: string | null = null;
+  let enviandoPreview = false;
+  let aplicandoAjuste = false;
+  const aplicandoRecSkus = new Set<string>();
+  const acPrecios = new AbortController();
+  const nuevaClaveIdempotencia = () =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const tenantId = document.querySelector("[data-tenant]")?.dataset.tenant ?? "";
 
+  const invalidarPendienteAjuste = () => {
+    if (!pendienteAjuste) return;
+    pendienteAjuste = null;
+    claveIdempotenciaAjuste = null;
+    const btnConfirmar = $("ajuste-confirmar");
+    if (btnConfirmar) btnConfirmar.hidden = true;
+    const estado = $("estado-preview");
+    if (estado) estado.textContent = "Cambiaste los datos. Previsualizá nuevamente antes de confirmar.";
+  };
+
   const aplicarFiltroPrecios = () => {
-    const q = filtroPreciosTexto.trim().toLowerCase();
+    const q = normalizarTexto(filtroPreciosTexto.trim());
     const filtrados = vigentes.filter((p) => {
       if (filtroPreciosModo === "alerta") {
         const alerta = p.alerta_margen_neto === true || (typeof p.margen_neto_bp === "number" && p.margen_neto_bp <= 0);
         if (!alerta) return false;
       }
       if (!q) return true;
-      const nombre = String(p.nombre ?? "").toLowerCase();
-      const sku = String(p.sku ?? "").toLowerCase();
-      const codigo = String(p.codigo ?? "").toLowerCase();
+      const nombre = normalizarTexto(p.nombre);
+      const sku = normalizarTexto(p.sku);
+      const codigo = normalizarTexto(p.codigo);
       return nombre.includes(q) || sku.includes(q) || codigo.includes(q);
     });
     publicarCatalogo(filtrados);
@@ -190,10 +347,19 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
     if (previoSku && items.some((p) => p.sku === previoSku)) {
       select.value = previoSku;
     }
+    if (pendienteAjuste) {
+      const actual = items.find((p) => p.sku === pendienteAjuste.sku);
+      if (!actual || Number(actual.precioCentavos) !== pendienteAjuste.vigente_centavos) {
+        invalidarPendienteAjuste();
+      }
+    }
     const conAlerta = items.filter(
       (p) => p.alerta_margen_neto === true || (typeof p.margen_neto_bp === "number" && p.margen_neto_bp <= 0),
     );
     const alertaEl = $("alerta-margen-neto");
+    const bandeja = $("precios-bandeja-pendientes");
+    const bandejaTexto = $("precios-bandeja-texto");
+    const bandejaMeta = $("precios-bandeja-meta");
     if (alertaEl) {
       if (conAlerta.length > 0) {
         const skus = conAlerta.slice(0, 5).map((p) => p.sku).join(", ");
@@ -205,10 +371,20 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
         alertaEl.hidden = true;
       }
     }
-    $("estado-precios").textContent = mensaje(
-      derivarEstado({ cargando: false, error: false, items: items.length }),
-      "Todavía no hay productos cargados.",
-    );
+    if (bandeja) bandeja.dataset.estado = conAlerta.length > 0 ? "peligro" : "ok";
+    if (bandejaTexto) {
+      bandejaTexto.textContent =
+        conAlerta.length > 0 ? `${conAlerta.length} con margen neto ≤ 0` : "Precios al día";
+    }
+    if (bandejaMeta) {
+      bandejaMeta.textContent = conAlerta.length > 0 ? "Ver detalle" : "Reglas";
+    }
+    if (items.length === 0) {
+      $("estado-precios").textContent = mensaje(
+        derivarEstado({ cargando: false, error: false, items: 0 }),
+        "Todavía no hay productos cargados.",
+      );
+    }
     marcarSkuSeleccionado(select.value);
   };
 
@@ -240,138 +416,186 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
       });
   };
 
-  $("preview-sku").addEventListener("change", (evento) => marcarSkuSeleccionado((evento.currentTarget as HTMLSelectElement).value));
+  $("preview-sku").addEventListener(
+    "change",
+    (evento) => {
+      marcarSkuSeleccionado((evento.currentTarget as HTMLSelectElement).value);
+      invalidarPendienteAjuste();
+    },
+    { signal: acPrecios.signal },
+  );
+  $("preview-direccion").addEventListener("change", invalidarPendienteAjuste, { signal: acPrecios.signal });
+  $("preview-porcentaje").addEventListener("input", invalidarPendienteAjuste, { signal: acPrecios.signal });
 
-  $("preview-form").addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    limpiarErrores(evento.currentTarget as HTMLElement);
-    const estado = $("estado-preview");
-    const form = $("preview-form");
-    const sku = $("preview-sku").value;
-    const producto = vigentes.find((p) => p.sku === sku);
-    const porcentaje = Number($("preview-porcentaje").value);
-    const errores = {};
-    if (!producto) errores.sku = mensajeCampo("sku", REQUERIDO);
-    if (!Number.isFinite(porcentaje) || porcentaje <= 0) errores.porcentaje = mensajeCampo("porcentaje", PORCENTAJE);
-    if (Object.keys(errores).length > 0) {
-      mostrarErrores(form, errores);
-      estado.textContent = "Revisá los campos marcados.";
-      return;
-    }
-    estado.textContent = "Calculando…";
-    try {
-      const r = await fetch("/api/prices/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          direccion: $("preview-direccion").value,
-          porcentaje: Number($("preview-porcentaje").value),
-          items: [{ sku: producto.sku, vigente_centavos: Number(producto.precioCentavos) }],
-        }),
-      });
-      const j = await r.json().catch((error) => {
-        console.warn("[panel/precios] respuesta sin JSON", r.status, error);
-        return {};
-      });
-      if (!r.ok) {
-        if (mostrarErrores(form, erroresDesdeZod(j.error))) {
-          estado.textContent = "Revisá los campos marcados.";
+  $("preview-form").addEventListener(
+    "submit",
+    async (evento) => {
+      evento.preventDefault();
+      if (enviandoPreview) return;
+      limpiarErrores(evento.currentTarget as HTMLElement);
+      const estado = $("estado-preview");
+      const form = $("preview-form");
+      const sku = $("preview-sku").value;
+      const direccion = $("preview-direccion").value;
+      const producto = vigentes.find((p) => p.sku === sku);
+      const porcentaje = Number($("preview-porcentaje").value);
+      const errores = {};
+      if (!producto) errores.sku = mensajeCampo("sku", REQUERIDO);
+      if (!Number.isFinite(porcentaje) || porcentaje <= 0) errores.porcentaje = mensajeCampo("porcentaje", PORCENTAJE);
+      if (Object.keys(errores).length > 0) {
+        mostrarErrores(form, errores);
+        estado.textContent = "Revisá los campos marcados.";
+        return;
+      }
+      const btnPreview = $("preview-enviar") as HTMLButtonElement | null;
+      const btnConfirmar = $("ajuste-confirmar") as HTMLButtonElement | null;
+      enviandoPreview = true;
+      if (btnPreview) btnPreview.disabled = true;
+      estado.textContent = "Calculando…";
+      try {
+        const r = await fetch("/api/prices/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            direccion,
+            porcentaje,
+            items: [{ sku: producto.sku, vigente_centavos: Number(producto.precioCentavos) }],
+          }),
+        });
+        const j = await r.json().catch((error) => {
+          console.warn("[panel/precios] respuesta sin JSON", r.status, error);
+          return {};
+        });
+        if (!r.ok) {
+          pendienteAjuste = null;
+          claveIdempotenciaAjuste = null;
+          if (btnConfirmar) btnConfirmar.hidden = true;
+          if (mostrarErrores(form, erroresDesdeZod(j.error))) {
+            estado.textContent = "Revisá los campos marcados.";
+            return;
+          }
+          estado.textContent = "No se pudo previsualizar: " + textoError(j.error, r.status) + ".";
           return;
         }
-        estado.textContent = "No se pudo previsualizar: " + textoError(j.error, r.status) + ".";
-        return;
-      }
-      const linea = (j.lineas || [])[0];
-      if (!linea) {
+        const linea = (j.lineas || [])[0];
+        if (!linea) {
+          pendienteAjuste = null;
+          claveIdempotenciaAjuste = null;
+          if (btnConfirmar) btnConfirmar.hidden = true;
+          estado.textContent = "Sin líneas para previsualizar.";
+          return;
+        }
+        pendienteAjuste = {
+          direccion,
+          porcentaje,
+          sku: producto.sku,
+          vigente_centavos: Number(producto.precioCentavos),
+          nuevo_centavos: Number(linea.nuevo_centavos),
+        };
+        claveIdempotenciaAjuste = nuevaClaveIdempotencia();
+        if (btnConfirmar) btnConfirmar.hidden = false;
+        estado.textContent =
+          producto.sku +
+          ": " +
+          formatearPesos(producto.precioCentavos) +
+          " → " +
+          formatearPesos(linea.nuevo_centavos) +
+          ". Confirmá para aplicar.";
+      } catch (error) {
         pendienteAjuste = null;
-        $("ajuste-confirmar").hidden = true;
-        estado.textContent = "Sin líneas para previsualizar.";
-        return;
+        claveIdempotenciaAjuste = null;
+        if (btnConfirmar) btnConfirmar.hidden = true;
+        console.warn("[panel/precios] preview", error);
+        estado.textContent = mensaje("error", "");
+      } finally {
+        enviandoPreview = false;
+        if (btnPreview) btnPreview.disabled = false;
       }
-      pendienteAjuste = {
-        direccion: $("preview-direccion").value,
-        porcentaje: Number($("preview-porcentaje").value),
-        sku: producto.sku,
-        vigente_centavos: Number(producto.precioCentavos),
-        nuevo_centavos: Number(linea.nuevo_centavos),
-      };
-      $("ajuste-confirmar").hidden = false;
-      estado.textContent =
-        producto.sku +
-        ": " +
-        formatearPesos(producto.precioCentavos) +
-        " → " +
-        formatearPesos(linea.nuevo_centavos) +
-        ". Confirmá para aplicar.";
-    } catch (error) {
-      console.warn("[panel/precios] preview", error);
-      estado.textContent = mensaje("error", "");
-    }
-  });
+    },
+    { signal: acPrecios.signal },
+  );
 
   // P1-40 [rol]: aplica el preview con confirmación de dueño (GP1).
-  $("ajuste-confirmar").addEventListener("click", async () => {
-    const estado = $("estado-preview");
-    if (!pendienteAjuste) {
-      estado.textContent = "Previsualizá un ajuste antes de confirmar.";
-      return;
-    }
-    if (!tenantId) {
-      estado.textContent = "No hay comercio en la sesión para aplicar el ajuste.";
-      return;
-    }
-    const ok = await confirmar({
-      titulo: "Confirmar ajuste de precio",
-      mensaje:
-        "Vas a " +
-        pendienteAjuste.direccion +
-        " " +
-        pendienteAjuste.porcentaje +
-        "% en " +
-        pendienteAjuste.sku +
-        " (" +
-        formatearPesos(pendienteAjuste.vigente_centavos) +
-        " → " +
-        formatearPesos(pendienteAjuste.nuevo_centavos) +
-        ").",
-      accion: "Aplicar",
-    });
-    if (!ok) return;
-    estado.textContent = "Aplicando ajuste…";
-    try {
-      const r = await fetch("/api/prices/adjustments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({
-          direccion: pendienteAjuste.direccion,
-          porcentaje: pendienteAjuste.porcentaje,
-          vigencia_tipo: "ahora",
-          aplica_en: null,
-          confirmado: true,
-          creado_por: "panel",
-          tenant_id: tenantId,
-          items: [{ sku: pendienteAjuste.sku, vigente_centavos: pendienteAjuste.vigente_centavos }],
-        }),
-      });
-      const j = await r.json().catch((error) => {
-        console.warn("[panel/precios] ajuste sin JSON", r.status, error);
-        return {};
-      });
-      if (!r.ok) {
-        estado.textContent = "No se aplicó: " + textoError(j.error, r.status) + ".";
+  $("ajuste-confirmar").addEventListener(
+    "click",
+    async () => {
+      if (aplicandoAjuste) return;
+      const estado = $("estado-preview");
+      if (!pendienteAjuste) {
+        estado.textContent = "Previsualizá un ajuste antes de confirmar.";
         return;
       }
-      estado.textContent = "Ajuste aplicado en " + pendienteAjuste.sku + ".";
-      pendienteAjuste = null;
-      $("ajuste-confirmar").hidden = true;
-      cargarPrecios();
-    } catch (error) {
-      console.warn("[panel/precios] ajuste", error);
-      estado.textContent = mensaje("error", "");
-    }
-  });
+      if (!tenantId) {
+        estado.textContent = "No hay comercio en la sesión para aplicar el ajuste.";
+        return;
+      }
+      const btnConfirmar = $("ajuste-confirmar") as HTMLButtonElement | null;
+      aplicandoAjuste = true;
+      if (btnConfirmar) btnConfirmar.disabled = true;
+      try {
+        const ajusteActual = pendienteAjuste;
+        const ok = await confirmar({
+          titulo: "Confirmar ajuste de precio",
+          mensaje:
+            "Vas a " +
+            ajusteActual.direccion +
+            " " +
+            ajusteActual.porcentaje +
+            "% en " +
+            ajusteActual.sku +
+            " (" +
+            formatearPesos(ajusteActual.vigente_centavos) +
+            " → " +
+            formatearPesos(ajusteActual.nuevo_centavos) +
+            ").",
+          accion: "Aplicar",
+        });
+        if (!ok || !pendienteAjuste) return;
+        estado.textContent = "Aplicando ajuste…";
+        const clave = claveIdempotenciaAjuste ?? nuevaClaveIdempotencia();
+        claveIdempotenciaAjuste = clave;
+        const r = await fetch("/api/prices/adjustments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": clave },
+          body: JSON.stringify({
+            direccion: pendienteAjuste.direccion,
+            porcentaje: pendienteAjuste.porcentaje,
+            vigencia_tipo: "ahora",
+            aplica_en: null,
+            confirmado: true,
+            creado_por: "panel",
+            tenant_id: tenantId,
+            items: [{ sku: pendienteAjuste.sku, vigente_centavos: pendienteAjuste.vigente_centavos }],
+          }),
+        });
+        const j = await r.json().catch((error) => {
+          console.warn("[panel/precios] ajuste sin JSON", r.status, error);
+          return {};
+        });
+        if (!r.ok) {
+          estado.textContent = "No se aplicó: " + textoError(j.error, r.status) + ".";
+          return;
+        }
+        estado.textContent = "Ajuste aplicado en " + pendienteAjuste.sku + ".";
+        pendienteAjuste = null;
+        claveIdempotenciaAjuste = null;
+        if (btnConfirmar) btnConfirmar.hidden = true;
+        cargarPrecios();
+      } catch (error) {
+        console.warn("[panel/precios] ajuste", error);
+        estado.textContent = mensaje("error", "");
+      } finally {
+        aplicandoAjuste = false;
+        if (btnConfirmar) btnConfirmar.disabled = false;
+      }
+    },
+    { signal: acPrecios.signal },
+  );
 
   const bpTexto = (bp) => (typeof bp === "number" && Number.isFinite(bp) ? `${(bp / 100).toFixed(2).replace(".", ",")}%` : "—");
+
+  let acRec: AbortController | undefined;
+  let seqRec = 0;
 
   const cargarRecomendaciones = async () => {
     const seccion = $("precios-recomendados-beta");
@@ -379,13 +603,19 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
     const resumenEl = $("rec-resumen-carga");
     const advEl = $("rec-advertencias");
     const tbody = $("rec-tbody");
+    acRec?.abort();
+    const ac = new AbortController();
+    acRec = ac;
+    const miSeq = ++seqRec;
     try {
-      const r = await fetch("/api/prices/recommendations");
+      const r = await fetch("/api/prices/recommendations", { signal: ac.signal });
+      if (miSeq !== seqRec) return;
       if (!r.ok) {
         if (resumenEl) resumenEl.textContent = "No se pudieron cargar las recomendaciones.";
         return;
       }
       const data = await r.json();
+      if (miSeq !== seqRec) return;
       const tasas = data.tasas || {};
       const ventana = data.ventana || {};
       const productos = Array.isArray(data.productos) ? data.productos : [];
@@ -422,13 +652,25 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
             `Sin retiro: ${bpTexto(p.sin_retiro?.carga_total_bp)} / Con retiro: ${bpTexto(p.con_retiro?.carga_total_bp)}`,
             p.sin_retiro?.confianza ?? "—",
           ];
+          const etiquetasRec = [
+            "",
+            "Vigente",
+            "Sugerido sin retiro",
+            "Sugerido con retiro",
+            "Carga sobre precio",
+            "Confianza",
+          ];
           celdas.forEach((valor, idx) => {
             const td = document.createElement("td");
-            if (idx > 0) td.className = "tnum";
+            if (idx > 0) {
+              td.className = "tnum";
+              td.dataset.etiqueta = etiquetasRec[idx] ?? "";
+            }
             td.textContent = valor;
             tr.appendChild(td);
           });
           const tdAcc = document.createElement("td");
+          tdAcc.className = "rec-celda-acciones";
           const wrapAcc = document.createElement("div");
           wrapAcc.className = "rec-acciones";
           const sinSug = p.sin_retiro?.precio_sugerido_centavos ?? null;
@@ -439,29 +681,35 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
             btn.className = "rec-aplicar";
             btn.dataset.aplicarSku = p.sku;
             btn.textContent = etiqueta;
+            btn.setAttribute("aria-label", `${etiqueta} para ${p.nombre} (${p.sku})`);
             btn.addEventListener("click", async () => {
+              if (aplicandoRecSkus.has(p.sku)) return;
+              const botonesFila = Array.from(wrapAcc.querySelectorAll("button"));
               const estadoAcc = $("rec-estado-accion");
-              const ok = await confirmar({
-                titulo: "Aplicar precio sugerido",
-                mensaje:
-                  "Vas a actualizar " +
-                  p.sku +
-                  " (" +
-                  p.nombre +
-                  ") a " +
-                  formatearPesos(precioCentavos) +
-                  " (" +
-                  detalle +
-                  ").",
-                accion: "Aplicar",
+              aplicandoRecSkus.add(p.sku);
+              botonesFila.forEach((b) => {
+                b.disabled = true;
               });
-              if (!ok) return;
-              btn.disabled = true;
-              if (estadoAcc) {
-                estadoAcc.hidden = false;
-                estadoAcc.textContent = "Aplicando precio en " + p.sku + "…";
-              }
               try {
+                const ok = await confirmar({
+                  titulo: "Aplicar precio sugerido",
+                  mensaje:
+                    "Vas a actualizar " +
+                    p.sku +
+                    " (" +
+                    p.nombre +
+                    ") a " +
+                    formatearPesos(precioCentavos) +
+                    " (" +
+                    detalle +
+                    ").",
+                  accion: "Aplicar",
+                });
+                if (!ok) return;
+                if (estadoAcc) {
+                  estadoAcc.hidden = false;
+                  estadoAcc.textContent = "Aplicando precio en " + p.sku + "…";
+                }
                 const res = await fetch("/api/products?sku=" + encodeURIComponent(p.sku), {
                   method: "PATCH",
                   headers: { "Content-Type": "application/json" },
@@ -484,7 +732,10 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
                 console.warn("[panel/precios] aplicar sugerido", error);
                 if (estadoAcc) estadoAcc.textContent = mensaje("error", "");
               } finally {
-                btn.disabled = false;
+                aplicandoRecSkus.delete(p.sku);
+                botonesFila.forEach((b) => {
+                  b.disabled = false;
+                });
               }
             });
             return btn;
@@ -505,12 +756,12 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
         });
       }
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       console.warn("[panel/precios] recomendaciones", error);
       if (resumenEl) resumenEl.textContent = "No se pudieron cargar las recomendaciones.";
     }
   };
 
-  const acPrecios = new AbortController();
   const barraPrecios = $("precios-barra-filtros");
   barraPrecios?.addEventListener(
     "busqueda:cambio",
@@ -531,6 +782,8 @@ const betaIaPrecios = nav.rol === "dueno" && (await estaActivoBetaIaPreciosAsync
   window.addEventListener("pagehide", (ev) => {
     if (ev.persisted) return;
     acPrecios.abort();
+    acRec?.abort();
+    cargaCatalogo?.cancelar();
   });
 
   cargarPrecios();

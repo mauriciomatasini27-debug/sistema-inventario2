@@ -74,12 +74,12 @@ const subtitulo =
 
     {seccion === "alertas" ? (
       <>
-        <TiraPills etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" ? "destinatarios" : esDueno && subAlertas === "historial" ? "historial" : "umbrales"} />
+        <TiraPills clase="tira-pills--subnav" etiquetaAria="Sub-secciones de alertas" items={pillsAlertas} valorActivo={subAlertas === "destinatarios" ? "destinatarios" : esDueno && subAlertas === "historial" ? "historial" : "umbrales"} />
         {subAlertas === "destinatarios" ? <AlertasDestinatarios /> : esDueno && subAlertas === "historial" ? <AlertasHistorial /> : <AlertasUmbrales />}
       </>
     ) : seccion === "precios" ? (
       <>
-        <TiraPills etiquetaAria="Sub-secciones de precios" items={pillsPrecios} valorActivo={subPrecios === "reglas" ? "reglas" : "lista"} />
+        <TiraPills clase="tira-pills--subnav" etiquetaAria="Sub-secciones de precios" items={pillsPrecios} valorActivo={subPrecios === "reglas" ? "reglas" : "lista"} />
         {subPrecios === "reglas" ? <ProductosPreciosReglas /> : <ProductosPrecios />}
       </>
     ) : accion === "importar" ? (
