@@ -1,0 +1,6 @@
+{
+  "tag": "0081_products_por_peso_unidad_venta_check",
+  "fecha": "2026-12-29",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase vía node --env-file=.env scripts/db-migrate.mjs (journal idx=81). Backfill defensivo y CHECK products_por_peso_unidad_venta_check (por_peso = (unidad_venta = 'kg')) validado."
+}
