@@ -130,7 +130,7 @@ describe("ARCA-PR7-MIGRACION-FISCAL: migración 0079, esquema y comportamiento",
     const idx = entries.findIndex((e) => e.tag === TAG);
     expect(idx).toBe(79);
     expect(entries.length).toBe(readdirSync("drizzle").filter((f) => f.endsWith(".sql")).length);
-    expect(entries.at(-1)?.tag).toBe(TAG);
+    expect(entries[idx]?.tag).toBe(TAG);
   });
 
   it("schema-fiscal.ts expone columnas de emisor y cbtes_asoc_*", () => {

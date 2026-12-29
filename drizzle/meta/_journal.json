@@ -561,6 +561,13 @@
       "when": 1797984000000,
       "tag": "0079_fiscal_emisor_y_cbtes_asoc",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798070400000,
+      "tag": "0080_unidad_venta_y_snapshot_linea",
+      "breakpoints": true
     }
   ]
 }
