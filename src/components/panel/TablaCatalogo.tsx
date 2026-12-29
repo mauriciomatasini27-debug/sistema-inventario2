@@ -144,6 +144,17 @@ function CeldaCodigoProducto({
             >
               Cancelar
             </button>
+            {codigoActual ? (
+              <button
+                type="button"
+                className="codigo-inline-btn"
+                disabled={guardando}
+                aria-label={`Quitar código de ${producto.nombre}`}
+                onClick={() => void guardar("")}
+              >
+                Quitar código
+              </button>
+            ) : null}
           </span>
           {errorInline}
         </form>
@@ -154,7 +165,7 @@ function CeldaCodigoProducto({
   return (
     <td className="sku">
       <span className="codigo-valor">{codigoActual ?? "Sin código"}</span>
-      {editable ? <small className="sku-interno">SKU: {producto.sku}</small> : null}
+      {editable && codigoActual !== producto.sku ? <small className="sku-interno">SKU: {producto.sku}</small> : null}
       {editable && editor ? (
         <span className="codigo-inline-acciones">
           <button
@@ -164,19 +175,8 @@ function CeldaCodigoProducto({
             aria-label={`${codigoActual ? "Editar" : "Asignar"} código de ${producto.nombre}`}
             onClick={abrirEdicion}
           >
-            {codigoActual ? "Editar" : "Asignar"}
+            {codigoActual ? "Editar código" : "Asignar código"}
           </button>
-          {codigoActual ? (
-            <button
-              type="button"
-              className="codigo-inline-btn"
-              disabled={guardando}
-              aria-label={`Quitar código de ${producto.nombre}`}
-              onClick={() => void guardar("")}
-            >
-              Quitar código
-            </button>
-          ) : null}
         </span>
       ) : null}
       {errorInline}
@@ -229,7 +229,7 @@ function CeldaPrecio({
         transformTiming={{ duration: 240, easing: "ease-out" }}
         opacityTiming={{ duration: 160 }}
       />
-      <span className="por-peso-unidad">{sufijo}</span>
+      <span className={unidad === "unidad" ? "por-peso-unidad unidad-simple" : "por-peso-unidad"}>{sufijo}</span>
       {marca ? <span className="por-peso-marca">{marca}</span> : null}
     </td>
   );
@@ -387,7 +387,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
               <Fragment key={columna}>{celdaCatalogo(columna, item, editableCodigo, editorCodigo)}</Fragment>
             ))}
             {conTarjetasMovil ? (
-              <td className="accion-rapida">
+              <td className="celda-accion-rapida">
                 <button
                   type="button"
                   className="btn-ingreso-rapido"
@@ -456,7 +456,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
           .tabla-catalogo .codigo-inline-input { font-size: 1rem; }
         }
         .tabla-catalogo .codigo-inline-error { display: block; font-size: .75rem; font-weight: 400; color: var(--estado-peligro); }
-        .tabla-catalogo td.accion-rapida { width: 1%; white-space: nowrap; text-align: end; }
+        .tabla-catalogo td.celda-accion-rapida { width: 1%; white-space: nowrap; text-align: end; }
         .tabla-catalogo .btn-ingreso-rapido {
           font: inherit;
           font-size: .8125rem;
@@ -607,6 +607,10 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
             font-size: .75rem;
             font-weight: 400;
           }
+          .tabla-catalogo--tarjetas tbody td.precio .unidad-simple,
+          .tabla-catalogo--tarjetas tbody td.precio .por-peso-marca {
+            display: none;
+          }
           .tabla-catalogo--tarjetas tbody td.sku {
             grid-column: 1;
             grid-row: 2;
@@ -643,7 +647,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
           .tabla-catalogo--tarjetas tbody td.col-minimo {
             display: none;
           }
-          .tabla-catalogo--tarjetas tbody td.accion-rapida {
+          .tabla-catalogo--tarjetas tbody td.celda-accion-rapida {
             width: auto;
             grid-column: 1 / -1;
             grid-row: 3;
@@ -654,6 +658,7 @@ export default function TablaCatalogo({ columnas, etiqueta, rol, sinSkeleton = f
             border-top: 1px solid var(--tema-linea);
           }
           .tabla-catalogo--tarjetas .btn-ingreso-rapido {
+            width: 100%;
             min-height: 44px;
             padding: .45rem .95rem;
             font-size: .875rem;
