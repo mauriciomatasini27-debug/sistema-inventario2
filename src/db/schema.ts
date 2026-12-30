@@ -222,6 +222,7 @@ export const tenants = pgTable("tenants", {
   requestKey: text("request_key"),
   trialHasta: timestamp("trial_hasta"),
   trialExtendidoEn: timestamp("trial_extendido_en"),
+  atribucion: jsonb("atribucion").$type<import("../modules/ventas/atribucion-web.js").AtribucionWeb>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -580,6 +581,7 @@ export const mpWebhookEvents = pgTable("mp_webhook_events", {
   clave: text("clave").primaryKey(),
   preapprovalId: text("preapproval_id").notNull(),
   estado: text("estado").notNull(),
+  detalle: text("detalle"),
   creadoEn: timestamp("creado_en").notNull().defaultNow(),
 });
 

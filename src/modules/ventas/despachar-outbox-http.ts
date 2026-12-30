@@ -119,7 +119,7 @@ export async function despacharEventoOutboxHttp(opts: {
     }
   }
 
-  actualizarEventoOutboxConversion({
+  await actualizarEventoOutboxConversion({
     claveIdempotencia: opts.evento.claveIdempotencia,
     estado,
     intentos: nuevosIntentos,
@@ -144,7 +144,7 @@ export async function despacharLoteOutboxHttp(opts: {
   const ahoraMs = Date.now();
   const fetchFn = fetch as unknown as FetchOutboxHttp;
 
-  const pendientes = listarConversionesOutboxListas({
+  const pendientes = await listarConversionesOutboxListas({
     destino: opts.destino,
     ahoraMs,
     limite: LOTE_DEFECTO,

@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { leerOutboxConversionesAdmin } from "../../../../lib/admin-db.js";
+import { leerEventoOutboxConversionAdmin } from "../../../../lib/admin-db.js";
+import { BaseNoDisponible } from "../../../../lib/server-db.js";
 import {
   construirSolicitudGoogleDataManager,
   credencialesGoogleDataManagerDesdeEnv,
@@ -66,7 +67,15 @@ export function crearPostReintentarOutbox(deps?: DepsReintentarOutbox): APIRoute
       return Response.json({ error: "Datos inválidos." }, { status: 422 });
     }
 
-    const evento = leerOutboxConversionesAdmin().find((e) => e.id === parsed.data.evento_id);
+    let evento: EventoOutboxConversion | null;
+    try {
+      evento = await leerEventoOutboxConversionAdmin(parsed.data.evento_id);
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) {
+        return Response.json({ error: "Base no disponible." }, { status: 503 });
+      }
+      throw e;
+    }
     if (!evento) {
       return Response.json({ error: "Evento de outbox no encontrado." }, { status: 404 });
     }
@@ -93,13 +102,21 @@ export function crearPostReintentarOutbox(deps?: DepsReintentarOutbox): APIRoute
       );
     }
 
-    const resultado = await despacharEventoOutboxHttp({
-      evento,
-      etiquetaLog: preparado.etiquetaLog,
-      secretos: preparado.secretos,
-      solicitud: preparado.solicitud,
-      ...(deps?.fetchFn ? { fetchFn: deps.fetchFn } : {}),
-    });
+    let resultado: Awaited<ReturnType<typeof despacharEventoOutboxHttp>>;
+    try {
+      resultado = await despacharEventoOutboxHttp({
+        evento,
+        etiquetaLog: preparado.etiquetaLog,
+        secretos: preparado.secretos,
+        solicitud: preparado.solicitud,
+        ...(deps?.fetchFn ? { fetchFn: deps.fetchFn } : {}),
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) {
+        return Response.json({ error: "Base no disponible." }, { status: 503 });
+      }
+      throw e;
+    }
 
     auditar(
       {

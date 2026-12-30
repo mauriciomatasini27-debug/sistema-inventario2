@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
+import {
+  DESTINOS_CONVERSION,
+  ESTADOS_OUTBOX_CONVERSION,
+  TIPOS_EVENTO_CONVERSION,
+} from "../../db/schema-planes.js";
 import type { PlanId } from "../planes/catalogo.js";
 
-export const DESTINOS_CONVERSION = ["meta_capi", "google_data_manager"] as const;
+export { DESTINOS_CONVERSION, ESTADOS_OUTBOX_CONVERSION, TIPOS_EVENTO_CONVERSION };
+
 export type DestinoConversion = (typeof DESTINOS_CONVERSION)[number];
-
-export const TIPOS_EVENTO_CONVERSION = ["StartTrial", "Subscribe_Purchase"] as const;
 export type TipoEventoConversion = (typeof TIPOS_EVENTO_CONVERSION)[number];
-
-export const ESTADOS_OUTBOX_CONVERSION = ["pendiente", "enviado", "error"] as const;
 export type EstadoOutboxConversion = (typeof ESTADOS_OUTBOX_CONVERSION)[number];
 
 export interface PayloadConversion {

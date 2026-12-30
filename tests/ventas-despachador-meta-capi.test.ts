@@ -71,7 +71,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
   it("falla de forma controlada si faltan credenciales de Meta CAPI sin corromper eventos ni filtrar tokens", async () => {
     vi.stubEnv("META_PIXEL_ID", "");
     vi.stubEnv("META_CAPI_ACCESS_TOKEN", "");
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "StartTrial",
       payload: payloadBase(),
@@ -90,14 +90,14 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
     expect(JSON.stringify(body)).not.toContain(META_TOKEN);
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    const eventos = listarConversionesOutbox({ destino: "meta_capi" });
+    const eventos = await listarConversionesOutbox({ destino: "meta_capi" });
     expect(eventos).toHaveLength(1);
     expect(eventos[0]?.estado).toBe("pendiente");
     expect(eventos[0]?.intentos).toBe(0);
   });
 
   it("envía StartTrial y Subscribe_Purchase a Meta CAPI con event_id, ctwa_clid, ARS y PII hasheada SHA-256", async () => {
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "StartTrial",
       payload: payloadBase({
@@ -108,7 +108,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
       }),
       ahoraIso: "2026-12-16T14:00:00.000Z",
     });
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "Subscribe_Purchase",
       payload: payloadBase({
@@ -120,7 +120,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
       ahoraIso: "2026-12-16T14:01:00.000Z",
     });
     // Evento de otro destino no debe ser procesado por este despachador
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "StartTrial",
       payload: payloadBase({ eventId: "StartTrial:pre-101", preapprovalId: "pre-101" }),
@@ -174,15 +174,15 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
     expect(dataPurchase.action_source).toBe("website");
     expect(dataPurchase.custom_data).toEqual({ currency: "ARS", value: 29900 });
 
-    const metaEventos = listarConversionesOutbox({ destino: "meta_capi" });
+    const metaEventos = await listarConversionesOutbox({ destino: "meta_capi" });
     expect(metaEventos.every((e) => e.estado === "enviado" && e.intentos === 1)).toBe(true);
 
-    const googleEventos = listarConversionesOutbox({ destino: "google_data_manager" });
+    const googleEventos = await listarConversionesOutbox({ destino: "google_data_manager" });
     expect(googleEventos[0]?.estado).toBe("pendiente");
   });
 
   it("ante fallo HTTP/red incrementa intentos, aplica backoff exponencial, respeta proximoReintentoEn y redacta secretos", async () => {
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "StartTrial",
       payload: payloadBase({ eventId: "StartTrial:pre-retry", preapprovalId: "pre-retry" }),
@@ -208,7 +208,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
     // Intento 1 (14:05:00) -> falla HTTP 500, programa reintento +60s (14:06:00)
     const r1 = await ejecutarJob();
     expect(await r1.json()).toEqual({ ok: true, procesados: 1, enviados: 0, reintentos: 1, errores: 0 });
-    let ev = listarConversionesOutbox({ destino: "meta_capi" })[0]!;
+    let ev = (await listarConversionesOutbox({ destino: "meta_capi" }))[0]!;
     expect(ev.estado).toBe("pendiente");
     expect(ev.intentos).toBe(1);
     expect(ev.proximoReintentoEn).toBe("2026-12-16T14:06:00.000Z");
@@ -226,7 +226,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
     vi.setSystemTime(new Date("2026-12-16T14:06:00.000Z"));
     const r2 = await ejecutarJob();
     expect(await r2.json()).toEqual({ ok: true, procesados: 1, enviados: 0, reintentos: 1, errores: 0 });
-    ev = listarConversionesOutbox({ destino: "meta_capi" })[0]!;
+    ev = (await listarConversionesOutbox({ destino: "meta_capi" }))[0]!;
     expect(ev.intentos).toBe(2);
     expect(ev.proximoReintentoEn).toBe("2026-12-16T14:08:00.000Z");
     expect(ev.ultimoError).not.toContain(META_TOKEN);
@@ -236,7 +236,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
     vi.setSystemTime(new Date("2026-12-16T14:08:00.000Z"));
     const r3 = await ejecutarJob();
     expect(await r3.json()).toEqual({ ok: true, procesados: 1, enviados: 1, reintentos: 0, errores: 0 });
-    ev = listarConversionesOutbox({ destino: "meta_capi" })[0]!;
+    ev = (await listarConversionesOutbox({ destino: "meta_capi" }))[0]!;
     expect(ev.estado).toBe("enviado");
     expect(ev.intentos).toBe(3);
     expect(ev.proximoReintentoEn).toBeNull();
@@ -244,7 +244,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
   });
 
   it("marca el evento en estado error al superar el máximo de intentos", async () => {
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "Subscribe_Purchase",
       payload: payloadBase({ eventId: "Subscribe_Purchase:pre-dead", preapprovalId: "pre-dead", montoArs: 15000 }),
@@ -271,7 +271,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
       }
     }
 
-    const ev = listarConversionesOutbox({ destino: "meta_capi" })[0]!;
+    const ev = (await listarConversionesOutbox({ destino: "meta_capi" }))[0]!;
     expect(ev.estado).toBe("error");
     expect(ev.intentos).toBe(5);
     expect(ev.proximoReintentoEn).toBeNull();

@@ -1,5 +1,6 @@
 import { buscarNombreComercioControl } from "../../lib/control-db.js";
-import { reclamarEventoMp } from "../../lib/repos/mp-webhooks.js";
+import { liberarReclamoEventoMp, reclamarEventoMp } from "../../lib/repos/mp-webhooks.js";
+import { BaseNoDisponible } from "../../lib/server-db.js";
 import {
   aplicarEstadoPreapprovalMp,
   listarPreapprovalsParaReconciliar,
@@ -242,12 +243,17 @@ export async function procesarPreapprovalMp(args: {
         pasoAActiva: false,
       };
     }
-    await registrarConversionStartTrialMp({
-      preapprovalId: args.preapprovalId,
-      tenantId: prov.tenantId,
-      prospecto,
-      planId: prov.planId,
-    });
+    try {
+      await registrarConversionStartTrialMp({
+        preapprovalId: args.preapprovalId,
+        tenantId: prov.tenantId,
+        prospecto,
+        planId: prov.planId,
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) await liberarReclamoEventoMp(clave);
+      throw e;
+    }
     await enviarBienvenidaActivacionWa({
       prospecto,
       nombreComercio: prov.nombreComercio,
@@ -312,12 +318,17 @@ export async function procesarPreapprovalMp(args: {
     };
   }
   if (estado === "authorized") {
-    await registrarConversionStartTrialMp({
-      preapprovalId: args.preapprovalId,
-      tenantId: tenantResuelto,
-      prospecto,
-      planId: resultadoPreapproval.suscripcion?.planId ?? planDetectado ?? null,
-    });
+    try {
+      await registrarConversionStartTrialMp({
+        preapprovalId: args.preapprovalId,
+        tenantId: tenantResuelto,
+        prospecto,
+        planId: resultadoPreapproval.suscripcion?.planId ?? planDetectado ?? null,
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) await liberarReclamoEventoMp(clave);
+      throw e;
+    }
     await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
       tenantId: tenantResuelto ?? "",
       preapprovalAnterior: resultadoPreapproval.preapprovalAnterior,

@@ -119,7 +119,7 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
     const r1 = await enviarWebhookMp("subscription_preapproval", "pre-conv-1", "evt-pre-1");
     expect(r1.status).toBe(200);
 
-    const eventos = listarConversionesOutbox();
+    const eventos = await listarConversionesOutbox();
     expect(eventos).toHaveLength(2);
     expect(eventos.map((e) => e.destino).sort()).toEqual(["google_data_manager", "meta_capi"]);
 
@@ -146,7 +146,7 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
     // Reenvío con otro eventoId no duplica StartTrial
     const r2 = await enviarWebhookMp("subscription_preapproval", "pre-conv-1", "evt-pre-2");
     expect(r2.status).toBe(200);
-    expect(listarConversionesOutbox()).toHaveLength(2);
+    expect(await listarConversionesOutbox()).toHaveLength(2);
   });
 
   it("encola Subscribe_Purchase con monto real en el primer cobro aprobado, convierte al prospecto y no duplica en cobros mensuales posteriores", async () => {
@@ -220,14 +220,14 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
     // 1. Autorización -> StartTrial (2 eventos)
     const rPre = await enviarWebhookMp("subscription_preapproval", "pre-conv-2", "evt-1");
     expect(rPre.status).toBe(200);
-    expect(listarConversionesOutbox({ tipoEvento: "StartTrial" })).toHaveLength(2);
+    expect(await listarConversionesOutbox({ tipoEvento: "StartTrial" })).toHaveLength(2);
     expect((await obtenerProspectoPorPreapprovalId("pre-conv-2"))?.estado).toBe("prueba_iniciada");
 
     // 2. Primer cobro real aprobado -> Subscribe_Purchase (2 eventos) + Prospecto convertido
     const rPay1 = await enviarWebhookMp("subscription_authorized_payment", "pay-1", "evt-2");
     expect(rPay1.status).toBe(200);
 
-    const compras = listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" });
+    const compras = await listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" });
     expect(compras).toHaveLength(2);
     for (const ev of compras) {
       expect(ev.payload.montoArs).toBe(29900);
@@ -248,12 +248,12 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
     expect(rPay1Dup.status).toBe(200);
     const rPayRaw = await enviarWebhookMp("payment", "pay-raw-1", "evt-raw-1");
     expect(rPayRaw.status).toBe(200);
-    expect(listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" })).toHaveLength(2);
+    expect(await listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" })).toHaveLength(2);
 
     // 4. Segundo cobro mensual posterior no vuelve a disparar Subscribe_Purchase
     const rPay2 = await enviarWebhookMp("subscription_authorized_payment", "pay-2", "evt-3");
     expect(rPay2.status).toBe(200);
-    expect(listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" })).toHaveLength(2);
+    expect(await listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" })).toHaveLength(2);
   });
 
   it("no encola Subscribe_Purchase ni convierte prospecto ante cobro rechazado", async () => {
@@ -299,8 +299,8 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
     const rRej = await enviarWebhookMp("subscription_authorized_payment", "pay-rej-1", "evt-pay-rej");
     expect(rRej.status).toBe(200);
 
-    expect(listarConversionesOutbox({ tipoEvento: "StartTrial" })).toHaveLength(2);
-    expect(listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" })).toHaveLength(0);
+    expect(await listarConversionesOutbox({ tipoEvento: "StartTrial" })).toHaveLength(2);
+    expect(await listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" })).toHaveLength(0);
     expect((await obtenerProspectoPorPreapprovalId("pre-rej-1"))?.estado).toBe("prueba_iniciada");
   });
 
@@ -366,7 +366,7 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
     const rPay = await enviarWebhookMp("payment", "pay-web-1", "evt-web-pay");
     expect(rPay.status).toBe(200);
 
-    const compras = listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" });
+    const compras = await listarConversionesOutbox({ tipoEvento: "Subscribe_Purchase" });
     expect(compras).toHaveLength(2);
     for (const ev of compras) {
       expect(ev.payload.tenantId).toBe("tenant-web-1");
@@ -395,7 +395,7 @@ describe("10: Outbox de conversiones desde webhook MP (StartTrial y Subscribe/Pu
 
     const res = await enviarWebhookMp("subscription_preapproval", "pre-vacio-1", "evt-vacio-1");
     expect(res.status).toBe(200);
-    const eventos = listarConversionesOutbox({ tipoEvento: "StartTrial" });
+    const eventos = await listarConversionesOutbox({ tipoEvento: "StartTrial" });
     expect(eventos).toHaveLength(2);
     for (const ev of eventos) {
       expect(ev.payload.ctwaClid).toBeNull();

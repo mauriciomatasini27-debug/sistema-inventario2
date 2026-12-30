@@ -212,7 +212,7 @@ describe("17: GET /api/admin/salud-tecnica", () => {
       almacenWa.guardar(`wamid-b-${i}`, { tenantId: "t-b", creadoEnMs: ahoraMs });
     }
 
-    const { evento: evMeta } = encolarConversionSiNueva({
+    const { evento: evMeta } = await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "StartTrial",
       payload: {
@@ -232,7 +232,7 @@ describe("17: GET /api/admin/salud-tecnica", () => {
       },
       ahoraIso: "2026-12-16T09:00:00.000Z",
     });
-    actualizarEventoOutboxConversion({
+    await actualizarEventoOutboxConversion({
       claveIdempotencia: evMeta.claveIdempotencia,
       estado: "error",
       intentos: 5,
@@ -324,7 +324,7 @@ describe("17: POST /api/admin/salud-tecnica/reintentar-outbox", () => {
     );
     expect(noExiste.status).toBe(404);
 
-    const { evento } = encolarConversionSiNueva({
+    const { evento } = await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "StartTrial",
       payload: {
@@ -344,7 +344,7 @@ describe("17: POST /api/admin/salud-tecnica/reintentar-outbox", () => {
       },
       ahoraIso: "2026-12-16T09:00:00.000Z",
     });
-    actualizarEventoOutboxConversion({
+    await actualizarEventoOutboxConversion({
       claveIdempotencia: evento.claveIdempotencia,
       estado: "error",
       intentos: 5,
@@ -401,7 +401,7 @@ describe("17: POST /api/admin/salud-tecnica/reintentar-outbox", () => {
     );
     expect(yaEnviado.status).toBe(409);
 
-    const { evento: evGoogle } = encolarConversionSiNueva({
+    const { evento: evGoogle } = await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "Subscribe_Purchase",
       payload: {
@@ -421,7 +421,7 @@ describe("17: POST /api/admin/salud-tecnica/reintentar-outbox", () => {
       },
       ahoraIso: "2026-12-16T09:00:00.000Z",
     });
-    actualizarEventoOutboxConversion({
+    await actualizarEventoOutboxConversion({
       claveIdempotencia: evGoogle.claveIdempotencia,
       estado: "error",
       intentos: 5,

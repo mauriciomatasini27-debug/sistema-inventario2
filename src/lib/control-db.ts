@@ -26,6 +26,7 @@ import { cupoEmpleadosEfectivo } from "../modules/planes/catalogo.js";
 import type { EfectoInvitacion } from "../modules/tenants/invitar-empleado.js";
 import type { RegistroInvitacion } from "../modules/tenants/invitaciones.js";
 import { control, type ControlInvitation, type ControlTenant } from "./store.js";
+import type { AtribucionWeb } from "../modules/ventas/atribucion-web.js";
 import { rubroSchema } from "./validation.js";
 
 // Write-through de control best-effort (mismo patrón que server-db para el
@@ -452,6 +453,44 @@ export function buscarNombreComercioControl(tenantId: string): Promise<string | 
   });
 }
 
+const UUID_CONTROL_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function buscarContextoTenantConversion(tenantId: string): Promise<{
+  readonly atribucion: AtribucionWeb | null;
+  readonly ownerEmail: string | null;
+} | null> {
+  if (!UUID_CONTROL_RE.test(tenantId)) return null;
+  const db = controlDb();
+  if (!db) return null;
+  try {
+    const [filaTenant] = await db
+      .select({
+        atribucion: tenants.atribucion,
+        ownerGoogleSub: tenants.ownerGoogleSub,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1);
+    if (!filaTenant) return null;
+    let ownerEmail: string | null = null;
+    if (filaTenant.ownerGoogleSub) {
+      const [filaUser] = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.googleSub, filaTenant.ownerGoogleSub))
+        .limit(1);
+      ownerEmail = filaUser?.email ?? null;
+    }
+    return {
+      atribucion: filaTenant.atribucion ?? null,
+      ownerEmail,
+    };
+  } catch (e) {
+    console.warn("[control-db] fallback memoria al leer contexto de conversión", e);
+    return null;
+  }
+}
+
 type FilaTenantControl = {
   id: string;
   nombreComercio: string;
@@ -464,6 +503,7 @@ type FilaTenantControl = {
   rubro: string | null;
   trialHasta: Date | null;
   trialExtendidoEn?: Date | null;
+  atribucion?: AtribucionWeb | null;
   createdAt?: Date | null;
 };
 
@@ -475,6 +515,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
     const trial = f.trialHasta ? f.trialHasta.toISOString() : undefined;
     const trialExtendidoEn = f.trialExtendidoEn ? f.trialExtendidoEn.toISOString() : undefined;
     const creadoEn = f.createdAt ? f.createdAt.toISOString() : undefined;
+    const atribucion = f.atribucion ?? undefined;
     const rubroOk = f.rubro ? rubroSchema.safeParse(f.rubro) : null;
     const desdeDb = {
       nombreComercio: f.nombreComercio,
@@ -486,6 +527,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
       ...(rubroOk?.success ? { rubro: rubroOk.data } : {}),
       ...(trial ? { trialHasta: trial } : {}),
       ...(trialExtendidoEn ? { trialExtendidoEn } : {}),
+      ...(atribucion ? { atribucion } : {}),
       ...(creadoEn ? { creadoEn } : {}),
     };
     if (!previo) {
@@ -496,6 +538,7 @@ function fusionarFilasTenantsControl(filas: readonly FilaTenantControl[]): numbe
     if (!rubroOk?.success) delete siguiente.rubro;
     if (!trial) delete siguiente.trialHasta;
     if (!trialExtendidoEn) delete siguiente.trialExtendidoEn;
+    if (!atribucion && !previo.atribucion) delete siguiente.atribucion;
     control.tenants.set(f.id, siguiente);
   }
   return filas.length;
@@ -518,6 +561,7 @@ export async function listarYSincronizarTenantsControl(): Promise<number> {
         rubro: tenants.rubro,
         trialHasta: tenants.trialHasta,
         trialExtendidoEn: tenants.trialExtendidoEn,
+        atribucion: tenants.atribucion,
         createdAt: tenants.createdAt,
       })
       .from(tenants),
@@ -606,6 +650,7 @@ export function persistirAltaAdmin(a: {
   esDemo: boolean;
   jobId?: string | undefined;
   database?: string | undefined;
+  atribucion?: AtribucionWeb | undefined;
 }): Promise<boolean> {
   return intentarControl(async (db) => {
     await db
@@ -619,6 +664,7 @@ export function persistirAltaAdmin(a: {
         moneda: a.moneda,
         ownerGoogleSub: null,
         esDemo: a.esDemo,
+        ...(a.atribucion ? { atribucion: a.atribucion } : {}),
       })
       .onConflictDoNothing();
     if (a.database) {
@@ -704,6 +750,7 @@ export function asegurarAltaPendiente(a: {
   requestKey: string;
   database: string;
   jobId: string;
+  atribucion?: AtribucionWeb | undefined;
 }): Promise<boolean> {
   const rubroDb = a.rubro ? rubroSchema.safeParse(a.rubro) : undefined;
   return intentarControl(async (db) => {
@@ -720,6 +767,7 @@ export function asegurarAltaPendiente(a: {
         esDemo: a.esDemo,
         requestKey: a.requestKey,
         ...(rubroDb?.success ? { rubro: rubroDb.data } : {}),
+        ...(a.atribucion ? { atribucion: a.atribucion } : {}),
       })
       .onConflictDoNothing();
     // P1-79: reintento idempotente del alta; no pisa rubro ya persistido.

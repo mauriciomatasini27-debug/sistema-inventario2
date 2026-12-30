@@ -575,6 +575,13 @@
       "when": 1798156800000,
       "tag": "0081_products_por_peso_unidad_venta_check",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0082_marketing_prospectos_atribucion_outbox",
+      "breakpoints": true
     }
   ]
 }

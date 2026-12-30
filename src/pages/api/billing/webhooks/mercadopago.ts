@@ -14,7 +14,7 @@ import {
 import { persistirAsientoAdmin } from "../../../../lib/admin-db.js";
 import { adminStore } from "../../../../lib/admin-store.js";
 import { asentar_cobro } from "../../../../modules/admin/ledger.js";
-import { reclamarEventoMp, registrarErrorWebhookMp } from "../../../../lib/repos/mp-webhooks.js";
+import { liberarReclamoEventoMp, reclamarEventoMp, registrarErrorWebhookMp } from "../../../../lib/repos/mp-webhooks.js";
 import {
   aplicarEstadoPreapprovalMp,
   planIdDePreapproval,
@@ -257,12 +257,17 @@ async function procesarPagoAutorizado(
       pagoId,
       monto: montoNumero,
     });
-    await registrarConversionPrimerCobroMp({
-      preapprovalId,
-      tenantId: tenantResuelto || undefined,
-      montoArs: montoArsValido(montoNumero),
-      planId: resultadoCobro?.planId ?? null,
-    });
+    try {
+      await registrarConversionPrimerCobroMp({
+        preapprovalId,
+        tenantId: tenantResuelto || undefined,
+        montoArs: montoArsValido(montoNumero),
+        planId: resultadoCobro?.planId ?? null,
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) await liberarReclamoEventoMp(clave);
+      throw e;
+    }
   }
   await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
     tenantId: tenantResuelto,
@@ -311,12 +316,17 @@ async function procesarPago(
       pagoId,
       monto: consulta.datos.transaction_amount,
     });
-    await registrarConversionPrimerCobroMp({
-      preapprovalId,
-      tenantId: aprobado.tenantResuelto || undefined,
-      montoArs: montoArsValido(consulta.datos.transaction_amount),
-      planId: resultadoCobro?.planId ?? null,
-    });
+    try {
+      await registrarConversionPrimerCobroMp({
+        preapprovalId,
+        tenantId: aprobado.tenantResuelto || undefined,
+        montoArs: montoArsValido(consulta.datos.transaction_amount),
+        planId: resultadoCobro?.planId ?? null,
+      });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) await liberarReclamoEventoMp(clave);
+      throw e;
+    }
     await cancelarPreapprovalAnteriorBestEffort(notificadores.cancelarPreaprobacion, {
       tenantId: aprobado.tenantResuelto,
       preapprovalAnterior: aprobado.preapprovalAnterior,

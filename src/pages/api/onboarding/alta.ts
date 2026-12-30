@@ -175,6 +175,7 @@ export function crearPostAlta(deps?: DepsPostAlta): APIRoute {
     requestKey,
     database,
     jobId,
+    ...(atribucion ? { atribucion } : {}),
   });
 
   const corrido = await ejecutarAprovisionamiento(jobId);

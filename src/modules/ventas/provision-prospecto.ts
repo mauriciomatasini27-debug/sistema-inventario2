@@ -19,7 +19,30 @@ import { DIAS_PRUEBA_GRATIS, nombreDatabase, trialHasta } from "../tenants/aprov
 import { IDIOMA_AVISOS_WA } from "../whatsapp/avisos-cuenta.js";
 import { enviar_whatsapp } from "../whatsapp/cliente-cloud.js";
 import { construir_plantilla, construir_texto, VENTANA_ATENCION_MS } from "../whatsapp/envio.js";
+import type { AtribucionWeb } from "./atribucion-web.js";
 import type { Prospecto } from "./prospecto.js";
+
+function extraerAtribucionWebDeProspecto(prospecto: Prospecto): AtribucionWeb | undefined {
+  const hayAlguno = Boolean(
+    prospecto.utmSource ||
+      prospecto.utmMedium ||
+      prospecto.utmCampaign ||
+      prospecto.utmContent ||
+      prospecto.utmTerm ||
+      prospecto.gclid ||
+      prospecto.fbclid,
+  );
+  if (!hayAlguno) return undefined;
+  return {
+    utmSource: prospecto.utmSource,
+    utmMedium: prospecto.utmMedium,
+    utmCampaign: prospecto.utmCampaign,
+    utmContent: prospecto.utmContent,
+    utmTerm: prospecto.utmTerm,
+    gclid: prospecto.gclid,
+    fbclid: prospecto.fbclid,
+  };
+}
 
 export const PLANTILLA_BIENVENIDA_ACTIVACION = "bienvenida_activacion" as const;
 
@@ -87,6 +110,7 @@ async function ejecutarProvisionProspecto(args: {
     ? ownerPendienteDe(args.prospecto.email)
     : ownerPendienteDe(`prospecto-${args.prospecto.id}@pendiente.local`);
   const trialIso = trialHasta(ahora, DIAS_PRUEBA_GRATIS);
+  const atribucionWeb = extraerAtribucionWebDeProspecto(args.prospecto);
 
   control.tenants.set(tenantId, {
     id: tenantId,
@@ -98,6 +122,7 @@ async function ejecutarProvisionProspecto(args: {
     ownerGoogleSub,
     esDemo: false,
     ...(args.prospecto.rubro ? { rubro: args.prospecto.rubro } : {}),
+    ...(atribucionWeb ? { atribucion: atribucionWeb } : {}),
     trialHasta: trialIso,
   });
 
@@ -127,6 +152,7 @@ async function ejecutarProvisionProspecto(args: {
         esDemo: false,
         jobId,
         database,
+        ...(atribucionWeb ? { atribucion: atribucionWeb } : {}),
       })) &&
       (await persistirTrialHastaTenant(tenantId, new Date(trialIso))) &&
       (await insertarInvitacionControl(inv.registro));

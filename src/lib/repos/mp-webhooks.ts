@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { desc, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { mpWebhookEvents } from "../../db/schema.js";
 import { redactarDetalleError, type ErrorWebhookMp } from "../../modules/admin/salud-tecnica.js";
 import { crearAlmacenMpWebhookErrores } from "./_almacen.js";
@@ -41,6 +41,22 @@ export function olvidarEventosMpEnMemoria(): void {
   crearAlmacenMpWebhookErrores().mapaVivo().clear();
 }
 
+export async function liberarReclamoEventoMp(clave: string): Promise<void> {
+  vistos.delete(clave);
+  try {
+    if (esModoShared() && leerVarEntorno("TENANT_DATABASE_URL")) {
+      await getSharedDbPlataforma().delete(mpWebhookEvents).where(eq(mpWebhookEvents.clave, clave));
+      return;
+    }
+    const db = dbVivaTenant();
+    if (db) {
+      await db.delete(mpWebhookEvents).where(eq(mpWebhookEvents.clave, clave));
+    }
+  } catch (e) {
+    console.warn("[mp-webhooks] no se pudo liberar reclamo en DB tras 503", e);
+  }
+}
+
 const ESTADOS_ERROR_MP_DB = [
   "error",
   "rechazado",
@@ -56,6 +72,7 @@ async function persistirErrorWebhookMpBestEffort(registro: ErrorWebhookMp): Prom
       clave: registro.clave,
       preapprovalId: registro.preapprovalId ?? "sin_preapproval",
       estado: registro.estado,
+      detalle: registro.detalle,
       tenantId: registro.tenantId ?? TENANT_PLATAFORMA_SHARED,
     });
     if (esModoShared()) {
@@ -114,7 +131,7 @@ export async function listarErroresWebhookMp(limite = 50): Promise<readonly Erro
         preapprovalId: f.preapprovalId,
         tenantId: f.tenantId,
         estado: f.estado,
-        detalle: `Webhook MP ${f.estado}`,
+        detalle: f.detalle ? redactarDetalleError(f.detalle) : `Webhook MP ${f.estado}`,
         ocurridoEn: f.creadoEn.toISOString(),
       });
     }
