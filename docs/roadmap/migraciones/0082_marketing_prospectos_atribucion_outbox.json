@@ -1,0 +1,6 @@
+{
+  "tag": "0082_marketing_prospectos_atribucion_outbox",
+  "fecha": "2026-12-30",
+  "aprobado_por": "Mauri",
+  "evidencia": "Aplicada en Supabase vía MCP (version=20261230020019) y sincronizada en drizzle.__drizzle_migrations (id=85, hash=e2a18ff5f18c090b20a4cc91d0ed8fc3759ab1309cdebb05aa535193a30de72e, created_at=1798243200000). Verificados: tenants.atribucion (jsonb), mp_webhook_events.detalle (text), tablas prospects y conversion_outbox con RLS activo y 8 índices creados."
+}
