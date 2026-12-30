@@ -1,3 +1,4 @@
+import { buscarContextoTenantConversion } from "../../lib/control-db.js";
 import { encolarConversionParaDestinos } from "../../lib/repos/conversiones-outbox.js";
 import {
   actualizarProspectoBot,
@@ -37,15 +38,20 @@ async function resolverContextoConversion(args: {
 
   const tenantId = args.tenantId ?? prospecto?.tenantId ?? null;
   const tenant = tenantId ? control.tenants.get(tenantId) : undefined;
-  const ownerEmail = tenant?.ownerGoogleSub ? control.users.get(tenant.ownerGoogleSub)?.email ?? null : null;
+  const ownerEmailMem = tenant?.ownerGoogleSub ? control.users.get(tenant.ownerGoogleSub)?.email ?? null : null;
+  const necesitaDbTenant =
+    Boolean(tenantId) && (!tenant?.atribucion || (!prospecto?.email && !ownerEmailMem));
+  const contextoDb = necesitaDbTenant && tenantId ? await buscarContextoTenantConversion(tenantId) : null;
+  const atribucionTenant = tenant?.atribucion ?? contextoDb?.atribucion ?? null;
+  const ownerEmail = ownerEmailMem ?? contextoDb?.ownerEmail ?? null;
 
   return {
     prospecto,
     tenantId,
     planId: args.planId ?? prospecto?.planElegido ?? null,
     ctwaClid: prospecto?.ctwaClid ?? null,
-    gclid: prospecto?.gclid ?? tenant?.atribucion?.gclid ?? null,
-    fbclid: prospecto?.fbclid ?? tenant?.atribucion?.fbclid ?? null,
+    gclid: prospecto?.gclid ?? atribucionTenant?.gclid ?? null,
+    fbclid: prospecto?.fbclid ?? atribucionTenant?.fbclid ?? null,
     email: prospecto?.email ?? ownerEmail,
     telefonoE164: prospecto?.telefonoE164 ?? null,
   };
@@ -79,7 +85,7 @@ async function encolarEventoConversionMp(args: {
     emailSha256: hashearEmailSha256(ctx.email),
     telefonoSha256: hashearTelefonoSha256(ctx.telefonoE164),
   };
-  const encolados = encolarConversionParaDestinos({
+  const encolados = await encolarConversionParaDestinos({
     tipoEvento: args.tipoEvento,
     payload,
     ahoraIso,

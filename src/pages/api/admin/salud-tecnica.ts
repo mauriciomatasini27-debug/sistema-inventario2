@@ -7,6 +7,7 @@ import {
 import { listarYSincronizarTenantsControl } from "../../../lib/control-db.js";
 import { jsonError } from "../../../lib/control.js";
 import { mesAR } from "../../../lib/fecha-ar.js";
+import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { control } from "../../../lib/store.js";
 import {
   calcularSaludTecnicaAdmin,
@@ -36,15 +37,24 @@ export const GET: APIRoute = async ({ request }) => {
   const tenants = [...control.tenants.values()];
   const mes = mesAR();
 
-  const [usoMensualWa, erroresMp] = await Promise.all([
-    leerUsoMensualWhatsappAdmin({
-      tenantIds: tenants.map((t) => t.id),
-      mes,
-    }),
-    leerErroresWebhookMpAdmin(),
-  ]);
-
-  const erroresOutbox = leerOutboxConversionesAdmin();
+  let usoMensualWa: Map<string, number>;
+  let erroresMp: Awaited<ReturnType<typeof leerErroresWebhookMpAdmin>>;
+  let erroresOutbox: Awaited<ReturnType<typeof leerOutboxConversionesAdmin>>;
+  try {
+    [usoMensualWa, erroresMp, erroresOutbox] = await Promise.all([
+      leerUsoMensualWhatsappAdmin({
+        tenantIds: tenants.map((t) => t.id),
+        mes,
+      }),
+      leerErroresWebhookMpAdmin(),
+      leerOutboxConversionesAdmin(),
+    ]);
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) {
+      return jsonError("Base no disponible.", 503);
+    }
+    throw e;
+  }
   const resumen = calcularSaludTecnicaAdmin({
     mes,
     tenants: tenants.map((t) => ({

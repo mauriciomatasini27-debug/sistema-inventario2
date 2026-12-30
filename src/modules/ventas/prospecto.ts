@@ -1,29 +1,10 @@
+import { ESTADOS_PROSPECTO, PASOS_BOT_VENTAS } from "../../db/schema-planes.js";
 import type { PlanId } from "../planes/catalogo.js";
 import type { AtribucionWeb } from "./atribucion-web.js";
 
-export const ESTADOS_PROSPECTO = [
-  "nuevo",
-  "demo_vista",
-  "link_mp_enviado",
-  "prueba_iniciada",
-  "convertido",
-  "perdido",
-] as const;
+export { ESTADOS_PROSPECTO, PASOS_BOT_VENTAS };
 
 export type EstadoProspecto = (typeof ESTADOS_PROSPECTO)[number];
-
-export const PASOS_BOT_VENTAS = [
-  "inicio",
-  "esperando_nombre",
-  "esperando_rubro",
-  "esperando_demo_resumen",
-  "demo_completada",
-  "esperando_email",
-  "email_capturado",
-  "link_mp_enviado",
-  "consulta_pro_enviada",
-] as const;
-
 export type PasoBotVentas = (typeof PASOS_BOT_VENTAS)[number];
 
 export interface AnuncioMetadatos {

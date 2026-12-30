@@ -9,7 +9,10 @@ import { leerVarEntorno } from "./env.js";
 import type { ActoAdmin } from "../modules/admin/actos.js";
 import type { ErrorWebhookMp } from "../modules/admin/salud-tecnica.js";
 import type { EventoOutboxConversion } from "../modules/ventas/outbox-conversiones.js";
-import { listarConversionesOutbox } from "./repos/conversiones-outbox.js";
+import {
+  listarConversionesOutbox,
+  obtenerConversionOutboxPorId,
+} from "./repos/conversiones-outbox.js";
 import { listarErroresWebhookMp } from "./repos/mp-webhooks.js";
 import { leerUsoMensualWhatsappPorTenant } from "./repos/salud-tecnica-wa.js";
 import {
@@ -46,11 +49,11 @@ import { fechaAR } from "./fecha-ar.js";
 import {
   crearAlmacenBotModulos,
   crearAlmacenPreapprovalTenants,
-  crearAlmacenProspectos,
   crearAlmacenSuscripciones,
   crearAlmacenUsoPlanes,
   type SuscripcionPlanes,
 } from "./repos/_almacen.js";
+import { listarProspectos } from "./repos/prospectos.js";
 import {
   enteroNoNegativoOpcional,
   type TelemetriaRetencionTenant,
@@ -941,7 +944,7 @@ export async function leerUsoDiarioAdminBatch(dia?: string): Promise<Map<string,
 }
 
 export async function leerProspectosAdminBatch(): Promise<readonly Prospecto[]> {
-  return [...crearAlmacenProspectos().comoMapaSoloLectura().values()];
+  return listarProspectos();
 }
 
 function isoMasReciente(a: string | null, b: string | null | undefined): string | null {
@@ -1105,6 +1108,12 @@ export async function leerErroresWebhookMpAdmin(limite = 50): Promise<readonly E
   return listarErroresWebhookMp(limite);
 }
 
-export function leerOutboxConversionesAdmin(): readonly EventoOutboxConversion[] {
+export async function leerOutboxConversionesAdmin(): Promise<readonly EventoOutboxConversion[]> {
   return listarConversionesOutbox();
+}
+
+export async function leerEventoOutboxConversionAdmin(
+  id: string,
+): Promise<EventoOutboxConversion | null> {
+  return obtenerConversionOutboxPorId(id);
 }

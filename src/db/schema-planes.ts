@@ -4,6 +4,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -14,6 +15,8 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { tenants } from "./schema.js";
+import type { PayloadConversion } from "../modules/ventas/outbox-conversiones.js";
+import type { AnuncioMetadatos } from "../modules/ventas/prospecto.js";
 
 // PRD-PLAN-01 PLAN-S1/S10 + PRD-IA-01 IA-S5 (ADR-0047, ADR-0045).
 // Migraciones 0025 (planes/suscripciones/contadores) y 0026 (ai_usage).
@@ -203,3 +206,89 @@ export const tenantProductSeeds = pgTable("tenant_product_seeds", {
   cantidad: integer("cantidad").notNull().default(0),
   sembradoAt: timestamp("sembrado_at").notNull().defaultNow(),
 });
+
+export const ESTADOS_PROSPECTO = [
+  "nuevo",
+  "demo_vista",
+  "link_mp_enviado",
+  "prueba_iniciada",
+  "convertido",
+  "perdido",
+] as const;
+
+export const PASOS_BOT_VENTAS = [
+  "inicio",
+  "esperando_nombre",
+  "esperando_rubro",
+  "esperando_demo_resumen",
+  "demo_completada",
+  "esperando_email",
+  "email_capturado",
+  "link_mp_enviado",
+  "consulta_pro_enviada",
+] as const;
+
+export const PLANES_PROSPECTO = ["basico", "plus", "pro"] as const;
+
+export const DESTINOS_CONVERSION = ["meta_capi", "google_data_manager"] as const;
+export const TIPOS_EVENTO_CONVERSION = ["StartTrial", "Subscribe_Purchase"] as const;
+export const ESTADOS_OUTBOX_CONVERSION = ["pendiente", "enviado", "error"] as const;
+
+export const prospects = pgTable(
+  "prospects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    telefonoE164: text("telefono_e164").notNull().unique(),
+    estado: text("estado").$type<(typeof ESTADOS_PROSPECTO)[number]>().notNull().default("nuevo"),
+    pasoBot: text("paso_bot").$type<(typeof PASOS_BOT_VENTAS)[number]>().notNull().default("inicio"),
+    nombre: text("nombre"),
+    rubro: text("rubro"),
+    planElegido: text("plan_elegido").$type<(typeof PLANES_PROSPECTO)[number]>(),
+    email: text("email"),
+    consultaProId: uuid("consulta_pro_id"),
+    preapprovalId: text("preapproval_id"),
+    preapprovalInitPoint: text("preapproval_init_point"),
+    tenantId: uuid("tenant_id"),
+    ctwaClid: text("ctwa_clid"),
+    anuncioMetadatos: jsonb("anuncio_metadatos").$type<AnuncioMetadatos>(),
+    utmSource: text("utm_source"),
+    utmMedium: text("utm_medium"),
+    utmCampaign: text("utm_campaign"),
+    utmContent: text("utm_content"),
+    utmTerm: text("utm_term"),
+    gclid: text("gclid"),
+    fbclid: text("fbclid"),
+    demoVistaEn: timestamp("demo_vista_en", { withTimezone: true }),
+    primerContactoEn: timestamp("primer_contacto_en", { withTimezone: true }).notNull().defaultNow(),
+    ultimoContactoEn: timestamp("ultimo_contacto_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("prospects_preapproval_id_idx")
+      .on(t.preapprovalId)
+      .where(sql`"preapproval_id" IS NOT NULL`),
+    index("prospects_tenant_id_idx")
+      .on(t.tenantId)
+      .where(sql`"tenant_id" IS NOT NULL`),
+    index("prospects_estado_ultimo_contacto_idx").on(t.estado, t.ultimoContactoEn),
+  ],
+);
+
+export const conversionOutbox = pgTable(
+  "conversion_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    claveIdempotencia: text("clave_idempotencia").notNull().unique(),
+    destino: text("destino").$type<(typeof DESTINOS_CONVERSION)[number]>().notNull(),
+    tipoEvento: text("tipo_evento").$type<(typeof TIPOS_EVENTO_CONVERSION)[number]>().notNull(),
+    payload: jsonb("payload").$type<PayloadConversion>().notNull(),
+    estado: text("estado").$type<(typeof ESTADOS_OUTBOX_CONVERSION)[number]>().notNull().default("pendiente"),
+    intentos: integer("intentos").notNull().default(0),
+    proximoReintentoEn: timestamp("proximo_reintento_en", { withTimezone: true }),
+    ultimoError: text("ultimo_error"),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("conversion_outbox_pendientes_idx").on(t.destino, t.estado, t.proximoReintentoEn, t.creadoEn),
+  ],
+);

@@ -78,7 +78,7 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     vi.stubEnv("META_PIXEL_ID", "");
     vi.stubEnv("META_CAPI_ACCESS_TOKEN", "");
 
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "StartTrial",
       payload: payloadBase(),
@@ -97,14 +97,14 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     expect(JSON.stringify(body)).not.toContain(GOOGLE_DM_TOKEN);
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    const eventos = listarConversionesOutbox({ destino: "google_data_manager" });
+    const eventos = await listarConversionesOutbox({ destino: "google_data_manager" });
     expect(eventos).toHaveLength(1);
     expect(eventos[0]?.estado).toBe("pendiente");
     expect(eventos[0]?.intentos).toBe(0);
   });
 
   it("envía StartTrial y Subscribe_Purchase a Google Data Manager API con gclid, ARS y PII SHA-256 en HEX", async () => {
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "StartTrial",
       payload: payloadBase({
@@ -115,7 +115,7 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
       }),
       ahoraIso: "2026-12-16T14:00:00.000Z",
     });
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "Subscribe_Purchase",
       payload: payloadBase({
@@ -127,7 +127,7 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
       ahoraIso: "2026-12-16T14:01:00.000Z",
     });
     // Evento de otro destino no debe ser procesado por Google Data Manager
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "meta_capi",
       tipoEvento: "StartTrial",
       payload: payloadBase({ eventId: "StartTrial:pre-201", preapprovalId: "pre-201" }),
@@ -190,15 +190,15 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     expect(evPurchase.conversionValue).toBe(29900);
     expect(evPurchase.currency).toBe("ARS");
 
-    const googleEventos = listarConversionesOutbox({ destino: "google_data_manager" });
+    const googleEventos = await listarConversionesOutbox({ destino: "google_data_manager" });
     expect(googleEventos.every((e) => e.estado === "enviado" && e.intentos === 1)).toBe(true);
 
-    const metaEventos = listarConversionesOutbox({ destino: "meta_capi" });
+    const metaEventos = await listarConversionesOutbox({ destino: "meta_capi" });
     expect(metaEventos[0]?.estado).toBe("pendiente");
   });
 
   it("ante fallo HTTP/red incrementa intentos, aplica backoff exponencial, respeta proximoReintentoEn y redacta secretos", async () => {
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "StartTrial",
       payload: payloadBase({ eventId: "StartTrial:pre-retry", preapprovalId: "pre-retry" }),
@@ -225,7 +225,7 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     expect(res1.status).toBe(200);
     expect(await res1.json()).toEqual({ ok: true, procesados: 1, enviados: 0, reintentos: 1, errores: 0 });
 
-    let evento = listarConversionesOutbox({ destino: "google_data_manager" })[0]!;
+    let evento = (await listarConversionesOutbox({ destino: "google_data_manager" }))[0]!;
     expect(evento.estado).toBe("pendiente");
     expect(evento.intentos).toBe(1);
     expect(evento.proximoReintentoEn).toBe("2026-12-16T14:06:00.000Z");
@@ -243,7 +243,7 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     vi.setSystemTime(new Date("2026-12-16T14:06:01.000Z"));
     const res2 = await ejecutarJob();
     expect(await res2.json()).toEqual({ ok: true, procesados: 1, enviados: 0, reintentos: 1, errores: 0 });
-    evento = listarConversionesOutbox({ destino: "google_data_manager" })[0]!;
+    evento = (await listarConversionesOutbox({ destino: "google_data_manager" }))[0]!;
     expect(evento.intentos).toBe(2);
     expect(evento.proximoReintentoEn).toBe("2026-12-16T14:08:01.000Z");
     expect(evento.ultimoError).not.toContain(GOOGLE_DM_TOKEN);
@@ -253,14 +253,14 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     vi.setSystemTime(new Date("2026-12-16T14:08:02.000Z"));
     const res3 = await ejecutarJob();
     expect(await res3.json()).toEqual({ ok: true, procesados: 1, enviados: 1, reintentos: 0, errores: 0 });
-    evento = listarConversionesOutbox({ destino: "google_data_manager" })[0]!;
+    evento = (await listarConversionesOutbox({ destino: "google_data_manager" }))[0]!;
     expect(evento.estado).toBe("enviado");
     expect(evento.intentos).toBe(3);
     expect(evento.ultimoError).toBeNull();
   });
 
   it("marca el evento como error definitivo al agotar el máximo de reintentos", async () => {
-    encolarConversionSiNueva({
+    await encolarConversionSiNueva({
       destino: "google_data_manager",
       tipoEvento: "Subscribe_Purchase",
       payload: payloadBase({ eventId: "Subscribe_Purchase:pre-fail", preapprovalId: "pre-fail", montoArs: 29900 }),
@@ -284,7 +284,7 @@ describe("12: Despachador Google Data Manager API con reintentos desde outbox", 
     const resFinal = await ejecutarJob();
     expect(await resFinal.json()).toEqual({ ok: true, procesados: 1, enviados: 0, reintentos: 0, errores: 1 });
 
-    const evento = listarConversionesOutbox({ destino: "google_data_manager" })[0]!;
+    const evento = (await listarConversionesOutbox({ destino: "google_data_manager" }))[0]!;
     expect(evento.estado).toBe("error");
     expect(evento.intentos).toBe(5);
     expect(evento.proximoReintentoEn).toBeNull();
