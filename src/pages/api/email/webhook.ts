@@ -3,6 +3,7 @@ import { leerVarEntorno } from "../../../lib/env.js";
 import { procesarWebhookEmail } from "../../../lib/repos/email-webhooks.js";
 import { BaseNoDisponible } from "../../../lib/server-db.js";
 import { verificar_firma_svix, type WebhookEvento } from "../../../modules/email/entregabilidad.js";
+import { procesarPayloadInbound, type DepsWebhookInbound } from "./inbound.js";
 
 export const prerender = false;
 
@@ -38,41 +39,52 @@ function eventoDe(body: unknown): WebhookEvento | null {
 }
 
 // NE13-WEBHOOK [plataforma]: la firma cubre el body crudo; parsearlo antes invalida el HMAC.
-export const POST: APIRoute = async ({ request }) => {
-  const secreto = leerVarEntorno("RESEND_WEBHOOK_SECRET");
-  if (!secreto) return Response.json({ error: "sin_configuracion" }, { status: 503 });
+export function crearHandlerWebhookEmail(depsInbound?: DepsWebhookInbound): APIRoute {
+  return async ({ request }) => {
+    const secreto = leerVarEntorno("RESEND_WEBHOOK_SECRET");
+    if (!secreto) return Response.json({ error: "sin_configuracion" }, { status: 503 });
 
-  const rawBody = await request.text();
-  const svixId = request.headers.get("svix-id");
-  const firmaValida = verificar_firma_svix({
-    rawBody,
-    secreto,
-    svixId,
-    svixTimestamp: request.headers.get("svix-timestamp"),
-    svixSignature: request.headers.get("svix-signature"),
-    ahoraMs: Date.now(),
-  });
-  if (!firmaValida) return Response.json({ error: "firma_invalida" }, { status: 401 });
+    const rawBody = await request.text();
+    const svixId = request.headers.get("svix-id");
+    const firmaValida = verificar_firma_svix({
+      rawBody,
+      secreto,
+      svixId,
+      svixTimestamp: request.headers.get("svix-timestamp"),
+      svixSignature: request.headers.get("svix-signature"),
+      ahoraMs: Date.now(),
+    });
+    if (!firmaValida) return Response.json({ error: "firma_invalida" }, { status: 401 });
 
-  let body: unknown;
-  try {
-    body = JSON.parse(rawBody);
-  } catch {
-    return Response.json({ error: "json_invalido" }, { status: 422 });
-  }
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return Response.json({ error: "json_invalido" }, { status: 422 });
+    }
 
-  const evento = eventoDe(body);
-  if (!evento) return Response.json({ ok: true, ignored: true });
+    // P10-140 [plataforma]: en plan Free de Resend (1 webhook) /api/email/webhook también despacha email.received.
+    if (body && typeof body === "object" && (body as { type?: unknown }).type === "email.received") {
+      const dominio = leerVarEntorno("INBOUND_EMAIL_DOMAIN");
+      if (!dominio) return Response.json({ ok: true, ignored: true });
+      return procesarPayloadInbound(body, dominio, depsInbound);
+    }
 
-  const emailId = textoDe(body, "email_id");
-  if (!emailId || !svixId) return Response.json({ ok: true, ignored: true });
+    const evento = eventoDe(body);
+    if (!evento) return Response.json({ ok: true, ignored: true });
 
-  try {
-    const resultado = await procesarWebhookEmail({ emailId, evento, providerEventId: svixId });
-    if (resultado.tipo === "ignorado") return Response.json({ ok: true, ignored: true });
-    return Response.json({ ok: true });
-  } catch (e) {
-    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
-    throw e;
-  }
-};
+    const emailId = textoDe(body, "email_id");
+    if (!emailId || !svixId) return Response.json({ ok: true, ignored: true });
+
+    try {
+      const resultado = await procesarWebhookEmail({ emailId, evento, providerEventId: svixId });
+      if (resultado.tipo === "ignorado") return Response.json({ ok: true, ignored: true });
+      return Response.json({ ok: true });
+    } catch (e) {
+      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+      throw e;
+    }
+  };
+}
+
+export const POST = crearHandlerWebhookEmail();

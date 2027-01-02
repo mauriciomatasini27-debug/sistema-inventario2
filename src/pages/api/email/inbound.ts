@@ -62,6 +62,54 @@ function extraerDestinosInbound(data: Record<string, unknown>, dominio: string):
   return [...unicos];
 }
 
+export async function procesarPayloadInbound(
+  body: unknown,
+  dominio: string,
+  deps: DepsWebhookInbound = depsReales,
+): Promise<Response> {
+  if (!body || typeof body !== "object") return Response.json({ error: "json_invalido" }, { status: 422 });
+
+  const tipo = (body as { type?: unknown }).type;
+  if (tipo !== "email.received") return Response.json({ ok: true, ignored: true });
+
+  const data = (body as { data?: unknown }).data;
+  if (!data || typeof data !== "object") return Response.json({ ok: true, ignored: true });
+  const record = data as Record<string, unknown>;
+  const providerEmailId = typeof record["email_id"] === "string" ? record["email_id"].trim() : "";
+  if (!providerEmailId) return Response.json({ ok: true, ignored: true });
+
+  const destinos = extraerDestinosInbound(record, dominio);
+  if (destinos.length === 0) return Response.json({ ok: true, ignored: true });
+
+  const messageId = normalizarMessageId(record["message_id"], providerEmailId);
+
+  try {
+    let enqueued = 0;
+    for (const destino of destinos) {
+      const ruta = await deps.resolverRuta(destino);
+      if (!ruta) continue;
+      const usados = await deps.contarJobsUltimaHora(ruta.routeId);
+      // GGL-S13 [plataforma]: responder 200 ignored en rate-limit evita tormentas de reintentos Svix.
+      if (usados >= LIMITE_CORREOS_POR_HORA) {
+        await deps.registrarAlertaRateLimit(ruta.routeId);
+        continue;
+      }
+      await deps.encolarJob({
+        tenantId: ruta.tenantId,
+        routeId: ruta.routeId,
+        providerEmailId,
+        messageId,
+      });
+      enqueued += 1;
+    }
+    if (enqueued === 0) return Response.json({ ok: true, ignored: true });
+    return Response.json({ ok: true, enqueued }, { status: 202 });
+  } catch (e) {
+    if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
+    throw e;
+  }
+}
+
 export function crearHandlerInbound(deps: DepsWebhookInbound = depsReales): APIRoute {
   return async ({ request }) => {
     const secreto = leerVarEntorno("RESEND_INBOUND_WEBHOOK_SECRET");
@@ -85,47 +133,7 @@ export function crearHandlerInbound(deps: DepsWebhookInbound = depsReales): APIR
     } catch {
       return Response.json({ error: "json_invalido" }, { status: 422 });
     }
-    if (!body || typeof body !== "object") return Response.json({ error: "json_invalido" }, { status: 422 });
-
-    const tipo = (body as { type?: unknown }).type;
-    if (tipo !== "email.received") return Response.json({ ok: true, ignored: true });
-
-    const data = (body as { data?: unknown }).data;
-    if (!data || typeof data !== "object") return Response.json({ ok: true, ignored: true });
-    const record = data as Record<string, unknown>;
-    const providerEmailId = typeof record["email_id"] === "string" ? record["email_id"].trim() : "";
-    if (!providerEmailId) return Response.json({ ok: true, ignored: true });
-
-    const destinos = extraerDestinosInbound(record, dominio);
-    if (destinos.length === 0) return Response.json({ ok: true, ignored: true });
-
-    const messageId = normalizarMessageId(record["message_id"], providerEmailId);
-
-    try {
-      let enqueued = 0;
-      for (const destino of destinos) {
-        const ruta = await deps.resolverRuta(destino);
-        if (!ruta) continue;
-        const usados = await deps.contarJobsUltimaHora(ruta.routeId);
-        // GGL-S13 [plataforma]: responder 200 ignored en rate-limit evita tormentas de reintentos Svix.
-        if (usados >= LIMITE_CORREOS_POR_HORA) {
-          await deps.registrarAlertaRateLimit(ruta.routeId);
-          continue;
-        }
-        await deps.encolarJob({
-          tenantId: ruta.tenantId,
-          routeId: ruta.routeId,
-          providerEmailId,
-          messageId,
-        });
-        enqueued += 1;
-      }
-      if (enqueued === 0) return Response.json({ ok: true, ignored: true });
-      return Response.json({ ok: true, enqueued }, { status: 202 });
-    } catch (e) {
-      if (e instanceof BaseNoDisponible) return Response.json({ error: "base_no_disponible" }, { status: 503 });
-      throw e;
-    }
+    return procesarPayloadInbound(body, dominio, deps);
   };
 }
 
