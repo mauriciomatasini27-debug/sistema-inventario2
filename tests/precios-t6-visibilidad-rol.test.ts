@@ -16,8 +16,6 @@ import {
 import { fichaProducto } from "../src/modules/pricing/precios.js";
 import { ENTRADAS_MAS, gruposMasVisibles, indicePanel } from "../src/lib/panel-modulos.js";
 
-const AHORA = new Date("2026-12-01T12:00:00.000Z");
-
 function modoSingleSinDb(): void {
   delete process.env.TENANT_MODE;
   delete process.env.TENANT_DATABASE_URL;
@@ -26,14 +24,15 @@ function modoSingleSinDb(): void {
 }
 
 function sesion(sub: string, tenantId: string | null = null): string {
-  const c = crearSesion({ googleSub: sub, tenantId, ahora: AHORA });
+  const ahora = new Date();
+  const c = crearSesion({ googleSub: sub, tenantId, ahora });
   control.sessions.set(c.registro.idHash, {
     idHash: c.registro.idHash,
     googleSub: sub,
     tenantId,
     expiraAt: c.registro.expiraAt,
     expiraAbsoluta: c.registro.expiraAbsoluta,
-    lastSeenAt: AHORA.toISOString(),
+    lastSeenAt: ahora.toISOString(),
   });
   return c.idPlano;
 }

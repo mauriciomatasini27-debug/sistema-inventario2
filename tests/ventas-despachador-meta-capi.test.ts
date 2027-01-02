@@ -153,7 +153,7 @@ describe("11: Despachador Meta CAPI con reintentos desde outbox", () => {
     });
 
     expect(llamadas).toHaveLength(2);
-    expect(llamadas[0]?.url).toBe(`https://graph.facebook.com/v21.0/${META_PIXEL_ID}/events`);
+    expect(llamadas[0]?.url).toBe(`https://graph.facebook.com/v25.0/${META_PIXEL_ID}/events`);
     expect(llamadas[0]?.headers.Authorization).toBe(`Bearer ${META_TOKEN}`);
 
     const dataTrial = (llamadas[0]?.body.data as Array<Record<string, unknown>>)[0]!;

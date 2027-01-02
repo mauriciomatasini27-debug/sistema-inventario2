@@ -5,7 +5,7 @@ import {
 } from "./despachar-outbox-http.js";
 import type { EventoOutboxConversion, TipoEventoConversion } from "./outbox-conversiones.js";
 
-const API_VERSION_META_DEFECTO = "v21.0";
+const API_VERSION_META_DEFECTO = "v25.0";
 
 const EVENT_NAME_META: Record<TipoEventoConversion, "StartTrial" | "Purchase"> = {
   StartTrial: "StartTrial",
