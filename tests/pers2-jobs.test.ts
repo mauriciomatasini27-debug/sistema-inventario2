@@ -388,9 +388,20 @@ function jobCtxTenant(url: string, tenantId: string, body?: Record<string, unkno
 }
 
 describe.skipIf(!hayPGJobs)("PERS2-S18 multi con PG local: cierre de medianoche aislado por tenant", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     fijarMultiJobs();
     resetStore();
+    for (const tenant of ["tenant-a", "tenant-b"] as const) {
+      await conTenant(tenant, async () => {
+        const db = getTenantDb();
+        const filas = await db.select().from(closingSummaries);
+        for (const f of filas) {
+          if (/^\d{4}-/.test(f.fechaJornada)) {
+            await db.delete(closingSummaries).where(eq(closingSummaries.id, f.id));
+          }
+        }
+      });
+    }
   });
 
   afterAll(async () => {
@@ -400,7 +411,7 @@ describe.skipIf(!hayPGJobs)("PERS2-S18 multi con PG local: cierre de medianoche 
         const db = getTenantDb();
         const filas = await db.select().from(closingSummaries);
         for (const f of filas) {
-          if (f.fechaJornada.startsWith("2026-") || f.fechaJornada.startsWith("2025-")) {
+          if (/^\d{4}-/.test(f.fechaJornada)) {
             await db.delete(closingSummaries).where(eq(closingSummaries.id, f.id));
           }
         }
